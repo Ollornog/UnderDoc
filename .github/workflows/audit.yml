@@ -2,7 +2,7 @@ name: audit
 
 # Vulnerability gate. govulncheck checks modules AND the standard library of the Go version used to build, and fails
 # only on reachable issues. Also nightly, because advisories appear without a code change. The tool comes from its
-# own module .github/audit (pinned, checksums in go.sum).
+# own module audit/ (pinned, checksums in go.sum).
 on:
   push:
     branches: [main]
@@ -38,4 +38,4 @@ jobs:
           echo "Packages: $n"
           [ "$n" -gt 0 ] || { echo "::error::no packages found, the run checked nothing"; exit 1; }
       - name: govulncheck
-        run: go -C .github/audit tool govulncheck -C "$GITHUB_WORKSPACE" -show verbose ./...
+        run: go -C audit tool govulncheck -C "$GITHUB_WORKSPACE" -show verbose ./...
