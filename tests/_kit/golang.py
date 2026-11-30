@@ -5,9 +5,14 @@ die die Go-Variante gewählt haben (`scripts/_go_check.sh` ist da); dort fordert
 `hygiene.pruefe_kit_prueffunktionen_gerufen` ihren Aufruf, in allen anderen Repos nicht.
 
 WARUM (PO 2026-10-22, „Standard für schlichte Webserver in Go“): Der Go-Teil des Tors (`scripts/_go_check.sh`)
-baut seine Prüfwerkzeuge aus `.github/audit/go.mod`. Fehlt dort ein Werkzeug, bricht er ab; fehlt der
+baut seine Prüfwerkzeuge aus `audit/go.mod`. Fehlt dort ein Werkzeug, bricht er ab; fehlt der
 Dependabot-Eintrag für dieses Modul, veraltet der Pin still. Ebenso ein Dockerfile ohne `docker`-Eintrag:
 das Basis-Abbild bliebe auf ewig beim Digest vom Tag des Anlegens. Beides ist im Repo ablesbar, also hier.
+
+ORT (Kit 0.78.0): `audit/`, nicht `.github/audit/`. GitHub weist Dependabot-PRs eines Nicht-Actions-Ökosystems ab, dessen
+Verzeichnis unter `/.github/` liegt (`create_pull_request` → 400 „invalid or unauthorized changes“, offen bei GitHub:
+dependabot-core #15237, #15721); gemessen 2026-11-28 mit einem Wegwerf-Repo: `/.github/audit` 400, `/audit` PR. Altbestand
+verlegt `repokit sync`; liegt er noch dort, ist das ein Befund.
 
 stdlib-only, kein YAML-Parser: gelesen werden nur `package-ecosystem`, `directory` und `default-days`.
 """
@@ -18,7 +23,9 @@ import re
 
 from .hygiene import mit_fallzahl, zaehle_fall, zeilen_wie_grep
 
-WERKZEUG_MOD = ".github/audit/go.mod"
+WERKZEUG_DIR = "audit"
+WERKZEUG_MOD = f"{WERKZEUG_DIR}/go.mod"
+WERKZEUG_MOD_ALT = ".github/audit/go.mod"   # bis 0.77.0
 # Werkzeug -> Paket, wie _go_check.sh es baut.
 WERKZEUGE = {
     "staticcheck": "honnef.co/go/tools/cmd/staticcheck",
@@ -54,19 +61,25 @@ def tool_direktiven(go_mod: str) -> set[str]:
 
 
 def pruefe_go_werkzeuge(root: str) -> list[str]:
-    """`.github/audit/go.mod` pinnt jedes Werkzeug, das `scripts/_go_check.sh` baut, und `go.sum` liegt daneben."""
+    """`audit/go.mod` pinnt jedes Werkzeug, das `scripts/_go_check.sh` baut, und `go.sum` liegt daneben."""
     text = _lies(root, WERKZEUG_MOD)
+    alt = _lies(root, WERKZEUG_MOD_ALT) is not None
     if text is None:
+        if alt:
+            return [f"{WERKZEUG_MOD_ALT} liegt am alten Ort — Dependabot kann dort keine gomod-PRs öffnen "
+                    f"(dependabot-core #15237); `repokit sync` verlegt es nach {WERKZEUG_MOD}"]
         return [f"{WERKZEUG_MOD} fehlt — es pinnt staticcheck und govulncheck für scripts/_go_check.sh"]
     treffer = []
+    if alt:
+        treffer.append(f"{WERKZEUG_MOD_ALT} liegt neben {WERKZEUG_MOD} — eine Doppelstruktur; das alte Modul entfernen")
     direktiven = tool_direktiven(text)
     for name, paket in sorted(WERKZEUGE.items()):
         zaehle_fall()
         if paket not in direktiven:
             treffer.append(f"{WERKZEUG_MOD}: keine tool-Direktive für {name} ({paket}) — "
-                           f"`go -C .github/audit get -tool {paket}@<version>`")
-    if _lies(root, ".github/audit/go.sum") is None:
-        treffer.append(".github/audit/go.sum fehlt — ohne Prüfsummen ist der Pin keiner")
+                           f"`go -C {WERKZEUG_DIR} get -tool {paket}@<version>`")
+    if _lies(root, f"{WERKZEUG_DIR}/go.sum") is None:
+        treffer.append(f"{WERKZEUG_DIR}/go.sum fehlt — ohne Prüfsummen ist der Pin keiner")
     return treffer
 
 
@@ -89,7 +102,8 @@ def dependabot_eintraege(text: str) -> list[dict[str, str]]:
 def pruefe_dependabot_go(root: str, dateien: list[str]) -> list[str]:
     """Jedes go.mod und jedes Dockerfile ist von Dependabot abgedeckt, mit Wartezeit.
 
-    - je Verzeichnis mit `go.mod` (auch `.github/audit`) ein Eintrag `gomod`,
+    - je Verzeichnis mit `go.mod` (auch `audit`) ein Eintrag `gomod`,
+    - kein Eintrag `gomod` unter `/.github/` (Dependabot kann dort keine PRs öffnen, dependabot-core #15237),
     - je Verzeichnis mit `Dockerfile` ein Eintrag `docker`,
     - jeder dieser Einträge mit `cooldown: default-days` (PO 2026-09-28: drei Tage).
     """
@@ -106,6 +120,13 @@ def pruefe_dependabot_go(root: str, dateien: list[str]) -> list[str]:
             soll.append(("gomod", verz, rel))
         elif name == "Dockerfile":
             soll.append(("docker", verz, rel))
+    for e in eintraege:
+        zaehle_fall()
+        v = e.get("verzeichnis", "")
+        if e["oeko"] == "gomod" and (v == "/.github" or v.startswith("/.github/")):
+            treffer.append(f".github/dependabot.yml: Eintrag `gomod` für directory {v} — GitHub weist Dependabot-PRs "
+                           "unter /.github/ ab (create_pull_request 400, dependabot-core #15237); das Modul nach "
+                           f"/{WERKZEUG_DIR} verlegen (`repokit sync`)")
     for oeko, verz, rel in soll:
         zaehle_fall()
         passend = [e for e in eintraege if e["oeko"] == oeko and e.get("verzeichnis") == verz]

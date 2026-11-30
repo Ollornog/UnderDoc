@@ -146,7 +146,7 @@ check("scripts are executable", hygiene.pruefe_ausfuehrbar(str(ROOT), [
 check("required files present", hygiene.pruefe_pflichtdateien(str(ROOT), [
     "LICENSE", "README.md", "i18n/README.de.md", "CHANGELOG.md", "SECURITY.md", "i18n/SECURITY.de.md",
     "CODE_OF_CONDUCT.md", "i18n/CODE_OF_CONDUCT.de.md", "CONTRIBUTING.md", "i18n/CONTRIBUTING.de.md",
-    "docs/concept.md", ".gitignore", ".github/dependabot.yml", ".github/audit/go.mod",
+    "docs/concept.md", ".gitignore", ".github/dependabot.yml", "audit/go.mod",
     ".github/workflows/ci.yml", ".github/workflows/audit.yml", ".github/workflows/release.yml",
     "go.mod", "internal/version/version.go", "scripts/check.sh", "scripts/_residue_check.sh",
     "scripts/_backlog.py", "tests/_kit/hygiene.py", "tests/_kit/backlog.py", "backlog/README-KONVENTION.md"]))
@@ -192,7 +192,7 @@ check("no compiled program is tracked (ELF, Mach-O, PE)", compiled_programs())
 check("the binary of every cmd/* program is ignored in the root", programs_ignored())
 
 # ---- Go variant of the kit
-check("check tools pinned in .github/audit/go.mod", golang.pruefe_go_werkzeuge(str(ROOT)))
+check("check tools pinned in audit/go.mod", golang.pruefe_go_werkzeuge(str(ROOT)))
 check("Dependabot covers every go.mod and Dockerfile", golang.pruefe_dependabot_go(str(ROOT), FILES))
 check("check.sh calls the Go part of the gate", golang.pruefe_go_check_verdrahtet(str(ROOT)))
 

@@ -9,8 +9,9 @@
 #                   damit Code hinter einem Tag nicht ungeprüft bleibt
 #   CI_KERNE        Pakete gleichzeitig (Vorgabe 2) — die Zahl des Runners, nicht GOMAXPROCS
 #
-# Werkzeuge: `.github/audit/go.mod` pinnt staticcheck und govulncheck (eigenes Modul, damit ihre Abhängigkeiten
-# nicht in den Modulgraphen des Programms geraten; Dependabot hebt es, Ökosystem gomod, directory /.github/audit).
+# Werkzeuge: `audit/go.mod` pinnt staticcheck und govulncheck (eigenes Modul, damit ihre Abhängigkeiten
+# nicht in den Modulgraphen des Programms geraten; Dependabot hebt es, Ökosystem gomod, directory /audit —
+# nicht unter /.github: dort weist GitHub Dependabot-PRs ab, dependabot-core #15237).
 # Liegt GENAU diese Fassung schon im PATH (ci-go), wird sie genommen, sonst aus dem Werkzeug-Modul gebaut.
 # Fehlt beides, ist die Suite rot — kein Überspringen.
 set -euo pipefail
@@ -24,7 +25,11 @@ fail() { printf '\n\033[31m✗ %s\033[0m\n' "$1" >&2; exit 1; }
 
 command -v go >/dev/null || fail "Go-Quellen vorhanden, aber keine Go-Toolchain im PATH"
 [[ -f go.mod ]] || fail "kein go.mod in der Wurzel"
-WERKZEUG_MOD=".github/audit/go.mod"
+WERKZEUG_DIR="audit"
+WERKZEUG_MOD="$WERKZEUG_DIR/go.mod"
+if [[ ! -f "$WERKZEUG_MOD" && -f .github/audit/go.mod ]]; then
+    fail ".github/audit/go.mod liegt am alten Ort — repokit sync verlegt es nach $WERKZEUG_MOD (Kit 0.78.0, dependabot-core #15237)"
+fi
 [[ -f "$WERKZEUG_MOD" ]] || fail "$WERKZEUG_MOD fehlt — es pinnt staticcheck und govulncheck (siehe repokit README, Go)"
 
 KERNE="${CI_KERNE:-2}"
@@ -37,7 +42,7 @@ trap 'rm -rf "$WZ"' EXIT
 # werkzeug <name> <modul> <paket> — gibt den Pfad eines Binarys in genau der gepinnten Fassung aus.
 werkzeug() {
     local name="$1" modul="$2" paket="$3" soll ist bin
-    soll="$(go -C .github/audit list -m -f '{{.Version}}' "$modul")" || fail "$modul nicht in $WERKZEUG_MOD"
+    soll="$(go -C "$WERKZEUG_DIR" list -m -f '{{.Version}}' "$modul")" || fail "$modul nicht in $WERKZEUG_MOD"
     if bin="$(command -v "$name")"; then
         ist="$(go version -m "$bin" 2>/dev/null | awk -v m="$modul" '$1=="mod" && $2==m {print $3}')"
         if [[ "$ist" == "$soll" ]]; then
@@ -45,7 +50,7 @@ werkzeug() {
             return
         fi
     fi
-    go -C .github/audit build -o "$WZ/$name" "$paket" || fail "$name $soll bauen"
+    go -C "$WERKZEUG_DIR" build -o "$WZ/$name" "$paket" || fail "$name $soll bauen"
     printf '%s' "$WZ/$name"
 }
 
@@ -56,7 +61,7 @@ echo "  alle Dateien formatiert"
 
 step "go mod tidy — go.mod/go.sum stimmen (Programm und Werkzeuge)"
 go mod tidy -diff || fail "go.mod/go.sum nicht aufgeräumt (go mod tidy)"
-go -C .github/audit mod tidy -diff || fail "$WERKZEUG_MOD nicht aufgeräumt (go -C .github/audit mod tidy)"
+go -C "$WERKZEUG_DIR" mod tidy -diff || fail "$WERKZEUG_MOD nicht aufgeräumt (go -C $WERKZEUG_DIR mod tidy)"
 echo "  aufgeräumt"
 
 step "go vet"

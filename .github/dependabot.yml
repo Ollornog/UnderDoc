@@ -29,7 +29,7 @@ updates:
         update-types: ["patch", "minor"]
   # The check tools (staticcheck, govulncheck). Without this entry the pin would age silently.
   - package-ecosystem: gomod
-    directory: /.github/audit
+    directory: /audit
     cooldown:
       default-days: 3
     schedule:
