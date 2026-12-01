@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts the search engines the tests run against (ADR-24), each in a throwaway container with a name and a port of its
-# own, so that parallel runs never meet. The images are pinned in scripts/search/Dockerfile.*.
+# own, so that parallel runs never meet. The images are the pins of deploy/compose.yml, the one place Dependabot moves.
 #
 #   eval "$(scripts/search-engines.sh start)"   starts Meilisearch and OpenSearch, waits until both answer, prints the
 #                                               variables to export
@@ -23,7 +23,19 @@ dock() {
     fi
 }
 
-image() { sed -n 's/^FROM //p' "scripts/search/Dockerfile.$1"; }
+# image <meilisearch|opensearch> — the pin of that service in deploy/compose.yml.
+image() {
+    local repo
+    case "$1" in
+        meilisearch) repo="getmeili/meilisearch" ;;
+        opensearch) repo="opensearchproject/opensearch" ;;
+        *) fail "no such engine: $1" ;;
+    esac
+    local pin
+    pin="$(sed -n "s#^    image: \\($repo:.*\\)\$#\\1#p" deploy/compose.yml)"
+    [[ -n "$pin" ]] || fail "deploy/compose.yml pins no $repo"
+    printf '%s\n' "$pin"
+}
 
 # wait_for <name> <url> — until the address answers, at most two minutes.
 wait_for() {

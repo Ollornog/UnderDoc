@@ -66,6 +66,24 @@ test('nothing in code or comments', () => {
   }
 });
 
+test('comments over several lines: hidden inside, read again after the end', () => {
+  // CodeQL js/bad-tag-filter flags the `<!--.*?-->` of findPlain: it does not match a comment with newlines. It is applied
+  // to one line at a time, and the state of an open comment carries over to the next lines, so these cases pin that.
+  for (const md of [
+    '<!--\nline one\npassword: hunter2\nline three\n-->',
+    'text <!-- open\npassword: hunter2\n-->',
+    '<!-- a --> <!-- b\npassword: hunter2\n--> <!-- c -->',
+    '<!--\n\tpassword: hunter2\n-->',
+  ]) {
+    assert.deepEqual(values(md), [], md);
+  }
+  assert.deepEqual(values('<!--\nnote\n--> password: hunter2'), ['hunter2']);
+  assert.deepEqual(values('<!-- a\nb -->\npassword: hunter2'), ['hunter2']);
+  assert.deepEqual(values('<!-- a --> password: hunter2 <!-- b -->'), ['hunter2']);
+  // An unclosed comment hides everything after it, as in a renderer.
+  assert.deepEqual(values('<!--\npassword: hunter2'), []);
+});
+
 test('placeholders, sentences, references and links are not values', () => {
   for (const md of [
     'Password: ***',

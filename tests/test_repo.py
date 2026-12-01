@@ -71,38 +71,26 @@ check("Dependabot auto-merge follows the template", automerge.pruefe(str(ROOT)))
 
 
 def search_engine_pins():
-    """The services of ci.yml and the search engines of deploy/compose.yml are the ones the tests know: the same tag and
-    digest as scripts/search/Dockerfile.*. Dependabot moves the Dockerfiles; the services of a workflow it cannot move,
-    and deploy/compose.yml it leaves to them (.github/dependabot.yml), so a moved pin turns this red until both follow in
-    the same pull request. A workflow cannot read its services from a file (ci-local and GitHub need them written out),
-    which is why this is a check and not one source."""
+    """The search engines are pinned once, in deploy/compose.yml, by tag and digest, where Dependabot moves them in one
+    pull request. The tests start them from that pin (scripts/search-engines.sh); a second copy (a Dockerfile, a service
+    of ci.yml) would make every update of Dependabot red, because it moves only the files it reads."""
     found = []
-    pinned = {}
-    for path in sorted((ROOT / "scripts/search").glob("Dockerfile.*")):
-        m = re.search(r"^FROM (\S+)", path.read_text(encoding="utf-8"), re.M)
-        if m:
-            pinned[m.group(1).split(":")[0]] = m.group(1)
+    compose = (ROOT / "deploy/compose.yml").read_text(encoding="utf-8")
+    for repo in ("getmeili/meilisearch", "opensearchproject/opensearch"):
+        if not re.search(r"^    image: %s:\S+@sha256:[0-9a-f]{64}$" % re.escape(repo), compose, re.M):
+            found.append(f"deploy/compose.yml does not pin {repo} by tag and digest")
+    if (ROOT / "scripts/search").exists():
+        found.append("scripts/search exists: the pins live in deploy/compose.yml only")
     workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    services = re.search(r"^    services:\n((?:      .*\n|\s*\n)+)", workflow, re.M)
-    images = re.findall(r"^        image: (\S+)", services.group(1), re.M) if services else []
-    compose = re.findall(r"^    image: (\S+)", (ROOT / "deploy/compose.yml").read_text(encoding="utf-8"), re.M)
-    if not pinned:
-        found.append("no pin in scripts/search/Dockerfile.*")
-    for name, pin in pinned.items():
-        if pin not in images:
-            found.append(f"ci.yml has no service {pin} (copy the FROM line of scripts/search/Dockerfile.*)")
-        if pin not in compose:
-            found.append(f"deploy/compose.yml does not run {pin} (copy the FROM line of scripts/search/Dockerfile.*)")
-    for image in images:
-        if image not in pinned.values():
-            found.append(f"ci.yml runs {image}, pinned in no scripts/search/Dockerfile.*")
-    for image in compose:
-        if image.split(":")[0] in pinned and image not in pinned.values():
-            found.append(f"deploy/compose.yml runs {image}, pinned in no scripts/search/Dockerfile.*")
+    if re.search(r"getmeili/|opensearchproject/", workflow):
+        found.append("ci.yml names a search engine image: the pins live in deploy/compose.yml only")
+    engines = (ROOT / "scripts/search-engines.sh").read_text(encoding="utf-8")
+    if "deploy/compose.yml" not in engines or "scripts/search/Dockerfile" in engines:
+        found.append("scripts/search-engines.sh does not read the pins from deploy/compose.yml")
     return found
 
 
-check("the search engines of ci.yml and deploy/compose.yml are the pins of scripts/search", search_engine_pins())
+check("the search engines are pinned once, in deploy/compose.yml", search_engine_pins())
 
 
 def opensearch_ignores_the_disk():
@@ -113,9 +101,6 @@ def opensearch_ignores_the_disk():
     script = (ROOT / "scripts/search-engines.sh").read_text(encoding="utf-8")
     if f"-e {setting}=false" not in script:
         found.append(f"scripts/search-engines.sh does not start OpenSearch with {setting}=false")
-    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    if not re.search(rf'^          {re.escape(setting)}: "false"$', workflow, re.M):
-        found.append(f"the OpenSearch service of ci.yml does not set {setting}: \"false\"")
     if setting in (ROOT / "deploy/compose.yml").read_text(encoding="utf-8"):
         found.append(f"deploy/compose.yml touches {setting}: production keeps the disk watermarks")
     return found

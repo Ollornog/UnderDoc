@@ -103,15 +103,6 @@ updates:
       interval: weekly
     commit-message:
       prefix: "deps"
-  # The search engines the tests run against (scripts/search/Dockerfile.*); the search tests in the CI accept them.
-  - package-ecosystem: docker
-    directory: /scripts/search
-    cooldown:
-      default-days: 3
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: "deps"
   # The Samba companion (deploy/samba/Dockerfile, ADR-30). scripts/check-samba.sh in the CI accepts it against real
   # Samba. The Samba package itself is pinned by version in the Dockerfile and moved by hand with its base.
   - package-ecosystem: docker
@@ -133,8 +124,8 @@ updates:
       prefix: "deps"
   # The services next to UnderDoc (deploy/compose.yml). scripts/check-services.sh accepts Meilisearch (the upgrade of a
   # filled database), Gotenberg (a conversion) and Mailpit (a mail in over SMTP, out of the API), so a green check is the
-  # acceptance and the auto-merge takes the update. The search engines are left out here: they follow the pins of
-  # scripts/search, which tests/test_repo.py holds them to, so one update moves them everywhere.
+  # acceptance and the auto-merge takes the update. This file is also the single pin of the search engines the tests run
+  # against (scripts/search-engines.sh reads it), so one Dependabot update moves them everywhere.
   - package-ecosystem: docker-compose
     directory: /deploy
     cooldown:
@@ -143,6 +134,3 @@ updates:
       interval: weekly
     commit-message:
       prefix: "deps"
-    ignore:
-      - dependency-name: "getmeili/meilisearch"
-      - dependency-name: "opensearchproject/opensearch"

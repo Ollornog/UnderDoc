@@ -93,13 +93,16 @@ export function findPlain(md) {
       fence = f[1];
       continue;
     }
+    // The rest of a line after the end of a comment is read like any other text.
+    let rest = line;
     if (comment) {
-      if (line.includes('-->')) comment = false;
-      continue;
-    }
-    if (/^(?: {4}|\t)/.test(line)) continue;
+      const end = line.indexOf('-->');
+      if (end < 0) continue;
+      comment = false;
+      rest = blank(line.slice(0, end + 3)) + line.slice(end + 3);
+    } else if (/^(?: {4}|\t)/.test(line)) continue;
     // Comments and inline code keep their length but are not read: no label hides in them.
-    let seen = line.replace(/<!--.*?-->/g, blank);
+    let seen = rest.replace(/<!--.*?-->/g, blank);
     const open = seen.indexOf('<!--');
     if (open >= 0) {
       comment = true;

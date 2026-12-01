@@ -20,30 +20,8 @@ jobs:
     name: Tests and hygiene
     runs-on: ubuntu-latest   # public repository, so never self-hosted (fork pull requests)
     timeout-minutes: 40   # two runs of check.sh take about 20 minutes, the image, Samba and the services a few more
-    # The search engines the tests run against (ADR-24), started next to the job, also by ci-local. The images are the
-    # pins of scripts/search/Dockerfile.*, which tests/test_repo.py holds them to.
-    services:
-      meilisearch:
-        image: getmeili/meilisearch:v1.57.0@sha256:91bf09897482c17205c8faeca8daa8d57999fb9de20d862763cdfa92ba4ec790
-        env:
-          MEILI_NO_ANALYTICS: "true"
-          MEILI_ENV: development
-        ports: ["7700:7700"]
-        options: >-
-          --health-cmd "curl -fsS http://127.0.0.1:7700/health" --health-interval 3s --health-timeout 3s --health-retries 30
-      opensearch:
-        image: opensearchproject/opensearch:3.10.0@sha256:02d6d6e40c820ae08233b60540aa5d3d9364d64e2dc724e38d6c8c794879b2a0
-        env:
-          discovery.type: single-node
-          DISABLE_SECURITY_PLUGIN: "true"
-          DISABLE_INSTALL_DEMO_CONFIG: "true"
-          OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
-          # The disk of the runner must not decide a test: above the high watermark OpenSearch refuses new indexes.
-          cluster.routing.allocation.disk.threshold_enabled: "false"
-        ports: ["9200:9200"]
-        options: >-
-          --memory=2g --health-cmd "curl -fsS 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=1s'"
-          --health-interval 5s --health-timeout 5s --health-retries 30
+    # The search engines the tests run against (ADR-24) are started by scripts/check.sh (scripts/search-engines.sh) from
+    # the pins of deploy/compose.yml, the one place Dependabot moves.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

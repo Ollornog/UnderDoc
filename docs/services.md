@@ -34,8 +34,8 @@ lost its data, `underdoc reindex` fills it again; a new index is filled by itsel
 - The network has a fixed name, `underdoc-services`. UnderDoc running in a container of another Compose project joins it
   (`networks: {underdoc-services: {external: true}}`) and reaches the services by their names, for example
   `http://meilisearch:7700`; `127.0.0.1` inside a container is the container itself.
-- The search engines run the versions the tests use (`scripts/search/Dockerfile.*`); `tests/test_repo.py` holds the
-  file to them, and Dependabot moves them there. `scripts/check-services.sh` (in the CI) starts the services from this
+- The search engines are pinned here only: the tests start exactly these images (`scripts/search-engines.sh`) and
+  Dependabot moves them in one pull request. `scripts/check-services.sh` (in the CI) starts the services from this
   file: Meilisearch has to take over a database of the version before, Gotenberg has to turn a spreadsheet into a PDF,
   Mailpit has to hand a mail sent over SMTP out of its API with subject, recipient and text (`internal/mailpit`, tag
   `mailpit`). So a green check accepts an update of any of the three, and Dependabot's updates of this file merge by

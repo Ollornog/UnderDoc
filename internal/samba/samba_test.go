@@ -120,6 +120,23 @@ func TestACL(t *testing.T) {
 	}
 }
 
+// A UID outside 0..2^32-2 gets no entry; a conversion would wrap it onto another user (2^32+1000 would become 1000).
+func TestACLSkipsUIDsOutOfRange(t *testing.T) {
+	access := map[int]Access{
+		-1: Write, -4294966296: Write, 4294967295: Write, 4294967296: Write, 4294968296: Write, 20001: Read, 4294967294: Read,
+	}
+	got := ParseACL(ACL(access, false, 1000))
+	want := map[int]int{1000: 6, 20001: 4, 4294967294: 4}
+	if len(got) != len(want) {
+		t.Fatalf("entries %v, want %v", got, want)
+	}
+	for uid, perm := range want {
+		if got[uid] != perm {
+			t.Errorf("uid %d: %d, want %d", uid, got[uid], perm)
+		}
+	}
+}
+
 // A user prints without its hash.
 func TestUserHidesItsHash(t *testing.T) {
 	u := User{Name: "anna", UID: 20000, NTHash: NTHash("secret")}
