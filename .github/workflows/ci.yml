@@ -49,15 +49,9 @@ jobs:
           docker info --format '{{.ServerVersion}}'
       - name: check.sh
         run: scripts/check.sh
-        env:
-          UNDERDOC_TEST_MEILISEARCH_URL: http://localhost:7700
-          UNDERDOC_TEST_OPENSEARCH_URL: http://localhost:9200
       # A test that fails on the second run is broken. Proven here, not claimed.
       - name: Second run, repeatability
         run: scripts/check.sh
-        env:
-          UNDERDOC_TEST_MEILISEARCH_URL: http://localhost:7700
-          UNDERDOC_TEST_OPENSEARCH_URL: http://localhost:9200
       - name: Container image
         run: scripts/check-image.sh
       # The working copy against real Samba (ADR-30): two companions, built from deploy/samba/Dockerfile.

@@ -102,11 +102,16 @@ export function findPlain(md) {
       rest = blank(line.slice(0, end + 3)) + line.slice(end + 3);
     } else if (/^(?: {4}|\t)/.test(line)) continue;
     // Comments and inline code keep their length but are not read: no label hides in them.
-    let seen = rest.replace(/<!--.*?-->/g, blank);
-    const open = seen.indexOf('<!--');
-    if (open >= 0) {
-      comment = true;
-      seen = seen.slice(0, open) + blank(seen.slice(open));
+    let seen = rest;
+    for (let open = seen.indexOf('<!--'); open >= 0; open = seen.indexOf('<!--')) {
+      const end = seen.indexOf('-->', open + 4);
+      if (end < 0) {
+        // Still open at the end of the line: the next lines belong to the comment.
+        comment = true;
+        seen = seen.slice(0, open) + blank(seen.slice(open));
+        break;
+      }
+      seen = seen.slice(0, open) + blank(seen.slice(open, end + 3)) + seen.slice(end + 3);
     }
     const code = seen.replace(/`[^`\n]*`/g, blank);
     const found = (range) => range && out.push({ from: at + range[0], to: at + range[1], value: line.slice(range[0], range[1]), partial: range[2] });
