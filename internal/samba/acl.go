@@ -4,6 +4,7 @@ package samba
 
 import (
 	"encoding/binary"
+	"math"
 	"sort"
 	"strings"
 	"unicode/utf16"
@@ -54,7 +55,7 @@ func ACL(access map[int]Access, dir bool, underdoc int) []byte {
 	mask := uint16(0)
 	for _, uid := range uids {
 		// A UID is 32 bits and 0xffffffff means "undefined"; anything outside would wrap to another user's ID.
-		if uid < 0 || uint64(uid) >= undefinedID {
+		if uid < 0 || uid >= math.MaxUint32 {
 			continue
 		}
 		var perm uint16
