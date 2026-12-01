@@ -20,6 +20,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- The UID range check of `samba.ACL` is written as a plain bound on the `int` (`math.MaxUint32`), which CodeQL `go/incorrect-integer-conversion` (#4) recognises; the behaviour is the one of the first fix.
 - The Samba companion builds again: the pinned `samba`/`winbind` 4.24.7 left trixie-backports, the pin moves to 4.24.8 (`deploy/samba/Dockerfile`).
 - A password typed as text on the line where an HTML comment ends (`--> password: x`) is found by the editor's plain-secret check again; before, the whole closing line of a multi-line comment was skipped. Tests pin multi-line comments (CodeQL `js/bad-tag-filter` flagged the single-line pattern; the comment state across lines was already right, so that alert is a false positive).
 - **A copy while reading carries its origin from the first moment** (T-41). The reading view took the clipboard format
