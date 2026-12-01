@@ -53,6 +53,10 @@ func ACL(access map[int]Access, dir bool, underdoc int) []byte {
 	sort.Ints(uids)
 	mask := uint16(0)
 	for _, uid := range uids {
+		// A UID is 32 bits and 0xffffffff means "undefined"; anything outside would wrap to another user's ID.
+		if uid < 0 || uint64(uid) >= undefinedID {
+			continue
+		}
 		var perm uint16
 		switch access[uid] {
 		case Pass:

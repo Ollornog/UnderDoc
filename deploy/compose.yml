@@ -14,7 +14,7 @@ services:
   # The search service by default (ADR-24). UNDERDOC_SEARCH_URL=http://127.0.0.1:7700, and the key in the file named by
   # UNDERDOC_SEARCH_KEY_FILE.
   meilisearch:
-    image: getmeili/meilisearch:v1.57.0@sha256:91bf09897482c17205c8faeca8daa8d57999fb9de20d862763cdfa92ba4ec790
+    image: getmeili/meilisearch:v1.58.0@sha256:cee0d2e31191594ff8e1651eb144aabd95b389a0bc3532327ecfb9ed91dffe7e
     restart: unless-stopped
     environment:
       MEILI_ENV: production
@@ -40,7 +40,7 @@ services:
   # about a gigabyte of memory more than Meilisearch.
   opensearch:
     profiles: [opensearch]
-    image: opensearchproject/opensearch:3.10.0@sha256:02d6d6e40c820ae08233b60540aa5d3d9364d64e2dc724e38d6c8c794879b2a0
+    image: opensearchproject/opensearch:3.10.1@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464
     restart: unless-stopped
     environment:
       discovery.type: single-node

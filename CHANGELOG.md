@@ -8,14 +8,20 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Security
 
+- **A UID outside 0..2^32-2 gets no ACL entry** (CodeQL `go/incorrect-integer-conversion`, #4). `samba.ACL` narrowed an `int` to `uint32` without a range check, so a UID such as 2^32+1000 would have wrapped onto another user. Out-of-range UIDs are skipped; a test with the borders covers it.
+
 - **A `data-href` opens only on the page's own origin** (CodeQL `js/xss-through-dom`, C22 #160). The vendored `c22.js` takes over C22's `safeHref` guard for the double click on an explorer row or merged cell: a `javascript:` or `data:` target, another site or a protocol-relative `//host` opens nothing. Only that part of C22 is taken over, not a full re-vendor.
 
 ### Changed
+
+- The search engines of the tests are pinned once, in `deploy/compose.yml`. `scripts/search/Dockerfile.*` and the `services:` of `ci.yml` are gone: `scripts/search-engines.sh` (also started by `scripts/check.sh` in the CI) reads the pins from the Compose file, which Dependabot reads in full, so one pull request moves them. Before, Dependabot moved only the Dockerfile and its pull request stayed red on the pin check. `tests/test_repo.py` now holds the single place. Meilisearch 1.58.0, OpenSearch 3.10.1; the Meilisearch upgrade test starts from 1.57.0.
 
 - Test kit synced to 0.81.0. Since kit 0.78 the Go tool module lives in `audit/` instead of `.github/audit/` (GitHub rejects Dependabot gomod updates below `.github/`): `dependabot.yml`, `audit.yml` (`go -C audit …`) and `tests/test_repo.py` follow.
 
 ### Fixed
 
+- The Samba companion builds again: the pinned `samba`/`winbind` 4.24.7 left trixie-backports, the pin moves to 4.24.8 (`deploy/samba/Dockerfile`).
+- A password typed as text on the line where an HTML comment ends (`--> password: x`) is found by the editor's plain-secret check again; before, the whole closing line of a multi-line comment was skipped. Tests pin multi-line comments (CodeQL `js/bad-tag-filter` flagged the single-line pattern; the comment state across lines was already right, so that alert is a false positive).
 - **A copy while reading carries its origin from the first moment** (T-41). The reading view took the clipboard format
   of the origin from the editor, which loads only when the page is idle; a copy before that carried no origin. The
   workspace knows the format itself now. The browser tests also wait for a save of the editor to be done, closed editors
