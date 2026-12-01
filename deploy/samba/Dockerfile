@@ -18,7 +18,7 @@ ARG TARGETARCH
 RUN GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -ldflags "-s -w" -o /out/underdoc-samba ./cmd/underdoc-samba
 
 FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS samba
-ARG SAMBA_VERSION=2:4.24.7+dfsg-1~bpo13+1
+ARG SAMBA_VERSION=2:4.24.8+dfsg-1~bpo13+1
 # smbd, and winbindd for a companion that joins a domain (T-42); no AD DC, no printing, and no libnss-winbind: the users
 # of the system are only those of the files, so a domain account maps to a UID only through a user UnderDoc applied
 # (idmap_nss). The users and groups of the image are kept as a base the helper writes the Samba users after, into files
@@ -45,7 +45,7 @@ ENTRYPOINT ["/usr/local/bin/underdoc-samba"]
 
 # For the tests only: the same companion with smbclient, so a test can talk SMB to it from inside.
 FROM samba AS test
-ARG SAMBA_VERSION=2:4.24.7+dfsg-1~bpo13+1
+ARG SAMBA_VERSION=2:4.24.8+dfsg-1~bpo13+1
 RUN echo 'deb http://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/backports.list && \
     apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -t trixie-backports \
@@ -54,7 +54,7 @@ RUN echo 'deb http://deb.debian.org/debian trixie-backports main' > /etc/apt/sou
 
 # For the tests only: a domain controller of Samba with made-up accounts (scripts/check-samba.sh, T-42). Never shipped.
 FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS test-dc
-ARG SAMBA_VERSION=2:4.24.7+dfsg-1~bpo13+1
+ARG SAMBA_VERSION=2:4.24.8+dfsg-1~bpo13+1
 RUN echo 'deb http://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/backports.list && \
     apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -t trixie-backports \
