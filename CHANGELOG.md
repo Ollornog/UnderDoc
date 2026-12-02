@@ -14,6 +14,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- `scripts/check-image.sh` accepts the base image of the running container: the process runs as 65532 only, `Europe/Berlin` zone data and the CA bundle are present (the program loads the zone from the system). With that check `docker` joins `AUTO_OEKO`, so Dependabot updates of base images merge on a green CI (the Samba companion is accepted by `check-samba.sh`). `scripts/t1` (LibreOffice, run by hand) has no acceptance. Mutation: an image without zone data, without CA certificates or running as root turns the check red.
+
 - The search engines of the tests are pinned once, in `deploy/compose.yml`. `scripts/search/Dockerfile.*` and the `services:` of `ci.yml` are gone: `scripts/search-engines.sh` (also started by `scripts/check.sh` in the CI) reads the pins from the Compose file, which Dependabot reads in full, so one pull request moves them. Before, Dependabot moved only the Dockerfile and its pull request stayed red on the pin check. `tests/test_repo.py` now holds the single place. Meilisearch 1.58.0, OpenSearch 3.10.1; the Meilisearch upgrade test starts from 1.57.0.
 
 - Test kit synced to 0.81.0. Since kit 0.78 the Go tool module lives in `audit/` instead of `.github/audit/` (GitHub rejects Dependabot gomod updates below `.github/`): `dependabot.yml`, `audit.yml` (`go -C audit …`) and `tests/test_repo.py` follow.
