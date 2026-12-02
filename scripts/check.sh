@@ -39,6 +39,9 @@ step "Repository hygiene (kit)"
 step "Renovate moves the Samba pin (tests/test_renovate.py, with mutations)"
 "$PY" tests/test_renovate.py || fail "Renovate configuration"
 
+step "Shell scripts: no grep -q behind a pipe under pipefail (tests/test_scripts.py, with mutations)"
+"$PY" tests/test_scripts.py || fail "shell scripts"
+
 if command -v shellcheck >/dev/null; then
     step "shellcheck"
     shellcheck scripts/*.sh || fail "shellcheck"

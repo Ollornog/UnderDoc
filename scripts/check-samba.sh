@@ -13,6 +13,17 @@ fail() { printf '✗ %s\n' "$1" >&2; exit 1; }
 
 docker info >/dev/null 2>&1 || fail "the Samba tests need Docker (locally: sg docker -c scripts/check-samba.sh)"
 dock() { docker "$@"; }
+# Read first, then search: `docker logs … | grep -q` under pipefail is a coin toss. grep ends at the first hit, docker logs
+# is then still writing, gets SIGPIPE and the pipeline reports 141 although the line is there (the Samba step of the CI
+# was red on that on 2026-12-02: "joined=before" was in the log of a healthy companion). Worse, the same toss turns the
+# search for the password into "not found". The command runs first and a failure of it is loud; the search reads a copy.
+# has <grep option: -E|-F> <pattern> <command…>: the output of the command has a line that matches the pattern.
+has() {
+    local mode="$1" pattern="$2" out
+    shift 2
+    out="$("$@" 2>&1)" || fail "the command failed: $*"
+    grep "$mode" -q -- "$pattern" <<<"$out"
+}
 
 run="ud-samba-$$-$RANDOM"
 image="underdoc-samba-test:$run"
@@ -113,7 +124,7 @@ healthy() {
 }
 corp_companion corp "$run-corp-state" yes || fail "the companion of corp does not start"
 healthy corp || { dock logs "$run-corp" 2>&1 | tail -30 >&2; fail "the companion of corp does not join the domain"; }
-dock logs "$run-corp" 2>&1 | grep -q "member of the domain.*joined=now" || fail "the companion of corp did not join now"
+has -E "member of the domain.*joined=now" dock logs "$run-corp" || fail "the companion of corp did not join now"
 # The client's Kerberos knows the domain controller by its address: no lookup of the KDC through DNS, which behaved
 # differently on the runners of the CI (PR #209: a sign-in by Kerberos hung for a minute there and failed). Every call
 # of the client ends after 30 seconds, so a hang is red at once.
@@ -135,7 +146,7 @@ printf '#!/usr/bin/env bash\nexec docker exec -i -e KRB5_CONFIG=/tmp/krb5.conf %
 chmod 755 "$work/bin/smbclient-corp"
 
 # The password stands in no log and in no process of the companion (command line or environment).
-if dock logs "$run-corp" 2>&1 | grep -qF -- "$password"; then fail "the password of the join stands in the log of the companion"; fi
+if has -F "$password" dock logs "$run-corp"; then fail "the password of the join stands in the log of the companion"; fi
 # The command lines and environments of every process, read with all capabilities (the companion has none to read those of
 # its other processes). That the reading sees them is checked first: the realm of the companion stands in the
 # environment of winbindd, a child of the helper.
@@ -145,17 +156,17 @@ if ! grep -q '^UNDERDOC_SAMBA_DOMAIN_REALM=example.test$' <<<"$procs" || ! grep 
     fail "the processes of the companion cannot be read: the check of the password would see nothing"
 fi
 if grep -qF -- "$password" <<<"$procs"; then fail "the password of the join stands in a process of the companion"; fi
-if dock exec "$run-corp" sh -c 'ps -eo args' | grep -qF -- "$password"; then fail "the password of the join stands in the process list"; fi
+if has -F "$password" dock exec "$run-corp" sh -c 'ps -eo args'; then fail "the password of the join stands in the process list"; fi
 
 # Joined before: a new container on the same volume needs no password file.
 corp_companion corp-again "$run-corp-state" no || fail "the second companion of corp does not start"
 healthy corp-again || { dock logs "$run-corp-again" 2>&1 | tail -20 >&2; fail "a companion on the volume of a joined one does not start without the password file"; }
-dock logs "$run-corp-again" 2>&1 | grep -q "joined=before" || fail "the second companion joined again instead of using the volume"
+has -F "joined=before" dock logs "$run-corp-again" || fail "the second companion joined again instead of using the volume"
 dock rm -f -v "$run-corp-again" >/dev/null
 # Not joined and no password file: the companion ends, loudly, and never gets healthy.
 corp_companion corp-fresh "$run-corp-fresh-state" no || fail "the companion without a password file does not start at all"
 if healthy corp-fresh; then fail "a companion that is not joined started without a password file"; fi
-dock logs "$run-corp-fresh" 2>&1 | grep -q "no UNDERDOC_SAMBA_DOMAIN_JOIN_USER and _PASSWORD_FILE" ||
+has -F "no UNDERDOC_SAMBA_DOMAIN_JOIN_USER and _PASSWORD_FILE" dock logs "$run-corp-fresh" ||
     { dock logs "$run-corp-fresh" 2>&1 | tail -10 >&2; fail "the companion without a password file does not say why it ends"; }
 dock rm -f -v "$run-corp-fresh" >/dev/null
 
