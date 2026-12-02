@@ -4,7 +4,9 @@
 #   docker build -f deploy/samba/Dockerfile -t underdoc-samba .
 #
 # Samba comes from Debian 13 backports: 4.24 is the newest series a stable distribution carries (4.25 is not packaged
-# there yet). The base image is pinned by digest and the package by version; move both together.
+# there yet). The base image is pinned by digest and the package by version. Debian backports keep only the newest
+# version of a package, so the pin breaks the day Debian moves on: Renovate (.github/renovate.json, daily) raises
+# SAMBA_VERSION, Dependabot the base digest.
 
 FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
 WORKDIR /src

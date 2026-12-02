@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Renovate moves the Samba pin of the companion (.github/renovate.json, .github/workflows/renovate.yml).
+
+Debian backports carry only the newest version of a package, so the pin `ARG SAMBA_VERSION` of deploy/samba/Dockerfile
+breaks the build the day Debian moves on (nightly-repeat red on 2026-11-30 and 2026-12-01). Dependabot does not read
+apt pins. What can break silently, without a run showing it: the pattern of the manager stops matching a pin (the line
+changed, a stage got its own ARG) and Renovate reports nothing, so the pin ages again. Checked here:
+
+  - the pattern of the manager (JS regex, translated to Python) hits EVERY `ARG SAMBA_VERSION=` of the Dockerfile and
+    reads exactly its value;
+  - every apt package of the Dockerfile is installed as "name=${SAMBA_VERSION}" (no second, unwatched pin);
+  - the manager looks up the package of the repository the Dockerfile installs from (backports of the right release);
+  - the workflow runs daily, public repository (ubuntu-latest), the Renovate image is pinned by tag AND digest and read
+    by the second manager (Renovate moves itself), the action of the app token carries the pin of the kit.
+
+Every run proves itself: one corruption in memory each, every one must turn the check red.
+
+    python3 tests/test_renovate.py [--without-mutation]
+"""
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FILES = {
+    "config": ".github/renovate.json",
+    "workflow": ".github/workflows/renovate.yml",
+    "dockerfile": "deploy/samba/Dockerfile",
+    "mirror": "tests/_kit/vorlage_actions.yml",
+}
+
+
+def js_regex(pattern):
+    """Renovate pattern (JS, named groups `(?<x>`) as Python regex."""
+    return re.compile(re.sub(r"\(\?<([A-Za-z]+)>", r"(?P<\1>", pattern))
+
+
+def file_pattern(entry):
+    if not (entry.startswith("/") and entry.endswith("/")):
+        raise ValueError(f"managerFilePatterns entry without /…/: {entry}")
+    return re.compile(entry[1:-1])
+
+
+def findings(texts):
+    found = []
+    try:
+        config = json.loads(texts["config"])
+    except ValueError as exc:
+        return [f"renovate.json is not JSON: {exc}"]
+    if config.get("enabledManagers") != ["custom.regex"]:
+        found.append(f"enabledManagers is {config.get('enabledManagers')}, only custom.regex may run (the rest is Dependabot)")
+    managers = config.get("customManagers", [])
+
+    def manager_for(path):
+        return [m for m in managers if any(file_pattern(p).search(path) for p in m.get("managerFilePatterns", []))]
+
+    # ---- the Samba pin
+    dockerfile = texts["dockerfile"]
+    pins = re.findall(r"^ARG SAMBA_VERSION=(\S+)$", dockerfile, re.M)
+    if len(pins) < 1:
+        found.append("deploy/samba/Dockerfile has no ARG SAMBA_VERSION")
+    if len(set(pins)) > 1:
+        found.append(f"the stages pin different Samba versions: {sorted(set(pins))}")
+    samba = manager_for(FILES["dockerfile"])
+    if len(samba) != 1:
+        found.append(f"{len(samba)} managers read deploy/samba/Dockerfile (need exactly one)")
+    else:
+        m = samba[0]
+        hits = [h.group("currentValue") for s in m.get("matchStrings", []) for h in js_regex(s).finditer(dockerfile)]
+        if hits != pins:
+            found.append(f"the manager reads {hits}, the Dockerfile pins {pins}")
+        if m.get("datasourceTemplate") != "repology" or m.get("versioningTemplate") != "deb":
+            found.append("the Samba manager must use datasource repology and versioning deb (datasource deb reads only "
+                         "Packages.gz, backports has only Packages.xz)")
+        release = re.search(r"debian trixie-backports main", dockerfile)
+        if not release or m.get("depNameTemplate") != "debian_13_backports/samba":
+            found.append(f"depName {m.get('depNameTemplate')} does not match the trixie-backports source of the Dockerfile")
+    installs = 0
+    for block in re.findall(r"apt-get install(.*?)&&", dockerfile, re.S):
+        for token in block.replace("\\\n", " ").split():
+            if token.startswith("-") or token == "trixie-backports":
+                continue
+            installs += 1
+            if not (token.startswith('"') and token.endswith('=${SAMBA_VERSION}"')):
+                found.append(f"apt package {token} is not pinned as \"name=${{SAMBA_VERSION}}\": nothing watches it")
+    if not installs:
+        found.append("no apt package installed in the Dockerfile")
+
+    # ---- the workflow
+    workflow = texts["workflow"]
+    if not re.search(r'^\s+- cron: "\d+ \d+ \* \* \*"\s*$', workflow, re.M):
+        found.append("renovate.yml does not run daily (cron with * * * in the day fields)")
+    if "runs-on: ubuntu-latest" not in workflow or "self-hosted" in re.sub(r"#.*", "", workflow):
+        found.append("renovate.yml must run on ubuntu-latest (public repository)")
+    image = re.search(r"RENOVATE_IMAGE: (ghcr\.io/renovatebot/renovate):([^@\s]+)@(sha256:[0-9a-f]{64})", workflow)
+    if not image:
+        found.append("RENOVATE_IMAGE is not pinned by tag and digest")
+    else:
+        own = manager_for(FILES["workflow"])
+        if len(own) != 1 or not any(js_regex(s).search(workflow) for s in own[0].get("matchStrings", [])):
+            found.append("no manager reads RENOVATE_IMAGE: Renovate would not move itself")
+    app = re.search(r"actions/create-github-app-token@([0-9a-f]{40})", workflow)
+    mirror = re.search(r"actions/create-github-app-token@([0-9a-f]{40})", texts["mirror"])
+    if not app or not mirror or app.group(1) != mirror.group(1):
+        found.append("create-github-app-token differs from the pin of the kit mirror (tests/_kit/vorlage_actions.yml)")
+    for needed in ("permission-issues: write", "permission-checks: read", "permission-statuses: read"):
+        if needed not in workflow:
+            found.append(f"the app token lacks `{needed}` (Renovate reads issues; without checks it cannot see the CI)")
+    return found
+
+
+def mutations(texts):
+    """(label, changed texts): each must make findings() report something."""
+    def with_(key, old, new, count=1):
+        assert old in texts[key], f"mutation anchor missing in {key}: {old!r}"
+        return {**texts, key: texts[key].replace(old, new, count)}
+
+    config = texts["config"]
+    yield "pattern no longer matches the ARG line", with_("config", r"\\nARG SAMBA_VERSION=", r"\\nARG SAMBA_VER=")
+    yield "pattern stops matching a trailing stage", with_("config", r'(?<currentValue>\\S+)\\n"', r'(?<currentValue>\\S+)\\n\\n"')
+    yield "a stage pins its own version", with_("dockerfile", "ARG SAMBA_VERSION=", "ARG SAMBA_VERSION=2:0.0.0\nARG SAMBA_VERSION=", 2)
+    yield "an apt package with a fixed version", with_("dockerfile", '"winbind=${SAMBA_VERSION}"', '"winbind=2:4.24.8+dfsg-1~bpo13+1"')
+    yield "a Samba package without a version", with_("dockerfile", '"smbclient=${SAMBA_VERSION}"', "smbclient")
+    yield "datasource deb instead of repology", with_("config", '"repology"', '"deb"')
+    yield "wrong release in the depName", with_("config", "debian_13_backports/samba", "debian_12_backports/samba", -1)
+    yield "Renovate runs for more than the regex manager", with_("config", '"custom.regex"', '"custom.regex", "dockerfile"')
+    yield "no daily cron", with_("workflow", '"17 3 * * *"', '"17 3 * * 1"')
+    yield "self-hosted runner", with_("workflow", "runs-on: ubuntu-latest", "runs-on: self-hosted")
+    yield "image without digest", with_("workflow", re.search(r"@sha256:[0-9a-f]{64}", texts["workflow"]).group(0), "")
+    yield "image pattern of the manager broken", with_("config", "RENOVATE_IMAGE: ", "RENOVATE_ABBILD: ")
+    yield "app token action pin differs from the kit", with_("workflow", "create-github-app-token@f418cff", "create-github-app-token@0000000")
+    yield "token without checks", with_("workflow", "permission-checks: read", "permission-contents: read")
+    yield "config is not JSON", {**texts, "config": config + ","}
+
+
+def main():
+    texts = {k: (ROOT / v).read_text(encoding="utf-8") for k, v in FILES.items()}
+    base = findings(texts)
+    for line in base:
+        print(f"  FAIL  {line}")
+    if base:
+        return 1
+    print("  ok    the manager reads every Samba pin; workflow daily, image pinned, token pin = kit")
+    if "--without-mutation" in sys.argv:
+        return 0
+    bad = 0
+    for label, changed in mutations(texts):
+        if findings(changed):
+            print(f"  ok    mutation red: {label}")
+        else:
+            bad += 1
+            print(f"  FAIL  mutation stays green: {label}")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

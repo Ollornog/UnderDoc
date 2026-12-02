@@ -104,7 +104,8 @@ updates:
     commit-message:
       prefix: "deps"
   # The Samba companion (deploy/samba/Dockerfile, ADR-30). scripts/check-samba.sh in the CI accepts it against real
-  # Samba. The Samba package itself is pinned by version in the Dockerfile and moved by hand with its base.
+  # Samba. The Samba package itself is pinned by version in the Dockerfile; Dependabot cannot read apt pins, so
+  # Renovate (.github/renovate.json, daily) moves it.
   - package-ecosystem: docker
     directory: /deploy/samba
     cooldown:
