@@ -42,6 +42,9 @@ step "Renovate moves the Samba pin (tests/test_renovate.py, with mutations)"
 step "Shell scripts: no grep -q behind a pipe under pipefail (tests/test_scripts.py, with mutations)"
 "$PY" tests/test_scripts.py || fail "shell scripts"
 
+step "LibreOffice image of T-1 has an acceptance (tests/test_t1_image.py, with mutations)"
+"$PY" tests/test_t1_image.py || fail "LibreOffice image (T-1)"
+
 if command -v shellcheck >/dev/null; then
     step "shellcheck"
     shellcheck scripts/*.sh || fail "shellcheck"

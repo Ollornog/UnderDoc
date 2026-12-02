@@ -255,4 +255,7 @@ password of the domain.
   app passwords; a UID that passes from one account to another is not reached by the first one's domain account.
 - `scripts/t1-libreoffice.sh` (by hand, it mounts a share inside a container): LibreOffice saves over a real share while
   smbd's audit records every operation; the recordings in `internal/share/testdata/t1` are replayed by
-  `TestRecordedSaves` in every run (T-1).
+  `TestRecordedSaves` in every run (T-1). Its image (`scripts/t1/Dockerfile.libreoffice`) has an acceptance of its own,
+  `scripts/check-t1-image.sh` (step "LibreOffice image (T-1)" of the CI): it builds the image and runs LibreOffice in it
+  (version, python3-uno, the SMB client, a table to xlsx, a text to docx) whenever `scripts/t1` changes, and every night, so
+  Dependabot may move the base and the pin that Debian backports drop is seen.

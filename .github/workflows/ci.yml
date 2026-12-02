@@ -57,6 +57,14 @@ jobs:
       # The working copy against real Samba (ADR-30): two companions, built from deploy/samba/Dockerfile.
       - name: Samba
         run: scripts/check-samba.sh
+      # The LibreOffice image of the T-1 measurement (scripts/t1/Dockerfile.libreoffice): the acceptance for the Dependabot
+      # entry of scripts/t1, so a base update merges on a green CI. A step with its own detection, not a path-filtered
+      # workflow: a required check that never starts blocks for good. Unchanged scripts/t1 against the base: green at once,
+      # nothing built. Nightly and by hand: always built (a pin that Debian backports dropped shows the next night).
+      - name: LibreOffice image (T-1)
+        env:
+          T1_IMAGE_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || (github.event_name == 'push' && github.event.before) || '' }}
+        run: scripts/check-t1-image.sh
       # The services of deploy/compose.yml from the file itself: Meilisearch upgrades a database of the version before,
       # Gotenberg converts a spreadsheet. The acceptance test for updates of these images.
       - name: Services
