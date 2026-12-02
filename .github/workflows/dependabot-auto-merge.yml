@@ -356,9 +356,9 @@ jobs:
           # Ökosysteme, die die Pflicht-Checks dieses Repos abnehmen (Branch `dependabot/<ökosystem>/…`).
           # Je Ökosystem gehört hierher, WELCHER Job es abnimmt: ci.yml/check.sh nimmt Go (go_modules), den Editor (npm_and_yarn:
           # build-js.sh baut aus dem Lockfile, Node-Tests und Browser-Tests) und die Dienste von deploy/compose.yml (docker_compose: check-services.sh, Schritt "Services" im Pflicht-Check "Tests and hygiene") ab.
-          # `docker` (Basis-Abbilder des Dockerfile) fehlt mit Absicht: check-image.sh bleibt grün mit `FROM scratch` und mit einer Basis
-          # der falschen Architektur (Mutation 2026-11-28), nimmt also das Basis-Abbild nicht ab — die PRs bleiben zur Handprüfung offen.
-          AUTO_OEKO: "github_actions go_modules npm_and_yarn docker_compose"
+          # `docker` (Basis-Abbilder: Dockerfile, deploy/samba, scripts/t1): check-image.sh nimmt das Basis-Abbild des laufenden Containers ab (Prozess 65532, Zonendaten Europe/Berlin,
+          # CA-Bündel; seit 2026-12-02, vorher fehlte `docker` hier), check-samba.sh das des Samba-Begleiters. scripts/t1 (LibreOffice, von Hand gefahren) hat keine Abnahme.
+          AUTO_OEKO: "github_actions go_modules npm_and_yarn docker_compose docker"
           # Die Workflows, deren Jobs die Abnahme sind. Jeder läuft auf `pull_request` ohne Pfadfilter.
           PFLICHT_WORKFLOWS: "ci.yml audit.yml"
           # Accepted after the merge (2026-11-14): the image actions run only in image.yml on main. Its follow-up run

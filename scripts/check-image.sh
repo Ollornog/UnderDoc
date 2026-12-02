@@ -64,10 +64,20 @@ for f in frame.js LICENSES.txt; do
     curl -fsS -o /dev/null "${gate[@]}" "$base/assets/app/mermaid/$f" || fail "mermaid/$f is not in the image"
 done
 
+# Baseline of the base image (acceptance of its updates by Dependabot): the container is read out from outside, it has
+# no shell. The program loads Europe/Berlin from the system (internal/db: time.LoadLocation, no time/tzdata embedded)
+# and runs as 65532 only.
+uids="$(docker top "$name" -eo pid,uid | tail -n +2 | awk '{print $2}' | tr -d ' ' | sort -u | tr '\n' ' ')"
+[[ "$uids" == '65532 ' ]] || fail "the process does not run as 65532 only (uids: ${uids:-none})"
+zone="$(docker cp "$name":/usr/share/zoneinfo/Europe/Berlin - 2>/dev/null | head -c 600 | tr -d '\0')" || true
+[[ "$zone" == *TZif* ]] || fail "the base image has no time zone data for Europe/Berlin (LoadLocation would fail)"
+roots="$(docker cp "$name":/etc/ssl/certs/ca-certificates.crt - 2>/dev/null | head -c 20000 | tr -d '\0')" || true
+[[ "$roots" == *'BEGIN CERTIFICATE'* ]] || fail "the base image has no CA certificates"
+
 printf -- '---\nid: first\n---\n# Second, longer version\n' >"$notes/page.md"
 for _ in $(seq 1 40); do
     if doc="$(curl -fsS "${gate[@]}" "$base/api/doc/first")" && [[ "$doc" == *'Second, longer version'* ]]; then
-        echo "✓ image: healthy, read-only, closed without the gate, serves the workspace and pages and notices changes"
+        echo "✓ image: healthy, read-only, closed without the gate, serves the workspace and pages and notices changes, process 65532, Berlin zone data, CA bundle"
         exit 0
     fi
     sleep 0.25
