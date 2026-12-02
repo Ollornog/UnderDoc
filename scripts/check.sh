@@ -36,6 +36,9 @@ step "Unused dependencies (kit, scripts/_abhaengigkeiten.py)"
 step "Repository hygiene (kit)"
 "$PY" tests/test_repo.py || fail "repository hygiene"
 
+step "Renovate moves the Samba pin (tests/test_renovate.py, with mutations)"
+"$PY" tests/test_renovate.py || fail "Renovate configuration"
+
 if command -v shellcheck >/dev/null; then
     step "shellcheck"
     shellcheck scripts/*.sh || fail "shellcheck"

@@ -177,6 +177,8 @@ The image is built from [`deploy/samba/Dockerfile`](../deploy/samba/Dockerfile):
 backports, the newest series a stable distribution carries, winbindd for a domain, and the helper `underdoc-samba`. An example is
 [`deploy/samba/compose.yml`](../deploy/samba/compose.yml).
 
+Debian backports keep only the newest version of a package, so the pin `ARG SAMBA_VERSION` of the Dockerfile breaks the day Debian moves on. The workflow `renovate.yml` runs daily and raises it (`.github/renovate.json`; the CI builds the companion against real Samba, so a green check accepts the update); `tests/test_renovate.py` keeps that wiring honest.
+
 | Setting of the companion | Meaning | Default |
 |---|---|---|
 | `UNDERDOC_UID`, `UNDERDOC_GID` | The UID and GID UnderDoc runs as: the only peer of the socket, and the owner of every path | `65532` |

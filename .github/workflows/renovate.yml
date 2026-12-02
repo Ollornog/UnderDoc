@@ -1,0 +1,76 @@
+name: renovate
+
+# Renovate, run by this workflow, for the one thing Dependabot cannot read: the Debian package pin of the Samba companion
+# (config and reasons: .github/renovate.json). Daily, because Debian backports drop the old version the day a new one
+# lands (two red nightly-repeat runs, 2026-11-30 and 2026-12-01).
+#
+# `docker run` and no renovatebot/github-action: the action only starts this image; here it is pinned by tag AND digest,
+# and Renovate moves it itself (group renovate, Mondays).
+#
+# TOKEN: the short-lived token of the auto-merge app (secret AUTOMERGE_APP_KEY, variable AUTOMERGE_APP_CLIENT_ID), the
+# same as dependabot-auto-merge.yml. A pull request opened with the workflow token would start no CI ("events triggered by
+# the GITHUB_TOKEN will not create a new workflow run"). Issues: Renovate reads them at the start. Checks and statuses
+# (read): the state of the CI for its automerge.
+#
+# AUTOMERGE: Renovate merges by itself once `ci` is green for the head. The trigger workflow_run (end of `ci` on a
+# renovate/ branch) lets that happen at once instead of at the next daily run. The auto-merge workflow takes no renovate/
+# branch (only dependabot/).
+#
+# No checkout, no pull request code: Renovate clones the default branch itself through the API.
+"on":  # zizmor: ignore[dangerous-triggers] -- no checkout, no PR code; only renovate/* branches of this repository
+  # GitHub cron is UTC: 03:17 UTC is 04:17 or 05:17 in Berlin.
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["ci"]
+    types: [completed]
+
+permissions: {}
+
+# One run at a time: Renovate must not push branches twice at once.
+concurrency:
+  group: renovate
+  cancel-in-progress: false
+
+jobs:
+  renovate:
+    if: >
+      github.event_name != 'workflow_run' || (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        startsWith(github.event.workflow_run.head_branch, 'renovate/'))
+    runs-on: ubuntu-latest   # public repository, so never self-hosted
+    timeout-minutes: 30
+    permissions: {}
+    env:
+      RENOVATE_IMAGE: ghcr.io/renovatebot/renovate:45.3.2@sha256:d0358088501c7665688673c8932474b02517941703a16e970e8b4fcf235299cb
+    steps:
+      - name: Get the app token (this repository only, only these rights)
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ vars.AUTOMERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AUTOMERGE_APP_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+          permission-issues: write
+          permission-checks: read
+          permission-statuses: read
+      - name: Renovate
+        env:
+          RENOVATE_TOKEN: ${{ steps.app.outputs.token }}
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+        # The token goes into the container by name (-e RENOVATE_TOKEN), never as a value on the command line.
+        # platformCommit: commits through the API, so they belong to the app and GitHub signs them.
+        run: |
+          docker run --rm \
+            -e RENOVATE_TOKEN -e RENOVATE_REPOSITORIES \
+            -e RENOVATE_PLATFORM=github \
+            -e RENOVATE_ONBOARDING=false \
+            -e RENOVATE_REQUIRE_CONFIG=required \
+            -e RENOVATE_PLATFORM_COMMIT=enabled \
+            -e "RENOVATE_GIT_AUTHOR=ollornog-auto-merge[bot] <341139441+ollornog-auto-merge[bot]@users.noreply.github.com>" \
+            -e LOG_LEVEL=info \
+            "$RENOVATE_IMAGE"

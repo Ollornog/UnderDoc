@@ -1,0 +1,68 @@
+{
+  "description": [
+    "Renovate moves only what Dependabot cannot read: the Debian package pin of the Samba companion (ARG SAMBA_VERSION in",
+    "deploy/samba/Dockerfile, three stages, one value) and its own image in .github/workflows/renovate.yml. Everything else",
+    "stays with Dependabot (.github/dependabot.yml). Why: Debian backports carry only the newest version of a package and",
+    "drop the old one the day a new one lands, so a pinned version breaks the build without warning (4.24.5 -> 4.24.7 ->",
+    "4.24.8; nightly-repeat went red twice, 2026-11-30 and 2026-12-01). The workflow runs daily; scripts/check-samba.sh in",
+    "the CI builds the companion against real Samba, so a green check is the acceptance and Renovate merges by itself.",
+    "Datasource repology (debian_13_backports/samba), versioning deb: the datasource deb reads only Packages.gz, but",
+    "trixie-backports publishes only Packages.xz. No minimumReleaseAge: repology names no release date, and the old",
+    "version is gone at once, so waiting would only keep the build red.",
+    "Proof: tests/check_renovate.py (patterns hit every pin, mutations turn it red)."
+  ],
+  "enabledManagers": [
+    "custom.regex"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Samba of the companion: 'ARG SAMBA_VERSION=<epoch:version>' (samba, winbind, smbclient, samba-ad-dc all take this one version).",
+      "managerFilePatterns": [
+        "/^deploy/samba/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "\\nARG SAMBA_VERSION=(?<currentValue>\\S+)\\n"
+      ],
+      "depNameTemplate": "debian_13_backports/samba",
+      "datasourceTemplate": "repology",
+      "versioningTemplate": "deb"
+    },
+    {
+      "customType": "regex",
+      "description": "The Renovate image of the workflow (tag and digest): Renovate moves itself.",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/renovate\\.yml$/"
+      ],
+      "matchStrings": [
+        "RENOVATE_IMAGE: (?<depName>ghcr\\.io/renovatebot/renovate):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[0-9a-f]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "dependencyDashboard": false,
+  "prHourlyLimit": 0,
+  "prConcurrentLimit": 3,
+  "labels": [
+    "dependencies"
+  ],
+  "commitMessagePrefix": "deps:",
+  "automerge": true,
+  "automergeType": "pr",
+  "platformAutomerge": false,
+  "packageRules": [
+    {
+      "description": "The image of Renovate itself: ghcr names Renovate no date, so the date check is optional here.",
+      "matchFileNames": [
+        ".github/workflows/renovate.yml"
+      ],
+      "groupName": "renovate",
+      "groupSlug": "renovate",
+      "minimumReleaseAge": "3 days",
+      "minimumReleaseAgeBehaviour": "timestamp-optional",
+      "schedule": [
+        "* * * * 1"
+      ]
+    }
+  ]
+}
