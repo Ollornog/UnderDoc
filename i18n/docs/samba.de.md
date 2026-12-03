@@ -276,4 +276,8 @@ an; anderswo ist der Benutzername `<DOMÄNE>\<benutzername>` mit dem Passwort de
   an ein anderes übergeht, erreicht das Domänenkonto des ersten nicht.
 - `scripts/t1-libreoffice.sh` (von Hand, es bindet eine Freigabe in einem Container ein): LibreOffice speichert über eine
   echte Freigabe, während das Protokoll von smbd jeden Vorgang aufzeichnet; die Aufnahmen in
-  `internal/share/testdata/t1` spielt `TestRecordedSaves` in jedem Lauf ab (T-1).
+  `internal/share/testdata/t1` spielt `TestRecordedSaves` in jedem Lauf ab (T-1). Das Abbild
+  (`scripts/t1/Dockerfile.libreoffice`) hat eine eigene Abnahme, `scripts/check-t1-image.sh` (Schritt „LibreOffice image
+  (T-1)“ der CI): Sie baut das Abbild und startet LibreOffice darin (Version, python3-uno, SMB-Client, eine Tabelle nach
+  xlsx, ein Text nach docx), sobald sich `scripts/t1` ändert, und jede Nacht; so darf Dependabot die Basis bewegen, und
+  die Version, die Debian-Backports verwerfen, fällt auf.

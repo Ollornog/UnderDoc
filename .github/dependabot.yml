@@ -114,7 +114,9 @@ updates:
       interval: weekly
     commit-message:
       prefix: "deps"
-  # LibreOffice for the measurement of T-1 (scripts/t1/Dockerfile.libreoffice): run by hand, nothing in the CI starts it.
+  # LibreOffice for the measurement of T-1 (scripts/t1/Dockerfile.libreoffice): the measurement is run by hand, but
+  # scripts/check-t1-image.sh (step "LibreOffice image (T-1)" of ci.yml) builds the image and runs LibreOffice in it
+  # whenever scripts/t1 changes, so a green check is the acceptance and the auto-merge takes the base update.
   - package-ecosystem: docker
     directory: /scripts/t1
     cooldown:
