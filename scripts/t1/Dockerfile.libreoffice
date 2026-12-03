@@ -2,7 +2,7 @@
 # share of the Samba companion and opens, changes and saves a file there as a person would. Only for that measurement;
 # never part of UnderDoc. LibreOffice comes from Debian 13 backports, the newest stable series a stable distribution
 # carries; base and packages are pinned.
-FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 ARG LO_VERSION=4:26.8.3.1-3~bpo13+1
 RUN echo 'deb http://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/backports.list && \
     apt-get update && \
