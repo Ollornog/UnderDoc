@@ -8,6 +8,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- **A nightly-repeat pass no longer displaces the push run of `ci.yml` on main.** nightly-repeat calls `ci.yml` as a reusable workflow, where `github.ref` is the caller's ref too, so both shared the group `ci-refs/heads/main`. GitHub keeps one pending run per group even with `cancel-in-progress: false`, and the second pass replaced the waiting push run, which ended `cancelled` without a job (UnderDoc, 2026-11-26). The group now starts with `github.workflow`, so the nightly passes and the push run wait in separate groups. The repokit check (`wiederholung.warnungen`) no longer warns; with the old group it warns again.
+
 - The LibreOffice pin of the T-1 measurement image no longer ages: a second Renovate regex manager (`.github/renovate.json`) raises `ARG LO_VERSION` of `scripts/t1/Dockerfile.libreoffice` daily (repology `debian_13_backports/libreoffice`, versioning deb), the same way as the Samba pin, because Debian backports drop the old version the day a new one lands and the nightly T-1 acceptance would break. `scripts/check-t1-image.sh` in the PR CI accepts the update. `tests/test_renovate.py` covers the pattern and the file, 5 more mutations turn it red; a Renovate dry run on an old pin proposes the current version.
 
 ### Security
