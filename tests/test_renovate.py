@@ -27,6 +27,7 @@ FILES = {
     "config": ".github/renovate.json",
     "workflow": ".github/workflows/renovate.yml",
     "dockerfile": "deploy/samba/Dockerfile",
+    "lo": "scripts/t1/Dockerfile.libreoffice",
     "mirror": "tests/_kit/vorlage_actions.yml",
 }
 
@@ -87,6 +88,29 @@ def findings(texts):
     if not installs:
         found.append("no apt package installed in the Dockerfile")
 
+    # ---- the LibreOffice pin of the T-1 image (same backports problem)
+    lo = texts["lo"]
+    lo_pins = re.findall(r"^ARG LO_VERSION=(\S+)$", lo, re.M)
+    if len(lo_pins) != 1:
+        found.append(f"{FILES['lo']} needs exactly one ARG LO_VERSION, has {len(lo_pins)}")
+    lo_managers = manager_for(FILES["lo"])
+    if len(lo_managers) != 1:
+        found.append(f"{len(lo_managers)} managers read {FILES['lo']} (need exactly one)")
+    else:
+        m = lo_managers[0]
+        hits = [h.group("currentValue") for s in m.get("matchStrings", []) for h in js_regex(s).finditer(lo)]
+        if hits != lo_pins:
+            found.append(f"the LibreOffice manager reads {hits}, the Dockerfile pins {lo_pins}")
+        if m.get("datasourceTemplate") != "repology" or m.get("versioningTemplate") != "deb":
+            found.append("the LibreOffice manager must use datasource repology and versioning deb")
+        if not re.search(r"debian trixie-backports main", lo) or m.get("depNameTemplate") != "debian_13_backports/libreoffice":
+            found.append(f"depName {m.get('depNameTemplate')} does not match the trixie-backports source of {FILES['lo']}")
+    for token in re.findall(r'"((?:libreoffice|python3-uno)[^"]*)"', lo):
+        if not token.endswith("=${LO_VERSION}"):
+            found.append(f"LibreOffice package {token} is not pinned as name=${{LO_VERSION}}: nothing watches it")
+    if not re.search(r'"libreoffice-writer-nogui=\$\{LO_VERSION\}"', lo):
+        found.append("the T-1 image does not install libreoffice-writer-nogui=${LO_VERSION}")
+
     # ---- the workflow
     workflow = texts["workflow"]
     if not re.search(r'^\s+- cron: "\d+ \d+ \* \* \*"\s*$', workflow, re.M):
@@ -125,6 +149,11 @@ def mutations(texts):
     yield "datasource deb instead of repology", with_("config", '"repology"', '"deb"')
     yield "wrong release in the depName", with_("config", "debian_13_backports/samba", "debian_12_backports/samba", -1)
     yield "Renovate runs for more than the regex manager", with_("config", '"custom.regex"', '"custom.regex", "dockerfile"')
+    yield "LibreOffice pattern no longer matches the ARG line", with_("config", r"\\nARG LO_VERSION=", r"\\nARG LO_VER=")
+    yield "LibreOffice manager reads the wrong file", with_("config", r"Dockerfile\\.libreoffice", r"Dockerfile\\.office")
+    yield "LibreOffice datasource deb instead of repology", with_("config", '"debian_13_backports/libreoffice",\n      "datasourceTemplate": "repology"', '"debian_13_backports/libreoffice",\n      "datasourceTemplate": "deb"')
+    yield "wrong release for LibreOffice", with_("config", "debian_13_backports/libreoffice", "debian_12_backports/libreoffice")
+    yield "a LibreOffice package with a fixed version", with_("lo", '"python3-uno=${LO_VERSION}"', '"python3-uno=4:25.2.3-2"')
     yield "no daily cron", with_("workflow", '"17 3 * * *"', '"17 3 * * 1"')
     yield "self-hosted runner", with_("workflow", "runs-on: ubuntu-latest", "runs-on: self-hosted")
     yield "image without digest", with_("workflow", re.search(r"@sha256:[0-9a-f]{64}", texts["workflow"]).group(0), "")
