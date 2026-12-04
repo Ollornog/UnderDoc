@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Fixed
+
+- The LibreOffice pin of the T-1 measurement image no longer ages: a second Renovate regex manager (`.github/renovate.json`) raises `ARG LO_VERSION` of `scripts/t1/Dockerfile.libreoffice` daily (repology `debian_13_backports/libreoffice`, versioning deb), the same way as the Samba pin, because Debian backports drop the old version the day a new one lands and the nightly T-1 acceptance would break. `scripts/check-t1-image.sh` in the PR CI accepts the update. `tests/test_renovate.py` covers the pattern and the file, 5 more mutations turn it red; a Renovate dry run on an old pin proposes the current version.
+
 ### Security
 
 - **A UID outside 0..2^32-2 gets no ACL entry** (CodeQL `go/incorrect-integer-conversion`, #4). `samba.ACL` narrowed an `int` to `uint32` without a range check, so a UID such as 2^32+1000 would have wrapped onto another user. Out-of-range UIDs are skipped; a test with the borders covers it.
