@@ -7,7 +7,8 @@
 //
 //	go test -tags browser ./internal/browsertest/
 //
-// BROWSER_SHOTS=<folder> also saves a picture of every page.
+// BROWSER_SHOTS=<folder> also saves a picture of every page. A failed test logs a trail (address, text and markup of the
+// workspace, console errors, requests on their way); BROWSER_FAILURES=<folder> adds a picture of the page at that moment.
 package browsertest
 
 import (
@@ -179,6 +180,13 @@ func start(t *testing.T) *browser {
 
 func (b *browser) call(method string, params, result any) {
 	b.t.Helper()
+	if err := b.request(method, params, result, 30*time.Second); err != nil {
+		b.t.Fatal(err)
+	}
+}
+
+// request is call that returns its error instead of failing the test, for the trail of a test that has failed already.
+func (b *browser) request(method string, params, result any, patience time.Duration) error {
 	b.mu.Lock()
 	b.next++
 	id := b.next
@@ -192,20 +200,72 @@ func (b *browser) call(method string, params, result any) {
 	}
 	encoded, _ := json.Marshal(m)
 	if _, err := b.out.Write(append(encoded, 0)); err != nil {
-		b.t.Fatalf("%s: %v; %s", method, err, b.why())
+		return fmt.Errorf("%s: %v; %s", method, err, b.why())
 	}
 	select {
 	case r := <-answer:
 		if r.Error != nil {
-			b.t.Fatalf("%s: %s", method, r.Error.Message)
+			return fmt.Errorf("%s: %s", method, r.Error.Message)
 		}
 		if result != nil {
 			if err := json.Unmarshal(r.Result, result); err != nil {
-				b.t.Fatalf("%s: %v", method, err)
+				return fmt.Errorf("%s: %v", method, err)
 			}
 		}
-	case <-time.After(30 * time.Second):
-		b.t.Fatalf("%s: no answer; %s", method, b.why())
+	case <-time.After(patience):
+		return fmt.Errorf("%s: no answer; %s", method, b.why())
+	}
+	return nil
+}
+
+// trailScript keeps the last console errors and warnings of the page and its uncaught errors, so a failed test can say
+// what the page complained about (window.trail).
+const trailScript = `(() => { const keep = (line) => { const t = window.trail || (window.trail = []); t.push(Math.round(performance.now()) + 'ms ' + line); if (t.length > 50) t.shift(); };
+	for (const level of ['error', 'warn']) { const f = console[level]; console[level] = function () { keep(level + ': ' + [...arguments].map(String).join(' ')); return f.apply(this, arguments); }; }
+	addEventListener('error', (e) => keep('uncaught: ' + (e.message || (e.target && (e.target.src || e.target.href)) || e.type)), true);
+	addEventListener('unhandledrejection', (e) => keep('unhandled rejection: ' + String(e.reason))); })()`
+
+// trail writes down, once a test has failed, where the page stood: its address, the start of the workspace's text and
+// markup, the page's console trail and the requests on their way; with BROWSER_FAILURES=<folder> also a picture of the
+// page (the CI keeps that folder as an artifact). A failing check names its symptom, the trail shows the state around it
+// (Register 2026-11-19 and 2026-11-22: two failures that never came again and left only their one line).
+func (b *browser) trail() {
+	if !b.t.Failed() {
+		return
+	}
+	var result struct {
+		Result struct{ Value string }
+	}
+	script := `(() => { const root = document.querySelector('#root'); return 'address: ' + location.pathname + location.search +
+		'\nrequests on their way: ' + window.inflight + '\ntext: ' + (root ? root.innerText.replace(/\s+/g, ' ').slice(0, 1500) : '-') +
+		'\nmarkup: ' + (root ? root.outerHTML.slice(0, 4000) : document.documentElement.outerHTML.slice(0, 4000)) +
+		'\nconsole: ' + ((window.trail || []).join('\n  ') || '-'); })()`
+	if err := b.request("Runtime.evaluate", map[string]any{"expression": script, "returnByValue": true}, &result, 5*time.Second); err != nil {
+		b.t.Logf("trail of the failed test: the page did not answer: %v", err)
+		return
+	}
+	b.t.Logf("trail of the failed test:\n%s", result.Result.Value)
+	folder := os.Getenv("BROWSER_FAILURES")
+	if folder == "" {
+		return
+	}
+	var shot struct{ Data string }
+	if err := b.request("Page.captureScreenshot", map[string]any{"format": "png"}, &shot, 10*time.Second); err != nil {
+		b.t.Logf("trail: no picture: %v", err)
+		return
+	}
+	picture, err := base64.StdEncoding.DecodeString(shot.Data)
+	if err == nil {
+		name := strings.NewReplacer("/", "_", " ", "_").Replace(b.t.Name()) + "-" + strconv.FormatInt(time.Now().UnixNano(), 36) + ".png"
+		if err = os.MkdirAll(folder, 0o755); err == nil {
+			err = os.WriteFile(filepath.Join(folder, name), picture, 0o644)
+		}
+		if err == nil {
+			b.t.Logf("trail: picture %s", filepath.Join(folder, name))
+		}
+	}
+	if err != nil {
+		b.t.Logf("trail: no picture: %v", err)
 	}
 }
 
@@ -435,6 +495,9 @@ func setupWith(t *testing.T, options web.Options, extra map[string]string) (*bro
 	for _, domain := range []string{"Page.enable", "Network.enable", "Log.enable", "Runtime.enable"} {
 		b.call(domain, map[string]any{}, nil)
 	}
+	// Registered after start, so it runs before Chrome is stopped.
+	b.call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": trailScript}, nil)
+	t.Cleanup(b.trail)
 	// Without the cache every page loads its own assets, otherwise only the first would show an error.
 	b.call("Network.setCacheDisabled", map[string]any{"cacheDisabled": true}, nil)
 	// Every fetch of the page is counted while it runs, so a test can wait for the server to have answered (settled).
