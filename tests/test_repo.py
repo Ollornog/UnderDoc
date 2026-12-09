@@ -144,7 +144,7 @@ check("translations keep the shape of the original", hygiene.pruefe_uebersetzung
 coc = (ROOT / "CODE_OF_CONDUCT.md").read_text(encoding="utf-8")
 r.check("CODE_OF_CONDUCT.md stays pure", coc.startswith("# Contributor Covenant Code of Conduct")
         and not any(x in coc for x in ("<img", "<p align", "Deutsch", "+++")))
-r.check("CODE_OF_CONDUCT.md names the contact", "underdoc-github@ollornog.de" in coc)
+r.check("CODE_OF_CONDUCT.md names the contact", "mail@ollornog.de" in coc)
 
 # ---- No compiled programs. A `go build ./cmd/<name>` without -o in the root of a working tree writes the binary there,
 # and `git add -A` takes it along; a binary carries the paths of the machine that built it (2026-11-24: underdoc-samba
