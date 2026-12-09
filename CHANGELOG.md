@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added — CODEOWNERS
+
+- `.github/CODEOWNERS` names the maintainer as owner of every path. Repository rulesets (no deletion or force-push of the default branch, tags cannot be moved or deleted) are settings, not files.
+
 ### Fixed
 
 - **A nightly-repeat pass no longer displaces the push run of `ci.yml` on main.** nightly-repeat calls `ci.yml` as a reusable workflow, where `github.ref` is the caller's ref too, so both shared the group `ci-refs/heads/main`. GitHub keeps one pending run per group even with `cancel-in-progress: false`, and the second pass replaced the waiting push run, which ended `cancelled` without a job (UnderDoc, 2026-11-26). The group now starts with `github.workflow`, so the nightly passes and the push run wait in separate groups. The repokit check (`wiederholung.warnungen`) no longer warns; with the old group it warns again.
