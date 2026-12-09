@@ -191,7 +191,7 @@ Dokumente liegen nicht auf der Freigabe, ihre Passwörter also auch nicht ([secr
 
 ### Der Begleiter
 
-Das Abbild wird aus [`deploy/samba/Dockerfile`](../../deploy/samba/Dockerfile) gebaut: smbd von Samba 4.24 aus den
+Das Abbild wird aus [`deploy/samba/Dockerfile`](../../deploy/samba/Dockerfile) gebaut: smbd von Samba 4.25 aus den
 Debian-13-Backports, der neuesten Reihe, die eine stabile Distribution führt, winbindd für eine Domäne und der Helfer
 `underdoc-samba`. Ein Beispiel ist [`deploy/samba/compose.yml`](../../deploy/samba/compose.yml).
 

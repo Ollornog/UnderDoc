@@ -6,7 +6,7 @@
     ".github/workflows/renovate.yml. Everything else",
     "stays with Dependabot (.github/dependabot.yml). Why: Debian backports carry only the newest version of a package and",
     "drop the old one the day a new one lands, so a pinned version breaks the build without warning (4.24.5 -> 4.24.7 ->",
-    "4.24.8; nightly-repeat went red twice, 2026-11-30 and 2026-12-01). The workflow runs daily; scripts/check-samba.sh in",
+    "4.24.8 -> 4.25.2; nightly-repeat went red twice, 2026-11-30 and 2026-12-01). The workflow runs daily; scripts/check-samba.sh in",
     "the CI builds the companion against real Samba, so a green check is the acceptance and Renovate merges by itself.",
     "Datasource repology (debian_13_backports/samba), versioning deb: the datasource deb reads only Packages.gz, but",
     "trixie-backports publishes only Packages.xz. No minimumReleaseAge: repology names no release date, and the old",
