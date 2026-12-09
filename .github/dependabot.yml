@@ -3,15 +3,16 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     cooldown:
+      exclude: ["Ollornog/*"]
       default-days: 3
     schedule:
       interval: weekly
     commit-message:
       prefix: "ci"
-    # The pins of the auto-merge workflow belong to the kit and arrive with its sync.
-    ignore:
-      - dependency-name: "actions/create-github-app-token"
     groups:
+      # Ollornog/repokit-workflows: auto-merge, nightly gate and compare in one PR (kit 0.96.0).
+      repokit-workflows:
+        patterns: ["Ollornog/repokit-workflows/*"]
       minor:
         patterns: ["*"]
         update-types: ["patch", "minor"]
