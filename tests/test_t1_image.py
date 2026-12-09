@@ -2,7 +2,7 @@
 """The LibreOffice image of the T-1 measurement has an acceptance, so Dependabot may move its base.
 
 scripts/t1/Dockerfile.libreoffice is run by hand, but Dependabot watches it (docker, /scripts/t1) and `docker` is in
-AUTO_OEKO of the auto-merge, so a green CI merges its updates. That is only honest while a required check builds the
+auto_ecosystems of the auto-merge, so a green CI merges its updates. That is only honest while a required check builds the
 image and runs LibreOffice in it. Not a path-filtered workflow (a required check that never starts blocks for good):
 a step of the one job `Tests and hygiene` that decides itself (scripts/check-t1-image.sh, T1_IMAGE_BASE). What can decay
 without a run showing it, and is checked here:
@@ -11,7 +11,7 @@ without a run showing it, and is checked here:
   - ci.yml has the step, calls the script, hands over the base (a pull request: its base branch, a push: the commit
     before) and does not filter by path or `if:` (a skipped step is not a check);
   - the script exists, is executable, builds from the Dockerfile and runs soffice, python3-uno and mount.cifs in it;
-  - `docker` is in AUTO_OEKO of the auto-merge workflow.
+  - `docker` is in auto_ecosystems of the auto-merge workflow.
 
 Every run proves itself: one corruption in memory each, every one must turn the check red.
 
@@ -59,8 +59,8 @@ def findings(texts, executable=True):
     ):
         if not re.search(needed, script):
             found.append(f"scripts/check-t1-image.sh no longer {why}")
-    if not re.search(r'AUTO_OEKO: "[^"]*\bdocker\b[^"]*"', texts["merge"]):
-        found.append("`docker` is not in AUTO_OEKO of dependabot-auto-merge.yml")
+    if not re.search(r'auto_ecosystems: "[^"]*\bdocker\b[^"]*"', texts["merge"]):
+        found.append("`docker` is not in auto_ecosystems of dependabot-auto-merge.yml")
     return found
 
 
@@ -79,7 +79,7 @@ def mutations(texts):
     yield "script does not run LibreOffice", with_("script", "soffice --headless --version", "true")
     yield "script does not load uno", with_("script", "import uno", "import os")
     yield "script does not convert a text", with_("script", "--convert-to docx", "--convert-to txt")
-    yield "docker not in AUTO_OEKO", {**texts, "merge": re.sub(r'(AUTO_OEKO: "[^"]*)\bdocker\b', r"\1", texts["merge"])}
+    yield "docker not in auto_ecosystems", {**texts, "merge": re.sub(r'(auto_ecosystems: "[^"]*)\bdocker\b', r"\1", texts["merge"])}
 
 
 def main():

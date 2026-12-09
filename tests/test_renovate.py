@@ -28,7 +28,6 @@ FILES = {
     "workflow": ".github/workflows/renovate.yml",
     "dockerfile": "deploy/samba/Dockerfile",
     "lo": "scripts/t1/Dockerfile.libreoffice",
-    "mirror": "tests/_kit/vorlage_actions.yml",
 }
 
 
@@ -124,10 +123,10 @@ def findings(texts):
         own = manager_for(FILES["workflow"])
         if len(own) != 1 or not any(js_regex(s).search(workflow) for s in own[0].get("matchStrings", [])):
             found.append("no manager reads RENOVATE_IMAGE: Renovate would not move itself")
-    app = re.search(r"actions/create-github-app-token@([0-9a-f]{40})", workflow)
-    mirror = re.search(r"actions/create-github-app-token@([0-9a-f]{40})", texts["mirror"])
-    if not app or not mirror or app.group(1) != mirror.group(1):
-        found.append("create-github-app-token differs from the pin of the kit mirror (tests/_kit/vorlage_actions.yml)")
+    # Since kit 0.96.0 the repo owns this pin (no kit mirror any more); Dependabot raises it, so it must be a SHA pin
+    # with its version comment.
+    if not re.search(r"actions/create-github-app-token@[0-9a-f]{40}  # v\d+\.\d+\.\d+", workflow):
+        found.append("create-github-app-token is not pinned by commit SHA with its version comment")
     for needed in ("permission-issues: write", "permission-checks: read", "permission-statuses: read"):
         if needed not in workflow:
             found.append(f"the app token lacks `{needed}` (Renovate reads issues; without checks it cannot see the CI)")
@@ -158,7 +157,7 @@ def mutations(texts):
     yield "self-hosted runner", with_("workflow", "runs-on: ubuntu-latest", "runs-on: self-hosted")
     yield "image without digest", with_("workflow", re.search(r"@sha256:[0-9a-f]{64}", texts["workflow"]).group(0), "")
     yield "image pattern of the manager broken", with_("config", "RENOVATE_IMAGE: ", "RENOVATE_ABBILD: ")
-    yield "app token action pin differs from the kit", with_("workflow", "create-github-app-token@f418cff", "create-github-app-token@0000000")
+    yield "app token action pinned by tag", with_("workflow", re.search(r"create-github-app-token@[0-9a-f]{40}", texts["workflow"]).group(0), "create-github-app-token@v3")
     yield "token without checks", with_("workflow", "permission-checks: read", "permission-contents: read")
     yield "config is not JSON", {**texts, "config": config + ","}
 
