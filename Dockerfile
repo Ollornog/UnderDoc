@@ -4,7 +4,7 @@
 
 # The JavaScript of the web editor, the PDF preview, the text of images and the diagrams, built from the sources and their lockfiles (ADR-21, scripts/build-js.sh);
 # the bundles are not in the repository. --ignore-scripts: no install script of a package runs.
-FROM --platform=$BUILDPLATFORM node:26.13.1-alpine3.24@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS js
+FROM --platform=$BUILDPLATFORM node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS js
 WORKDIR /src
 COPY web ./web
 RUN for p in editor pdfjs tesseract mermaid; do \
