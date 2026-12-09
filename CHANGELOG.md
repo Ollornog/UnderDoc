@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Changed
+
+- Contact address is now mail@ollornog.de.
+
 ### Fixed
 
 - **The Samba companion builds again: Samba 4.25.2.** Debian moved trixie-backports from 4.24.8 to 4.25.2 on 2026-12-08 and dropped 4.24.8, so `apt-get install samba=2:4.24.8…` failed and every full CI run was red (`scripts/check-samba.sh`). `ARG SAMBA_VERSION` is now `2:4.25.2+dfsg-1~bpo13+1` in all three stages; the docs name 4.25. Renovate had not raised it yet: its daily run on 2026-12-08 found no newer version (repology lagged behind the archive); a dry run today proposes exactly this update.

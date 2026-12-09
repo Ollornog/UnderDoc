@@ -8,7 +8,7 @@
 Bitte melde Sicherheitsprobleme **vertraulich**, nicht als öffentliches Issue.
 
 - Bevorzugt: GitHubs [vertrauliche Schwachstellenmeldung](https://github.com/Ollornog/UnderDoc/security/advisories/new)
-- Alternativ per E-Mail: underdoc-github@ollornog.de
+- Alternativ per E-Mail: mail@ollornog.de
 
 Bitte nenne, was du getan hast, was du erwartet hast und was stattdessen passiert ist, dazu die geprüfte
 Version oder den Commit.
