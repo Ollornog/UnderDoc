@@ -3,8 +3,8 @@
 #
 #   docker build -f deploy/samba/Dockerfile -t underdoc-samba .
 #
-# Samba comes from Debian 13 backports: 4.24 is the newest series a stable distribution carries (4.25 is not packaged
-# there yet). The base image is pinned by digest and the package by version. Debian backports keep only the newest
+# Samba comes from Debian 13 backports: 4.25 is the newest series a stable distribution carries (since 2026-12-08;
+# 4.24 before). The base image is pinned by digest and the package by version. Debian backports keep only the newest
 # version of a package, so the pin breaks the day Debian moves on: Renovate (.github/renovate.json, daily) raises
 # SAMBA_VERSION, Dependabot the base digest.
 
@@ -20,7 +20,7 @@ ARG TARGETARCH
 RUN GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -ldflags "-s -w" -o /out/underdoc-samba ./cmd/underdoc-samba
 
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS samba
-ARG SAMBA_VERSION=2:4.24.8+dfsg-1~bpo13+1
+ARG SAMBA_VERSION=2:4.25.2+dfsg-1~bpo13+1
 # smbd, and winbindd for a companion that joins a domain (T-42); no AD DC, no printing, and no libnss-winbind: the users
 # of the system are only those of the files, so a domain account maps to a UID only through a user UnderDoc applied
 # (idmap_nss). The users and groups of the image are kept as a base the helper writes the Samba users after, into files
@@ -47,7 +47,7 @@ ENTRYPOINT ["/usr/local/bin/underdoc-samba"]
 
 # For the tests only: the same companion with smbclient, so a test can talk SMB to it from inside.
 FROM samba AS test
-ARG SAMBA_VERSION=2:4.24.8+dfsg-1~bpo13+1
+ARG SAMBA_VERSION=2:4.25.2+dfsg-1~bpo13+1
 RUN echo 'deb http://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/backports.list && \
     apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -t trixie-backports \
@@ -56,7 +56,7 @@ RUN echo 'deb http://deb.debian.org/debian trixie-backports main' > /etc/apt/sou
 
 # For the tests only: a domain controller of Samba with made-up accounts (scripts/check-samba.sh, T-42). Never shipped.
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS test-dc
-ARG SAMBA_VERSION=2:4.24.8+dfsg-1~bpo13+1
+ARG SAMBA_VERSION=2:4.25.2+dfsg-1~bpo13+1
 RUN echo 'deb http://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/backports.list && \
     apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -t trixie-backports \

@@ -173,7 +173,7 @@ their passwords ([secrets.md](secrets.md)).
 
 ### The companion
 
-The image is built from [`deploy/samba/Dockerfile`](../deploy/samba/Dockerfile): smbd of Samba 4.24 from Debian 13
+The image is built from [`deploy/samba/Dockerfile`](../deploy/samba/Dockerfile): smbd of Samba 4.25 from Debian 13
 backports, the newest series a stable distribution carries, winbindd for a domain, and the helper `underdoc-samba`. An example is
 [`deploy/samba/compose.yml`](../deploy/samba/compose.yml).
 
