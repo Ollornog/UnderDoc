@@ -6,15 +6,15 @@ toolchain go1.27.4
 
 require (
 	github.com/Ollornog/EightPerDay v0.0.0-20261120205811-50e51209e223
-	github.com/Ollornog/TinySesam/clients/go v0.36.1
+	github.com/Ollornog/TinySesam/clients/go v0.38.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/ledongthuc/pdf v0.0.0-20261020125853-5e46805f718e
-	github.com/modelcontextprotocol/go-sdk v1.9.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/yuin/goldmark v1.8.7
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/crypto v0.60.0
 	golang.org/x/image v0.48.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 )
 
 require (
