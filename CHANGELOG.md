@@ -20,6 +20,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Security
 
+- Go toolchain 1.27.4 → 1.27.5 (`go.mod`, `audit/go.mod`, build image `golang:1.27.5-alpine3.24` by digest): fixes GO-2026-7052 in `net/http/internal/http2`, which govulncheck reports as reachable from the web server.
 - **A UID outside 0..2^32-2 gets no ACL entry** (CodeQL `go/incorrect-integer-conversion`, #4). `samba.ACL` narrowed an `int` to `uint32` without a range check, so a UID such as 2^32+1000 would have wrapped onto another user. Out-of-range UIDs are skipped; a test with the borders covers it.
 
 - **A `data-href` opens only on the page's own origin** (CodeQL `js/xss-through-dom`, C22 #160). The vendored `c22.js` takes over C22's `safeHref` guard for the double click on an explorer row or merged cell: a `javascript:` or `data:` target, another site or a protocol-relative `//host` opens nothing. Only that part of C22 is taken over, not a full re-vendor.
