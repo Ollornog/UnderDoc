@@ -104,6 +104,9 @@ updates:
       interval: weekly
     commit-message:
       prefix: "deps"
+    # The golang image moves with the Go toolchain in one Renovate pull request (group go-toolchain, .github/renovate.json).
+    ignore:
+      - dependency-name: "golang"
   # The Samba companion (deploy/samba/Dockerfile, ADR-30). scripts/check-samba.sh in the CI accepts it against real
   # Samba. The Samba package itself is pinned by version in the Dockerfile; Dependabot cannot read apt pins, so
   # Renovate (.github/renovate.json, daily) moves it.
@@ -115,6 +118,9 @@ updates:
       interval: weekly
     commit-message:
       prefix: "deps"
+    # The golang image moves with the Go toolchain in one Renovate pull request (group go-toolchain, .github/renovate.json).
+    ignore:
+      - dependency-name: "golang"
   # LibreOffice for the measurement of T-1 (scripts/t1/Dockerfile.libreoffice): the measurement is run by hand, but
   # scripts/check-t1-image.sh (step "LibreOffice image (T-1)" of ci.yml) builds the image and runs LibreOffice in it
   # whenever scripts/t1 changes, so a green check is the acceptance and the auto-merge takes the base update.

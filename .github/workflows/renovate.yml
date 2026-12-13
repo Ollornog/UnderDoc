@@ -23,7 +23,7 @@ name: renovate
     - cron: "17 3 * * *"
   workflow_dispatch:
   workflow_run:
-    workflows: ["ci"]
+    workflows: ["ci", "audit"]
     types: [completed]
 
 permissions: {}
@@ -64,6 +64,8 @@ jobs:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
         # The token goes into the container by name (-e RENOVATE_TOKEN), never as a value on the command line.
         # platformCommit: commits through the API, so they belong to the app and GitHub signs them.
+        # RENOVATE_DOCKER_MAX_PAGES=10: Docker Hub gives anonymous tag pages only up to 1000 results; beyond that no golang
+        # release has a date and minimumReleaseAge would hold the group forever.
         run: |
           docker run --rm \
             -e RENOVATE_TOKEN -e RENOVATE_REPOSITORIES \
@@ -71,6 +73,7 @@ jobs:
             -e RENOVATE_ONBOARDING=false \
             -e RENOVATE_REQUIRE_CONFIG=required \
             -e RENOVATE_PLATFORM_COMMIT=enabled \
+            -e RENOVATE_DOCKER_MAX_PAGES=10 \
             -e "RENOVATE_GIT_AUTHOR=ollornog-auto-merge[bot] <341139441+ollornog-auto-merge[bot]@users.noreply.github.com>" \
             -e LOG_LEVEL=info \
             "$RENOVATE_IMAGE"
