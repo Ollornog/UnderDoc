@@ -36,6 +36,7 @@ FILES = {
     "compose": "deploy/compose.yml",
     "dockerfile": "Dockerfile",
     "gitignore": ".gitignore",
+    "dirty": ".ci-allow-dirty",
 }
 
 
@@ -89,6 +90,8 @@ def findings(t):
         found.append("scripts/check.sh does not run cmd/golicenses")
     if "/internal/web/assets/app/go/" not in t["gitignore"]:
         found.append(".gitignore does not list the generated internal/web/assets/app/go/")
+    if "internal/web/assets/app/go/" not in t["dirty"]:
+        found.append(".ci-allow-dirty does not allow internal/web/assets/app/go/: the residue check would turn the CI red")
     return found
 
 
@@ -115,6 +118,7 @@ def mutations(t):
     yield "OpenSearch no longer started", with_("check", "scripts/search-engines.sh start", "true")
     yield "Dockerfile builds before the licences", {**t, "dockerfile": t["dockerfile"].replace("RUN go run ./cmd/golicenses\n", "", 1)}
     yield "check.sh skips the licences", with_("check", "go run ./cmd/golicenses", "true")
+    yield "residue check not told about the licences", with_("dirty", "internal/web/assets/app/go/", "internal/web/assets/app/gone/")
     yield "licence file committed", with_("gitignore", "/internal/web/assets/app/go/", "")
 
 

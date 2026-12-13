@@ -5,3 +5,5 @@ internal/web/assets/app/editor/
 internal/web/assets/app/pdfjs/
 internal/web/assets/app/tesseract/
 internal/web/assets/app/mermaid/
+# The licence notices of the linked Go modules: scripts/check.sh runs cmd/golicenses, which writes them where the binary embeds them (ignored by git).
+internal/web/assets/app/go/
