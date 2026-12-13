@@ -1,6 +1,7 @@
 /dist/
 /underdoc
 /underdoc-samba
+/golicenses
 *.test
 *.out
 __pycache__/
