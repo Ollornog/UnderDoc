@@ -45,6 +45,9 @@ step "Shell scripts: no grep -q behind a pipe under pipefail (tests/test_scripts
 step "LibreOffice image of T-1 has an acceptance (tests/test_t1_image.py, with mutations)"
 "$PY" tests/test_t1_image.py || fail "LibreOffice image (T-1)"
 
+step "docker and docker_compose are accepted, Go licences wired (tests/test_acceptance.py, with mutations)"
+"$PY" tests/test_acceptance.py || fail "acceptances"
+
 if command -v shellcheck >/dev/null; then
     step "shellcheck"
     shellcheck scripts/*.sh || fail "shellcheck"
@@ -53,6 +56,9 @@ fi
 # Before the Go part: the binary embeds the bundles, and the browser test runs them.
 step "JavaScript: the bundles come from the lockfiles"
 scripts/build-js.sh || fail "JavaScript"
+
+step "Go licences: a notice for every module the binary links (cmd/golicenses)"
+go run ./cmd/golicenses || fail "Go licences (a module without a licence file?)"
 
 # The search tests run against real engines in throwaway containers (ADR-24). Without Docker this fails: a skipped
 # search test is not a green one. Engines already running can be named instead (scripts/search-engines.sh).

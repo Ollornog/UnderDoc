@@ -64,6 +64,15 @@ for f in frame.js LICENSES.txt; do
     curl -fsS -o /dev/null "${gate[@]}" "$base/assets/app/mermaid/$f" || fail "mermaid/$f is not in the image"
 done
 
+# The licences of the Go modules the binary links (cmd/golicenses runs in the Dockerfile): every module go.mod requires
+# directly, EightPerDay among them, has its notice in the served file.
+golic="$(curl -fsS "${gate[@]}" "$base/assets/app/go/LICENSES.txt")" || fail "the licences of the Go modules are not in the image"
+direct="$(awk '/^require \(/{r=1;next} /^\)/{r=0} r && !/\/\/ indirect/ {print $1}' go.mod)"
+[[ -n "$direct" ]] || fail "go.mod names no direct module (the check reads it wrongly)"
+while read -r m; do
+    [[ "$golic" == *"$m v"* ]] || fail "the licence notice of the Go module $m is not in the image"
+done <<<"$direct"
+
 # Baseline of the base image (acceptance of its updates by Dependabot): the container is read out from outside, it has
 # no shell. The program loads Europe/Berlin from the system (internal/db: time.LoadLocation, no time/tzdata embedded)
 # and runs as 65532 only.
@@ -77,7 +86,7 @@ roots="$(docker cp "$name":/etc/ssl/certs/ca-certificates.crt - 2>/dev/null | he
 printf -- '---\nid: first\n---\n# Second, longer version\n' >"$notes/page.md"
 for _ in $(seq 1 40); do
     if doc="$(curl -fsS "${gate[@]}" "$base/api/doc/first")" && [[ "$doc" == *'Second, longer version'* ]]; then
-        echo "✓ image: healthy, read-only, closed without the gate, serves the workspace and pages and notices changes, process 65532, Berlin zone data, CA bundle"
+        echo "✓ image: healthy, read-only, closed without the gate, serves the workspace and pages and notices changes, process 65532, Berlin zone data, CA bundle, licences of the Go modules"
         exit 0
     fi
     sleep 0.25
