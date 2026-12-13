@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- **The Go toolchain moves by itself (Renovate group `go-toolchain`).** Dependabot never raises the `toolchain` line of `go.mod` (dependabot-core #13520), so GO-2026-7052 stayed red until #255 raised it by hand. `.github/renovate.json` now holds the three kit rules (gomod and dockerfile off, then `toolchain` and the `golang` image on, one PR, 3 days minimum age, Renovate merges) and `enabledManagers` names gomod and dockerfile; the Dependabot `docker` entries of `/` and `/deploy/samba` ignore `golang`; `renovate.yml` also starts after `audit` and sets `RENOVATE_DOCKER_MAX_PAGES=10`. `tests/test_renovate.py` expects the new manager list.
 - Contact address is now mail@ollornog.de.
 
 ### Fixed

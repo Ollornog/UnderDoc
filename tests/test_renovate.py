@@ -48,8 +48,9 @@ def findings(texts):
         config = json.loads(texts["config"])
     except ValueError as exc:
         return [f"renovate.json is not JSON: {exc}"]
-    if config.get("enabledManagers") != ["custom.regex"]:
-        found.append(f"enabledManagers is {config.get('enabledManagers')}, only custom.regex may run (the rest is Dependabot)")
+    if config.get("enabledManagers") != ["gomod", "dockerfile", "custom.regex"]:
+        found.append(f"enabledManagers is {config.get('enabledManagers')}, only gomod, dockerfile (Go toolchain group, kit rules) "
+                     "and custom.regex may run (the rest is Dependabot)")
     managers = config.get("customManagers", [])
 
     def manager_for(path):
@@ -147,7 +148,7 @@ def mutations(texts):
     yield "a Samba package without a version", with_("dockerfile", '"smbclient=${SAMBA_VERSION}"', "smbclient")
     yield "datasource deb instead of repology", with_("config", '"repology"', '"deb"')
     yield "wrong release in the depName", with_("config", "debian_13_backports/samba", "debian_12_backports/samba", -1)
-    yield "Renovate runs for more than the regex manager", with_("config", '"custom.regex"', '"custom.regex", "dockerfile"')
+    yield "Renovate runs for more than the regex manager", with_("config", '"custom.regex"\n  ]', '"custom.regex", "npm"\n  ]')
     yield "LibreOffice pattern no longer matches the ARG line", with_("config", r"\\nARG LO_VERSION=", r"\\nARG LO_VER=")
     yield "LibreOffice manager reads the wrong file", with_("config", r"Dockerfile\\.libreoffice", r"Dockerfile\\.office")
     yield "LibreOffice datasource deb instead of repology", with_("config", '"debian_13_backports/libreoffice",\n      "datasourceTemplate": "repology"', '"debian_13_backports/libreoffice",\n      "datasourceTemplate": "deb"')

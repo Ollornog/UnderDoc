@@ -11,9 +11,12 @@
     "Datasource repology (debian_13_backports/samba), versioning deb: the datasource deb reads only Packages.gz, but",
     "trixie-backports publishes only Packages.xz. No minimumReleaseAge: repology names no release date, and the old",
     "version is gone at once, so waiting would only keep the build red.",
+    "Also the Go toolchain (kit rule group go-toolchain, todo @1bba2c): the `toolchain` line of every go.mod and the golang image of the Dockerfiles in ONE pull request (Dependabot never raises the toolchain line, dependabot-core #13520; it ignores the golang image). Everything else of gomod and dockerfile stays with Dependabot. The required workflows build with go-version-file: go.mod, so a green check is the acceptance.",
     "Proof: tests/check_renovate.py (patterns hit every pin, mutations turn it red)."
   ],
   "enabledManagers": [
+    "gomod",
+    "dockerfile",
     "custom.regex"
   ],
   "customManagers": [
@@ -66,6 +69,52 @@
   "automergeType": "pr",
   "platformAutomerge": false,
   "packageRules": [
+    {
+      "description": "gomod and dockerfile: only the go-toolchain group below, the rest stays with Dependabot.",
+      "matchManagers": [
+        "gomod",
+        "dockerfile"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "The toolchain line of every go.mod (datasource golang-version, release date from the Go repository).",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepTypes": [
+        "toolchain"
+      ],
+      "enabled": true,
+      "groupName": "go-toolchain",
+      "groupSlug": "go-toolchain",
+      "minimumReleaseAge": "3 days",
+      "schedule": [
+        "at any time"
+      ],
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": false
+    },
+    {
+      "description": "The golang build image of every Dockerfile, tag and digest, in the same group.",
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "matchDepNames": [
+        "golang"
+      ],
+      "enabled": true,
+      "groupName": "go-toolchain",
+      "groupSlug": "go-toolchain",
+      "minimumReleaseAge": "3 days",
+      "schedule": [
+        "at any time"
+      ],
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": false
+    },
     {
       "description": "The image of Renovate itself: ghcr names Renovate no date, so the date check is optional here.",
       "matchFileNames": [
