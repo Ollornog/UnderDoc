@@ -13,3 +13,5 @@ __pycache__/
 /internal/web/assets/app/pdfjs/
 /internal/web/assets/app/tesseract/
 /internal/web/assets/app/mermaid/
+# Written by cmd/golicenses from the modules the binary links (Dockerfile, scripts/check.sh), never committed.
+/internal/web/assets/app/go/

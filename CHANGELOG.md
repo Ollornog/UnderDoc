@@ -6,6 +6,11 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- **The licence notices of the Go modules ship with the binary.** `cmd/golicenses` asks `go list -deps` which modules the program links (EightPerDay and TinySesam among them) and writes their licence, copying and notice files with module and version into `internal/web/assets/app/go/LICENSES.txt`. The Dockerfile runs it before `go build`, so the binary embeds the file and serves it at `/assets/app/go/LICENSES.txt` next to the notices of the JavaScript bundles; the file is generated, never committed, and follows every Dependabot bump by itself. A module without any licence file stops the build. `scripts/check-image.sh` asks the running image for the file and requires every direct module of `go.mod`; `scripts/check.sh` runs the generator. Mutation: four corruptions of the generator (no error for a missing notice, versionless main module kept, PATENTS ignored, CRLF kept) turn `cmd/golicenses` tests red.
+- **`tests/test_acceptance.py` guards the acceptances behind the auto-merge of `docker` and `docker_compose`** (checked by `scripts/check.sh`, 19 mutations): the steps `Container image` and `Services` of `ci.yml` run their scripts and are never skipped, `check-image.sh` keeps the baseline (process 65532 only, Berlin zone data, CA bundle, closed without the gate) and the Go licences, every service of `deploy/compose.yml` is run by `check-services.sh` (OpenSearch by `search-engines.sh`), both ecosystems stay in `auto_ecosystems` and in `dependabot.yml`. The audit found the wiring complete; only the guard was missing.
+
 ### Changed
 
 - **The Go toolchain moves by itself (Renovate group `go-toolchain`).** Dependabot never raises the `toolchain` line of `go.mod` (dependabot-core #13520), so GO-2026-7052 stayed red until #255 raised it by hand. `.github/renovate.json` now holds the three kit rules (gomod and dockerfile off, then `toolchain` and the `golang` image on, one PR, 3 days minimum age, Renovate merges) and `enabledManagers` names gomod and dockerfile; the Dependabot `docker` entries of `/` and `/deploy/samba` ignore `golang`; `renovate.yml` also starts after `audit` and sets `RENOVATE_DOCKER_MAX_PAGES=10`. `tests/test_renovate.py` expects the new manager list.

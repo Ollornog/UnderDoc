@@ -25,6 +25,9 @@ COPY --from=js /out/tesseract ./internal/web/assets/app/tesseract
 COPY --from=js /out/mermaid ./internal/web/assets/app/mermaid
 # Reproducible: no cgo, no paths in the binary, no toolchain download.
 ENV CGO_ENABLED=0 GOFLAGS=-trimpath GOTOOLCHAIN=local
+# The licence notices of the Go modules the binary links, embedded and served next to those of the JavaScript bundles
+# (cmd/golicenses; a module without a licence file stops the build).
+RUN go run ./cmd/golicenses
 ARG TARGETOS=linux
 ARG TARGETARCH
 RUN GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -ldflags "-s -w" -o /out/underdoc ./cmd/underdoc
