@@ -46,8 +46,18 @@ func (db *DB) Delete(ctx context.Context, objectID, viewer string) error {
 	return db.deleteObject(ctx, objectID, viewer, nil)
 }
 
-// deleteObject is Delete, with a step before the trash in the same transaction.
+// deleteObject is Delete, with a step before the trash in the same transaction. A deletion whose object went into
+// another space before it held the lock of its space goes again, from there (T-54).
 func (db *DB) deleteObject(ctx context.Context, objectID, viewer string, before func(pgx.Tx) error) error {
+	for attempt := 0; attempt < 3; attempt++ {
+		if err := db.deleteOnce(ctx, objectID, viewer, before); !errors.Is(err, errMovedMeanwhile) {
+			return err
+		}
+	}
+	return ErrTryAgain
+}
+
+func (db *DB) deleteOnce(ctx context.Context, objectID, viewer string, before func(pgx.Tx) error) error {
 	o, err := db.Object(ctx, objectID, viewer)
 	if err != nil {
 		return err
@@ -75,12 +85,23 @@ func (db *DB) deleteObject(ctx context.Context, objectID, viewer string, before 
 		}
 		return err
 	}
+	space, err := spaceOf(ctx, db.pool, objectID)
+	if err != nil {
+		return err
+	}
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		// A deletion and a move go one after the other, as two moves do: a move into the tree commits before the deletion
 		// reads it, or finds its place deleted; and a move inside the tree, which locks what moves before where it goes,
-		// no longer waits for the deletion while it waits for the move (a deadlock, follow-up of B-12).
-		if err := lockMoves(ctx, tx); err != nil {
+		// no longer waits for the deletion while it waits for the move (a deadlock, follow-up of B-12). It takes the lock
+		// of moves of its space only (T-54): moves elsewhere in the tenant go on meanwhile. What went into another space
+		// with something above it before the lock was granted is deleted again from there.
+		if err := lockSpaces(ctx, tx, space); err != nil {
 			return err
+		}
+		if now, err := spaceOf(ctx, tx, objectID); err != nil {
+			return err
+		} else if now != space {
+			return errMovedMeanwhile
 		}
 		// FOR NO KEY UPDATE, as every change but archiving (B-8): a write in a space holds the space FOR KEY SHARE after
 		// its page, and a space locked FOR UPDATE here waited for that page while the write waited for the space.

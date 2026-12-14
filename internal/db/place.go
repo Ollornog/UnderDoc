@@ -113,8 +113,8 @@ var ErrForeignBelow = fmt.Errorf("%w: something in it belongs to someone else, a
 // that.
 //
 // Everything is decided on the place the object lies in when its row is locked (B-8), and on the way up from where it
-// goes as it is under the lock of moves (B-12): a move that finds either changed meanwhile by someone else decides again
-// from there. A reordering that finds the object moved away answers ErrMovedElsewhere instead: done again, it would be a
+// goes as it is under the lock of moves of the spaces it touches (B-12, T-54): a move that finds either changed
+// meanwhile by someone else decides again from there. A reordering that finds the object moved away answers ErrMovedElsewhere instead: done again, it would be a
 // move back, which nobody asked for (B-12). A deadlock with someone writing below is ErrTryAgain.
 func (db *DB) Move(ctx context.Context, objectID, viewer, parent, after string) (Object, error) {
 	for attempt := 0; ; attempt++ {
@@ -247,16 +247,38 @@ func (db *DB) moveOnce(ctx context.Context, objectID, viewer, parent, after stri
 		}
 		intoPrivate = top.Private && !wasPrivate
 	}
+	// The spaces of what moves and of where it goes (T-54): where it goes, the top of its way up; at the top, it is a
+	// space of its own, which nothing else moves into yet.
+	from, to := "", ""
+	if parent != o.Parent {
+		if from, err = spaceOf(ctx, db.pool, objectID); err != nil {
+			return Object{}, err
+		}
+		if len(chain) > 0 {
+			to = chain[len(chain)-1]
+		}
+	}
 	var moved Object
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if after == objectID {
 			return ErrPlace
 		}
-		// Moves to another place go one after the other within a tenant (B-8): two moves with locks on disjoint rows (A
-		// into C, D into something below A) each read the way up without the other's change and together make a loop.
+		// Moves to another place go one after the other within the spaces they touch (B-8, T-54): two moves with locks
+		// on disjoint rows (A into C, D into something below A) each read the way up without the other's change and
+		// together make a loop. Both take the space of A and the space of C, the one of what moves and the one of where
+		// it goes: whatever changes the way up from where it goes moves something in its space.
 		if parent != o.Parent {
-			if err := lockMoves(ctx, tx); err != nil {
+			if err := lockSpaces(ctx, tx, from, to); err != nil {
 				return err
+			}
+			// What moves may have gone into another space meanwhile, with something above it, before the lock was granted:
+			// then it decides again with that space (where it goes is checked below, with its way up).
+			now, err := spaceOf(ctx, tx, objectID)
+			if err != nil {
+				return err
+			}
+			if now != from {
+				return errMovedMeanwhile
 			}
 		}
 		// What moves and where it goes are locked in the order of their IDs, so two moves of each into the other wait
@@ -376,12 +398,52 @@ func (db *DB) moveOnce(ctx context.Context, objectID, viewer, parent, after stri
 	return moved, err
 }
 
-// lockMoves makes the changes of parent of a tenant go one after the other, as lockGroups does for the nesting of
-// groups. It is taken before any lock of a row and held to the end of the transaction, so the check for a loop reads
-// the way up as every earlier move left it.
+// lockMoves makes every change of parent of a tenant wait until this transaction ends, and waits for every one under
+// way: the lock of moves of the tenant, taken alone, as a repair of the trash takes it. It is taken before any lock of a
+// row and held to the end of the transaction.
 func lockMoves(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('underdoc moves ' || coalesce(current_setting('underdoc.tenant', true), '')))")
 	return err
+}
+
+// lockSpaces makes the changes of parent in the given spaces (collections at the top, by ID) go one after the other,
+// as lockGroups does for the nesting of groups (B-8, T-54): a move takes the space of what moves and the space it goes
+// into, a deletion the space it deletes in. Each holds the lock of moves of the tenant shared, so lockMoves waits for
+// all, and the lock of each space alone, in the order of their IDs, so two moves between the same spaces in opposite
+// directions wait for each other instead of each holding one. It is taken before any lock of a row and held to the end
+// of the transaction, so the check for a loop reads the way up as every earlier move in these spaces left it; whoever
+// takes it checks afterwards that what it read the spaces from still lies in them (spaceOf), since a move that went
+// meanwhile may have taken it into another.
+//
+// Before T-54 a move or a deletion held the lock of the whole tenant: while a space of 10,000 objects was deleted
+// (13 s), every move of the tenant waited as long (docs/rights.md).
+func lockSpaces(ctx context.Context, tx pgx.Tx, spaces ...string) error {
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(hashtext('underdoc moves ' || coalesce(current_setting('underdoc.tenant', true), '')))"); err != nil {
+		return err
+	}
+	sorted := slices.Compact(slices.Sorted(slices.Values(spaces)))
+	for _, space := range sorted {
+		if space == "" {
+			continue
+		}
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('underdoc moves ' || coalesce(current_setting('underdoc.tenant', true), '')), hashtext($1))", space); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// spaceOf returns the space an object lies in: the collection at the top above it, or itself at the top.
+func spaceOf(ctx context.Context, q execer, objectID string) (string, error) {
+	var space string
+	err := q.QueryRow(ctx, `WITH RECURSIVE up AS (
+			SELECT id, parent, 0 AS depth FROM objects WHERE id = $1
+			UNION ALL SELECT p.id, p.parent, up.depth + 1 FROM objects p JOIN up ON p.id = up.parent WHERE up.depth < 200
+		) SELECT id FROM up WHERE parent IS NULL`, objectID).Scan(&space)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return space, err
 }
 
 // lockTree locks an object and everything below it, at every depth, for the rest of the transaction. Making something

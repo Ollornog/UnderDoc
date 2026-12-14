@@ -173,7 +173,10 @@ const (
 	ViaRulesPage = "rules page"
 )
 
-// decideColumns reads a right_decision d with the names of where it was found and of whom.
+// decideColumns reads a right_decision d with the names of where it was found and of whom. mayDo makes the decision in
+// a subquery with OFFSET 0, which the planner does not pull up: pulled up, (d).object in the subquery of the title was
+// object_decide again, called for each row of objects, and every check of an action took seconds in a tenant of a few
+// thousand objects (found by T-54).
 const decideColumns = `(d).allowed, (d).via, (d).object, coalesce((SELECT title FROM objects WHERE id = (d).object), ''), (d).kind, (d).who,
 	CASE (d).kind WHEN 'person' THEN coalesce((SELECT name FROM accounts WHERE id = (d).who), (d).who)
 		WHEN 'group' THEN coalesce((SELECT name FROM groups WHERE id = (d).who), (d).who) ELSE '' END, (d).value`
@@ -227,7 +230,7 @@ func (db *DB) ActionsOf(ctx context.Context, objectID, viewer string) ([]string,
 // mayDo refuses an action the account of the request may not do on an object. A refusal by a deny, for Agents or for
 // the account, is logged with the deciding entry once per account, object and hour, so the log tells why (ADR-36).
 func (db *DB) mayDo(ctx context.Context, o Object, viewer, action string) error {
-	d, err := scanDecision(db.pool.QueryRow(ctx, `SELECT `+decideColumns+` FROM (SELECT object_decide($1, $2, $3, request_agent(), true) AS d) x`,
+	d, err := scanDecision(db.pool.QueryRow(ctx, `SELECT `+decideColumns+` FROM (SELECT object_decide($1, $2, $3, request_agent(), true) AS d OFFSET 0) x`,
 		o.ID, viewer, action), action)
 	if err != nil {
 		return err

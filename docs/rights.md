@@ -271,8 +271,11 @@ copied: they hold as a ceiling anyway.
 
 What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
 
-- **Moves to another place go one after the other** in a tenant (B-8, a lock of the database), so two moves cannot close
-  a loop between them. A move decides on the place its object lies in when its row is locked: one that finds it moved
+- **Moves to another place go one after the other** in the spaces they touch (B-8, T-54, a lock of the database per
+  space), so two moves cannot close a loop between them: a move takes the space of what moves and the space it goes
+  into, in the order of their IDs, so two moves between the same spaces in opposite directions wait for each other
+  instead of a deadlock; one whose object went into another space meanwhile, with something above it, takes that space
+  and decides again. Moves in other spaces go on (see the measurement below). A move decides on the place its object lies in when its row is locked: one that finds it moved
   meanwhile by someone else decides again from there. It decides as well on the way up from where it goes as that is
   under the lock (B-12): create there, something private above it, and what an agent may publish follow a folder that
   moved meanwhile, and nothing goes into a place deleted meanwhile. A reordering that finds its object moved away
@@ -280,12 +283,20 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   deadlock, which the database breaks by refusing one of the two: the move then answers 409 *try again* and changed
   nothing. The tree stays locked `FOR UPDATE` so that nothing made below it at that moment lands in private notes.
 - **A deletion and what comes in below it go one after the other** (a follow-up of B-12). A deletion takes the lock of
-  moves, so a move into the tree commits before it or finds its place deleted, and a move inside the tree no longer ends
+  moves of its space, so a move into the tree commits before it or finds its place deleted, and a move inside the tree no longer ends
   in a deadlock with it. It then locks everything alive below, from the top down, round by round, before it checks
   anything; making something holds its place `FOR SHARE`, so a page made below at that moment is waited for and goes
   into the trash with the rest, one made after finds its place deleted (404). A deletion that still meets a deadlock
   answers 409 *try again* and changed nothing. Pages made side by side in one place do not wait for each other; making
   something waits for a change of its place itself.
+- **Deleting a large space** holds the lock of moves of that space while it runs; repairing the trash (T-52) holds the
+  lock of the whole tenant. Measured (T-54) with a space of folders of 200 pages each, deleted while a page of another
+  space moves between two folders again and again (`TestMovesElsewhereWhileASpaceIsDeleted`,
+  `UNDERDOC_MEASURE_OBJECTS=<n>`, one PostgreSQL 16 on a desktop): with the lock of the tenant, every move waited as long
+  as the deletion, 13 s at 10,000 objects and 12 s at 50,000; with the lock per space the longest move took
+  48 ms at 10,000 (639 moves meanwhile) and 242 ms at 50,000 (246 moves). Before that, checking an action read the
+  decision once per object of the tenant (`mayDo`, fixed with T-54): a move took 4.8 s in a tenant of 4,000 objects, the
+  deletion of 10,000 objects 29 s. The deletion itself checks each object below it on its own.
 - **A link is a link:** "agents never publish" and the mark compare whether a live link shows an object, not which link.
   A copy under another link reaches the holders of that link too (B-8, a note of the review).
 - **Who invited a person** manages them as a group admin only while the person belongs nowhere else, as long as they
