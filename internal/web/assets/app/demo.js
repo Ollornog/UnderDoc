@@ -948,16 +948,24 @@ function nav3Html(){
    the focus leaving a field) waits until the click is handled: the browser sends the click in the same task as the
    release, so the next turn of the timers comes after it. One asked for while a pointer event is handled (a grip or a
    tab being dragged, a click) draws at once. One held back draws once, with the state of then, and not at all where a
-   redraw came in between. A touch needs none of this (the tap finds its element when it ends), but holding is harmless. */
+   redraw came in between. A touch needs none of this (the tap finds its element when it ends), but holding is harmless.
+   Two more draw at once (follow-up of B-9): one asked for by a key, which the person pressed on purpose (Escape while a
+   drag is held puts it back), and any after the click. The hold ends with the click of the mouse, not with the timer,
+   which can come later than one turn: Escape right after a click, or right after a release elsewhere, drew nothing
+   until the timer ran, and the selection or the dragged entry stayed on screen. Without a click (released elsewhere) the
+   timer ends the hold. */
 const HELD={on:false,later:false,timer:0};
-const byPointer=()=>{const e=window.event;return !!e&&/^(pointer|mouse|touch|drag|click|dblclick|auxclick|contextmenu)/.test(e.type);};
+const byUser=()=>{const e=window.event;return !!e&&/^(pointer|mouse|touch|drag|click|dblclick|auxclick|contextmenu|key)/.test(e.type);};
 const heldDone=()=>{clearTimeout(HELD.timer);HELD.on=false;if(HELD.later){HELD.later=false;render();}};
 addEventListener('pointerdown',e=>{if(!e.isPrimary)return;clearTimeout(HELD.timer);HELD.on=true;},true);
 addEventListener('pointerup',e=>{if(!e.isPrimary||!HELD.on)return;clearTimeout(HELD.timer);HELD.timer=setTimeout(heldDone,0);},true);
+/* The click of a mouse (detail counts the clicks; 0 is one from a key or a script) comes after the release in the same
+   task: from here on nothing is held. A redraw held back still draws through the timer, after the click is handled. */
+addEventListener('click',e=>{if(e.detail)HELD.on=false;},true);
 addEventListener('pointercancel',()=>{if(HELD.on)heldDone();},true);
 addEventListener('blur',()=>{if(HELD.on)heldDone();});
 function render(){
-  if(HELD.on&&!byPointer()){HELD.later=true;return;}
+  if(HELD.on&&!byUser()){HELD.later=true;return;}
   HELD.later=false;
   if(S.booted)saveSettings();
   /* The editor of a page keeps the focus through a render; S.focusNext asks for it, at a block if it names one. */
