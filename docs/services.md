@@ -20,8 +20,9 @@ docker compose --profile opensearch --profile office up -d   # and the optional 
 
 UnderDoc reads the key of Meilisearch from a file only UnderDoc can read (mode 0400), named in `UNDERDOC_SEARCH_KEY_FILE`,
 or, where it runs in a container that gets its settings from a `.env` file, from `UNDERDOC_SEARCH_KEY` (a read-only
-container cannot take a Compose secret from the environment). After the search service is set up, or after it
-lost its data, `underdoc reindex` fills it again; a new index is filled by itself when `serve` starts.
+container cannot take a Compose secret from the environment). A new index is filled by itself when `serve` starts,
+and an index the search service lost while UnderDoc runs within seconds ([search](search.md)); `underdoc reindex` fills
+it again by hand.
 
 **Rules the file keeps:**
 
@@ -60,6 +61,5 @@ docker compose pull meilisearch && docker compose up -d --wait meilisearch
 ```
 
 If the new version does not get healthy, stop it, restore the archive into the volume and go back to the image before.
-The index holds nothing that is not in UnderDoc: an empty volume works too. When `serve` starts, it finds the index
-missing and fills it again (`underdoc reindex` does the same by hand), so restart UnderDoc after the search service
-lost its data.
+The index holds nothing that is not in UnderDoc: an empty volume works too. UnderDoc notices within seconds that the index
+is missing and fills it again, without a restart (`underdoc reindex` does the same by hand).

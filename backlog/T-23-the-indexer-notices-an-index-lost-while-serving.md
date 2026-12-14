@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The indexer notices an index lost while serving
-status: offen
+status: erledigt
 sprint: S2
 points: 2
 id: T-23

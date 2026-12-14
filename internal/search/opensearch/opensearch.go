@@ -238,6 +238,31 @@ func (e *Engine) Drop(ctx context.Context, tenant string) error {
 	return err
 }
 
+// SetMark implements search.Engine.
+func (e *Engine) SetMark(ctx context.Context, tenant, mark string) error {
+	return e.Replace(ctx, tenant, nil, []search.Doc{search.MarkDoc(mark)})
+}
+
+// Mark implements search.Engine. An index that is gone, or was emptied, has no mark.
+func (e *Engine) Mark(ctx context.Context, tenant string) (string, error) {
+	var answer struct {
+		Found  bool       `json:"found"`
+		Source search.Doc `json:"_source"`
+	}
+	err := e.call(ctx, http.MethodGet, "/"+e.index(tenant)+"/_doc/"+search.MarkID, nil, &answer)
+	var api *apiError
+	switch {
+	case asAPI(err, &api) && api.Status == http.StatusNotFound:
+		// Both a missing index and a missing record answer 404.
+		return "", nil
+	case err != nil:
+		return "", err
+	case !answer.Found || answer.Source.Source != search.MarkSource:
+		return "", nil
+	}
+	return answer.Source.Key, nil
+}
+
 // Search implements search.Engine. The weights follow the ranking of ADR-24: title before heading before tags before
 // text, all words before some, exact words before typing errors, and newer only to break a tie.
 func (e *Engine) Search(ctx context.Context, tenant string, q search.Query) (search.Answer, error) {

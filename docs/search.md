@@ -37,6 +37,15 @@ readers and filters of the person asking. The service should therefore listen on
 `underdoc reindex [--tenant <id>]` queues every object of a tenant again (Main without `--tenant`), for example after a restore of the search service. A new index, or a new
 version of its settings, is filled from the queue by itself when `serve` starts.
 
+An index lost while UnderDoc runs is filled again by itself too (T-23). When the indexer builds an index, it gives it a
+mark: a record of its own that names no reader, so no query finds it, and the database keeps the same mark. Every ten
+seconds, and before each try while the search service fails, the indexer reads the mark back. When it is missing or
+another one (the service lost its data, was restored from an older state, or the index was emptied or dropped), the
+indexer logs `search index lost or reset, building it again`, prepares the index with its settings, queues every key and
+gives the index the next mark. The next mark follows from the one before, so several instances that find the same index
+lost give it the same mark. What a restore from a state after the last build lacks is not noticed; `underdoc reindex`
+fills that.
+
 The search service is not part of the health of UnderDoc (`/healthz`): when it is down, the search falls back to titles,
 the results page says so, and the queue keeps every change until the service answers again.
 

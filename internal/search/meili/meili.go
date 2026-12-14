@@ -278,6 +278,27 @@ func (e *Engine) Drop(ctx context.Context, tenant string) error {
 	return err
 }
 
+// SetMark implements search.Engine.
+func (e *Engine) SetMark(ctx context.Context, tenant, mark string) error {
+	return e.Replace(ctx, tenant, nil, []search.Doc{search.MarkDoc(mark)})
+}
+
+// Mark implements search.Engine. An index that is gone, or was emptied, has no mark.
+func (e *Engine) Mark(ctx context.Context, tenant string) (string, error) {
+	var doc search.Doc
+	err := e.call(ctx, http.MethodGet, "/indexes/"+e.index(tenant)+"/documents/"+search.MarkID+"?fields=source,key", nil, &doc)
+	var api *apiError
+	switch {
+	case errors.As(err, &api) && (api.Code == "index_not_found" || api.Code == "document_not_found"):
+		return "", nil
+	case err != nil:
+		return "", err
+	case doc.Source != search.MarkSource:
+		return "", nil
+	}
+	return doc.Key, nil
+}
+
 type searchRequest struct {
 	Q                     string   `json:"q"`
 	Filter                []string `json:"filter"`

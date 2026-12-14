@@ -315,6 +315,25 @@ type Engine interface {
 	Search(ctx context.Context, tenant string, q Query) (Answer, error)
 	// Drop removes the index of a tenant.
 	Drop(ctx context.Context, tenant string) error
+	// SetMark keeps a mark in the index of a tenant, and Mark reads it back: empty when the index, or every record in it,
+	// is gone. The indexer tells by it that the index was lost or reset while it ran (T-23). The mark is a record of its
+	// own (MarkDoc) that no query finds.
+	SetMark(ctx context.Context, tenant, mark string) error
+	Mark(ctx context.Context, tenant string) (string, error)
+}
+
+// MarkID is the ID of the record that holds the mark of an index, and MarkSource its source. The mark stands in its key.
+const (
+	MarkID     = "underdoc-mark"
+	MarkSource = "_mark"
+)
+
+// MarkDoc returns the record that holds a mark. It names no reader and no level, and denies agents, so the filter of
+// who reads lets no query reach it; no source has its name, so the indexer never replaces it.
+func MarkDoc(mark string) Doc {
+	d := Doc{ID: MarkID, Source: MarkSource, Key: mark, Object: MarkID, Type: MarkSource, NoAgents: true}
+	d.Prepare()
+	return d
 }
 
 // ErrNoReaders guards against a query that would ignore who reads.
