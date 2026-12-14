@@ -33,6 +33,10 @@ func TestAFailedTestLeavesATrail(t *testing.T) {
 		"error: a complaint on purpose",
 		"uncaught: Uncaught Error: thrown on purpose",
 		"requests on their way: 0",
+		"trail of the requests (+",
+		"network (Chrome): ",
+		"trail of the server:\n",
+		"server: ",
 		"trail: picture ",
 	} {
 		if !strings.Contains(text, want) {
