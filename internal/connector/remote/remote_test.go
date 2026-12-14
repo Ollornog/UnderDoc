@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -34,6 +35,7 @@ func (s secrets) Use(_ context.Context, name string) (vault.Secret, error) {
 // bridge is a service of one's own as docs/connectors.md describes it: it checks the token, answers search, read and
 // field, and leaves out what the person may not see, except where told to lie.
 type bridge struct {
+	mu      sync.Mutex // requests come at once: one that timed out still runs when the next comes
 	token   string
 	lie     bool // answers records of others as well; UnderDoc must still keep them out
 	asked   []string
@@ -59,8 +61,10 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
+	b.mu.Lock()
 	b.asked = append(b.asked, r.URL.Path)
 	b.persons = append(b.persons, in.Person.Login)
+	b.mu.Unlock()
 	type rec struct {
 		Ref    string   `json:"ref"`
 		Title  string   `json:"title"`
