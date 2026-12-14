@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
 
-// Package sheet reads spreadsheets into tables (ADR-31): SpreadsheetML (.xlsx, .xlsm), OpenDocument (.ods) and CSV, read
-// only, with the values their program stored (no formula is computed), number formats rendered in the reader's
+// Package gridport reads spreadsheets into tables: SpreadsheetML (.xlsx, .xlsm), OpenDocument (.ods) and CSV or TSV,
+// read only, with the values their program stored (no formula is computed), number formats rendered in the reader's
 // language, and hidden sheets, rows and columns left out. Every file is treated as an attack: the reader stops at limits
-// of size, count and time, and gives a reason instead of failing.
-package sheet
+// of size, count and time, and gives a reason instead of failing. It writes a range back out as CSV, defused against
+// formula injection.
+//
+// It depends on the Go standard library only.
+package gridport
 
 import (
 	"errors"
@@ -15,7 +18,7 @@ import (
 	"strings"
 )
 
-// Limits of a workbook, against files made to exhaust the reader (ADR-31).
+// Limits of a workbook, against files made to exhaust the reader.
 const (
 	MaxSheets    = 256
 	MaxCells     = 1_000_000 // cells with content in a workbook
@@ -44,8 +47,6 @@ const (
 	MaxHidden = 2 * MaxRows
 	// MaxGridText is the most bytes of text one page of a grid holds; the rows beyond it are counted as more.
 	MaxGridText = 8 << 20
-	// MaxAnchorText is the most characters of a cell an anchor keeps.
-	MaxAnchorText = 256
 )
 
 // Kinds of a cell.
@@ -75,7 +76,9 @@ func (e *LimitError) Error() string {
 	return fmt.Sprintf("this file is too large to show as tables: more than %d %s", e.Limit, e.What)
 }
 
-// Workbook is what a spreadsheet holds that UnderDoc shows: its sheets, names and tables.
+// Workbook is what a spreadsheet holds that shows: its sheets, names and tables. Its JSON form is part of the API: a
+// program may keep what was read and load it again without reading the file (the field names stay within a major
+// version).
 type Workbook struct {
 	Sheets []Sheet `json:"sheets"`
 	Names  []Name  `json:"names,omitempty"`
@@ -87,9 +90,10 @@ type Workbook struct {
 	App string `json:"app,omitempty"`
 }
 
-// memory is about how many bytes a workbook takes in memory: its texts, and what a cell, a row, a hidden row or column,
-// a merged area, a name and a table take beside them (B-2). It is an estimate for the cache, not a measure.
-func (w *Workbook) memory() int {
+// MemoryEstimate is about how many bytes a workbook takes in memory: its texts, and what a cell, a row, a hidden row or
+// column, a merged area, a name and a table take beside them. It is an estimate for a cache that keeps workbooks, not a
+// measure.
+func (w *Workbook) MemoryEstimate() int {
 	const cell, row, number, rect, entry = 48, 32, 8, 32, 64
 	n := 256
 	for i := range w.Sheets {
@@ -547,10 +551,17 @@ func (w *Workbook) Grid(s *Sheet, rect Rect, l Lang, skip, limit int) Grid {
 	return g
 }
 
-// shownRows are the rows with content as the grid shows them: the text of a merged area whose first cell is hidden stands
-// in the first visible cell of the area (Grid, and Excel with a merged cell partly hidden), so the search and a CSV find
-// it where it shows (B-2). Without such an area they are the rows of the sheet.
-func (s *Sheet) shownRows() []Row {
+// RowHidden tells whether a row of the sheet is hidden.
+func (s *Sheet) RowHidden(n int) bool { return hidden(s.HiddenRows, n) }
+
+// ColHidden tells whether a column of the sheet is hidden.
+func (s *Sheet) ColHidden(c int) bool { return hidden(s.HiddenCols, c) }
+
+// ShownRows are the rows with content as the grid shows them: the text of a merged area whose first cell is hidden
+// stands in the first visible cell of the area (Grid, and Excel with a merged cell partly hidden), so a search over the
+// text and a CSV find it where it shows. Without such an area they are the rows of the sheet. The sheet itself does not
+// change; hidden rows and columns are still in the result (RowHidden, ColHidden).
+func (s *Sheet) ShownRows() []Row {
 	shown := s.mergedShown()
 	if len(shown) == 0 {
 		return s.Rows
@@ -657,169 +668,4 @@ func cellAt(cells []Cell, col int) *Cell {
 		}
 	}
 	return nil
-}
-
-// Anchor returns the texts of one row of a rectangle in English, hidden columns included, at most MaxGridCols of them
-// and at most MaxAnchorText characters of each: what a range is found again by when its file changes (ADR-31). It is
-// never shown.
-func (w *Workbook) Anchor(s *Sheet, row, c1, c2 int) []string {
-	c2 = min(c2, c1+MaxGridCols-1) // at most as wide as a grid shows
-	var cells []Cell
-	for _, r := range s.Rows {
-		if r.N == row {
-			cells = r.Cells
-			break
-		}
-	}
-	out := make([]string, c2-c1+1)
-	for _, c := range cells {
-		if c.Col >= c1 && c.Col <= c2 {
-			out[c.Col-c1] = w.anchorText(c)
-		}
-	}
-	return out
-}
-
-func (w *Workbook) anchorText(c Cell) string { return clipRunes(w.Display(c, English), MaxAnchorText) }
-
-// ClipAnchor cuts an anchor kept before anchors were short to what Anchor makes now: at most MaxGridCols texts of at
-// most MaxAnchorText characters.
-func ClipAnchor(anchor []string) []string {
-	out := slices.Clone(anchor[:min(len(anchor), MaxGridCols)])
-	for i := range out {
-		out[i] = clipRunes(out[i], MaxAnchorText)
-	}
-	return out
-}
-
-// FindAnchor looks for the rows of a sheet that hold the anchor, as wide as it is, anywhere: the top left cell of each
-// place, at most two (more than one is no answer). An anchor of empty texts is found nowhere. Each cell is shown once,
-// and a place is given up at its first cell that differs, so a sheet where every cell looks like the start of the anchor
-// costs a pass over its cells and the width of the anchor for each, no more.
-func (w *Workbook) FindAnchor(s *Sheet, anchor []string) [][2]int {
-	first := -1
-	for i, a := range anchor {
-		if a != "" {
-			first = i
-			break
-		}
-	}
-	if first < 0 {
-		return nil
-	}
-	var found [][2]int
-	var texts []string // the texts of a row by column, filled when the row holds the anchor's first text
-	for _, r := range s.Rows {
-		filled := false
-		for _, c := range r.Cells {
-			start := c.Col - first
-			if start < 1 || start+len(anchor)-1 > MaxCols {
-				continue
-			}
-			if !filled {
-				if w.anchorText(c) != anchor[first] {
-					continue
-				}
-				if texts == nil {
-					texts = make([]string, MaxCols+1)
-				}
-				for _, other := range r.Cells {
-					texts[other.Col] = w.anchorText(other)
-				}
-				filled = true
-			}
-			if texts[c.Col] != anchor[first] {
-				continue
-			}
-			same := true
-			for i, a := range anchor {
-				if texts[start+i] != a {
-					same = false
-					break
-				}
-			}
-			if same {
-				found = append(found, [2]int{r.N, start})
-			}
-		}
-		if filled {
-			for _, other := range r.Cells {
-				texts[other.Col] = ""
-			}
-		}
-		if len(found) > 1 {
-			return found
-		}
-	}
-	return found
-}
-
-// TextSection is a run of rows of a visible sheet as text for the search (ADR-31): the sheet, the range it covers, and
-// its cells in English, a row a line.
-type TextSection struct {
-	Sheet, Range, Text string
-}
-
-// SearchText returns the visible cells of the visible sheets as sections of at most maxWords words, at most maxBytes of
-// text in all; hidden sheets, rows and columns give nothing. It goes through the cells there are, never through the
-// empty cells of a rectangle, so a lone cell far out costs nothing.
-func (w *Workbook) SearchText(maxWords, maxBytes int) []TextSection {
-	var out []TextSection
-	total := 0
-	for i := range w.Sheets {
-		s := &w.Sheets[i]
-		if s.Hidden || len(s.Rows) == 0 {
-			continue
-		}
-		used := s.Used()
-		var text strings.Builder
-		words, first, last := 0, 0, 0
-		flush := func() {
-			if text.Len() > 0 {
-				out = append(out, TextSection{Sheet: s.Name, Range: Rect{R1: first, C1: used.C1, R2: last, C2: used.C2}.String(), Text: text.String()})
-			}
-			text.Reset()
-			words = 0
-		}
-		for _, row := range s.shownRows() {
-			if hidden(s.HiddenRows, row.N) {
-				continue
-			}
-			// The line of the row, given up as soon as it would pass the size of the whole text.
-			var b strings.Builder
-			for _, c := range row.Cells {
-				if hidden(s.HiddenCols, c.Col) {
-					continue
-				}
-				t := w.Display(c, English)
-				if t == "" {
-					continue
-				}
-				if b.Len() > 0 {
-					b.WriteString(" · ")
-				}
-				if total+b.Len()+len(t) > maxBytes {
-					flush()
-					return out
-				}
-				b.WriteString(t)
-			}
-			if b.Len() == 0 {
-				continue
-			}
-			line := b.String()
-			if words > 0 && words+len(strings.Fields(line)) > maxWords {
-				flush()
-			}
-			if words == 0 {
-				first = row.N
-			}
-			last = row.N
-			text.WriteString(line + "\n")
-			words += len(strings.Fields(line))
-			total += len(line) + 1
-		}
-		flush()
-	}
-	return out
 }

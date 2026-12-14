@@ -17,6 +17,7 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/pagekind"
 	"github.com/Ollornog/UnderDoc/internal/route"
 	"github.com/Ollornog/UnderDoc/internal/sheet"
+	"github.com/Ollornog/gridport"
 )
 
 // Data pages and automatic sections (T-30, ADR-27). A block that is a data table (internal/datapage) names CSV files or
@@ -55,7 +56,7 @@ func (h *handler) dataReader(r *http.Request) datapage.Reader {
 		if err != nil {
 			return datapage.Rows{}, errSource
 		}
-		if !sheet.Readable(f.ContentType) {
+		if !gridport.Readable(f.ContentType) {
 			return datapage.Rows{}, sentence(fmt.Sprintf("%s is no CSV file or spreadsheet.", f.Title))
 		}
 		wb, err := h.options.Sheets.Workbook(ctx, h.tenant(r), f.Blob, f.ContentType, f.Title)
@@ -71,7 +72,7 @@ func (h *handler) dataReader(r *http.Request) datapage.Reader {
 			return datapage.Rows{Name: f.Title}, nil
 		}
 		s, _ := wb.Sheet(visible[0])
-		grid := wb.Grid(s, s.Used(), sheet.LangOf(r.Header.Get("Accept-Language")), 0, sheet.MaxRows)
+		grid := wb.Grid(s, s.Used(), gridport.LangOf(r.Header.Get("Accept-Language")), 0, gridport.MaxRows)
 		out := datapage.Rows{Name: f.Title}
 		for i, row := range grid.Rows {
 			cells := make([]string, len(grid.Cols))

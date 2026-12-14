@@ -86,10 +86,13 @@ export GO_PRUEF_TAGS="browser office mailpit"
 # and says they were not run; the full suite (closing PR, main) still runs them against real engines. PostgreSQL is not
 # listed: internal/db/pgtest starts its own server.
 export GO_PRUEF_OHNE_TEST="internal/search/meili internal/search/opensearch internal/web"
+# gridport (gridport/, T-13) is a Go module of its own, which the kit's Go part does not reach past its go.mod.
 if [[ $FAST -eq 1 ]]; then
     GOFLAGS="${GOFLAGS:+$GOFLAGS }$GO_TEST_EXEC" scripts/_go_check.sh --fast
+    scripts/check-gridport.sh --fast || fail "gridport (scripts/check-gridport.sh)"
 else
     GOFLAGS="${GOFLAGS:+$GOFLAGS }$GO_TEST_EXEC" scripts/_go_check.sh
+    scripts/check-gridport.sh || fail "gridport (scripts/check-gridport.sh)"
     # In parts with a limit each (scripts/browser-test.sh): the whole package came close to the 10 minutes of go test.
     step "Browser test (scripts/browser-test.sh, in parts)"
     scripts/browser-test.sh || fail "browser test"

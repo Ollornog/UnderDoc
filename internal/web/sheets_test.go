@@ -14,11 +14,12 @@ import (
 
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/sheet"
+	"github.com/Ollornog/gridport"
 )
 
 func sheetFixture(t *testing.T, name string) []byte {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "sheet", "testdata", "libreoffice", name))
+	b, err := os.ReadFile(filepath.Join("..", "..", "gridport", "testdata", "libreoffice", name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +37,7 @@ type gridAnswer struct {
 	Sheet string `json:"sheet"`
 	Range string `json:"range"`
 	From  int    `json:"from"`
-	sheet.Grid
+	gridport.Grid
 }
 
 // TestSpreadsheetAsTables (ADR-31): an uploaded workbook lists its visible sheets, names and tables, shows any range in
@@ -72,10 +73,10 @@ func TestSpreadsheetAsTables(t *testing.T) {
 	}
 	german := map[string]string{"Accept-Language": "de-DE,de;q=0.9"}
 	grid := decode[gridAnswer](t, s.getWith("/api/files/"+up.ID+"/sheets/grid?sheet=Budget&range=A1:H9", merged(german)))
-	cells := map[string]sheet.GridCell{}
+	cells := map[string]gridport.GridCell{}
 	for _, r := range grid.Rows {
 		for _, c := range r.Cells {
-			cells[sheet.CellName(r.N, c.Col)] = c
+			cells[gridport.CellName(r.N, c.Col)] = c
 		}
 	}
 	for cell, want := range map[string]string{"B2": "1.234,50 €", "E2": "WAHR", "C6": "#DIV/0!", "D6": "36:00", "A4": "Coffee & <tea>"} {
@@ -161,7 +162,7 @@ func TestALoneCellFarOutThroughTheAPI(t *testing.T) {
 	far := workbookOf(t, `<row r="1"><c r="A1"><v>1</v></c></row><row r="1048576"><c r="XFD1048576"><v>2</v></c></row>`)
 	up := decode[finished](t, s.put(nil, fmt.Sprintf(`"parent":%q`, mine.ID), "far.xlsx", far, 4096))
 	grid := decode[gridAnswer](t, s.get("/api/files/"+up.ID+"/sheets/grid?sheet=One"))
-	if len(grid.Cols) != sheet.MaxGridCols || grid.MoreCols == 0 || len(grid.Rows) != gridRows {
+	if len(grid.Cols) != gridport.MaxGridCols || grid.MoreCols == 0 || len(grid.Rows) != gridRows {
 		t.Errorf("the grid: %d columns, %d more, %d rows", len(grid.Cols), grid.MoreCols, len(grid.Rows))
 	}
 	if got := s.get("/api/files/" + up.ID + "/sheets/csv?sheet=One"); got.Code != http.StatusBadRequest || !strings.Contains(got.Body.String(), "too large") {

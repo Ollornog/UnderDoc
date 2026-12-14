@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-package sheet
+package gridport
 
 import (
 	"math"
@@ -11,8 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-// Number formats of SpreadsheetML (ECMA-376, part 1, 18.8.30 and 18.8.31), rendered by UnderDoc in the reader's
-// language (ADR-31). The format code in the file is always written with the invariant separators ("#,##0.00"); the
+// Number formats of SpreadsheetML (ECMA-376, part 1, 18.8.30 and 18.8.31), rendered in the reader's language. The format code in the file is always written with the invariant separators ("#,##0.00"); the
 // language decides which characters show. Colours are left out, and a negative number that a format would mark only by
 // colour keeps its minus sign, so nothing depends on colour.
 

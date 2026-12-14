@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Make the spreadsheet fixtures of internal/sheet with LibreOffice headless (ADR-31).
+"""Make the spreadsheet fixtures of gridport (testdata/libreoffice) with LibreOffice headless.
 
     make.py make <out>       build the workbook and save it as budget.xlsx, budget.ods and budget.csv in <out>
     make.py show <out> <tag> load budget.xlsx and budget.ods and write what LibreOffice displays in each visible cell to
                              <out>/display-<tag>.json, in the locale of the process (LC_ALL)
 
-Run through scripts/sheets-libreoffice.sh, never by hand on a host.
+Run in a container with LibreOffice and python3-uno, never by hand on a host (in UnderDoc:
+scripts/sheets-libreoffice.sh, see README.md, "Fixtures").
 """
 import json
 import os

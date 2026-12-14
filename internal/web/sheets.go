@@ -15,6 +15,7 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/account"
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/sheet"
+	"github.com/Ollornog/gridport"
 )
 
 // Spreadsheets as tables (ADR-31): a file of a type internal/sheet reads shows its visible sheets, names and tables, and
@@ -24,13 +25,13 @@ import (
 const gridRows = 500
 
 // fileWorkbook reads the current version of a file the viewer may read. A file that is no spreadsheet is ErrNotFound.
-func (h *handler) fileWorkbook(r *http.Request, fileID string) (db.FileVersion, *sheet.Workbook, error) {
+func (h *handler) fileWorkbook(r *http.Request, fileID string) (db.FileVersion, *gridport.Workbook, error) {
 	user, _ := account.From(r.Context())
 	v, err := h.options.DB.FileVersion(r.Context(), fileID, user.ID, 0)
 	if err != nil {
 		return v, nil, err
 	}
-	if !sheet.Readable(v.ContentType) {
+	if !gridport.Readable(v.ContentType) {
 		return v, nil, db.ErrNotFound
 	}
 	wb, err := h.options.Sheets.Workbook(r.Context(), h.tenant(r), v.Blob, v.ContentType, v.Name)
@@ -100,16 +101,16 @@ func (h *handler) apiSheets(w http.ResponseWriter, r *http.Request) {
 }
 
 // sheetRect reads the sheet and the range of a request: the used range of the sheet without ?range=.
-func sheetRect(r *http.Request, wb *sheet.Workbook) (*sheet.Sheet, sheet.Rect, string) {
+func sheetRect(r *http.Request, wb *gridport.Workbook) (*gridport.Sheet, gridport.Rect, string) {
 	s, visible := wb.Sheet(r.URL.Query().Get("sheet"))
 	if !visible {
-		return nil, sheet.Rect{}, "no such sheet"
+		return nil, gridport.Rect{}, "no such sheet"
 	}
 	rect := s.Used()
 	if text := r.URL.Query().Get("range"); text != "" {
 		var ok bool
-		if rect, ok = sheet.ParseRect(text); !ok {
-			return nil, sheet.Rect{}, "range is a range of cells such as A1:D20"
+		if rect, ok = gridport.ParseRect(text); !ok {
+			return nil, gridport.Rect{}, "range is a range of cells such as A1:D20"
 		}
 	}
 	return s, rect, ""
@@ -149,13 +150,13 @@ func (h *handler) apiSheetGrid(w http.ResponseWriter, r *http.Request) {
 		Sheet string `json:"sheet"`
 		Range string `json:"range"`
 		From  int    `json:"from"`
-		sheet.Grid
+		gridport.Grid
 	}{Sheet: s.Name, From: max(from, 0)}
 	if rect.R2 > 0 {
 		out.Range = rect.String()
-		out.Grid = wb.Grid(s, rect, sheet.LangOf(r.Header.Get("Accept-Language")), out.From, gridRows)
+		out.Grid = wb.Grid(s, rect, gridport.LangOf(r.Header.Get("Accept-Language")), out.From, gridRows)
 	} else {
-		out.Grid = sheet.Grid{Rows: []sheet.GridRow{}, Cols: []int{}}
+		out.Grid = gridport.Grid{Rows: []gridport.GridRow{}, Cols: []int{}}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -177,8 +178,8 @@ func (h *handler) apiSheetCSV(w http.ResponseWriter, r *http.Request) {
 	}
 	var out bytes.Buffer
 	if rect.R2 > 0 {
-		var limit *sheet.LimitError
-		if err := sheet.WriteCSV(&out, wb, s, rect); errors.As(err, &limit) {
+		var limit *gridport.LimitError
+		if err := gridport.WriteCSV(&out, wb, s, rect); errors.As(err, &limit) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("the range is too large to download: more than %d cells; choose a smaller one", limit.Limit)})
 			return
 		} else if err != nil {

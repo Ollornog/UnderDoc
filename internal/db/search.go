@@ -15,6 +15,7 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/search"
 	"github.com/Ollornog/UnderDoc/internal/sheet"
 	"github.com/Ollornog/UnderDoc/internal/tenant"
+	"github.com/Ollornog/gridport"
 )
 
 // SourceObjects is the name of the source of collections, folders and pages in the search queue. The triggers of
@@ -273,7 +274,7 @@ func (s objectSource) Docs(ctx context.Context, objectID string) ([]search.Doc, 
 // each run of rows, headed by its sheet; a hit opens the table view at <sheet>!<range>. It reports false for a file the
 // search finds by its text: no reader set, another type, or a file that cannot be read as tables.
 func (s objectSource) sheetDocs(ctx context.Context, base search.Doc, blob, contentType, name string) ([]search.Doc, bool) {
-	if s.db.sheets == nil || !sheet.Readable(contentType) {
+	if s.db.sheets == nil || !gridport.Readable(contentType) {
 		return nil, false
 	}
 	t, _ := tenant.From(ctx)
@@ -282,7 +283,7 @@ func (s objectSource) sheetDocs(ctx context.Context, base search.Doc, blob, cont
 		return nil, false
 	}
 	base.Origin = files.TextServer
-	sections := wb.SearchText(search.MaxSectionWords, files.MaxText)
+	sections := sheet.SearchText(wb, search.MaxSectionWords, files.MaxText)
 	if len(sections) == 0 {
 		return []search.Doc{base}, true
 	}

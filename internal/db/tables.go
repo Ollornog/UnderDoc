@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Ollornog/UnderDoc/internal/sheet"
+	"github.com/Ollornog/gridport"
 )
 
 // Tables of spreadsheet files (ADR-31): what something uses of a spreadsheet gets an ID local to its file, x1, x2, …,
@@ -84,7 +85,7 @@ func validTable(t FileTable) error {
 	switch {
 	case t.Sheet == "" || len(t.Sheet) > 1024 || len(t.Name) > 1024 || len(t.Range) > 40:
 		return ErrTable
-	case len(t.Anchor) > sheet.MaxGridCols || slices.ContainsFunc(t.Anchor, func(a string) bool { return len(a) > 4*sheet.MaxAnchorText }):
+	case len(t.Anchor) > gridport.MaxGridCols || slices.ContainsFunc(t.Anchor, func(a string) bool { return len(a) > 4*sheet.MaxAnchorText }):
 		// An anchor is never wider or longer than sheet.Anchor makes one.
 		return ErrTable
 	case t.Kind == TableSheet && t.Range == "" && t.Name == "":

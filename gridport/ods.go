@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-package sheet
+package gridport
 
 import (
 	"context"
@@ -12,7 +12,7 @@ import (
 )
 
 // OpenDocument spreadsheets: content.xml holds every sheet. Beside each value a cell stores the text its program
-// displayed (text:p), which UnderDoc shows as it is (ADR-31). Repeated rows and columns count as what they repeat.
+// displayed (text:p), which the reader keeps and shows as it is (Shown, ShownNumber). Repeated rows and columns count as what they repeat.
 
 type odsReader struct {
 	*pkg

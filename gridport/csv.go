@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-package sheet
+package gridport
 
 import (
 	"bytes"
@@ -12,16 +12,14 @@ import (
 	"path"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/Ollornog/UnderDoc/internal/files"
 )
 
 // CSV: one sheet named after the file, UTF-8 with or without a byte order mark, otherwise Windows-1252; the separator is
 // found from the first line (comma, semicolon, tab). Every cell is text: CSV carries no formats.
 
 func readCSV(ctx context.Context, r io.ReaderAt, size int64, name string, tabs bool) (*Workbook, error) {
-	if size > files.MaxUnpacked {
-		return nil, &LimitError{What: "bytes of text", Limit: files.MaxUnpacked}
+	if size > MaxUnpacked {
+		return nil, &LimitError{What: "bytes of text", Limit: MaxUnpacked}
 	}
 	content, err := io.ReadAll(io.NewSectionReader(r, 0, size))
 	if err != nil {
@@ -36,7 +34,7 @@ func readCSV(ctx context.Context, r io.ReaderAt, size int64, name string, tabs b
 	reader.LazyQuotes = true
 	reader.FieldsPerRecord = -1
 	reader.ReuseRecord = true
-	sh := Sheet{Name: csvTitle(name)}
+	sh := Sheet{Name: CSVSheetName(name)}
 	cells, text := 0, 0
 	for row := 1; ; row++ {
 		record, err := reader.Read()
@@ -80,8 +78,9 @@ func readCSV(ctx context.Context, r io.ReaderAt, size int64, name string, tabs b
 	return &Workbook{Sheets: []Sheet{sh}, Formats: []string{"General"}}, nil
 }
 
-// csvTitle is the name of the one sheet of a CSV: the name of its file without its extension.
-func csvTitle(name string) string {
+// CSVSheetName is the name of the one sheet of a CSV or TSV: the name of its file without its extension. Read names
+// the sheet so; a program that keeps one workbook for files of the same bytes names it again with this.
+func CSVSheetName(name string) string {
 	title := strings.TrimSuffix(path.Base(name), path.Ext(name))
 	if title == "" || title == "." || title == "/" {
 		title = "Sheet1"

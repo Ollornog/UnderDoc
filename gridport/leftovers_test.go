@@ -1,69 +1,21 @@
 // SPDX-License-Identifier: MIT
 
-package sheet
+package gridport
 
 import (
 	"bytes"
-	"context"
-	"fmt"
-	"io"
-	"log/slog"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 )
 
-// What the attack round of ADR-31 left open (B-2), as tests.
+// What the attack round on the reader left open, fixed on 2026-11-24, as tests.
 
-// TestTheCacheIsBoundedBySize: the cache counts what its workbooks take and drops the oldest past its size, whatever
-// their count; the newest stays even when it alone is larger, and an entry kept again is counted once.
-func TestTheCacheIsBoundedBySize(t *testing.T) {
-	dir := t.TempDir()
-	c := NewCache(dirBlobs{dir}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if c.maxBytes != CacheBytes || CacheBytes > 512<<20 {
-		t.Fatalf("the cache may keep %d bytes", c.maxBytes)
-	}
-	// Each blob is a CSV of about 300 KiB of text; the cache may keep about 1 MiB.
-	c.maxBytes = 1 << 20
-	ctx := context.Background()
-	for i := range 5 {
-		var b strings.Builder
-		for r := range 3000 {
-			fmt.Fprintf(&b, "%d,%s\n", r, strings.Repeat(string(rune('a'+i)), 100))
-		}
-		if err := os.WriteFile(filepath.Join(dir, fmt.Sprint("blob", i)), []byte(b.String()), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := c.Workbook(ctx, "t", fmt.Sprint("blob", i), TypeCSV, "x.csv"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	c.mu.Lock()
-	kept, held := slices.Clone(c.order), c.bytes
-	sum := 0
-	for _, k := range kept {
-		sum += c.entries[k].size
-	}
-	c.mu.Unlock()
-	if len(kept) >= 5 || held > c.maxBytes || held != sum || kept[len(kept)-1] != "t/blob4-csv" {
-		t.Errorf("kept %q, %d bytes (%d counted), at most %d", kept, held, sum, c.maxBytes)
-	}
-	if held < 512<<10 {
-		t.Errorf("the cache keeps less than it may: %d bytes in %q", held, kept)
-	}
-	// The newest stays, larger than all the cache may keep; kept again, it is counted once.
-	c.maxBytes = 1000
+// TestTheMemoryEstimateCountsTheText: a cache that keeps workbooks by MemoryEstimate must see their text.
+func TestTheMemoryEstimateCountsTheText(t *testing.T) {
 	big := &Workbook{Sheets: []Sheet{{Name: "S", Rows: []Row{{N: 1, Cells: []Cell{{Col: 1, Kind: Text, Value: strings.Repeat("x", 5000)}}}}}}}
-	c.put("big", cached{wb: big})
-	c.put("big", cached{wb: big})
-	if c.mu.Lock(); len(c.order) != 1 || c.order[0] != "big" || c.bytes != big.memory() {
-		t.Errorf("after a large one: %q, %d bytes", c.order, c.bytes)
-	}
-	c.mu.Unlock()
-	if big.memory() < 5000 {
-		t.Errorf("the estimate leaves out the text: %d", big.memory())
+	if n := big.MemoryEstimate(); n < 5000 {
+		t.Errorf("the estimate leaves out the text: %d", n)
 	}
 }
 
@@ -105,9 +57,6 @@ func TestRowsHiddenByDefault(t *testing.T) {
 	if !slices.Equal(shown, []string{"Head", "Shown", "Low"}) {
 		t.Errorf("the grid shows %q", shown)
 	}
-	if text := wb.SearchText(1000, 1<<20); len(text) != 1 || strings.Contains(text[0].Text, "Hidden") || strings.Contains(text[0].Text, "No height") {
-		t.Errorf("the search finds %+v", text)
-	}
 	plain := worksheet(t, `<sheetFormatPr defaultRowHeight="15" zeroHeight="0"/>`+rows)
 	if want := []int{2, 6, 7}; !slices.Equal(plain.Sheets[0].HiddenRows, want) {
 		t.Errorf("without zeroHeight: %v, want %v", plain.Sheets[0].HiddenRows, want)
@@ -115,7 +64,7 @@ func TestRowsHiddenByDefault(t *testing.T) {
 }
 
 // TestAMergeWithItsFirstCellHiddenIsOneThing: the text of a merged area whose first cell is hidden shows in its first
-// visible cell (as Excel shows a merged cell partly hidden), and the search and a CSV find it there too, instead of
+// visible cell (as Excel shows a merged cell partly hidden), and ShownRows and a CSV find it there too, instead of
 // leaving it out as hidden. A cell of its own the file keeps under the area does not win. An area hidden whole shows
 // nothing anywhere.
 func TestAMergeWithItsFirstCellHiddenIsOneThing(t *testing.T) {
@@ -149,11 +98,15 @@ func TestAMergeWithItsFirstCellHiddenIsOneThing(t *testing.T) {
 		t.Errorf("csv:\n%s\nwant\n%s", b.String(), want)
 	}
 	var found []string
-	for _, x := range wb.SearchText(1000, 1<<20) {
-		found = append(found, x.Text)
+	for _, r := range s.ShownRows() {
+		for _, c := range r.Cells {
+			if !s.RowHidden(r.N) && !s.ColHidden(c.Col) {
+				found = append(found, wb.Display(c, English))
+			}
+		}
 	}
-	if text := strings.Join(found, ""); text != "Total\nRegion\nLast\n" {
-		t.Errorf("the search finds %q", text)
+	if text := strings.Join(found, "|"); text != "Total|Region|Last" {
+		t.Errorf("the shown rows hold %q", text)
 	}
 	// A range that starts below the first visible cell of the area: neither the grid nor the CSV shows its text.
 	part := Rect{R1: 3, C1: 1, R2: 3, C2: 2}

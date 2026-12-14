@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-package sheet
+package gridport
 
 import (
 	"archive/zip"
@@ -11,8 +11,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/Ollornog/UnderDoc/internal/files"
 )
 
 // part is one part of a hand-made package; stored parts are not compressed.
@@ -82,14 +80,14 @@ func wantLimit(t *testing.T, err error, what string) {
 func TestZipBombsAreRefused(t *testing.T) {
 	t.Parallel()
 	bomb := strings.Repeat(" ", 4<<20) // 4 MiB of spaces pack to a few KiB, a ratio far beyond 200
-	if _, err := read(t, xlsx(t, `<row r="1"><c r="A1"><v>1</v></c></row>`+"<!--"+bomb+"-->", noStr), TypeXLSX); !errors.Is(err, files.ErrBomb) {
+	if _, err := read(t, xlsx(t, `<row r="1"><c r="A1"><v>1</v></c></row>`+"<!--"+bomb+"-->", noStr), TypeXLSX); !errors.Is(err, ErrBomb) {
 		t.Errorf("a bomb in a sheet: %v", err)
 	}
-	if _, err := read(t, xlsx(t, ``, `<sst>`+bomb+`</sst>`), TypeXLSX); !errors.Is(err, files.ErrBomb) {
+	if _, err := read(t, xlsx(t, ``, `<sst>`+bomb+`</sst>`), TypeXLSX); !errors.Is(err, ErrBomb) {
 		t.Errorf("a bomb in the shared strings: %v", err)
 	}
 	var many []part
-	for i := range files.MaxParts + 1 {
+	for i := range MaxParts + 1 {
 		many = append(many, part{name: fmt.Sprintf("x/%d", i), body: "x"})
 	}
 	_, err := read(t, xlsx(t, ``, noStr, many...), TypeXLSX)
@@ -103,7 +101,7 @@ func TestZipBombsAreRefused(t *testing.T) {
 	for i := 1; i <= 4; i++ {
 		stored = append(stored, part{name: fmt.Sprintf("xl/worksheets/sheet%d.xml", i), body: sheetXML("<!--" + huge + "-->"), stored: true})
 	}
-	if _, err := read(t, pack(t, stored...), TypeXLSX); !errors.Is(err, files.ErrBomb) {
+	if _, err := read(t, pack(t, stored...), TypeXLSX); !errors.Is(err, ErrBomb) {
 		t.Errorf("too much unpacked in all: %v", err)
 	}
 	// The macros of an .xlsm: a bomb that is never opened.
@@ -280,29 +278,18 @@ func TestGridShowsWhatIsVisible(t *testing.T) {
 	if len(rest.Rows) != 2 || rest.Rows[0].N != 6 || rest.Rows[0].Cells[1].ColSpan != 2 || rest.Rows[0].Cells[1].RowSpan != 2 {
 		t.Errorf("the merge cut at the edge: %+v", rest.Rows)
 	}
-	html := HTML(g, true, `<b>"x"</b>`)
-	if !strings.Contains(html, `<th rowspan="3" colspan="2">A1</th>`) || !strings.Contains(html, `<caption>&lt;b&gt;&#34;x&#34;&lt;/b&gt;</caption>`) {
-		t.Errorf("html: %s", html)
-	}
 }
 
-// TestOutputIsEscapedAndDefused: text from a file never becomes markup, and a CSV of it never starts a formula.
-func TestOutputIsEscapedAndDefused(t *testing.T) {
+// TestCSVIsDefused: a CSV of text from a file never starts a formula.
+func TestCSVIsDefused(t *testing.T) {
 	wb := &Workbook{Formats: []string{"General", `"<i>"0`}}
 	s := Sheet{Name: "S", Rows: []Row{{N: 1, Cells: []Cell{
 		{Col: 1, Kind: Text, Value: `<script>alert(1)</script>`}, {Col: 2, Kind: Text, Value: `=cmd|' /C calc'!A0`},
 		{Col: 3, Kind: Text, Value: "@SUM(1+1)"}, {Col: 4, Kind: Text, Value: "+1"}, {Col: 5, Kind: Text, Value: "-2+3"},
 		{Col: 6, Kind: Text, Value: "\t=1"}, {Col: 7, Kind: Number, Value: "-5"}, {Col: 8, Kind: Number, Value: "7", Format: 1},
 		{Col: 9, Kind: ShownNumber, Value: "-89.90"}, {Col: 10, Kind: Text, Value: "a\nb"}}}}}
-	g := wb.Grid(&s, Rect{R1: 1, C1: 1, R2: 1, C2: 10}, English, 0, 0)
-	out := HTML(g, false, "")
-	for _, bad := range []string{"<script>", "<i>"} {
-		if strings.Contains(out, bad) {
-			t.Errorf("markup from the file: %s", out)
-		}
-	}
-	if !strings.Contains(out, "&lt;i&gt;7") || !strings.Contains(out, "a<br>b") {
-		t.Errorf("the format's literal or the line break: %s", out)
+	if g := wb.Grid(&s, Rect{R1: 1, C1: 1, R2: 1, C2: 10}, English, 0, 0); g.Rows[0].Cells[7].Text != "<i>7" {
+		t.Errorf("the grid holds the text as it shows, unescaped: %q", g.Rows[0].Cells[7].Text)
 	}
 	var b bytes.Buffer
 	if err := WriteCSV(&b, wb, &s, Rect{R1: 1, C1: 1, R2: 1, C2: 10}); err != nil {
@@ -345,40 +332,6 @@ func TestALoneCellFarOutCostsNothing(t *testing.T) {
 		t.Errorf("a refused CSV wrote %d bytes", b.Len())
 	}
 	if d := time.Since(start); d > 5*time.Second {
-		t.Errorf("took %s", d)
-	}
-}
-
-// TestTheAnchorOfAWideRangeIsNarrow: the anchor of a range as wide as Excel's grid holds MaxGridCols texts, and is found
-// again by them.
-func TestTheAnchorOfAWideRangeIsNarrow(t *testing.T) {
-	wb, err := read(t, xlsx(t, `<row r="3"><c r="A3" t="inlineStr"><is><t>Head</t></is></c></row>`, noStr), TypeXLSX)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := &wb.Sheets[0]
-	anchor := wb.Anchor(s, 3, 1, MaxCols)
-	if len(anchor) != MaxGridCols || anchor[0] != "Head" {
-		t.Fatalf("anchor: %d %q", len(anchor), anchor[0])
-	}
-	if found := wb.FindAnchor(s, anchor); len(found) != 1 || found[0] != [2]int{3, 1} {
-		t.Errorf("found: %v", found)
-	}
-}
-
-// TestSearchTextOfALoneCellFarOut: the text for the search goes through the cells there are, so a lone cell at
-// XFD1048576 gives two short lines, quickly.
-func TestSearchTextOfALoneCellFarOut(t *testing.T) {
-	wb, err := read(t, xlsx(t, `<row r="1"><c r="A1"><v>1</v></c></row><row r="1048576"><c r="XFD1048576"><v>2</v></c></row>`, noStr), TypeXLSX)
-	if err != nil {
-		t.Fatal(err)
-	}
-	start := time.Now()
-	got := wb.SearchText(1500, 1<<20)
-	if len(got) != 1 || got[0].Text != "1\n2\n" || got[0].Range != "A1:XFD1048576" {
-		t.Errorf("%+v", got)
-	}
-	if d := time.Since(start); d > 2*time.Second {
 		t.Errorf("took %s", d)
 	}
 }

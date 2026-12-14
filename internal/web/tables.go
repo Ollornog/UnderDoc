@@ -17,6 +17,7 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/route"
 	"github.com/Ollornog/UnderDoc/internal/sheet"
+	"github.com/Ollornog/gridport"
 )
 
 // Tables of spreadsheets in pages (ADR-31): a sheet, a range, a defined name or an Excel table of a file gets an ID local
@@ -32,9 +33,9 @@ type tableView struct {
 	rec     db.FileTable
 	title   string
 	version db.FileVersion
-	wb      *sheet.Workbook
-	sheet   *sheet.Sheet
-	rect    sheet.Rect
+	wb      *gridport.Workbook
+	sheet   *gridport.Sheet
+	rect    gridport.Rect
 	head    bool
 	// problem is why it cannot be shown: the file cannot be read, or the table is lost. Nothing of it shows then.
 	problem string
@@ -64,7 +65,7 @@ func (h *handler) tableOf(r *http.Request, fileID, id string) (tableView, error)
 		return tableView{}, err
 	}
 	view := tableView{rec: rec, title: f.Title, version: v}
-	if !sheet.Readable(v.ContentType) {
+	if !gridport.Readable(v.ContentType) {
 		view.problem = f.Title + " is no longer a spreadsheet"
 		return view, nil
 	}
@@ -111,7 +112,7 @@ func (v tableView) place() tableView {
 	case db.TableSheet:
 		v.rect, v.head = s.Used(), rec.Head
 	case db.TableRange:
-		v.rect, _ = sheet.ParseRect(rec.Range)
+		v.rect, _ = gridport.ParseRect(rec.Range)
 		v.head = rec.Head
 	case db.TableName:
 		n, _ := findName(v.wb, rec)
@@ -123,34 +124,34 @@ func (v tableView) place() tableView {
 	return v
 }
 
-func findName(wb *sheet.Workbook, rec db.FileTable) (sheet.Name, bool) {
-	var found []sheet.Name
+func findName(wb *gridport.Workbook, rec db.FileTable) (gridport.Name, bool) {
+	var found []gridport.Name
 	for _, n := range wb.Names {
 		if n.Name == rec.Name {
 			found = append(found, n)
 		}
 	}
 	if len(found) == 0 {
-		return sheet.Name{}, false
+		return gridport.Name{}, false
 	}
 	// A name of the workbook and a name of a sheet may share their text: the one on the sheet it was on comes first.
-	if i := slices.IndexFunc(found, func(n sheet.Name) bool { return n.Sheet == rec.Sheet }); i >= 0 {
+	if i := slices.IndexFunc(found, func(n gridport.Name) bool { return n.Sheet == rec.Sheet }); i >= 0 {
 		return found[i], true
 	}
 	return found[0], true
 }
 
-func findTable(wb *sheet.Workbook, rec db.FileTable) (sheet.Table, bool) {
+func findTable(wb *gridport.Workbook, rec db.FileTable) (gridport.Table, bool) {
 	for _, t := range wb.Tables {
 		if t.Name == rec.Name {
 			return t, true
 		}
 	}
-	return sheet.Table{}, false
+	return gridport.Table{}, false
 }
 
 // locate looks for a table in a new version of its file and says what came of it (ADR-31).
-func locate(rec db.FileTable, wb *sheet.Workbook, blob string) db.FileTable {
+func locate(rec db.FileTable, wb *gridport.Workbook, blob string) db.FileTable {
 	next := rec
 	next.FoundBlob, next.FoundApp, next.MovedFrom, next.Changed, next.Lost = blob, wb.App, "", false, ""
 	lost := func(why string) db.FileTable {
@@ -199,22 +200,22 @@ func locate(rec db.FileTable, wb *sheet.Workbook, blob string) db.FileTable {
 	if rec.Kind == db.TableSheet {
 		return next
 	}
-	rect, ok := sheet.ParseRect(rec.Range)
+	rect, ok := gridport.ParseRect(rec.Range)
 	if !ok {
 		return lost(lostGone)
 	}
 	// An anchor kept before anchors were short compares as it would be kept now.
 	anchor := sheet.ClipAnchor(rec.Anchor)
-	current := wb.Anchor(s, rect.R1, rect.C1, rect.C2)
+	current := sheet.Anchor(wb, s, rect.R1, rect.C1, rect.C2)
 	if slices.Equal(current, anchor) || !slices.ContainsFunc(anchor, func(a string) bool { return a != "" }) {
 		return next
 	}
-	found := wb.FindAnchor(s, anchor)
+	found := sheet.FindAnchor(wb, s, anchor)
 	if len(found) != 1 {
 		next.Changed = true
 		return next
 	}
-	moved := sheet.Rect{R1: found[0][0], C1: found[0][1], R2: found[0][0] + rect.R2 - rect.R1, C2: found[0][1] + rect.C2 - rect.C1}
+	moved := gridport.Rect{R1: found[0][0], C1: found[0][1], R2: found[0][0] + rect.R2 - rect.R1, C2: found[0][1] + rect.C2 - rect.C1}
 	if !moved.Valid() {
 		next.Changed = true
 		return next
@@ -239,7 +240,7 @@ func (h *handler) embeddedTable(r *http.Request, o db.Object, a db.Address) (inn
 		return "", "", view.problem
 	}
 	label = view.title + " · " + view.rec.Label()
-	lang := sheet.LangOf(r.Header.Get("Accept-Language"))
+	lang := gridport.LangOf(r.Header.Get("Accept-Language"))
 	grid := view.wb.Grid(view.sheet, view.rect, lang, 0, embedRows)
 	var out []byte
 	if view.rec.Changed {
@@ -271,7 +272,7 @@ func (h *handler) inlineTable(r *http.Request, a db.Address) (inner, label, why 
 	if view.rect.Cells() != 1 {
 		return "", "", view.rec.Label() + " in " + view.title + " is not a single value"
 	}
-	grid := view.wb.Grid(view.sheet, view.rect, sheet.LangOf(r.Header.Get("Accept-Language")), 0, 1)
+	grid := view.wb.Grid(view.sheet, view.rect, gridport.LangOf(r.Header.Get("Accept-Language")), 0, 1)
 	if len(grid.Rows) == 0 || len(grid.Rows[0].Cells) == 0 {
 		return "", "", view.rec.Label() + " is hidden in " + view.title
 	}
@@ -364,12 +365,12 @@ func (h *handler) apiChooseTable(w http.ResponseWriter, r *http.Request) {
 		}
 		rec.SheetNumber = s.Number
 		if in.Kind == db.TableRange {
-			rect, ok := sheet.ParseRect(in.Range)
+			rect, ok := gridport.ParseRect(in.Range)
 			if !ok || !rect.Valid() {
 				bad("range is a range of cells such as A1:D20")
 				return
 			}
-			rec.Range, rec.Anchor = rect.String(), wb.Anchor(s, rect.R1, rect.C1, rect.C2)
+			rec.Range, rec.Anchor = rect.String(), sheet.Anchor(wb, s, rect.R1, rect.C1, rect.C2)
 		}
 	default:
 		bad(db.ErrTable.Error())
@@ -437,7 +438,7 @@ func (h *handler) apiKeepTable(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "only a range that shows can be kept as it is"})
 		return
 	}
-	anchor := view.wb.Anchor(view.sheet, view.rect.R1, view.rect.C1, view.rect.C2)
+	anchor := sheet.Anchor(view.wb, view.sheet, view.rect.R1, view.rect.C1, view.rect.C2)
 	if h.failed(w, h.options.DB.KeepTable(r.Context(), r.PathValue("id"), r.PathValue("table"), user.ID, anchor), "keep table") {
 		return
 	}

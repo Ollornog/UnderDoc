@@ -19,7 +19,10 @@ showing it, and is checked here:
   - scripts/check.sh runs scripts/check-services.sh outside the CI too, so a contract error of the real gate shows
     before the push (T-55);
   - the licence notices (cmd/golicenses): the Dockerfile runs it before `go build`, check.sh runs it, the generated file
-    is not committed, and check-image.sh asks the image for it.
+    is not committed, and check-image.sh asks the image for it;
+  - gridport (T-13), the spreadsheet reader as a Go module of its own in gridport/: check.sh runs
+    scripts/check-gridport.sh (the kit's Go part stops at its go.mod), and the Dockerfile copies the folder before the
+    licences and the build, which .dockerignore lets through.
 
 Every run proves itself: one corruption in memory each, every one must turn the check red.
 
@@ -44,6 +47,7 @@ FILES = {
     "dockerfile": "Dockerfile",
     "gitignore": ".gitignore",
     "dirty": ".ci-allow-dirty",
+    "dockerignore": ".dockerignore",
 }
 
 
@@ -142,6 +146,13 @@ def findings(t):
         found.append(".gitignore does not list the generated internal/web/assets/app/go/")
     if "internal/web/assets/app/go/" not in t["dirty"]:
         found.append(".ci-allow-dirty does not allow internal/web/assets/app/go/: the residue check would turn the CI red")
+    for call in ("scripts/check-gridport.sh --fast || fail", "scripts/check-gridport.sh || fail"):
+        if not re.search(r"^\s+%s" % re.escape(call), t["check"], re.M):
+            found.append(f"scripts/check.sh does not run `{call}`: gridport would go unchecked (T-13)")
+    if not re.search(r"^COPY gridport \./gridport\n(?:.*\n)*?RUN go run \./cmd/golicenses\n", t["dockerfile"], re.M):
+        found.append("the Dockerfile does not copy gridport/ before the licences and the build (T-13)")
+    if not re.search(r"^!gridport$", t["dockerignore"], re.M):
+        found.append(".dockerignore keeps gridport/ out of the image build (T-13)")
     return found
 
 
@@ -178,6 +189,10 @@ def mutations(t):
     yield "check.sh skips the licences", with_("check", "go run ./cmd/golicenses", "true")
     yield "residue check not told about the licences", with_("dirty", "internal/web/assets/app/go/", "internal/web/assets/app/gone/")
     yield "licence file committed", with_("gitignore", "/internal/web/assets/app/go/", "")
+    yield "check.sh skips gridport", with_("check", "    scripts/check-gridport.sh || fail", "    true || fail")
+    yield "check.sh --fast skips gridport", with_("check", "scripts/check-gridport.sh --fast || fail", "true || fail")
+    yield "Dockerfile without gridport", with_("dockerfile", "COPY gridport ./gridport\n", "")
+    yield ".dockerignore without gridport", with_("dockerignore", "!gridport\n", "")
 
 
 def main():

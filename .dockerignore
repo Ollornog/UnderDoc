@@ -3,6 +3,9 @@
 !go.sum
 !cmd
 !internal
+!gridport
+gridport/testdata
+gridport/tools
 !docs/embed.go
 !docs/logo.svg
 !docs/favicon.ico

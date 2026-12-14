@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-package files
+package gridport
 
 import (
 	"bufio"

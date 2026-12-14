@@ -22,7 +22,7 @@ func TestSpreadsheetInTheWorkspace(t *testing.T) {
 	b.open(base + "/")
 	b.ready("")
 	b.openMyFiles()
-	fixture, err := os.ReadFile(filepath.Join("..", "sheet", "testdata", "libreoffice", "budget.xlsx"))
+	fixture, err := os.ReadFile(filepath.Join("..", "..", "gridport", "testdata", "libreoffice", "budget.xlsx"))
 	if err != nil {
 		t.Fatal(err)
 	}
