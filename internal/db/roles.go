@@ -277,18 +277,6 @@ func allowAll() map[string]string {
 	return m
 }
 
-// lockRights makes the changes of rights of a tenant (entries, inheritance, ownership) go one after the other (T-15). A
-// change decides on what holds above the object and below it: what the actor holds there, what breaking the inheritance
-// copies. Read while another change of an object above or below is under way, it would decide on what is about to be
-// gone, and a deny given above at that moment would be lost to a copy made from before it. Changes of rights are few and
-// made by hand, so one at a time costs nothing. The lock is taken first, before any lock of a row, and held to the end
-// of the transaction. Within one process, the mutex rights of the DB lets only one change take connections at a time, so
-// changes waiting for the lock never use up the pool that the one holding it needs for its reads.
-func lockRights(ctx context.Context, tx pgx.Tx) error {
-	_, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('underdoc rights ' || coalesce(current_setting('underdoc.tenant', true), '')))")
-	return err
-}
-
 // SetGrant grants a preset (a role of ADR-29) on an object to a person, a group or the tenant, or takes every entry of
 // that holder back with RoleNone: SetEntries with the actions of the preset, all allowed, with subgroups.
 func (db *DB) SetGrant(ctx context.Context, objectID string, actor Actor, kind, who, role string) error {
@@ -367,8 +355,10 @@ func (db *DB) SetEntries(ctx context.Context, objectID string, actor Actor, kind
 	if !known && len(keys) > 0 {
 		return ErrNotFound
 	}
-	db.rights.Lock()
-	defer db.rights.Unlock()
+	if err := db.rights.lock(ctx); err != nil {
+		return err
+	}
+	defer db.rights.unlock()
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		// One change of the rights of the tenant at a time (T-15), then whether the actor still manages the object, as
 		// a change above it may have taken that away meanwhile.
@@ -451,8 +441,10 @@ func (db *DB) SetInherit(ctx context.Context, objectID string, actor Actor, inhe
 			return err
 		}
 	}
-	db.rights.Lock()
-	defer db.rights.Unlock()
+	if err := db.rights.lock(ctx); err != nil {
+		return err
+	}
+	defer db.rights.unlock()
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		// One change of the rights of the tenant at a time (T-15): breaking copies what holds from above, so a change
 		// above that is under way finishes first and is copied, instead of being lost to a copy read before it.
@@ -558,9 +550,6 @@ func (db *DB) TransferOwner(ctx context.Context, objectID string, actor Actor, t
 	if o.Owner != actor.ID && !actor.Admin {
 		return ErrNotAllowed
 	}
-	if to == o.Owner {
-		return nil
-	}
 	var known bool
 	if err := db.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1)", to).Scan(&known); err != nil {
 		return err
@@ -568,11 +557,28 @@ func (db *DB) TransferOwner(ctx context.Context, objectID string, actor Actor, t
 	if !known {
 		return ErrNotFound
 	}
-	db.rights.Lock()
-	defer db.rights.Unlock()
+	if err := db.rights.lock(ctx); err != nil {
+		return err
+	}
+	defer db.rights.unlock()
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		// One change of the rights of the tenant at a time (T-15). Who owns the object is read again under that lock: a
+		// transfer that finished meanwhile made another the owner, who alone (or an administrator) gives it on, and who
+		// is the former owner that keeps edit (B-10).
 		if err := lockRights(ctx, tx); err != nil {
 			return err
+		}
+		var owner string
+		if err := tx.QueryRow(ctx, "SELECT owner FROM objects WHERE id = $1 FOR UPDATE", objectID).Scan(&owner); errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if owner != actor.ID && !actor.Admin {
+			return ErrNotAllowed
+		}
+		if to == owner {
+			return nil
 		}
 		if _, err := tx.Exec(ctx, "UPDATE objects SET owner = $2, changed = now() WHERE id = $1", objectID, to); err != nil {
 			return err
@@ -581,7 +587,7 @@ func (db *DB) TransferOwner(ctx context.Context, objectID string, actor Actor, t
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO grants (object, kind, who, action, value, granted_by)
-			SELECT $1, 'person', $2, a, 'allow', $3 FROM unnest(preset_actions('edit')) AS a ON CONFLICT DO NOTHING`, objectID, o.Owner, actor.ID)
+			SELECT $1, 'person', $2, a, 'allow', $3 FROM unnest(preset_actions('edit')) AS a ON CONFLICT DO NOTHING`, objectID, owner, actor.ID)
 		return err
 	})
 }

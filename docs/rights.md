@@ -259,8 +259,11 @@ What the rights do not do, on purpose or not yet (B-6, B-7):
 - **Changes of rights go one after the other** in a tenant (T-15): entries, breaking or restoring the inheritance and
   transferring the ownership wait for each other (a lock of the database, and within one instance before they take a
   connection), and each decides again under that lock whether its actor manages the object. So breaking the inheritance
-  deep down copies a deny given above at the same moment instead of losing it. They are made by hand and few; whoever
-  changes rights while another change runs waits for it.
+  deep down copies a deny given above at the same moment instead of losing it. A transfer of ownership reads the owner
+  again under the lock: of two transfers at once by the same owner, the second is refused, and the former owner who
+  keeps edit is the one who owned the object when the transfer was made (B-10). They are made by hand and few; whoever
+  changes rights while another change runs waits for it, 30 seconds at most, then the change is refused as busy
+  (`503`, nothing of it made) instead of holding the request without end (B-10).
 - **The search may trail a new deny** for a moment: its counts come from the index until the queue is drained; the hits
   themselves are checked every time.
 - **Members on Samba:** a holder of Members writes in the browser, but the share knows rights per folder only and shows
