@@ -49,11 +49,13 @@ ENTRYPOINT ["/usr/local/bin/underdoc-samba"]
 # client holds several sessions on one connection, as a terminal server does (B-10).
 FROM samba AS test
 ARG SAMBA_VERSION=2:4.25.3+dfsg-1~bpo13+1
+# impacket from trixie itself; a point release of Debian drops the old version, so Renovate moves this pin too.
+ARG IMPACKET_VERSION=0.12.0-3
 RUN echo 'deb http://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/backports.list && \
     apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -t trixie-backports \
       "smbclient=${SAMBA_VERSION}" && \
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-impacket && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "python3-impacket=${IMPACKET_VERSION}" && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # For the tests only: a domain controller of Samba with made-up accounts (scripts/check-samba.sh, T-42). Never shipped.
