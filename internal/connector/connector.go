@@ -114,9 +114,9 @@ type Actor interface {
 // Setting is one setting of a kind, which the administrator gives as text. A credential is never a setting: it has a
 // place of its own, sealed (ADR-7).
 type Setting struct {
-	Name        string
-	Description string
-	Required    bool
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Required    bool   `json:"required,omitempty"`
 }
 
 // The ways a source holds its credential.
