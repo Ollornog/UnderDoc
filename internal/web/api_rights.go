@@ -544,15 +544,17 @@ func (h *handler) apiGroup(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// apiSetMember adds an account to a local group or takes it out: administrators and its group admins.
+// apiSetMember adds an account to a local group or takes it out: administrators and its group admins. Joining moves the
+// horizon of what the group reads unless "history" gives the old versions along where the person manages them (T-48).
 func (h *handler) apiSetMember(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Member bool `json:"member"`
+		Member  bool `json:"member"`
+		History bool `json:"history"`
 	}
 	if _, ok := h.change(w, r, 1<<10, &in); !ok {
 		return
 	}
-	if h.failed(w, h.options.DB.SetMember(r.Context(), h.actor(r), r.PathValue("id"), r.PathValue("account"), in.Member), "member") {
+	if h.failed(w, h.options.DB.SetMember(withHistory(r, in.History), h.actor(r), r.PathValue("id"), r.PathValue("account"), in.Member), "member") {
 		return
 	}
 	h.note(r, db.LogMember, "", r.PathValue("account")+map[bool]string{true: " into ", false: " out of "}[in.Member]+r.PathValue("id"))
@@ -560,15 +562,16 @@ func (h *handler) apiSetMember(w http.ResponseWriter, r *http.Request) {
 }
 
 // apiSetSubgroup puts a group inside a local group or takes it out: administrators and its group admins. A cycle is
-// refused (409).
+// refused (409). "history" as for a member (T-48).
 func (h *handler) apiSetSubgroup(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Member bool `json:"member"`
+		Member  bool `json:"member"`
+		History bool `json:"history"`
 	}
 	if _, ok := h.change(w, r, 1<<10, &in); !ok {
 		return
 	}
-	err := h.options.DB.SetSubgroup(r.Context(), h.actor(r), r.PathValue("id"), r.PathValue("group"), in.Member)
+	err := h.options.DB.SetSubgroup(withHistory(r, in.History), h.actor(r), r.PathValue("id"), r.PathValue("group"), in.Member)
 	if errors.Is(err, db.ErrGroupCycle) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return

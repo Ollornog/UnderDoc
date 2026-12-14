@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: MIT
+
+package db
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"testing"
+	"time"
+)
+
+// horizonOf returns the horizon kept on an object itself, nil for none.
+func horizonOf(t *testing.T, db *DB, ctx context.Context, id string) *time.Time {
+	t.Helper()
+	var h *time.Time
+	if err := db.pool.QueryRow(ctx, "SELECT horizon FROM objects WHERE id = $1", id).Scan(&h); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// clearHorizon takes the horizon of an object away, as if nothing ever widened it.
+func clearHorizon(t *testing.T, db *DB, ctx context.Context, id string) {
+	t.Helper()
+	if _, err := db.pool.Exec(ctx, "UPDATE objects SET horizon = NULL, widened = NULL WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// T-48: a person joining a group reads what the group reads from now on, so the join moves the horizon of every object
+// with an entry that allows reading to the group (or to a group it is inside, for its subgroups). The old versions stay
+// with the owner and the managers unless one of them gives them along.
+func TestJoiningAGroupMovesTheHorizon(t *testing.T) {
+	db, ctx := setup(t)
+	team, err := db.CreateGroup(ctx, admin, "Team", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	space, _ := db.CreateCollection(ctx, anna, "Space", "")
+	page, _ := db.CreatePage(ctx, anna, "Offer", space.ID)
+	b, _ := db.AddBlock(ctx, page.ID, anna.ID, "", "Our lowest price is 7000.")
+	if _, err := db.EditBlock(ctx, page.ID, b.ID, anna.ID, "Price on request."); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetEntries(ctx, space.ID, admin, ToGroup, team.ID, entries(ActRead, Allow, ActWrite, Allow), true); err != nil {
+		t.Fatal(err)
+	}
+	clearHorizon(t, db, ctx, space.ID)
+	versions := func(who string) int {
+		t.Helper()
+		v, err := db.Versions(ctx, page.ID, who, 50)
+		if err != nil {
+			t.Fatalf("versions of %s: %v", who, err)
+		}
+		return len(v)
+	}
+	// carl joins: the price taken out stays with anna.
+	if err := db.SetMember(ctx, admin, team.ID, carl.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if horizonOf(t, db, ctx, space.ID) == nil {
+		t.Fatal("joining a group that reads the space moves no horizon")
+	}
+	if n := versions(carl.ID); n != 0 {
+		t.Errorf("carl, who joined after the price was taken out, reads %d old versions", n)
+	}
+	if n := versions(anna.ID); n != 2 {
+		t.Errorf("the owner reads %d versions, want 2", n)
+	}
+	// Joining again changes nothing.
+	clearHorizon(t, db, ctx, space.ID)
+	if err := db.SetMember(ctx, admin, team.ID, carl.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if horizonOf(t, db, ctx, space.ID) != nil {
+		t.Error("a person already in the group moved the horizon again")
+	}
+	// The owner gives the history along: dora reads it all.
+	if err := db.SetMember(WithHistory(ctx, anna.ID), admin, team.ID, dora.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if horizonOf(t, db, ctx, space.ID) != nil || versions(dora.ID) != 2 {
+		t.Errorf("with the history given along by the owner dora reads %d versions", versions(dora.ID))
+	}
+	// A group admin who does not manage the space cannot give it along: the wish is ignored.
+	if err := db.SetGroupAdmin(ctx, admin, team.ID, bob.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	eve := "t48-eve"
+	if _, err := db.pool.Exec(ctx, "INSERT INTO accounts (id, login, name) VALUES ($1, $1, $1)", eve); err != nil {
+		t.Fatal(err)
+	}
+	// The space was widened before, at a time before the versions: they are every reader's, as long as nobody moves it.
+	if _, err := db.pool.Exec(ctx, "UPDATE objects SET horizon = now() - interval '1 day' WHERE id = $1", space.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetMember(WithHistory(ctx, bob.ID), Actor{ID: bob.ID}, team.ID, eve, true); err != nil {
+		t.Fatal(err)
+	}
+	if horizonOf(t, db, ctx, space.ID) == nil || versions(eve) != 0 {
+		t.Errorf("a group admin who does not manage the space gave the history along: eve reads %d versions", versions(eve))
+	}
+}
+
+// T-48: which entries a join widens. A person in a group gets the group's own entries and those of the groups it is
+// inside that hold for subgroups; a group put inside another only entries that hold for subgroups; a group back from the
+// archive its own again. A deny or an entry of another action opens nothing.
+func TestWhatAJoinWidens(t *testing.T) {
+	db, ctx := setup(t)
+	group := func(name string) Group {
+		t.Helper()
+		g, err := db.CreateGroup(ctx, admin, name, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+	outer, team, inner, archived := group("Outer"), group("Team"), group("Inner"), group("Archived")
+	if err := db.SetSubgroup(ctx, admin, outer.ID, team.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	space, _ := db.CreateCollection(ctx, anna, "Space", "")
+	object := map[string]string{}
+	for name, entry := range map[string]func(id string) error{
+		"team reads": func(id string) error {
+			return db.SetEntries(ctx, id, admin, ToGroup, team.ID, entries(ActRead, Allow), true)
+		},
+		"team reads, no subgroups": func(id string) error {
+			return db.SetEntries(ctx, id, admin, ToGroup, team.ID, entries(ActRead, Allow), false)
+		},
+		"outer reads": func(id string) error {
+			return db.SetEntries(ctx, id, admin, ToGroup, outer.ID, entries(ActRead, Allow), true)
+		},
+		"outer reads, no subgroups": func(id string) error {
+			return db.SetEntries(ctx, id, admin, ToGroup, outer.ID, entries(ActRead, Allow), false)
+		},
+		"team denied": func(id string) error {
+			return db.SetEntries(ctx, id, admin, ToGroup, team.ID, entries(ActRead, Deny), true)
+		},
+		"team writes only": func(id string) error {
+			return db.SetEntries(ctx, id, admin, ToGroup, team.ID, entries(ActWrite, Allow), true)
+		},
+		"archived reads": func(id string) error {
+			return db.SetEntries(ctx, id, admin, ToGroup, archived.ID, entries(ActRead, Allow), false)
+		},
+		"inner reads": func(id string) error {
+			return db.SetEntries(ctx, id, admin, ToGroup, inner.ID, entries(ActRead, Allow), true)
+		},
+		"someone else's group reads": func(id string) error {
+			return db.SetEntries(ctx, id, admin, ToGroup, group("Other").ID, entries(ActRead, Allow), true)
+		},
+	} {
+		p, err := db.CreatePage(ctx, anna, name, space.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := entry(p.ID); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		object[name] = p.ID
+	}
+	if err := db.ArchiveGroup(ctx, admin, archived.ID); err != nil {
+		t.Fatal(err)
+	}
+	check := func(step string, widened ...string) {
+		t.Helper()
+		for name, id := range object {
+			want := false
+			for _, w := range widened {
+				want = want || w == name
+			}
+			if got := horizonOf(t, db, ctx, id) != nil; got != want {
+				t.Errorf("%s: horizon on %q %v, want %v", step, name, got, want)
+			}
+			clearHorizon(t, db, ctx, id)
+		}
+	}
+	// Giving the entries moved horizons of its own (T-40); only the joins count here.
+	for _, id := range object {
+		clearHorizon(t, db, ctx, id)
+	}
+	if err := db.SetMember(ctx, admin, team.ID, carl.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	check("carl joins Team", "team reads", "team reads, no subgroups", "outer reads")
+	if err := db.SetSubgroup(ctx, admin, team.ID, inner.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	check("Inner is put inside Team", "team reads", "outer reads")
+	if err := db.InviteMember(ctx, admin, inner.ID, dora.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("dora is invited into Inner", "inner reads", "team reads", "outer reads")
+	if err := db.RestoreGroup(ctx, admin, archived.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("Archived comes back", "archived reads")
+	if err := db.SetMember(ctx, admin, team.ID, carl.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	check("carl leaves Team")
+}
+
+// T-48 with parallel transactions: a join waits for a change of rights that runs at the same moment and widens the
+// entries that hold when it is made, also one given meanwhile; joins of several groups over the same objects at once
+// neither deadlock nor lose a horizon.
+func TestJoinsBesideChangesOfRights(t *testing.T) {
+	db, ctx := setup(t)
+	team, err := db.CreateGroup(ctx, admin, "Team", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	space, _ := db.CreateCollection(ctx, anna, "Space", "")
+	// A change of rights holds the lock and gives Team reading on the space, without its own widening.
+	tx, err := db.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // a no-op once committed
+	if err := lockRights(ctx, tx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "INSERT INTO grants (object, kind, who, action, value) VALUES ($1, 'group', $2, 'read', 'allow')", space.ID, team.ID); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- db.SetMember(ctx, admin, team.ID, carl.ID, true) }()
+	waiting := false
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && !waiting; {
+		select {
+		case err := <-done:
+			t.Fatalf("the join did not wait for the change of rights running beside it: %v", err)
+		default:
+		}
+		if err := db.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_database d ON d.oid = l.database
+			WHERE l.locktype = 'advisory' AND NOT l.granted AND d.datname = current_database())`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !waiting {
+		t.Fatal("the join never waited for the lock of the rights")
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if horizonOf(t, db, ctx, space.ID) == nil {
+		t.Error("the join missed the entry given while it waited")
+	}
+	// Joins of two groups that read the same objects, at once.
+	other, err := db.CreateGroup(ctx, admin, "Other", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pages []string
+	for i := range 10 {
+		p, _ := db.CreatePage(ctx, anna, fmt.Sprintf("Page %d", i), space.ID)
+		for _, g := range []string{team.ID, other.ID} {
+			if err := db.SetEntries(ctx, p.ID, admin, ToGroup, g, entries(ActRead, Allow), true); err != nil {
+				t.Fatal(err)
+			}
+		}
+		pages = append(pages, p.ID)
+	}
+	var people []string
+	for i := range 8 {
+		id := fmt.Sprintf("t48-%d", i)
+		if _, err := db.pool.Exec(ctx, "INSERT INTO accounts (id, login, name) VALUES ($1, $1, $1)", id); err != nil {
+			t.Fatal(err)
+		}
+		people = append(people, id)
+	}
+	for _, p := range pages {
+		clearHorizon(t, db, ctx, p)
+	}
+	var wg sync.WaitGroup
+	errs := make(chan error, len(people))
+	for i, person := range people {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			g := team.ID
+			if i%2 == 1 {
+				g = other.ID
+			}
+			errs <- db.SetMember(ctx, admin, g, person, true)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Errorf("a join beside others: %v", err)
+		}
+	}
+	for _, p := range pages {
+		if horizonOf(t, db, ctx, p) == nil {
+			t.Errorf("page %s lost its horizon among the joins", p)
+		}
+	}
+}

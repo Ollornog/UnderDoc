@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Joining a group sets the horizon of what the group reads
-status: offen
+status: erledigt
 sprint: S1
 id: T-48
 milestone: M-30

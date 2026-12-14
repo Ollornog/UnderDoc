@@ -267,7 +267,15 @@ func TestTheTabRights(t *testing.T) {
 		t.Fatalf("the group is made: %s", b.eval(`document.querySelector('[aria-label=Nav3] aside.card')?.innerText`))
 	}
 	b.clickOn(`[data-group="Board"] [data-ract="members"]`, 1)
+	// The group dialog asks whether the old versions go along, default no, and sends the answer with the join (T-48).
+	if !b.waitFor(`(() => { const f = document.querySelector('[data-rights="groups"] [data-rform="member"]'); return !!f && f.elements.history && !f.elements.history.checked; })()`) {
+		t.Errorf("the member form asks for the history, unticked: %s", b.eval(`document.querySelector('[data-rights="groups"] [data-rform="member"]')?.outerHTML`))
+	}
+	b.eval(`(() => { window.joinBodies = []; const f = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/members/')) window.joinBodies.push(String(o && o.body)); return f(u, o); }; document.querySelector('[data-rights="groups"] [data-rform="member"]').elements.history.checked = true; })()`)
 	b.submit(`[data-rights="groups"] [data-rform="member"]`, map[string]string{"account": "1002"})
+	if !b.waitFor(`(window.joinBodies || []).some((x) => JSON.parse(x).history === true)`) {
+		t.Errorf("the join carries the history asked for: %s", b.eval(`JSON.stringify(window.joinBodies)`))
+	}
 	if !b.waitFor(`(document.querySelector('[data-rights="groups"]')?.innerText || '').includes('Bob Kern')`) {
 		t.Errorf("bob is a member: %s", b.eval(`document.querySelector('[aria-label=Nav3] aside.card')?.innerText`))
 	}

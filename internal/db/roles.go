@@ -937,7 +937,16 @@ func (db *DB) RestoreGroup(ctx context.Context, actor Actor, groupID string) err
 	if g.Source != GroupLocal {
 		return ErrGroup
 	}
+	// Back from the archive, what is allowed to it holds again (T-48). The lock of the rights comes before the one of the
+	// groups, as for a group put inside another, whose check takes the lock of the groups.
+	if err := db.rights.lock(ctx); err != nil {
+		return err
+	}
+	defer db.rights.unlock()
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if err := lockRights(ctx, tx); err != nil {
+			return err
+		}
 		if err := lockGroups(ctx, tx); err != nil {
 			return err
 		}
@@ -955,6 +964,9 @@ func (db *DB) RestoreGroup(ctx context.Context, actor Actor, groupID string) err
 		}
 		if outer {
 			return ErrGroupArchived
+		}
+		if err := widenGroup(ctx, tx, groupID, true); err != nil {
+			return err
 		}
 		_, err := tx.Exec(ctx, "UPDATE groups SET archived = NULL, archived_by = '' WHERE id = $1", groupID)
 		return err
@@ -1001,7 +1013,47 @@ func (db *DB) SetMember(ctx context.Context, actor Actor, groupID, accountID str
 	if !known {
 		return ErrNotFound
 	}
-	_, err := db.pool.Exec(ctx, "INSERT INTO group_members (grp, account) VALUES ($1, $2) ON CONFLICT DO NOTHING", groupID, accountID)
+	return db.join(ctx, groupID, accountID)
+}
+
+// join puts an account into a local group and moves the horizon of what the group reads (T-48): a person who joins reads
+// everything the group reads from now on, the most common way to more readers. One change of the rights of the tenant
+// at a time (T-15), so the entries it widens are those that hold when it is made, an entry given meanwhile included.
+func (db *DB) join(ctx context.Context, groupID, accountID string) error {
+	if err := db.rights.lock(ctx); err != nil {
+		return err
+	}
+	defer db.rights.unlock()
+	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if err := lockRights(ctx, tx); err != nil {
+			return err
+		}
+		var in bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM group_members WHERE grp = $1 AND account = $2)", groupID, accountID).Scan(&in); err != nil || in {
+			return err
+		}
+		if err := widenGroup(ctx, tx, groupID, true); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "INSERT INTO group_members (grp, account) VALUES ($1, $2)", groupID, accountID)
+		return err
+	})
+}
+
+// widenGroup notes that the readers of what a group reads may have grown now (T-48): a person or a group joined it, or
+// it came back from the archive. Every object with an entry that allows reading to the group, or to a group it is inside
+// where the entry holds for subgroups, moves its horizon as widen does: with the history given along only where the one
+// who gives it sees all of it, otherwise to now. own tells whether the entries of the group itself count whatever they
+// say of subgroups: for a person in it they do, for a group put inside it only those that hold for subgroups. It runs
+// before the change, under the lock of the rights.
+func widenGroup(ctx context.Context, q runner, groupID string, own bool) error {
+	_, err := q.Exec(ctx, `WITH RECURSIVE up(id) AS (
+			SELECT $1::text UNION SELECT gg.grp FROM group_groups gg JOIN up ON gg.member = up.id
+		) UPDATE objects SET widened = now(), horizon = CASE
+			WHEN $2 <> '' AND (object_horizon(id) IS NULL OR object_may(id, $2, 'manage')) THEN object_horizon(id)
+			ELSE now() END
+		WHERE id IN (SELECT g.object FROM grants g WHERE g.kind = 'group' AND g.action = 'read' AND g.value = 'allow'
+			AND g.who IN (SELECT id FROM up) AND (g.subgroups OR ($3 AND g.who = $1)))`, groupID, historyOf(ctx), own)
 	return err
 }
 
@@ -1026,8 +1078,7 @@ func (db *DB) InviteMember(ctx context.Context, actor Actor, groupID, accountID 
 			return err
 		}
 	}
-	_, err = db.pool.Exec(ctx, "INSERT INTO group_members (grp, account) VALUES ($1, $2) ON CONFLICT DO NOTHING", groupID, accountID)
-	return err
+	return db.join(ctx, groupID, accountID)
 }
 
 // MayInvite tells whether the actor may invite a person into a group: InviteMember would take them.
@@ -1067,7 +1118,25 @@ func (db *DB) SetSubgroup(ctx context.Context, actor Actor, groupID, memberID st
 			return err
 		}
 	}
-	_, err = db.pool.Exec(ctx, "INSERT INTO group_groups (grp, member) VALUES ($1, $2) ON CONFLICT DO NOTHING", groupID, memberID)
+	// Whoever is in the inner group reads what the outer one reads with its subgroups from now on (T-48).
+	if err := db.rights.lock(ctx); err != nil {
+		return err
+	}
+	defer db.rights.unlock()
+	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if err := lockRights(ctx, tx); err != nil {
+			return err
+		}
+		var in bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM group_groups WHERE grp = $1 AND member = $2)", groupID, memberID).Scan(&in); err != nil || in {
+			return err
+		}
+		if err := widenGroup(ctx, tx, groupID, false); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "INSERT INTO group_groups (grp, member) VALUES ($1, $2)", groupID, memberID)
+		return err
+	})
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23514" && (pg.ConstraintName == "group_groups_cycle" || pg.ConstraintName == "group_groups_check") {
 		return ErrGroupCycle
