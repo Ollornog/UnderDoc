@@ -61,6 +61,8 @@ importer as owner; nothing of the file (an owner, a protection, a hidden sheet) 
 file of the request, never a file of the store by its ID: a page could be readable by more people than the file. Values
 that look like passwords typed as text (T-49) stop the import until the person says they are none: the rule of the
 editor on each cell, and on each cell under its head as `head: value`, so a column named Password counts.
+Addendum 2026-12-15 (T-14, part 2): as in the editor, the person may also keep them as passwords (`keep=1`): each value
+becomes a password of the new page in the same transaction as the page, so no version of its text holds it.
 
 ## Consequences
 

@@ -16,6 +16,7 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/account"
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/document"
+	"github.com/Ollornog/UnderDoc/internal/files"
 	"github.com/Ollornog/UnderDoc/internal/id"
 	"github.com/Ollornog/UnderDoc/internal/module"
 	"github.com/Ollornog/UnderDoc/internal/pagekind"
@@ -90,6 +91,8 @@ type apiState struct {
 	Settings json.RawMessage `json:"settings,omitempty"`
 	// Files tells that the view Files has the database and the content store behind it (ADR-28).
 	Files bool `json:"files,omitempty"`
+	// PDF tells that a page saves as PDF on the server, through the Office module (ADR-37); without, the browser prints.
+	PDF bool `json:"pdf,omitempty"`
 	// ShareRefused are the saves of this account over SMB that a quota or the largest size turned away (ADR-30).
 	ShareRefused []apiRefused `json:"shareRefused,omitempty"`
 }
@@ -187,6 +190,9 @@ func (h *handler) apiState(w http.ResponseWriter, r *http.Request) {
 		Files: h.options.DB != nil && h.options.Store != nil &&
 			slices.ContainsFunc(modules, func(m module.State) bool { return m.ID == module.Files && m.On && !m.Hidden }),
 		Modules: apiModules(modules),
+	}
+	if _, ok := h.options.Office.(files.HTMLConverter); ok && h.options.DB != nil {
+		state.PDF = true
 	}
 	if h.options.Share != nil && h.options.DB != nil {
 		if refused := h.refusedOf(r.Context(), user.ID); len(refused) > 0 {

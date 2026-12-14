@@ -66,7 +66,8 @@ click away below.
   arrows once the table has the focus; the letters and numbers of the marked columns and rows show it as well, and the cell
   it began at is framed. **Embed** gives the marked range, or the sheet when nothing is marked, its ID and
   puts its line `::embed{ref=…}` on the clipboard (the line shows below the table as well); **First row is the head**
-  goes with it. **Download CSV** downloads the marked range, or the sheet.
+  goes with it. **Download CSV**, **XLSX** and **ODS** download the marked range, or the sheet (XLSX and ODS
+  with the number formats of the cells, [export.md](export.md#tables-in-and-out-a-page-as-pdf)).
 - **Names and tables** lists the defined names and Excel tables of the visible sheets, each with **Embed**; a name of
   one cell is a value, which also goes inside a sentence with one colon (`:embed{ref=…}`).
 - **Used in pages** lists the tables of the file that have an ID: what became of each in the current version (shows as
