@@ -123,7 +123,7 @@ address is only ever looked up by its ID: nothing in it reaches a path on a disk
 | `search` | One search over the sections of pages and the pages of PDFs, other files and attachments: `Search for: <words>` first, one line per hit with its address and section and an excerpt, at most 20 hits, the total at the end ("100 or more" when the search reached its limit, also where the check left hits out, B-5), `offset` for the next 20, then what the filters could narrow it by; filters `kind`, `author`, `changed_days`, `tags`, `types`, `in` (T-37); error codes exactly; archived spaces only with `archived` or named with `in` |
 | `write` | A page, or the section a block opens (`#b3`), as Markdown with the markers read gave, against the version read (`base`); `dry_run` answers the check and the diff without saving |
 | `replace` | One passage that stands once in the page, against `base`; `dry_run` as in `write` |
-| `set_front_matter` | The title, the tags or the kind of a page |
+| `set_front_matter` | The title, the tags, the kind or the description of a page (one line, at most 120 characters, T-37) |
 | `create_page` | A page in a collection, folder or page, with its kind and text |
 | `move` | An object into a collection, folder or page, or a block (`#b3`) or a whole section (`#b3.section`) into another page |
 | `trash` | An object with everything below it into the trash, where a person can restore it |
@@ -183,7 +183,7 @@ the page, the newest change of its blocks. A write sends it back in the same for
 - A block of the part written that is left out is deleted. Something another page embeds is not deleted: the answer
   names the pages, and a person decides in the browser what becomes of the uses, or the agent moves the block with
   `move`, which they follow.
-- Front matter in a write is not applied; `set_front_matter` sets title, tags and kind.
+- Front matter in a write is not applied; `set_front_matter` sets title, tags, kind and description.
 - **Conflict:** a page changed since its version was read is refused, "page changed since you read it", with both
   versions and the diff of the blocks between the version read and now, inside the border, so the agent writes its change
   into the page as it is without reading it again (T-37). Only whoever may change the page gets it, as old versions hold
@@ -265,9 +265,9 @@ Agents never archive or restore a space.
 
 ## What is not here yet
 
-- **Gaps of the browser** (a tool that the browser cannot do is a missing feature of the interface, ADR-34): the
-  description of a page has no way in the browser, so `set_front_matter` does not set it either; opening a hit of a PDF
-  at its page (`#page=3`) shows the file from its start.
+- ~~Gaps of the browser: the description of a page, opening a hit of a PDF at its page~~ (closed by T-37: the gear of a
+  page sets the description, `PUT /api/objects/<id>/description`; a hit or a link `/o/<file>#page=3` opens the PDF at that
+  page, drawn beyond the first 30 pages when needed).
 - The ways for something in use (delete everywhere, a copy for every use, a new master) are chosen by a person in the
   browser.
 - History and older versions, folders, collections and groups are not tools: people do them in the browser (ADR-34).

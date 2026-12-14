@@ -114,10 +114,12 @@ type frontIn struct {
 	Title *string  `json:"title,omitempty" jsonschema:"a new title, 1 to 200 characters"`
 	Tags  flexList `json:"tags,omitempty" jsonschema:"the tags as a whole list; an empty list removes them"`
 	Kind  *string  `json:"kind,omitempty" jsonschema:"overview, register, record, plan, source, reference, agent-notes, how-to, explanation, tutorial, or empty for none"`
+	// Description has a way in the browser since T-37, so agents set it too.
+	Description *string `json:"description,omitempty" jsonschema:"one line of at most 120 characters saying what the page is for; empty removes it"`
 }
 
-// setFrontMatter sets what the front matter of a page holds: title, tags and kind. The description has no way in the
-// browser yet, so none here either (docs/mcp.md).
+// setFrontMatter sets what the front matter of a page holds: title, tags, kind and description (the description since
+// T-37, when the browser got a way to set it).
 func (t *mcpTools) setFrontMatter(_ context.Context, _ *mcp.CallToolRequest, in frontIn) (*mcp.CallToolResult, any, error) {
 	a, failed := t.pageRef(in.Page)
 	if failed != nil {
@@ -126,8 +128,8 @@ func (t *mcpTools) setFrontMatter(_ context.Context, _ *mcp.CallToolRequest, in 
 	if a.Block != "" {
 		return refusal("page: front matter belongs to the page, not to a block."), nil, nil
 	}
-	if in.Title == nil && in.Tags == nil && in.Kind == nil {
-		return refusal("Name title, tags or kind."), nil, nil
+	if in.Title == nil && in.Tags == nil && in.Kind == nil && in.Description == nil {
+		return refusal("Name title, tags, kind or description."), nil, nil
 	}
 	ctx, database, user := t.ctx(), t.h.options.DB, t.user()
 	o, err := database.Object(ctx, a.Object, user.ID)
@@ -158,10 +160,16 @@ func (t *mcpTools) setFrontMatter(_ context.Context, _ *mcp.CallToolRequest, in 
 		}
 		done = append(done, "kind")
 	}
+	if in.Description != nil {
+		if o, err = database.SetDescription(ctx, a.Object, user.ID, *in.Description); err != nil {
+			return t.failure(err, "set the description"), nil, nil
+		}
+		done = append(done, "description")
+	}
 	t.h.noteChange(t.r, o.ID, "mcp front matter: "+strings.Join(done, ", "))
 	found, _ := database.Findings(ctx, o.ID, user.ID)
-	return text(withReaders(fmt.Sprintf("Set %s of %s: title %q, kind %q, tags %v.\n%s", strings.Join(done, ", "), uri(db.Address{Object: o.ID}),
-		o.Title, o.PageKind, o.Tags, findingLines(found)), readers)), nil, nil
+	return text(withReaders(fmt.Sprintf("Set %s of %s: title %q, kind %q, tags %v, description %q.\n%s", strings.Join(done, ", "), uri(db.Address{Object: o.ID}),
+		o.Title, o.PageKind, o.Tags, o.Description, findingLines(found)), readers)), nil, nil
 }
 
 type createIn struct {

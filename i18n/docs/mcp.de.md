@@ -125,7 +125,7 @@ Host). Eine Adresse wird immer nur über ihre ID nachgeschlagen: Nichts davon er
 | `search` | Eine Suche über die Abschnitte von Seiten und die Seiten von PDF, anderen Dateien und Anhängen: zuerst `Search for: <Wörter>`, eine Zeile je Treffer mit Adresse, Abschnitt und Auszug, höchstens 20 Treffer, die Gesamtzahl am Ende („100 or more“, wenn die Suche an ihre Grenze kam, auch wo die Prüfung Treffer herausnahm, B-5), `offset` für die nächsten 20, danach, wonach die Filter sie eingrenzen könnten; Filter `kind`, `author`, `changed_days`, `tags`, `types`, `in` (T-37); Fehlercodes exakt; archivierte Bereiche nur mit `archived` oder über `in` benannt |
 | `write` | Eine Seite oder den Abschnitt, den ein Block eröffnet (`#b3`), als Markdown mit den Markierungen, die read geliefert hat, gegen die gelesene Version (`base`); `dry_run` liefert Prüfung und Diff ohne zu speichern |
 | `replace` | Eine Passage, die einmal in der Seite steht, gegen `base`; `dry_run` wie bei `write` |
-| `set_front_matter` | Titel, Tags oder Art einer Seite |
+| `set_front_matter` | Titel, Tags, Art oder Beschreibung einer Seite (eine Zeile, höchstens 120 Zeichen, T-37) |
 | `create_page` | Eine Seite in einer Sammlung, einem Ordner oder einer Seite, mit Art und Text |
 | `move` | Ein Objekt in eine Sammlung, einen Ordner oder eine Seite, oder einen Block (`#b3`) oder einen ganzen Abschnitt (`#b3.section`) in eine andere Seite |
 | `trash` | Ein Objekt mit allem darunter in den Papierkorb, aus dem eine Person es zurückholen kann |
@@ -187,7 +187,7 @@ Version als `base`:
 - Ein Block des geschriebenen Teils, der fehlt, wird gelöscht. Was eine andere Seite einbettet, wird nicht gelöscht: Die
   Antwort nennt die Seiten, und eine Person entscheidet im Browser, was aus den Verwendungen wird, oder der Agent
   verschiebt den Block mit `move`, dem sie folgen.
-- Front Matter in einem Schreiben wird nicht übernommen; `set_front_matter` setzt Titel, Tags und Art.
+- Front Matter in einem Schreiben wird nicht übernommen; `set_front_matter` setzt Titel, Tags, Art und Beschreibung.
 - **Konflikt:** Eine Seite, die sich seit dem Lesen ihrer Version geändert hat, wird abgelehnt, „page changed since you
   read it“, mit beiden Versionen und dem Diff der Blöcke zwischen gelesener Version und jetzt, innerhalb der Grenze,
   damit der Agent seine Änderung in die Seite schreibt, wie sie ist, ohne sie neu zu lesen (T-37). Nur wer die Seite
@@ -279,9 +279,9 @@ werden dort abgelehnt („this space is archived“). Agenten archivieren und st
 
 ## Was noch fehlt
 
-- **Lücken des Browsers** (ein Werkzeug, das der Browser nicht kann, ist eine fehlende Funktion der Oberfläche,
-  ADR-34): Die Beschreibung einer Seite lässt sich im Browser nicht setzen, also setzt `set_front_matter` sie auch
-  nicht; ein Treffer in einem PDF (`#page=3`) öffnet die Datei am Anfang.
+- ~~Lücken des Browsers: die Beschreibung einer Seite, einen Treffer in einem PDF an seiner Seite öffnen~~ (geschlossen
+  mit T-37: Das Zahnrad einer Seite setzt die Beschreibung, `PUT /api/objects/<id>/description`; ein Treffer oder ein Link
+  `/o/<Datei>#page=3` öffnet das PDF an dieser Seite, nötigenfalls über die ersten 30 Seiten hinaus gezeichnet).
 - Die Wege für etwas, das verwendet wird (überall löschen, eine Kopie je Verwendung, eine neue Quelle), wählt eine
   Person im Browser.
 - Verlauf und ältere Versionen, Ordner, Sammlungen und Gruppen sind keine Werkzeuge: Menschen tun das im Browser

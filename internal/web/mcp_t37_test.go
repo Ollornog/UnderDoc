@@ -323,3 +323,39 @@ func TestMCPPageImage(t *testing.T) {
 		}
 	}
 }
+
+// TestDescriptionInTheBrowserAndThroughMCP: the description of a page has a way in the browser now, so agents set it
+// too (T-37); both read it back from the document. Attack: bob, who only reads, and a description too long.
+func TestDescriptionInTheBrowserAndThroughMCP(t *testing.T) {
+	s, _ := adminSite(t)
+	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
+	page := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Kasse","parent":"`+team.ID+`","kind":"reference"}`, sameSite))
+	got := s.send(http.MethodPut, "/api/objects/"+page.ID+"/description", `{"description":"Die Kassen im Laden."}`, sameSite)
+	if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"description":"Die Kassen im Laden."`) {
+		t.Fatalf("the browser sets it: %d %s", got.Code, got.Body)
+	}
+	if doc := decode[apiDocument](t, s.get("/api/doc/"+page.ID)); doc.Description != "Die Kassen im Laden." {
+		t.Errorf("the document: %q", doc.Description)
+	}
+	if got := s.send(http.MethodPut, "/api/objects/"+page.ID+"/description", `{"description":"`+strings.Repeat("x", 121)+`"}`, sameSite); got.Code != http.StatusBadRequest {
+		t.Errorf("121 characters = %d", got.Code)
+	}
+	session := mcpSession(t, s.http, annasAgent)
+	if got, failed := call(t, session, "set_front_matter", map[string]any{"page": page.ID, "description": "Kassen, Terminals und Bargeld."}); failed ||
+		!strings.Contains(got, `description "Kassen, Terminals und Bargeld."`) {
+		t.Errorf("an agent sets it: %s", got)
+	}
+	if got, failed := call(t, session, "set_front_matter", map[string]any{"page": page.ID, "description": strings.Repeat("x", 121)}); !failed || !strings.Contains(got, "120 characters") {
+		t.Errorf("an agent, 121 characters: %s", got)
+	}
+	s.send(http.MethodPut, "/api/objects/"+team.ID+"/grants", `{"kind":"tenant","role":"read"}`, sameSite)
+	if got := s.send(http.MethodPut, "/api/objects/"+page.ID+"/description", `{"description":"Bob's."}`, plain); got.Code != http.StatusForbidden {
+		t.Errorf("bob, who only reads = %d", got.Code)
+	}
+	if got, failed := call(t, mcpSession(t, s.http, bobsAgent), "set_front_matter", map[string]any{"page": page.ID, "description": "Bob's agent."}); !failed || !strings.Contains(got, "Not allowed") {
+		t.Errorf("bob's agent: %s", got)
+	}
+	if doc := decode[apiDocument](t, s.get("/api/doc/"+page.ID)); doc.Description != "Kassen, Terminals und Bargeld." {
+		t.Errorf("a refused description changed it: %q", doc.Description)
+	}
+}

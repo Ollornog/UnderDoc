@@ -427,6 +427,23 @@ func (h *handler) apiTags(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string][]string{"tags": tagList(o.Tags)})
 }
 
+// apiDescription sets the description of an object (T-37): one line, at most 120 characters, shown on top of a page and
+// read by agents; who may change the object sets it.
+func (h *handler) apiDescription(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Description string `json:"description"`
+	}
+	user, ok := h.change(w, r, 2<<10, &in)
+	if !ok {
+		return
+	}
+	o, err := h.options.DB.SetDescription(r.Context(), r.PathValue("id"), user.ID, in.Description)
+	if h.failed(w, err, "description") {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"description": o.Description})
+}
+
 // apiView keeps how a document of the database is shown: its width, where its contents show, or both (ADR-16).
 func (h *handler) apiView(w http.ResponseWriter, r *http.Request) {
 	var in struct {

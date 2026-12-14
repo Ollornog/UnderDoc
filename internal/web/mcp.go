@@ -170,7 +170,7 @@ func (h *handler) mcpServer(r *http.Request, cache *mcp.SchemaCache) *mcp.Server
 	mcp.AddTool(server, &mcp.Tool{Name: "replace",
 		Description: "Replace one passage of a page, which must stand there once, against the version you read; dry_run as in write."}, t.replace)
 	mcp.AddTool(server, &mcp.Tool{Name: "set_front_matter", InputSchema: frontSchema,
-		Description: "Set the title, the tags or the kind of a page."}, t.setFrontMatter)
+		Description: "Set the title, the tags, the kind or the description of a page (one line, at most 120 characters)."}, t.setFrontMatter)
 	mcp.AddTool(server, &mcp.Tool{Name: "create_page",
 		Description: "Make a page in a collection, folder or page, with its kind and, if given, its text; answers its address and the check."}, t.createPage)
 	mcp.AddTool(server, &mcp.Tool{Name: "move",
@@ -239,7 +239,7 @@ func (t *mcpTools) failure(err error, what string) *mcp.CallToolResult {
 	case errors.Is(err, db.ErrNotAllowed), errors.Is(err, db.ErrPrivate), errors.Is(err, db.ErrGroup), errors.Is(err, db.ErrSecretHeld):
 		return refusal("Not allowed: " + err.Error())
 	case errors.Is(err, db.ErrTitle), errors.Is(err, db.ErrKind), errors.Is(err, db.ErrBlock), errors.Is(err, db.ErrPlace), errors.Is(err, db.ErrArchivePlace),
-		errors.Is(err, db.ErrTooMany), errors.Is(err, db.ErrTag), errors.Is(err, db.ErrQuota):
+		errors.Is(err, db.ErrTooMany), errors.Is(err, db.ErrTag), errors.Is(err, db.ErrDescription), errors.Is(err, db.ErrQuota):
 		return refusal(err.Error())
 	}
 	t.h.log.Error("mcp "+what+" failed", slog.String("error", err.Error()))
