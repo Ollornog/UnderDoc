@@ -23,6 +23,19 @@ and status show under the title. Agents set them with `set_front_matter` and `fi
 `/o/<id>` or the ID); `file:<name>` is a file an import has not found. The export writes them as `fields:` in the front
 matter of the page ([export.md](export.md)); a team wiki keeps them in its own keys (below).
 
+## Tables of ideas and projects
+
+A page of the kind overview or register lists, below its text, the pages with fields below its folder (its own folder
+included, down to 20 levels): one automatic section per folder, named by the folder, holding a table of its pages with
+category, by, plus or status (T-66). The columns are the page (a link), category, by, description, plus and status,
+those that hold a value in that table; the folders come in their order, the pages by title, at most 200 pages. So the
+start page of a team wiki lists its ideas and its projects, and the overview of the folder of ideas its ideas. A page with
+only a network plan is in no table.
+
+**Rights:** each table holds only the pages the reader may read, none in the trash; a folder the reader may not read
+gives its table no name ("Pages with fields"). Through MCP, `read` counts the tables by the names of their folders and
+shows them with `automatic: true`, at most 20 rows each, each page by its address.
+
 ## The network plan
 
 A page with `netplan`, `netplan_target` or both shows the section **Network plan (automatic)** below its text, computed

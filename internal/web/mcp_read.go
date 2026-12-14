@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -323,7 +324,12 @@ func (t *mcpTools) computed(o db.Object, blocks []db.Block, automatic bool) (str
 		counts = append(counts, fmt.Sprintf("data tables (%d)", len(tables)))
 	}
 	for _, s := range sections {
-		counts = append(counts, fmt.Sprintf("%s (%d)", strings.ToLower(s.Name[:1])+s.Name[1:], len(s.Items)+s.Count))
+		name := s.Name
+		if r, size := utf8.DecodeRuneInString(name); size > 0 && s.Key != autoFields {
+			// A table of fields is named by its folder, which keeps its case.
+			name = string(unicode.ToLower(r)) + name[size:]
+		}
+		counts = append(counts, fmt.Sprintf("%s (%d)", name, len(s.Items)+s.Count))
 	}
 	line := "computed, not in the text: " + strings.Join(counts, ", ")
 	if !automatic {

@@ -299,5 +299,8 @@ func (h *handler) autoSections(r *http.Request, o db.Object) []apiAuto {
 		}
 		add(autoTags, "Pages per tag", items)
 	}
+	if o.Kind == db.KindPage {
+		out = append(out, h.fieldTables(r, o)...)
+	}
 	return out
 }

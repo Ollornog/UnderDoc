@@ -24,6 +24,20 @@ genannt, wie Menschen sie schreiben (`underdoc:<id>`, `/o/<id>` oder die ID); `f
 nicht gefunden hat. Der Export schreibt die Felder als `fields:` ins Front Matter der Seite
 ([export.md](../../docs/export.md)); ein Teamwiki hält sie in eigenen Schlüsseln (unten).
 
+## Tabellen der Ideen und Projekte
+
+Eine Seite der Art Übersicht (overview) oder Register listet unter ihrem Text die Seiten mit Feldern unterhalb ihres
+Ordners auf (ihr eigener Ordner eingeschlossen, bis zu 20 Ebenen tief). Je Ordner gibt es einen automatischen Abschnitt,
+benannt nach dem Ordner, mit einer Tabelle seiner Seiten, die Kategorie, von, Plus oder Status haben (T-66). Die Spalten
+sind die Seite (ein Link), Kategorie, von, Beschreibung, Plus und Status, jeweils nur die, die in dieser Tabelle einen
+Wert haben. Die Ordner stehen in ihrer Reihenfolge, die Seiten nach Titel, höchstens 200 Seiten. So listet die Startseite
+eines Teamwikis seine Ideen und Projekte und die Übersicht des Ideen-Ordners dessen Ideen. Eine Seite, die nur einen
+Netzplan hat, steht in keiner Tabelle.
+
+**Rechte:** Jede Tabelle enthält nur die Seiten, die der Leser lesen darf, keine aus dem Papierkorb. Ein Ordner, den der
+Leser nicht lesen darf, gibt seiner Tabelle keinen Namen („Pages with fields“). Über MCP zählt `read` die Tabellen unter den
+Namen ihrer Ordner und zeigt sie mit `automatic: true`, höchstens 20 Zeilen je Tabelle, jede Seite mit ihrer Adresse.
+
 ## Der Netzplan
 
 Eine Seite mit `netplan`, `netplan_target` oder beidem zeigt unter ihrem Text den Abschnitt **Network plan (automatic)**.

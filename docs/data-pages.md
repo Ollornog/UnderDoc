@@ -98,6 +98,7 @@ when empty:
 | Embedded content | what this page embeds |
 | More pages in this folder | on a page of the kind overview: the pages beside it that it neither links to nor embeds |
 | Pages per tag | on a page of the kind overview: the pages with tags below its folder, by tag |
+| *the name of a folder* | on a page of the kind overview or register: a table per folder below of the pages with category, by, plus or status, the ideas and projects of a team wiki ([network-plans.md](network-plans.md#tables-of-ideas-and-projects)) |
 
 A link is `/o/<id>` or `underdoc:<id>` in the text of a block, after a bracket, an angle bracket, a space or the start of
 a line, also with the scheme and host before `/o/` (`page_links`, migration 049). A trigger of the database keeps them for

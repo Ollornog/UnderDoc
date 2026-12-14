@@ -4,8 +4,11 @@ package db
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Ollornog/UnderDoc/internal/pagekind"
 )
 
 // TestPageFields: a page keeps its fields; an empty one goes; each is one line within its limit. Attack: bob may not set
@@ -75,5 +78,94 @@ func TestPageFields(t *testing.T) {
 	}
 	if _, err := db.SetPageFields(ctx, page.ID, anna.ID, Fields{Status: "late"}); !errors.Is(err, ErrNotAllowed) {
 		t.Errorf("a change in an archived space: %v", err)
+	}
+}
+
+// TestFieldPages: an overview or a register lists the pages with fields of the tables below its folder, by folder, and
+// not itself; a page with only a network plan is no idea. Attack: bob never sees a page he may not read nor one in the
+// trash, and a folder he may not read gives no title; a page of another kind lists nothing.
+func TestFieldPages(t *testing.T) {
+	db, ctx := setup(t)
+	team, _ := db.createShared(ctx, anna, "Team")
+	start, _ := db.CreatePage(ctx, anna, "Start", team.ID)
+	if _, err := db.SetPageKind(ctx, start.ID, anna.ID, pagekind.Overview); err != nil {
+		t.Fatal(err)
+	}
+	ideas, _ := db.CreateFolder(ctx, anna, "Ideen", team.ID)
+	projects, _ := db.CreateFolder(ctx, anna, "Projekte", team.ID)
+	plus := 3
+	set := func(parent, title string, f Fields) Object {
+		t.Helper()
+		p, err := db.CreatePage(ctx, anna, title, parent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.SetPageFields(ctx, p.ID, anna.ID, f); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	set(ideas.ID, "Queue", Fields{Category: "tools", By: "AB", Plus: &plus, Status: "open"})
+	hidden := set(ideas.ID, "Hidden idea", Fields{Status: "secret"})
+	gone := set(ideas.ID, "Gone idea", Fields{Status: "old"})
+	set(projects.ID, "Tower", Fields{Category: "build", Status: "running"})
+	set(team.ID, "Network", Fields{NetPlan: "underdoc:x"})
+	if _, err := db.SetDescription(ctx, start.ID, anna.ID, "Where it starts"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.DeleteWays(ctx, gone.ID, anna.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Bob may not read the hidden idea, nor later the folder of the projects.
+	if err := db.SetEntries(ctx, hidden.ID, Actor{ID: anna.ID}, ToPerson, bob.ID, entries(ActRead, Deny), false); err != nil {
+		t.Fatal(err)
+	}
+	titles := func(list []FieldPage) []string {
+		var out []string
+		for _, p := range list {
+			out = append(out, p.FolderTitle+"/"+p.Title)
+		}
+		return out
+	}
+	if got := titles(must(db.FieldPages(ctx, start.ID, anna.ID))); !slices.Equal(got, []string{"Ideen/Hidden idea", "Ideen/Queue", "Projekte/Tower"}) {
+		t.Errorf("anna's tables: %v", got)
+	}
+	got := must(db.FieldPages(ctx, start.ID, bob.ID))
+	if slices.Contains(titles(got), "Ideen/Hidden idea") || len(got) != 2 {
+		t.Errorf("bob's tables: %v", titles(got))
+	}
+	for _, p := range got {
+		if p.Title == "Queue" && (p.Fields.Plus == nil || *p.Fields.Plus != 3 || p.Fields.By != "AB") {
+			t.Errorf("the fields of an idea: %+v", p)
+		}
+	}
+	if err := db.SetEntries(ctx, projects.ID, Actor{ID: anna.ID}, ToPerson, bob.ID, entries(ActRead, Deny), false); err != nil {
+		t.Fatal(err)
+	}
+	if got := titles(must(db.FieldPages(ctx, start.ID, bob.ID))); !slices.Equal(got, []string{"Ideen/Queue"}) {
+		t.Errorf("bob's tables without the folder of the projects: %v", got)
+	}
+	// A page bob may read in a folder he may not: listed, its folder without a name.
+	open := set(projects.ID, "Open project", Fields{Status: "open"})
+	if err := db.SetEntries(ctx, open.ID, Actor{ID: anna.ID}, ToPerson, bob.ID, entries(ActRead, Allow), false); err != nil {
+		t.Fatal(err)
+	}
+	if got := titles(must(db.FieldPages(ctx, start.ID, bob.ID))); !slices.Equal(got, []string{"Ideen/Queue", "/Open project"}) {
+		t.Errorf("bob's tables with a page in a folder he may not read: %v", got)
+	}
+	// The overview of a folder lists its own folder; a page of another kind nothing.
+	overview := set(ideas.ID, "Overview of ideas", Fields{})
+	if _, err := db.SetPageKind(ctx, overview.ID, anna.ID, pagekind.Register); err != nil {
+		t.Fatal(err)
+	}
+	if got := titles(must(db.FieldPages(ctx, overview.ID, anna.ID))); !slices.Equal(got, []string{"Ideen/Hidden idea", "Ideen/Queue"}) {
+		t.Errorf("the overview of the ideas: %v", got)
+	}
+	plain, _ := db.CreatePage(ctx, anna, "Plain", team.ID)
+	if got := must(db.FieldPages(ctx, plain.ID, anna.ID)); len(got) != 0 {
+		t.Errorf("a page without the kind lists: %v", titles(got))
+	}
+	if _, err := db.FieldPages(ctx, hidden.ID, bob.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("bob asks through a page he may not read: %v", err)
 	}
 }
