@@ -310,6 +310,40 @@ func importWiki(ctx context.Context, owner, dir, title, ref string, archived boo
 	if err != nil {
 		return err
 	}
+	if len(read.Blobs) > 0 {
+		// The files of the stores go into the content store first, each checked against its hash.
+		config, err := readFilesConfig()
+		if err != nil {
+			return err
+		}
+		if config.Dir == "" {
+			return errors.New("the wiki has files in its stores: set UNDERDOC_STORE_DIR")
+		}
+		s, err := store.Open(config.Dir)
+		if err != nil {
+			return err
+		}
+		t, _ := tenant.From(ctx)
+		for _, b := range read.Blobs {
+			if s.Has(t, b.SHA256) {
+				continue
+			}
+			f, err := root.Open(b.Path)
+			if err != nil {
+				return err
+			}
+			got, _, err := s.Put(t, f, math.MaxInt64-1)
+			_ = f.Close()
+			if err != nil {
+				return err
+			}
+			if got != b.SHA256 {
+				_ = s.Remove(t, got)
+				return fmt.Errorf("%s changed while it was read", b.Path)
+			}
+		}
+		read.Set.Have = func(sha string) bool { return s.Has(t, sha) }
+	}
 	done, err := database.ImportAll(ctx, owner, read.Set)
 	if err != nil {
 		return err
@@ -366,6 +400,33 @@ func exportWiki(ctx context.Context, dir string, stdout, stderr io.Writer) error
 			spaces = append(spaces, p.Node)
 		}
 	}
+	// The stores of the spaces: their roots of the files and the content store.
+	roots, _, err := database.AllFiles(ctx)
+	if err != nil {
+		return err
+	}
+	links, err := database.AllSpaceFiles(ctx)
+	if err != nil {
+		return err
+	}
+	stores := transfer.WikiStore{Roots: map[string]*db.FileNode{}}
+	for _, r := range roots {
+		for space, root := range links {
+			if root == r.ID {
+				stores.Roots[space] = r
+			}
+		}
+	}
+	if config, err := readFilesConfig(); err != nil {
+		return err
+	} else if config.Dir != "" {
+		s, err := store.Open(config.Dir)
+		if err != nil {
+			return err
+		}
+		t, _ := tenant.From(ctx)
+		stores.Open = func(sha string) (io.ReadCloser, error) { return s.Open(t, sha) }
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -374,7 +435,7 @@ func exportWiki(ctx context.Context, dir string, stdout, stderr io.Writer) error
 		return err
 	}
 	defer func() { _ = root.Close() }()
-	done, err := transfer.WriteWiki(spaces, func(name string, data []byte) error {
+	done, err := transfer.WriteWiki(spaces, stores, func(name string, data []byte) error {
 		if parent := path.Dir(name); parent != "." {
 			if err := root.MkdirAll(parent, 0o755); err != nil {
 				return err

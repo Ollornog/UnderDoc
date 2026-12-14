@@ -158,7 +158,7 @@ underdoc export --wiki ./out                                      # every space 
 
 - **Several spaces** come from a directory with `underdoc-wiki.yaml`, which the export writes the same way, each space
   in `spaces/<dir>/repo/` (a checkout of its repository; its history comes with T-22) beside its file store in
-  `spaces/<dir>/store/`, which is not imported yet:
+  `spaces/<dir>/store/` ([below](#the-file-store-of-a-wiki)):
 
   ```yaml
   format: 1
@@ -213,8 +213,33 @@ underdoc export --wiki ./out                                      # every space 
   byte for byte. Mixed line ends are named too; they come back as LF.
 - What a page came from is kept in the table `import_sources` with its object. The export of UnderDoc's own format above
   does not carry it yet, so a wiki that went through such a backup comes back in UnderDoc's own form.
-- Still to come (T-28): the files of the store with their descriptions, tags, notes and summaries, and the data pages
-  as blocks of UnderDoc. The export does not write the rights back yet.
+- Still to come (T-28): the data pages as blocks of UnderDoc. The export does not write the rights back yet.
+
+### The file store of a wiki
+
+`spaces/<dir>/store/` holds the files of a space as the wiki keeps them: `meta.json`, the folders `dateien`, `rohdaten`,
+`skripte` and `tmp`, earlier versions in `.archiv/<folder>/<YYYYMMDD-hhmmss>[a-z]-<name>` each with a sidecar
+`<same name>.json`, and the web tools in `tools/`. It needs the content store (`UNDERDOC_STORE_DIR`, [files.md](files.md)):
+every content goes there first, checked against its hash, then everything comes in the one transaction of the import.
+
+- The store becomes a collection of the view Files, linked as the files of its space, read and changed by whom the space
+  gives it; a rule on `ablage/<folder>/<name>` holds for that file. Each folder is a folder, each file a file.
+- **Earlier versions:** an archived version of a file that is there becomes an earlier version of it, oldest first, with
+  the author and time of its sidecar; one without a sidecar keeps the time of its name. An archived version whose file is
+  gone comes in as a file at its place, with its sidecar beside it.
+- **meta.json** gives each file its description and tags. Notes, summaries with the hash they were written for and the
+  mark that an AI wrote them, the author, the day it expires and the fields the wiki derives are kept in the record of the
+  file, not shown yet. Notes and summaries go through the rule of the editor for a password typed as text
+  ([secrets.md](secrets.md)); a hit is named. A file the list does not name, an entry without a file and an archived
+  version without a sidecar are named and kept as they are.
+- **Links:** `[text](datei:<name>#page=3)` becomes a link to the file at its page, `![alt](datei:<name>)` shows its
+  content; the export writes them back as they were.
+- **The export** writes every file at its place, earlier versions in `.archiv` under the names they came with and their
+  sidecars as they came, and `meta.json` as it came where nothing it says changed. Otherwise it writes `meta.json` anew
+  as the wiki does: Go's `encoding/json` with the fields in the order of the wiki, indented by one space, no line end at
+  the end, sorted by the bytes of `<folder>/<name>`; a version new in UnderDoc goes to `.archiv` under the time it was
+  made, with a sidecar written the same way, compact.
+- The web tools come along as files; UnderDoc has no kind of object for them yet.
 
 ### Rights of a wiki
 

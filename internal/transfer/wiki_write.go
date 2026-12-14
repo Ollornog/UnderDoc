@@ -5,6 +5,7 @@ package transfer
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"path"
 	"slices"
 	"strings"
@@ -14,6 +15,13 @@ import (
 
 	"github.com/Ollornog/UnderDoc/internal/db"
 )
+
+// WikiStore gives WriteWiki the files of the spaces: the root of the files of each space by the ID of the space
+// (space_files), and the content of a blob.
+type WikiStore struct {
+	Roots map[string]*db.FileNode
+	Open  func(sha string) (io.ReadCloser, error)
+}
 
 // WikiWritten says what WriteWiki wrote and what it left out.
 type WikiWritten struct {
@@ -38,6 +46,29 @@ type wikiOut struct {
 	// dir is the directory of the space below SpacesDir, root where its repository goes ("" for a wiki of one space).
 	dir, root string
 	nodes     []*wikiNode
+	// files is the root of the files of the space, if it has one.
+	files *db.FileNode
+}
+
+// indexStore makes the files of the store of a space known to links: by ID, and by the path they came from.
+func indexStore(root *db.FileNode, ref string, index *wikiIndex) {
+	var walk func(n *db.FileNode, at string)
+	walk = func(n *db.FileNode, at string) {
+		for _, k := range n.Kids {
+			p := path.Join(at, k.Title)
+			if k.Kind != db.KindFile {
+				walk(k, p)
+				continue
+			}
+			t := &wikiTarget{ID: k.ID, Ref: ref, Path: path.Join("ablage", p), File: true}
+			index.byID[k.ID] = t
+			var src fileSource
+			if json.Unmarshal(k.Source, &src) == nil && src.Path != "" {
+				index.byImport[placeKey(ref, path.Join("ablage", src.Path))] = t
+			}
+		}
+	}
+	walk(root, "")
 }
 
 // berlin is the zone the day of an archive is told in; without zone data it is UTC.
@@ -53,7 +84,7 @@ func berlin() *time.Location {
 // back byte for byte; something new gets a name as the wiki names its files. Spaces that did not come from a wiki are
 // left out and named. Folders and pages keep the name of their file; a page with children gets a directory of its name
 // for them. Where a page now lies elsewhere than it came from, a line of the moves of its space says so.
-func WriteWiki(spaces []*db.Node, put Put) (WikiWritten, error) {
+func WriteWiki(spaces []*db.Node, store WikiStore, put Put) (WikiWritten, error) {
 	var done WikiWritten
 	var areas []*wikiOut
 	for _, s := range spaces {
@@ -84,6 +115,10 @@ func WriteWiki(spaces []*db.Node, put Put) (WikiWritten, error) {
 		}
 		if err := a.place(a.space.Kids, "", index); err != nil {
 			return done, err
+		}
+		if files := store.Roots[a.space.ID]; files != nil {
+			a.files = files
+			indexStore(files, a.src.Ref, index)
 		}
 	}
 	if !single && len(areas) > 0 {
@@ -144,6 +179,21 @@ func WriteWiki(spaces []*db.Node, put Put) (WikiWritten, error) {
 				return done, err
 			}
 			done.Files++
+		}
+		if a.files != nil {
+			if store.Open == nil {
+				return done, fmt.Errorf("%s has files, but there is no content store to read them from", a.space.Title)
+			}
+			dir := path.Join(SpacesDir, a.dir, spaceStore)
+			if single {
+				dir = spaceStore
+			}
+			n, warnings, err := storeOut(a.files, dir, store.Open, put, strings.ToUpper)
+			if err != nil {
+				return done, err
+			}
+			done.Files += n
+			done.Warnings = append(done.Warnings, warnings...)
 		}
 		done.Spaces++
 		done.Warnings = append(done.Warnings, rd.warnings...)

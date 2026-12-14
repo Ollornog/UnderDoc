@@ -296,7 +296,7 @@ func (r *rightsReader) entries(persons map[string]*grant, groups map[string]*gra
 
 // space gives a space its owner, its entries and the level of everyone, and every folder and page a rule names its own
 // rights in full. An archived space keeps its owner only: in the wiki nobody sees it.
-func (r *rightsReader) space(key string, top *db.Top, private, archived bool, byPath map[string]*db.Node) {
+func (r *rightsReader) space(key string, top *db.Top, private, archived bool, byPath map[string]*db.Node, files map[string]*db.FileNode) {
 	sr, ok := r.rights.Spaces[key]
 	if !ok {
 		if private {
@@ -344,16 +344,31 @@ func (r *rightsReader) space(key string, top *db.Top, private, archived bool, by
 		top.Node.Access = db.AccessNone
 	}
 	for _, rule := range sr.Paths {
-		n := byPath[strings.ToLower(path.Clean(strings.Trim(rule.Path, "/")))]
-		if n == nil {
-			r.warn(fmt.Sprintf("space %s: %q is no folder or page of the space, its rule was left out", key, rule.Path))
+		at := strings.ToLower(path.Clean(strings.Trim(rule.Path, "/")))
+		var o *db.Object
+		var entries *[]db.RightsEntry
+		if n := byPath[at]; n != nil {
+			o, entries = &n.Object, &n.Entries
+		} else if f := files[at]; f != nil {
+			// A rule on ablage/<folder>/<name> holds for the file of the store.
+			o, entries = &f.Object, &f.Entries
+		} else {
+			r.warn(fmt.Sprintf("space %s: %q is no folder, page or file of the space, its rule was left out", key, rule.Path))
 			continue
 		}
 		persons, groups, everyone := r.rule(key, rule, roles, base)
-		n.Breaks = true
-		n.Entries = r.entries(persons, groups)
-		n.Access = everyone
+		o.Breaks, o.Access = true, everyone
+		*entries = r.entries(persons, groups)
 	}
+}
+
+// quietAccount is account without naming what finds nothing: for the authors of files, who need no account.
+func (r *rightsReader) quietAccount(code string) (string, string, bool) {
+	remote := strings.TrimSpace(r.rights.People[code].ID)
+	if remote == "" || r.person == nil {
+		return "", "", false
+	}
+	return r.person(remote)
 }
 
 // rule works out the rights of one rule on a path, from the roles of the space alone: first only, then readonly, and

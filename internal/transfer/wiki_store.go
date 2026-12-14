@@ -1,0 +1,556 @@
+// SPDX-License-Identifier: MIT
+
+package transfer
+
+import (
+	"bytes"
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"path"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Ollornog/UnderDoc/internal/db"
+	"github.com/Ollornog/UnderDoc/internal/files"
+	"github.com/Ollornog/UnderDoc/internal/id"
+)
+
+// The file store of a space of a team wiki (T-28, docs/export.md#the-file-store-of-a-wiki): spaces/<dir>/store/ holds
+// meta.json, the files in their folders (dateien, rohdaten, skripte, tmp), earlier versions in .archiv/<folder>/ named
+// <YYYYMMDD-hhmmss>[a-z]-<name> with a sidecar <same>.json, and the web tools in tools/. It becomes a root of the view
+// Files, linked as the files of the space: each folder a folder, each file a file with its earlier versions, its
+// description and tags from meta.json. Everything else of the store comes in as files at its path. meta.json and the
+// sidecars are kept as they came, and the export writes them back as they were where nothing changed, else as the wiki
+// writes them: encoding/json with the fields below, in their order.
+
+const (
+	storeMeta    = "meta.json"
+	storeArchive = ".archiv"
+	storeText    = ".text"
+	// metaTime is how the wiki writes when a file was made, in the time of its server.
+	metaTime = "2006-01-02 15:04"
+	// stampTime is how the wiki names an archived version.
+	stampTime = "20060102-150405"
+)
+
+// storeFolders are the folders of a store that meta.json describes.
+var storeFolders = []string{"dateien", "rohdaten", "skripte", "tmp"}
+
+// archived reads the name of an archived version: its stamp, a letter where two came in the same second, its name.
+var archived = regexp.MustCompile(`^([0-9]{8}-[0-9]{6})([a-z]?)-(.+)$`)
+
+// wikiFileMeta is an entry of meta.json: the fields in the order and with the names the wiki writes, so that
+// encoding/json writes the same bytes.
+type wikiFileMeta struct {
+	Folder      string   `json:"ordner"`
+	Name        string   `json:"name"`
+	Size        int64    `json:"groesse"`
+	SHA256      string   `json:"sha256"`
+	By          string   `json:"von"`
+	Created     string   `json:"erstellt"`
+	Expires     string   `json:"ablauf,omitempty"`
+	Description string   `json:"beschreibung,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+	Notes       string   `json:"notizen,omitempty"`
+	Summary     string   `json:"zusammenfassung,omitempty"`
+	SummaryAI   bool     `json:"zus_ki,omitempty"`
+	SummaryFor  string   `json:"zus_fuer,omitempty"`
+	Profile     string   `json:"steckbrief,omitempty"`
+	Parts       int      `json:"teile,omitempty"`
+	TextError   string   `json:"text_fehler,omitempty"`
+}
+
+func (m wikiFileMeta) key() string { return m.Folder + "/" + m.Name }
+
+// storeSource is the record of the root of a store: meta.json as it came, and its entries as read.
+type storeSource struct {
+	Store   bool           `json:"store"`
+	Meta    []byte         `json:"meta,omitempty"`
+	HasMeta bool           `json:"has_meta,omitempty"`
+	Entries []wikiFileMeta `json:"entries,omitempty"`
+}
+
+// fileSource is the record of a file or folder of a store: its path there, its entry, and its versions from .archiv.
+type fileSource struct {
+	Path    string           `json:"path"`
+	Entry   *wikiFileMeta    `json:"entry,omitempty"`
+	Archive []archiveVersion `json:"archive,omitempty"`
+}
+
+// archiveVersion is an earlier version that came from .archiv: its number among the versions of the file, the name it had
+// there, and its sidecar as it came (none where it had none).
+type archiveVersion struct {
+	Number  int    `json:"number"`
+	Name    string `json:"name"`
+	Sidecar []byte `json:"sidecar,omitempty"`
+	SHA256  string `json:"sha256"`
+}
+
+// Blob is a content of the store a wiki brings: its hash and where it lies in the directory of the import.
+type Blob struct {
+	SHA256, Path string
+}
+
+// storeFile is a file of a store while it is read.
+type storeFile struct {
+	path    string // in the store
+	node    *db.FileNode
+	src     fileSource
+	archive []archivedFile
+}
+
+type archivedFile struct {
+	name, stamp, letter string
+	full                string
+	sidecar             []byte
+}
+
+// readStore reads the store of a space into a root of the view Files, with the IDs its links need given here.
+func (r *wikiReader) readStore(a *wikiArea, dir string, login func(code string) string) (*db.FileNode, error) {
+	root := &db.FileNode{Object: db.Object{ID: id.New(), Kind: db.KindCollection, Title: a.meta.Title}}
+	src := storeSource{Store: true}
+	folders := map[string]*db.FileNode{"": root}
+	byPath := map[string]*storeFile{}
+	var archive []archivedFile
+	// folder is the folder at a path of the store, made with the folders above it where it is not there yet.
+	var folder func(p string) *db.FileNode
+	folder = func(p string) *db.FileNode {
+		if p == "." || p == "" {
+			return root
+		}
+		if f := folders[p]; f != nil {
+			return f
+		}
+		parent := folder(path.Dir(p))
+		source, _ := json.Marshal(fileSource{Path: p})
+		f := &db.FileNode{Object: db.Object{ID: id.New(), Kind: db.KindFolder, Title: path.Base(p)}, Source: source}
+		parent.Kids = append(parent.Kids, f)
+		folders[p] = f
+		a.files[strings.ToLower(path.Join("ablage", p))] = f
+		return f
+	}
+	err := fs.WalkDir(r.fsys, dir, func(full string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel := strings.TrimPrefix(strings.TrimPrefix(full, dir), "/")
+		switch {
+		case rel == "":
+			return nil
+		case d.IsDir():
+			if rel == storeText {
+				r.warn(full, "derived text is drawn anew here, it was left out")
+				return fs.SkipDir
+			}
+			return nil
+		case !d.Type().IsRegular():
+			r.warn(full, "left out, only regular files and directories are read")
+			return nil
+		case rel == storeMeta:
+			data, err := fs.ReadFile(r.fsys, full)
+			if err != nil {
+				return err
+			}
+			src.Meta, src.HasMeta = data, true
+			if err := json.Unmarshal(data, &src.Entries); err != nil {
+				r.warn(full, "not readable as the list of the store, it is kept as it is: "+err.Error())
+				src.Entries = nil
+			}
+			return nil
+		}
+		if parts := strings.SplitN(rel, "/", 3); len(parts) == 3 && parts[0] == storeArchive {
+			if m := archived.FindStringSubmatch(parts[2]); m != nil && !strings.HasSuffix(parts[2], ".json") {
+				archive = append(archive, archivedFile{name: path.Join(parts[1], m[3]), stamp: m[1], letter: m[2], full: full})
+				return nil
+			}
+		}
+		f, err := r.storeFile(full, rel)
+		if err != nil {
+			return err
+		}
+		parent := folder(path.Dir(rel))
+		parent.Kids = append(parent.Kids, f.node)
+		byPath[rel] = f
+		a.files[strings.ToLower(path.Join("ablage", rel))] = f.node
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	// An archived version belongs to the file of its name where there is one; else it stays a file at its place, with its
+	// sidecar beside it.
+	slices.SortFunc(archive, func(x, y archivedFile) int {
+		return cmp.Or(cmp.Compare(x.stamp, y.stamp), cmp.Compare(x.letter, y.letter))
+	})
+	for _, v := range archive {
+		rel := strings.TrimPrefix(strings.TrimPrefix(v.full, dir), "/")
+		sidecarPath := v.full + ".json"
+		sidecar, err := fs.ReadFile(r.fsys, sidecarPath)
+		if err != nil {
+			sidecar = nil
+		}
+		if f := byPath[v.name]; f != nil {
+			v.sidecar = sidecar
+			if sidecar != nil {
+				delete(byPath, strings.TrimPrefix(strings.TrimPrefix(sidecarPath, dir), "/"))
+				r.dropStoreFile(root, strings.TrimPrefix(strings.TrimPrefix(sidecarPath, dir), "/"))
+			} else {
+				r.warn(v.full, "an archived version without its sidecar")
+			}
+			f.archive = append(f.archive, v)
+			continue
+		}
+		g, err := r.storeFile(v.full, rel)
+		if err != nil {
+			return nil, err
+		}
+		r.warn(v.full, "an archived version of a file that is not there, it comes in as a file of its own")
+		parent := folder(path.Dir(rel))
+		parent.Kids = append(parent.Kids, g.node)
+	}
+	entries := map[string]*wikiFileMeta{}
+	for i := range src.Entries {
+		entries[src.Entries[i].key()] = &src.Entries[i]
+	}
+	for _, rel := range slices.Sorted(mapKeys(byPath)) {
+		f := byPath[rel]
+		folderName, _, nested := strings.Cut(rel, "/")
+		described := slices.Contains(storeFolders, folderName) && !strings.Contains(strings.TrimPrefix(rel, folderName+"/"), "/") && nested
+		if e := entries[rel]; e != nil {
+			f.src.Entry = e
+			f.node.Description = e.Description
+			if clean, err := db.CleanTags(e.Tags); err == nil && slices.Equal(clean, e.Tags) {
+				f.node.Tags = e.Tags
+			} else if len(e.Tags) > 0 {
+				r.warn(rel, "its tags are kept in the store only, UnderDoc cannot keep them as they are")
+			}
+			for _, text := range []string{e.Notes, e.Summary} {
+				if looksLikePassword(text) {
+					r.warn(rel, "its notes or summary hold what looks like a password; they stay in the record of the store only, never shown")
+				}
+			}
+			if e.SHA256 != "" && e.SHA256 != f.node.Versions[0].Blob {
+				r.warn(rel, "the hash in the list of the store is not the one of the file")
+			}
+			f.node.Versions[0].Author = login(e.By)
+			if at, err := time.ParseInLocation(metaTime, e.Created, berlin()); err == nil {
+				f.node.Versions[0].At = at
+			}
+			delete(entries, rel)
+		} else if described && src.HasMeta {
+			r.warn(rel, "a file the list of the store does not name")
+		}
+		// Earlier versions first, the file as it is last.
+		current := f.node.Versions[0]
+		var versions []db.FileVersion
+		for i, v := range f.archive {
+			g, err := r.storeFile(v.full, v.name)
+			if err != nil {
+				return nil, err
+			}
+			version := g.node.Versions[0]
+			version.Number, version.Name = i+1, path.Base(v.name)
+			var meta wikiFileMeta
+			if v.sidecar != nil && json.Unmarshal(v.sidecar, &meta) == nil {
+				version.Author = login(meta.By)
+				if at, err := time.ParseInLocation(metaTime, meta.Created, berlin()); err == nil {
+					version.At = at
+				}
+			}
+			if version.At.IsZero() {
+				version.At, _ = time.ParseInLocation(stampTime, v.stamp, berlin())
+			}
+			versions = append(versions, version)
+			f.src.Archive = append(f.src.Archive, archiveVersion{Number: i + 1, Name: strings.TrimPrefix(strings.TrimPrefix(v.full, dir), "/"),
+				Sidecar: v.sidecar, SHA256: version.Blob})
+		}
+		current.Number = len(versions) + 1
+		f.node.Versions = append(versions, current)
+		source, err := json.Marshal(f.src)
+		if err != nil {
+			return nil, err
+		}
+		f.node.Source = source
+	}
+	for _, key := range slices.Sorted(mapKeys(entries)) {
+		r.warn(key, "the list of the store names a file that is not there")
+	}
+	source, err := json.Marshal(src)
+	if err != nil {
+		return nil, err
+	}
+	root.Source = source
+	a.store = byPath
+	return root, nil
+}
+
+// dropStoreFile takes a file read as a file of its own out of the tree again: a sidecar that turned out to belong to an
+// archived version.
+func (r *wikiReader) dropStoreFile(root *db.FileNode, rel string) {
+	var walk func(n *db.FileNode) bool
+	walk = func(n *db.FileNode) bool {
+		for i, k := range n.Kids {
+			var s fileSource
+			if json.Unmarshal(k.Source, &s) == nil && s.Path == rel && k.Kind == db.KindFile {
+				n.Kids = append(n.Kids[:i], n.Kids[i+1:]...)
+				return true
+			}
+			if walk(k) {
+				return true
+			}
+		}
+		return false
+	}
+	walk(root)
+}
+
+// storeFile reads one file of a store: its content goes to the content store by its hash.
+func (r *wikiReader) storeFile(full, rel string) (*storeFile, error) {
+	f, err := r.fsys.Open(full)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	head := make([]byte, 512)
+	n, _ := io.ReadFull(f, head)
+	head = head[:n]
+	h.Write(head)
+	size, err := io.Copy(h, f)
+	if err != nil {
+		return nil, err
+	}
+	size += int64(n)
+	sha := hex.EncodeToString(h.Sum(nil))
+	name := path.Base(rel)
+	if _, err := db.CleanFileName(name); err != nil {
+		return nil, fmt.Errorf("%s: %w", full, err)
+	}
+	r.blobs[sha] = full
+	sf := &storeFile{path: rel, src: fileSource{Path: rel}}
+	sf.node = &db.FileNode{Object: db.Object{ID: id.New(), Kind: db.KindFile, Title: name},
+		Versions: []db.FileVersion{{Number: 1, Blob: sha, Size: size, Name: name, ContentType: files.Detect(name, head)}}}
+	source, err := json.Marshal(sf.src)
+	if err != nil {
+		return nil, err
+	}
+	sf.node.Source = source
+	return sf, nil
+}
+
+// storeOut writes the store of a space back: every file at its place, earlier versions in .archiv with their sidecars,
+// and meta.json as it came where nothing it says changed, else written anew as the wiki writes it.
+func storeOut(root *db.FileNode, dir string, open func(sha string) (io.ReadCloser, error), put Put, code func(login string) string) (int, []string, error) {
+	var src storeSource
+	_ = json.Unmarshal(root.Source, &src)
+	var warnings []string
+	written := 0
+	recorded := map[string]wikiFileMeta{}
+	for _, e := range src.Entries {
+		recorded[e.key()] = e
+	}
+	var entries []wikiFileMeta
+	content := func(sha string) ([]byte, error) {
+		rc, err := open(sha)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = rc.Close() }()
+		return io.ReadAll(rc)
+	}
+	var walk func(n *db.FileNode, at string) error
+	walk = func(n *db.FileNode, at string) error {
+		for _, k := range n.Kids {
+			var rec fileSource
+			_ = json.Unmarshal(k.Source, &rec)
+			name := k.Title
+			p := path.Join(at, name)
+			if k.Kind != db.KindFile {
+				if err := walk(k, p); err != nil {
+					return err
+				}
+				continue
+			}
+			if len(k.Versions) == 0 {
+				continue
+			}
+			current := k.Versions[len(k.Versions)-1]
+			data, err := content(current.Blob)
+			if err != nil {
+				return err
+			}
+			if err := put(path.Join(dir, p), data); err != nil {
+				return err
+			}
+			written++
+			folderName, rest, nested := strings.Cut(p, "/")
+			described := nested && slices.Contains(storeFolders, folderName) && !strings.Contains(rest, "/")
+			for _, v := range k.Versions[:len(k.Versions)-1] {
+				name, sidecar := "", []byte(nil)
+				for _, a := range rec.Archive {
+					if a.Number == v.Number && a.SHA256 == v.Blob {
+						name, sidecar = a.Name, a.Sidecar
+					}
+				}
+				if name == "" {
+					name = path.Join(storeArchive, path.Dir(p), v.At.In(berlin()).Format(stampTime)+"-"+path.Base(p))
+					if described {
+						e := entryOf(rec.Entry, folderName, path.Base(p), code(v.Author), v.At)
+						e.Size, e.SHA256 = v.Size, v.Blob
+						sidecar, _ = marshalWiki(e, "")
+					}
+				}
+				old, err := content(v.Blob)
+				if err != nil {
+					return err
+				}
+				if err := put(path.Join(dir, name), old); err != nil {
+					return err
+				}
+				if sidecar != nil {
+					if err := put(path.Join(dir, name+".json"), sidecar); err != nil {
+						return err
+					}
+				}
+			}
+			// A file the list did not name stays unnamed; a file new in UnderDoc gets an entry.
+			if !described || rec.Path != "" && rec.Entry == nil {
+				continue
+			}
+			e := entryOf(rec.Entry, folderName, path.Base(p), code(current.Author), current.At)
+			if rec.Entry != nil && rec.Entry.SHA256 != current.Blob {
+				// A new version is by whom made it, when; a summary written for the old one stays and shows as old.
+				e.By, e.Created = code(current.Author), current.At.In(berlin()).Format(metaTime)
+			}
+			e.Name, e.Size, e.SHA256, e.Description = path.Base(p), current.Size, current.Blob, k.Description
+			e.Tags = nil
+			if len(k.Tags) > 0 {
+				e.Tags = slices.Clone(k.Tags)
+			}
+			if rec.Entry != nil && len(k.Tags) == 0 && len(rec.Entry.Tags) > 0 {
+				if _, err := db.CleanTags(rec.Entry.Tags); err != nil {
+					e.Tags = rec.Entry.Tags // tags UnderDoc could not keep stay as they were
+				}
+			}
+			entries = append(entries, e)
+			delete(recorded, e.key())
+		}
+		return nil
+	}
+	if err := walk(root, ""); err != nil {
+		return written, warnings, err
+	}
+	// Entries the wiki had without their file stay as they were: they are the wiki's.
+	for _, e := range src.Entries {
+		if _, left := recorded[e.key()]; left {
+			entries = append(entries, e)
+		}
+	}
+	slices.SortFunc(entries, func(x, y wikiFileMeta) int { return bytes.Compare([]byte(x.key()), []byte(y.key())) })
+	if !src.HasMeta && len(entries) == 0 {
+		return written, warnings, nil
+	}
+	data := src.Meta
+	if !src.HasMeta || !sameEntries(entries, src.Entries) {
+		var err error
+		if data, err = marshalWiki(entries, " "); err != nil {
+			return written, warnings, err
+		}
+	}
+	return written + 1, warnings, put(path.Join(dir, storeMeta), data)
+}
+
+// entryOf is the entry of a file: the one it came with, else a new one.
+func entryOf(e *wikiFileMeta, folder, name, by string, at time.Time) wikiFileMeta {
+	if e != nil {
+		out := *e
+		out.Tags = slices.Clone(e.Tags)
+		return out
+	}
+	created := ""
+	if !at.IsZero() {
+		created = at.In(berlin()).Format(metaTime)
+	}
+	return wikiFileMeta{Folder: folder, Name: name, By: by, Created: created}
+}
+
+// sameEntries tells whether the entries to write say what the entries read said, in the same order.
+func sameEntries(a, b []wikiFileMeta) bool {
+	sorted := slices.Clone(b)
+	slices.SortFunc(sorted, func(x, y wikiFileMeta) int { return bytes.Compare([]byte(x.key()), []byte(y.key())) })
+	if len(a) != len(sorted) {
+		return false
+	}
+	for i := range a {
+		x, y := a[i], sorted[i]
+		if len(x.Tags) == 0 && len(y.Tags) == 0 {
+			x.Tags, y.Tags = nil, nil
+		}
+		if !reflect.DeepEqual(x, y) {
+			return false
+		}
+	}
+	return true
+}
+
+// marshalWiki writes JSON as the wiki does: encoding/json, an empty list as [], indented by indent, no line end at the
+// end.
+func marshalWiki(v any, indent string) ([]byte, error) {
+	if list, ok := v.([]wikiFileMeta); ok && list == nil {
+		v = []wikiFileMeta{}
+	}
+	if indent == "" {
+		return json.Marshal(v)
+	}
+	return json.MarshalIndent(v, "", indent)
+}
+
+var (
+	passwordLabel       = regexp.MustCompile(`(?:password|passwort|kennwort|(?:^|[\s_-])(?:passphrase|pwd?|pin|secret|geheimnis|token|api[\s_-]?key))$`)
+	passwordPlaceholder = regexp.MustCompile(`(?i)^(?:\*+|•+|\.{2,}|…+|x{3,}|-+|_+|\?+|n/?a|none|keine?s?|tbd|todo|redacted|hidden|changeme|<[^>]*>|\{\{.*\}\}|\[.*\]|\(.*\))$`)
+	passwordLine        = regexp.MustCompile(`^\s*(?:[-*+]\s+|\d+[.)]\s+|>\s*)*([^:=|]{1,60}?)\s*[:=][*_]*\s*(\S+)\s*$`)
+)
+
+// looksLikePassword tells whether a text holds a line such as `Router password: hunter2`, by the rule of the editor
+// (web/editor/src/plain.js): a label of at most four words that ends in a word for a password, and a value of one word of
+// 4 to 200 characters that is no placeholder. Code is never looked at.
+func looksLikePassword(text string) bool {
+	var f fences
+	for _, line := range strings.Split(text, "\n") {
+		if f.inside(line) {
+			continue
+		}
+		cells := []string{line}
+		if strings.Count(line, "|") >= 2 {
+			parts := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
+			for i := 0; i+1 < len(parts); i++ {
+				cells = append(cells, strings.TrimSpace(parts[i])+": "+strings.TrimSpace(parts[i+1]))
+			}
+		}
+		for _, cell := range cells {
+			m := passwordLine.FindStringSubmatch(cell)
+			if m == nil {
+				continue
+			}
+			label := strings.ToLower(strings.TrimSpace(strings.NewReplacer("*", "", "_", "", "~", "", "`", "").Replace(m[1])))
+			value := strings.Trim(m[2], "*_`")
+			if label == "" || len(strings.Fields(label)) > 4 || !passwordLabel.MatchString(label) {
+				continue
+			}
+			if n := len([]rune(value)); n < 4 || n > 200 || passwordPlaceholder.MatchString(value) || strings.Contains(value, "://") ||
+				strings.HasPrefix(value, "::secret{") {
+				continue
+			}
+			return true
+		}
+	}
+	return false
+}

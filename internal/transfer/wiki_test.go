@@ -3,8 +3,14 @@
 package transfer
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
 	"maps"
 	"slices"
 	"strings"
@@ -41,6 +47,10 @@ spaces:
 var wikiDirs = []string{"company", "team", "dept-xy", "ich-ab"}
 
 func onDisk(name string) string {
+	if rest, ok := strings.CutPrefix(name, "store:"); ok {
+		dir, file, _ := strings.Cut(rest, "/")
+		return SpacesDir + "/" + dir + "/store/" + file
+	}
 	dir, rest, ok := strings.Cut(name, "/")
 	if ok && slices.Contains(wikiDirs, dir) {
 		return SpacesDir + "/" + dir + "/repo/" + rest
@@ -53,12 +63,121 @@ func fromDisk(name string) string {
 		if dir, file, ok := strings.Cut(rest, "/repo/"); ok {
 			return dir + "/" + file
 		}
+		if dir, file, ok := strings.Cut(rest, "/store/"); ok {
+			return "store:" + dir + "/" + file
+		}
 	}
 	return name
 }
 
+// The store of the company: files with their list, earlier versions with and without a sidecar, an archived file whose
+// file is gone, a web tool with its archive, a file the list does not name and an entry without a file.
+var (
+	storePDF, storePDFOld, storePDFOlder = "%PDF-1.7 manual v3", "%PDF-1.7 manual v2", "%PDF-1.7 manual v1"
+	storePNG                             = "\x89PNG\r\n\x1a\nlid"
+)
+
+// jsonEscape is the escape encoding/json writes for a character below 0x80, such as <, built from its parts so that no
+// tool on the way reads it as an escape.
+func jsonEscape(hex2 string) string { return string([]byte{'\\', 'u', '0', '0'}) + hex2 }
+
+func shaOf(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+// storeMetaText is meta.json as the wiki writes it (encoding/json, one space, no line end at the end): escapes of <, >
+// and &, a control character, umlauts raw.
+func storeMetaText(lidTags string) string {
+	return fmt.Sprintf(`[
+ {
+  "ordner": "dateien",
+  "name": "lid.png",
+  "groesse": %d,
+  "sha256": "%s",
+  "von": "AB",
+  "erstellt": "2026-12-01 09:05"%s
+ },
+ {
+  "ordner": "dateien",
+  "name": "manual.pdf",
+  "groesse": %d,
+  "sha256": "%s",
+  "von": "CD",
+  "erstellt": "2026-12-09 14:30",
+  "ablauf": "2027-01-31",
+  "beschreibung": "Plan für A/B %sTest%s %s Co",
+  "tags": [
+   "plan",
+   "prüfung"
+  ],
+  "notizen": "Zeile 1\nZeile 2\t\"zitiert\" \\ Ende",
+  "zusammenfassung": "Kurz: ä ö ü ß €",
+  "zus_ki": true,
+  "zus_fuer": "%s",
+  "steckbrief": "PDF, 12 Seiten",
+  "teile": 12,
+  "text_fehler": "x y\u0001"
+ },
+ {
+  "ordner": "dateien",
+  "name": "missing.pdf",
+  "groesse": 1,
+  "sha256": "00",
+  "von": "AB",
+  "erstellt": "2026-01-01 00:00"
+ },
+ {
+  "ordner": "rohdaten",
+  "name": "list.csv",
+  "groesse": 8,
+  "sha256": "%s",
+  "von": "AB",
+  "erstellt": "2026-12-01 09:05"
+ },
+ {
+  "ordner": "skripte",
+  "name": "a.ps1",
+  "groesse": 13,
+  "sha256": "%s",
+  "von": "AB",
+  "erstellt": "2026-12-01 09:05",
+  "ablauf": "2027-01-01"
+ }
+]`, len(storePNG), shaOf(storePNG), lidTags, len(storePDF), shaOf(storePDF), jsonEscape("3c"), jsonEscape("3e"), jsonEscape("26"),
+		shaOf(storePDFOld), shaOf("a;b\n1;2\n"), shaOf("Write-Host x\n"))
+}
+
+func storeCorpus() map[string]string {
+	return map[string]string{
+		"store:company/meta.json":                                  storeMetaText(""),
+		"store:company/dateien/manual.pdf":                         storePDF,
+		"store:company/dateien/lid.png":                            storePNG,
+		"store:company/dateien/unlisted.txt":                       "not in the list\n",
+		"store:company/rohdaten/list.csv":                          "a;b\n1;2\n",
+		"store:company/skripte/a.ps1":                              "Write-Host x\n",
+		"store:company/.archiv/dateien/20261201-120000-manual.pdf": storePDFOld,
+		"store:company/.archiv/dateien/20261201-120000-manual.pdf.json": fmt.Sprintf(`{"ordner":"dateien","name":"manual.pdf","groesse":%d,"sha256":"%s","von":"CD","erstellt":"2026-11-30 08:00"}`,
+			len(storePDFOld), shaOf(storePDFOld)),
+		"store:company/.archiv/dateien/20261130-090000a-manual.pdf":      storePDFOlder,
+		"store:company/.archiv/dateien/20261202-130000-gone.pdf":         "%PDF gone",
+		"store:company/.archiv/dateien/20261202-130000-gone.pdf.json":    `{"ordner":"dateien","name":"gone.pdf","groesse":9,"sha256":"aa","von":"AB","erstellt":"2026-11-01 10:00"}`,
+		"store:company/tools/rechner/index.html":                         "<!doctype html><title>Calc</title>",
+		"store:company/tools/.meta/rechner.json":                         "{\n  \"name\": \"rechner\",\n  \"titel\": \"Calc\",\n  \"version\": 2\n}",
+		"store:company/tools/.archiv/rechner/20261101-100000/index.html": "<!doctype html><title>Calc 1</title>",
+		"store:company/tools/.archiv/rechner/20261101-100000/.meta.json": "{\n  \"name\": \"rechner\",\n  \"version\": 1\n}",
+	}
+}
+
 // wikiCorpus is the wiki as it lies in Git, automatic sections included.
 func wikiCorpus() map[string]string {
+	files := repoCorpus()
+	maps.Copy(files, storeCorpus())
+	return files
+}
+
+// repoCorpus is the wiki without the stores.
+func repoCorpus() map[string]string {
 	return map[string]string{
 		WikiManifest: wikiManifestText,
 		// A system page without front matter and without a heading.
@@ -136,8 +255,14 @@ func mapFS(files map[string]string) fstest.MapFS {
 
 // expectedWarning tells the warnings the corpus brings on purpose.
 func expectedWarning(w string) bool {
-	return strings.Contains(w, "(automatisch)\" was left out") || strings.Contains(w, "link [[nothing here]] finds no page") ||
-		strings.Contains(w, "link to Wiki/none.md finds no page")
+	for _, want := range []string{"(automatisch)\" was left out", "link [[nothing here]] finds no page", "link to Wiki/none.md finds no page",
+		"20261130-090000a-manual.pdf: an archived version without its sidecar", "gone.pdf: an archived version of a file that is not there",
+		"dateien/unlisted.txt: a file the list of the store does not name", "dateien/missing.pdf: the list of the store names a file that is not there"} {
+		if strings.Contains(w, want) {
+			return true
+		}
+	}
+	return false
 }
 
 // importWiki reads the corpus and imports it as anna; only the expected warnings may come.
@@ -153,13 +278,25 @@ func importWiki(t *testing.T, database *db.DB, files map[string]string) db.Impor
 }
 
 // importWikiWith reads the corpus with accounts bound by their lasting IDs and imports it as anna.
+// testBlobs stands in for the content store: by hash, so the tests share it safely.
+var testBlobs = map[string][]byte{}
+
 func importWikiWith(t *testing.T, database *db.DB, files map[string]string, person Person) (db.Imported, WikiImport) {
 	t.Helper()
 	ctx := tenant.With(context.Background(), tenant.Main)
-	read, err := ReadWiki(mapFS(files), WikiOptions{Person: person})
+	fsys := mapFS(files)
+	read, err := ReadWiki(fsys, WikiOptions{Person: person})
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, b := range read.Blobs {
+		data, err := fs.ReadFile(fsys, b.Path)
+		if err != nil || shaOf(string(data)) != b.SHA256 {
+			t.Fatalf("blob %s at %s: %v", b.SHA256, b.Path, err)
+		}
+		testBlobs[b.SHA256] = data
+	}
+	read.Set.Have = func(sha string) bool { _, ok := testBlobs[sha]; return ok }
 	done, err := database.ImportAll(ctx, "anna", read.Set)
 	if err != nil {
 		t.Fatal(err)
@@ -177,8 +314,31 @@ func exportWiki(t *testing.T, database *db.DB) (map[string]string, WikiWritten) 
 	for _, p := range private {
 		spaces = append(spaces, p.Node)
 	}
+	ctx := tenant.With(context.Background(), tenant.Main)
+	roots, _, err := database.AllFiles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	links, err := database.AllSpaceFiles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := WikiStore{Roots: map[string]*db.FileNode{}, Open: func(sha string) (io.ReadCloser, error) {
+		data, ok := testBlobs[sha]
+		if !ok {
+			return nil, fs.ErrNotExist
+		}
+		return io.NopCloser(bytes.NewReader(data)), nil
+	}}
+	for space, root := range links {
+		for _, r := range roots {
+			if r.ID == root {
+				store.Roots[space] = r
+			}
+		}
+	}
 	files := map[string]string{}
-	done, err := WriteWiki(spaces, func(name string, data []byte) error {
+	done, err := WriteWiki(spaces, store, func(name string, data []byte) error {
 		name = fromDisk(name)
 		if _, twice := files[name]; twice {
 			t.Errorf("%s written twice", name)
@@ -280,6 +440,27 @@ func TestWikiAfterChanges(t *testing.T) {
 	if _, err := database.AddBlock(ctx, notes.ID, anna.ID, notes.Blocks[len(notes.Blocks)-1].ID, "Added."); err != nil {
 		t.Fatal(err)
 	}
+	// New tags on a file of the store: meta.json is written anew, as the wiki writes it.
+	roots, _, err := database.AllFiles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lid *db.FileNode
+	var find func(n *db.FileNode)
+	find = func(n *db.FileNode) {
+		if n.Title == "lid.png" {
+			lid = n
+		}
+		for _, k := range n.Kids {
+			find(k)
+		}
+	}
+	for _, r := range roots {
+		find(r)
+	}
+	if _, err := database.SetTags(ctx, lid.ID, anna.ID, []string{"neu"}); err != nil {
+		t.Fatal(err)
+	}
 	made, err := database.CreatePage(ctx, anna, "New page", wiki)
 	if err != nil {
 		t.Fatal(err)
@@ -302,6 +483,7 @@ func TestWikiAfterChanges(t *testing.T) {
 		"[[drucker]]", "[Printer](Wiki/drucker.md)", 1)
 	want["team/Wiki/notes.md"] = strings.Replace(want["team/Wiki/notes.md"], "(firma:Wiki/geräte/drucker.md).\n\n", "(firma:Wiki/drucker.md).\n\nAdded.\n", 1)
 	want["company/Wiki/new-page.md"] = "# New page\n\nSee [devices](geräte/übersicht.md) and [the team](team:Wiki/notes.md).\n"
+	want["store:company/meta.json"] = storeMetaText(",\n  \"tags\": [\n   \"neu\"\n  ]")
 	compareFiles(t, got, want)
 }
 
@@ -481,9 +663,52 @@ func TestWikiInUnderDoc(t *testing.T) {
 	}
 	for _, want := range []string{"[Devices](/o/" + overview.ID + ")", "[the folder](/o/" + overview.ID + ")", "[moved](/o/" + overview.ID + ")",
 		"[Printer](/o/" + printer.ID + ")", "[the devices](/o/" + overview.ID + ")", "[[nothing here]]", "[Broken](Wiki/none.md)",
-		"(datei:manual.pdf#page=3)"} {
+		"[a manual](/o/"} {
 		if !strings.Contains(text(start), want) {
 			t.Errorf("the start page lacks %q:\n%s", want, text(start))
+		}
+	}
+	// The store of the company is the root of its files: the manual with its two earlier versions, oldest first, its
+	// description and tags; the start page links it at its page, the overview shows the image of the lid.
+	roots, _, err := database.AllFiles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	links, err := database.AllSpaceFiles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := map[string]*db.FileNode{}
+	var walkFiles func(n *db.FileNode)
+	walkFiles = func(n *db.FileNode) {
+		stored[n.Title] = n
+		for _, k := range n.Kids {
+			walkFiles(k)
+		}
+	}
+	for _, r := range roots {
+		if r.ID == links[start.Parent] {
+			walkFiles(r)
+		}
+	}
+	manual, lid := stored["manual.pdf"], stored["lid.png"]
+	if manual == nil || lid == nil {
+		t.Fatalf("files of the company: %v", slices.Sorted(maps.Keys(stored)))
+	}
+	if len(manual.Versions) != 3 || manual.Versions[0].Blob != shaOf(storePDFOlder) || manual.Versions[1].Blob != shaOf(storePDFOld) ||
+		manual.Versions[2].Blob != shaOf(storePDF) || manual.Description != "Plan für A/B <Test> & Co" || !slices.Equal(manual.Tags, []string{"plan", "prüfung"}) {
+		t.Errorf("the manual: %+v", manual)
+	}
+	if !strings.Contains(text(start), "[a manual](/o/"+manual.ID+"#page=3)") || !strings.Contains(text(overview), "![Lid]("+db.FilePath(lid.ID)+")") {
+		t.Errorf("links to the files:\n%s\n%s", text(start), text(overview))
+	}
+	// The files are no wider to read than the space: without rights its owner's only.
+	for _, f := range []*db.FileNode{stored[done.Tops[0].Title], manual} {
+		if f == nil {
+			t.Fatal("no root of the files of the company")
+		}
+		if got, err := database.May(ctx, f.ID, bob.ID, "read"); err != nil || got {
+			t.Errorf("bob reads %s of the store: %v %v", f.Title, got, err)
 		}
 	}
 	// Across spaces: the team links the printer of the company.
@@ -505,6 +730,95 @@ func TestWikiInUnderDoc(t *testing.T) {
 	for _, top := range done.Tops {
 		if _, err := database.Object(ctx, top.ID, bob.ID); err == nil {
 			t.Errorf("bob sees the imported space %q", top.Title)
+		}
+	}
+}
+
+// TestWikiPasswords: notes and summaries of files go through the rule of the editor for a password typed as text; a hit
+// is named, and the text never shows (T-28).
+func TestWikiPasswords(t *testing.T) {
+	for text, want := range map[string]bool{
+		"Router password: hunter2":           true,
+		"- Admin-Passwort: geheim123":        true,
+		"| Admin-Passwort | geheim123 |":     true,
+		"api key = abcd1234":                 true,
+		"**Password:** hunter2":              true,
+		"password: ****":                     false,
+		"password: <password>":               false,
+		"Passwort: ab":                       false,
+		"```\npassword: hunter2\n```":        false,
+		"The password policy: long ones win": false,
+		"Link: https://example.org/x":        false,
+		"Wiring key: red-blue":               false,
+	} {
+		if got := looksLikePassword(text); got != want {
+			t.Errorf("looksLikePassword(%q) = %v, want %v", text, got, want)
+		}
+	}
+	files := map[string]string{
+		WikiManifest:                   "format: 1\nspaces:\n    - dir: x\n      title: X\n",
+		"spaces/x/repo/a.md":           "# A\n",
+		"spaces/x/store/dateien/f.txt": "f",
+		"spaces/x/store/meta.json":     `[{"ordner":"dateien","name":"f.txt","groesse":1,"sha256":"` + shaOf("f") + `","von":"AB","erstellt":"2026-01-01 00:00","notizen":"Router password: hunter2"}]`,
+	}
+	fsys := fstest.MapFS{}
+	for name, text := range files {
+		fsys[name] = &fstest.MapFile{Data: []byte(text)}
+	}
+	read, err := ReadWiki(fsys, WikiOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(read.Warnings, func(w string) bool {
+		return strings.Contains(w, "dateien/f.txt: its notes or summary hold what looks like a password")
+	}) {
+		t.Errorf("warnings %v", read.Warnings)
+	}
+}
+
+// TestWikiStoreNeedsContent: the files of a store come in only with the content store that holds them.
+func TestWikiStoreNeedsContent(t *testing.T) {
+	database := open(t)
+	read, err := ReadWiki(mapFS(wikiCorpus()), WikiOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ImportAll(tenant.With(context.Background(), tenant.Main), "anna", read.Set); err == nil || !strings.Contains(err.Error(), "no content store") {
+		t.Errorf("files without a content store: %v", err)
+	}
+}
+
+// TestWikiStoreNewVersion: a version made in UnderDoc goes to .archiv under the time it was made (Berlin), with a
+// compact sidecar, and meta.json names the file as it is now.
+func TestWikiStoreNewVersion(t *testing.T) {
+	at := time.Date(2026, 12, 10, 8, 30, 15, 0, time.UTC)
+	entry := wikiFileMeta{Folder: "dateien", Name: "a.txt", Size: 3, SHA256: shaOf("old"), By: "AB", Created: "2026-12-01 09:05"}
+	rec, _ := json.Marshal(fileSource{Path: "dateien/a.txt", Entry: &entry})
+	meta, _ := json.Marshal(storeSource{Store: true, HasMeta: true, Meta: []byte("[]"), Entries: []wikiFileMeta{entry}})
+	root := &db.FileNode{Object: db.Object{Kind: db.KindCollection}, Source: meta, Kids: []*db.FileNode{{
+		Object: db.Object{Kind: db.KindFolder, Title: "dateien"},
+		Kids: []*db.FileNode{{Object: db.Object{Kind: db.KindFile, Title: "a.txt"}, Source: rec, Versions: []db.FileVersion{
+			{Number: 1, Blob: shaOf("old"), Size: 3, At: at.Add(-time.Hour), Author: "ab"},
+			{Number: 2, Blob: shaOf("new!"), Size: 4, At: at, Author: "cd"},
+		}}},
+	}}}
+	blobs := map[string]string{shaOf("old"): "old", shaOf("new!"): "new!"}
+	got := map[string]string{}
+	_, _, err := storeOut(root, "s", func(sha string) (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(blobs[sha])), nil },
+		func(name string, data []byte) error { got[name] = string(data); return nil }, strings.ToUpper)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The old version came at 07:30:15 UTC, 08:30:15 in Berlin; the new one at 09:30 in Berlin, by CD.
+	want := map[string]string{
+		"s/dateien/a.txt":                              "new!",
+		"s/.archiv/dateien/20261210-083015-a.txt":      "old",
+		"s/.archiv/dateien/20261210-083015-a.txt.json": `{"ordner":"dateien","name":"a.txt","groesse":3,"sha256":"` + shaOf("old") + `","von":"AB","erstellt":"2026-12-01 09:05"}`,
+		"s/meta.json":                                  "[\n {\n  \"ordner\": \"dateien\",\n  \"name\": \"a.txt\",\n  \"groesse\": 4,\n  \"sha256\": \"" + shaOf("new!") + "\",\n  \"von\": \"CD\",\n  \"erstellt\": \"2026-12-10 09:30\"\n }\n]",
+	}
+	for name, text := range want {
+		if got[name] != text {
+			t.Errorf("%s = %q, want %q (all: %v)", name, got[name], text, slices.Sorted(maps.Keys(got)))
 		}
 	}
 }

@@ -51,6 +51,8 @@ type WikiImport struct {
 	Warnings []string
 	Locked   []string
 	Admins   []string
+	// Blobs are the contents of the stores, which go into the content store before the import.
+	Blobs []Blob
 }
 
 // wikiArea is a space while it is read.
@@ -62,6 +64,11 @@ type wikiArea struct {
 	pages map[string]*wikiPage // by path, lower case
 	nodes map[string]*db.Node  // folders and pages by path, lower case, for the rules of the rights
 	moves map[string]string
+	// root is the root of the files of its store, files its folders and files by ablage/<path>, lower case, store its
+	// files by their path in the store.
+	root  *db.FileNode
+	files map[string]*db.FileNode
+	store map[string]*storeFile
 }
 
 type wikiPage struct {
@@ -82,6 +89,8 @@ type wikiReader struct {
 	pages    []*wikiPage
 	warnings []string
 	kept     int
+	// blobs are the contents of the stores by their hash, each with one place it lies.
+	blobs map[string]string
 }
 
 func (r *wikiReader) warn(name, message string) {
@@ -95,7 +104,7 @@ func (r *wikiReader) warn(name, message string) {
 // not, and every link and embedding that finds nothing.
 func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 	var out WikiImport
-	r := &wikiReader{fsys: fsys, byRef: map[string]*wikiArea{}, byWikiID: map[string][]*wikiPage{}}
+	r := &wikiReader{fsys: fsys, byRef: map[string]*wikiArea{}, byWikiID: map[string][]*wikiPage{}, blobs: map[string]string{}}
 	var rights *rightsReader
 	data, err := fs.ReadFile(fsys, WikiManifest)
 	switch {
@@ -151,7 +160,7 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 			}
 			r.byRef[a.meta.Ref] = a
 		}
-		a.pages, a.nodes, a.moves = map[string]*wikiPage{}, map[string]*db.Node{}, map[string]string{}
+		a.pages, a.nodes, a.moves, a.files = map[string]*wikiPage{}, map[string]*db.Node{}, map[string]string{}, map[string]*db.FileNode{}
 		// Visible to its owner only until rights are given: nothing is made wider to read than the wiki was.
 		a.top = &db.Node{Object: db.Object{Kind: db.KindCollection, Title: a.meta.Title, Description: strings.TrimSpace(a.meta.Description),
 			Access: db.AccessNone, Archived: a.meta.Archived != "" && !a.meta.Private, Private: a.meta.Private}}
@@ -163,9 +172,19 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 		if moves, ok := a.src.Files[wikiMoves]; ok {
 			a.readMoves(string(moves))
 		}
-		if a.repo != "." {
-			if _, err := fs.Stat(fsys, path.Join(SpacesDir, a.meta.Dir, spaceStore)); err == nil {
-				r.warn(path.Join(SpacesDir, a.meta.Dir, spaceStore), "the file store of a space is not imported yet, it was left out")
+		if store := path.Join(SpacesDir, a.meta.Dir, spaceStore); a.repo != "." {
+			if info, err := fs.Stat(fsys, store); err == nil && info.IsDir() {
+				// The files of the store, their authors by the codes of the wiki.
+				login := func(code string) string {
+					if rights == nil || code == "" {
+						return ""
+					}
+					login, _, _ := rights.quietAccount(code)
+					return login
+				}
+				if a.root, err = r.readStore(a, store, login); err != nil {
+					return out, err
+				}
 			}
 		}
 		areas = append(areas, a)
@@ -185,9 +204,13 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 			return out, err
 		}
 		a.top.Source = source
-		top := db.Top{Title: a.meta.Title, Node: a.top}
+		top := db.Top{Title: a.meta.Title, Node: a.top, Files: a.root}
 		if rights != nil {
-			rights.space(a.meta.Ref, &top, a.meta.Private, a.meta.Archived != "", a.nodes)
+			rights.space(a.meta.Ref, &top, a.meta.Private, a.meta.Archived != "", a.nodes, a.files)
+		}
+		if a.root != nil {
+			// The files of a space are read and changed by whom the space gives it.
+			a.root.Access, a.root.Entries = top.Node.Access, slices.Clone(top.Node.Entries)
 		}
 		out.Set.Tops = append(out.Set.Tops, top)
 	}
@@ -197,6 +220,9 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 			return out, err
 		}
 		p.node.Source = source
+	}
+	for _, sha := range slices.Sorted(mapKeys(r.blobs)) {
+		out.Blobs = append(out.Blobs, Blob{SHA256: sha, Path: r.blobs[sha]})
 	}
 	out.Warnings = r.warnings
 	if rights != nil {
@@ -610,14 +636,24 @@ func (r *wikiReader) relink(p *wikiPage) {
 			if f.inside(line) {
 				continue
 			}
-			line = anyLink.ReplaceAllStringFunc(line, func(m string) string {
-				out, to := r.link(p, m)
+			var b strings.Builder
+			last := 0
+			for _, at := range anyLink.FindAllStringIndex(line, -1) {
+				m := line[at[0]:at[1]]
+				// An image: the text before the address opens with ![.
+				open := strings.LastIndex(line[:at[0]], "[")
+				image := !strings.HasPrefix(m, "[[") && open > 0 && line[open-1] == '!'
+				out, to := r.link(p, m, image)
+				b.WriteString(line[last:at[0]])
+				last = at[1]
 				if to == nil {
-					return m
+					b.WriteString(m)
+					continue
 				}
-				links = append(links, linkSource{In: m, Out: strings.ReplaceAll(out, to.node.Key, keyMark), Ref: to.area.meta.Ref, Path: to.path})
-				return out
-			})
+				links = append(links, linkSource{In: m, Out: strings.Replace(out, to.key, keyMark, 1), Ref: to.ref, Path: to.path})
+				b.WriteString(out)
+			}
+			line = b.String() + line[last:]
 			line = wikiRef.ReplaceAllStringFunc(line, func(m string) string {
 				parts := wikiRef.FindStringSubmatch(m)
 				targets := r.byWikiID[parts[2]]
@@ -659,10 +695,20 @@ func blockOfPart(blocks []db.Block, part string) string {
 	return ""
 }
 
-// link reads one link of a page and says what it becomes and which page it names, or nil where it stays as written: a
-// link that leaves the wiki, a link to a file of the store (`datei:`, which comes with the files) and a link that finds no
-// page.
-func (r *wikiReader) link(p *wikiPage, m string) (string, *wikiPage) {
+// linkTarget is what a link of a wiki names: a page by the key of the import, or a file of a store by its ID; its space,
+// and its path there (ablage/<path> for a file).
+type linkTarget struct {
+	key, ref, path string
+}
+
+func pageTarget(p *wikiPage) *linkTarget {
+	return &linkTarget{key: p.node.Key, ref: p.area.meta.Ref, path: p.path}
+}
+
+// link reads one link of a page and says what it becomes and what it names, or nil where it stays as written: a link
+// that leaves the wiki and a link that finds nothing. A link to a file of the store, `datei:<name>`, becomes a link to the
+// file, an image its content.
+func (r *wikiReader) link(p *wikiPage, m string, image bool) (string, *linkTarget) {
 	if strings.HasPrefix(m, "[[") {
 		inner := strings.TrimSuffix(strings.TrimPrefix(m, "[["), "]]")
 		target, label, _ := strings.Cut(inner, "|")
@@ -678,7 +724,7 @@ func (r *wikiReader) link(p *wikiPage, m string) (string, *wikiPage) {
 		if anchor != "" {
 			anchor = "#" + markdown.Slug(anchor)
 		}
-		return "[" + label + "](/o/" + to.node.Key + anchor + ")", to
+		return "[" + label + "](/o/" + to.node.Key + anchor + ")", pageTarget(to)
 	}
 	address := strings.TrimSuffix(strings.TrimPrefix(m, "]("), ")")
 	address = strings.TrimSuffix(strings.TrimPrefix(address, "<"), ">")
@@ -686,7 +732,19 @@ func (r *wikiReader) link(p *wikiPage, m string) (string, *wikiPage) {
 	if hasAnchor {
 		anchor = "#" + anchor
 	}
-	if target == "" || strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:") || strings.HasPrefix(target, "datei:") || strings.HasPrefix(target, "/o/") {
+	if name, ok := strings.CutPrefix(target, "datei:"); ok {
+		f := p.area.storeFile(name)
+		if f == nil {
+			r.warn(p.path, fmt.Sprintf("link to %s finds no file in the store of the space, it stays as written", target))
+			return m, nil
+		}
+		to := &linkTarget{key: f.node.ID, ref: p.area.meta.Ref, path: path.Join("ablage", f.path)}
+		if image {
+			return "](" + db.FilePath(f.node.ID) + anchor + ")", to
+		}
+		return "](/o/" + f.node.ID + anchor + ")", to
+	}
+	if target == "" || strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:") || strings.HasPrefix(target, "/o/") {
 		return m, nil
 	}
 	area, rest := p.area, target
@@ -706,7 +764,25 @@ func (r *wikiReader) link(p *wikiPage, m string) (string, *wikiPage) {
 		r.warn(p.path, fmt.Sprintf("link to %s finds no page, it stays as written", target))
 		return m, nil
 	}
-	return "](/o/" + to.node.Key + anchor + ")", to
+	return "](/o/" + to.node.Key + anchor + ")", pageTarget(to)
+}
+
+// storeFile finds the file of a link `datei:<name>` in the store of the space: in dateien/ first, else the only one of
+// that name anywhere in the store.
+func (a *wikiArea) storeFile(name string) *storeFile {
+	if f := a.store["dateien/"+name]; f != nil {
+		return f
+	}
+	var found *storeFile
+	for p, f := range a.store {
+		if path.Base(p) == name {
+			if found != nil {
+				return nil
+			}
+			found = f
+		}
+	}
+	return found
 }
 
 // refOf reads a link with the name of a space in front, such as `team:Wiki/x.md` or `abt:XY:Wiki/x.md`: the longest name
@@ -759,6 +835,13 @@ func (r *wikiReader) check() {
 		t := &wikiTarget{ID: p.node.Key, Ref: p.area.meta.Ref, Path: p.path, WikiID: p.src.WikiID}
 		index.byID[t.ID] = t
 		index.byImport[placeKey(t.Ref, t.Path)] = t
+	}
+	for _, a := range r.areas {
+		for rel, f := range a.store {
+			t := &wikiTarget{ID: f.node.ID, Ref: a.meta.Ref, Path: path.Join("ablage", rel), File: true}
+			index.byID[t.ID] = t
+			index.byImport[placeKey(t.Ref, t.Path)] = t
+		}
 	}
 	for _, p := range r.pages {
 		rd := &renderer{index: index}
