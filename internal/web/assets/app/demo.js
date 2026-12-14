@@ -2229,9 +2229,9 @@ async function removeDivider(id){
     catch(e){toast(e.message==='403'?'Others may not change this collection.':'The '+D[id].n.toLowerCase()+' could not be removed.');return;}}
   if(k>=0)list.splice(k,1);rebuildPlaces();render();
 }
-/* A 409 of a move (N16): 'moved' where someone moved it elsewhere meanwhile, else what the server says (try again, a
-   file open over Samba). */
-async function movedAway(r){let m='';try{m=(await r.json()).error||'';}catch(e){}return /moved it to another place meanwhile/.test(m)?'moved':m||'409';}
+/* A 409 of a move (N16): 'moved' where someone moved it elsewhere meanwhile, told by the code of the answer, not its
+   words, else what the server says (try again, a file open over Samba). */
+async function movedAway(r){let a={};try{a=await r.json()||{};}catch(e){}return a.code==='moved_elsewhere'?'moved':a.error||'409';}
 /* Why the server refused, where it says more than that others may not change it. */
 async function refusal(r){try{const m=(await r.json()).error||'';return m.includes(': ')?m.slice(m.indexOf(': ')+2):'';}catch(e){return '';}}
 /* from is where this view showed the entry (B-15): if someone moved it meanwhile, the server changes nothing and says so

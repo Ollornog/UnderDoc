@@ -91,4 +91,15 @@ func TestAReorderFromAStaleViewIsNoMoveBack(t *testing.T) {
 	if !b.waitFor(`[...document.querySelectorAll('.toast, [role=status]')].some(n => /try again/.test(n.textContent))`) {
 		t.Errorf("a 409 that is no move meanwhile is not told as the server says: %s", b.eval(`[...document.querySelectorAll('.toast')].map(n => n.textContent).join(' | ')`))
 	}
+	// The move meanwhile is told by the code of the answer, not by its words (review of B-15 by the team server): other
+	// words with the code are a move meanwhile all the same.
+	if !b.waitFor(`!S.toast && !document.querySelector('.toast')`) {
+		t.Fatalf("the toast does not go: %s", b.eval(`[...document.querySelectorAll('.toast')].map(n => n.textContent).join(' | ')`))
+	}
+	b.eval(`window.fetch = ((f) => function (u, o) { if (/\/move$/.test(String(u))) return Promise.resolve(new Response(JSON.stringify({error: 'jemand hat es verschoben', code: 'moved_elsewhere'}), {status: 409, headers: {'Content-Type': 'application/json'}})); return f.apply(this, arguments); })(window.fetch)`)
+	b.rightClickOn(`[aria-label=Nav3] section > header[data-cdrop="` + team + `"] > a`)
+	b.clickOn(probe(b, `[data-cm-panel] button`, "Sort its children A to Z"), 1)
+	if !b.waitFor(`[...document.querySelectorAll('.toast, [role=status]')].some(n => /Someone moved it meanwhile/.test(n.textContent))`) {
+		t.Errorf("a 409 with the code of a move meanwhile is not told as one: %s", b.eval(`[...document.querySelectorAll('.toast')].map(n => n.textContent).join(' | ')`))
+	}
 }
