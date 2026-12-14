@@ -117,6 +117,8 @@ type pageSource struct {
 	Tags      []string `json:"tags,omitempty"`
 	// Blocks holds per block the line ends after it and the links the import turned into links to objects.
 	Blocks map[string]blockSource `json:"blocks,omitempty"`
+	// Data are the blocks of the tables the import made from the front matter (wiki_data.go).
+	Data []dataSource `json:"data,omitempty"`
 }
 
 type blockSource struct {
@@ -192,6 +194,21 @@ var frontKey = regexp.MustCompile(`^([^\s:#][^:]*?):(?:[ \t]|$)`)
 // empty value takes the line out. A value that YAML would not read back as it is goes in double quotes, as does one
 // whose line had them.
 func setFront(front, key, value string) string {
+	return setFrontWith(front, key, value, frontScalar)
+}
+
+// setFrontRaw is setFront for a key the wiki reads line by line: the value goes as it is wherever frontValues reads it
+// back the same, and in quotes only where not.
+func setFrontRaw(front, key, value string) string {
+	return setFrontWith(front, key, value, func(value string, quoted bool) string {
+		if !strings.ContainsAny(value, "\n\r") && strings.TrimSpace(value) == value && unquoteFront(value) == value {
+			return value
+		}
+		return frontScalar(value, quoted)
+	})
+}
+
+func setFrontWith(front, key, value string, scalar func(value string, quoted bool) string) string {
 	if front == "" {
 		if value == "" {
 			return ""
@@ -212,10 +229,10 @@ func setFront(front, key, value string) string {
 		lines = append(lines[:at], lines[at+1:]...)
 	case value == "":
 	case at >= 0:
-		lines[at] = key + ": " + frontScalar(value, quoted)
+		lines[at] = key + ": " + scalar(value, quoted)
 	default:
 		last := len(lines) - 1
-		lines = append(lines[:last], key+": "+frontScalar(value, quoted), lines[last])
+		lines = append(lines[:last], key+": "+scalar(value, quoted), lines[last])
 	}
 	if len(lines) == 2 {
 		return ""
@@ -257,7 +274,7 @@ func (r *renderer) page(n *db.Node, src *pageSource, self *wikiTarget, importedT
 		src = &pageSource{}
 	}
 	var b strings.Builder
-	front := src.Front
+	front, blocks := r.dataOut(src.Front, n.Blocks, src.Data, self)
 	if n.Description != src.Description {
 		front = setFront(front, "description", n.Description)
 	}
@@ -290,12 +307,12 @@ func (r *renderer) page(n *db.Node, src *pageSource, self *wikiTarget, importedT
 	case len(n.Tags) > 0 && !equalTags(n.Tags, src.Tags):
 		b.WriteString("Tags: #" + strings.Join(n.Tags, " #") + gap(src.TagsLine, src.TagsGap))
 	}
-	for i, block := range n.Blocks {
+	for i, block := range blocks {
 		bs, known := src.Blocks[block.ID]
 		b.WriteString(r.unlink(block.Body, bs.Links, self))
 		next := ""
-		if i+1 < len(n.Blocks) {
-			next = n.Blocks[i+1].ID
+		if i+1 < len(blocks) {
+			next = blocks[i+1].ID
 		}
 		switch {
 		case known && bs.Next == next:
