@@ -144,6 +144,39 @@ backup/
 - The export warns about a block that would not come back exactly, for example one that holds a line like a marker or a
   code fence it never closes.
 
+## Tables in and out, a page as PDF
+
+Data exchange, one table or page at a time (ADR-37, T-14). An export carries values only: no person, group, role or
+right, no comment, no hidden sheet, row or column, no formula; it holds what its reader may read, made by the same code
+that shows the table. The workspace offers these in a later step; the API has them now.
+
+| Call | What it does |
+|---|---|
+| `GET /api/pages/{id}/blocks/{block}/table?format=&n=` | a table of a block as `csv` (the default), `xlsx` or `ods`: a data table ([data-pages.md](data-pages.md)) with the rows its reader may read, at most 50,000; or the `n`-th Markdown table of the block (from 0), its cells as text |
+| `GET /api/files/{id}/sheets/export?sheet=&range=&format=` | a range of a sheet of a spreadsheet file ([tables.md](tables.md)), the visible cells only, number formats kept in XLSX |
+| `GET /api/pages/{id}/pdf` | the page as PDF, as its reader sees it, made by the Office module (Gotenberg's Chromium); 404 without the module, then the browser prints |
+| `POST /api/objects/{id}/import-table` | a CSV, TSV, XLSX, XLSM or ODS file (form field `file`, at most 20 MiB; `title`, `plain`) becomes a new page under the collection, folder or page |
+
+- **A password** of a page (ADR-7) never leaves: a cell that holds one is written as `(password)`, and the PDF shows the
+  same badge as the page, never the value. An embedded part shows as the text its reader may read of it, or the words
+  that say why not.
+- **CSV** is defused as every CSV of UnderDoc ([tables.md](tables.md#csv-without-formulas)). XLSX and ODS write every
+  text as text, so a text that starts with `=` is never a formula there. ODS writes a number that has a format as the
+  text it shows (gridport writes no number styles of OpenDocument yet).
+- **The PDF** is one HTML document of the rendered blocks that names nothing outside itself: scripts, frames, styles,
+  links to stylesheets and pictures are taken out (a picture shows as its alternative text), and a Content Security
+  Policy forbids loading anything. Gotenberg runs with JavaScript off and Chromium allowed local files only
+  (`deploy/compose.yml`); an operator who runs a Gotenberg of their own keeps those flags. Diagrams drawn in the
+  browser do not show in it.
+- **The import** needs the right to create in the place, which it reads before the file. Each visible sheet becomes a
+  heading (with more than one sheet) and a Markdown table, the first row the head, the cells as they show in the
+  reader's language, every mark of Markdown escaped, so nothing of the file becomes a link, an embedding, a password
+  reference or HTML. The page inherits the rights of its place; nothing of the file sets a right. A sheet whose table does
+  not fit a block (100,000 characters) is refused: keep the file and show it as a data table. A cell that looks like a
+  password typed as text (T-49), by itself or under its head as `head: value`, stops the import with its sheet, row and
+  column (422, never the value) until the form says `plain=1`. The import takes only a file of the request, never one of
+  the store: a page could be read by more people than the file.
+
 ## A Git Markdown wiki
 
 A team that keeps its wiki as Markdown files in Git moves in and out without losing anything (T-28). Such a wiki has one

@@ -21,7 +21,7 @@ memory.
   every text that a spreadsheet program would take for a formula defused (`Defuse`).
 
 Status: version 0, inside the repository of [UnderDoc](https://github.com/Ollornog/UnderDoc), which uses it; not
-published as a module of its own yet. Writing new `.xlsx` and `.ods` files is planned (below).
+published as a module of its own yet. It also writes new `.xlsx` and `.ods` files (below).
 
 ## Use
 
@@ -55,7 +55,7 @@ The API in short (`go doc github.com/Ollornog/gridport`):
 | Show | `Workbook.Display`, `Workbook.Format`, `Workbook.Grid`, `Sheet.Used`, `Sheet.ShownRows`, `Sheet.RowHidden`, `Sheet.ColHidden` |
 | Formats | `Lang`, `English`, `German`, `LangOf`, `BuiltInCode`, `FormatNumber`, `FormatText` |
 | Addresses | `ColName`, `CellName`, `ParseCell`, `ParseRect`, `SplitRef` |
-| Write | `WriteCSV`, `Defuse` |
+| Write | `WriteCSV`, `Defuse`, `WriteXLSX`, `WriteODS`, `FromRows`, `Workbook.Extract` |
 | Limits | the constants `Max…`, `LimitError`, `ErrBomb`, `ErrUnreadable`, `ZipParts`, `Workbook.MemoryEstimate` |
 
 The JSON form of a `Workbook` is part of the API: a program may keep what was read and load it again without reading
@@ -84,11 +84,24 @@ LibreOffice displays in each cell, in English and German. `tools/libreoffice/mak
 LibreOffice and `python3-uno`; `VERSION` names the LibreOffice that did. In UnderDoc the container is
 `scripts/sheets-libreoffice.sh`.
 
-## Planned: writing
+## Writing
 
-Writing new files, for the data exchange of UnderDoc (its task T-14), will come to this module before it is published,
-so the API does not change twice: `WriteXLSX` and `WriteODS` of a workbook or a rectangle, with the same defusing as
-`WriteCSV`. Editing existing files is not a goal.
+gridport writes new files of values, for data that leaves a program; editing existing files is not a goal.
+
+- `WriteXLSX` writes the visible sheets of a workbook as SpreadsheetML: texts as inline strings, numbers with their
+  number format, booleans; an error or a text OpenDocument displayed as its text, a formula without its result as
+  nothing. Sheet names are mended to what Excel takes (31 characters, none of `[]:*?/\`, each once).
+- `WriteODS` writes them as OpenDocument: texts with their spaces, tabs and lines kept, booleans, numbers without a
+  format as numbers; a number with a format as the text it shows in the language given (no number styles of
+  OpenDocument yet).
+- A text is always written as text: a text that starts with `=` never becomes a formula in XLSX or ODS. Only CSV needs
+  `Defuse`, which `WriteCSV` applies.
+- `Workbook.Extract` takes the visible cells of a rectangle as a new workbook, as `WriteCSV` writes them (hidden rows
+  and columns out, the rest together from A1, no merges, names or tables); `FromRows` makes a workbook of rows of text,
+  a text that is a plain number becoming a number. Both keep to the limits of reading.
+
+The written files are read back by the tests and show every cell of the LibreOffice fixture as LibreOffice showed it
+(`write_test.go`).
 
 ## Moving to its own repository
 

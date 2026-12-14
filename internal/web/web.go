@@ -282,6 +282,9 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	// Page kinds and their writing rules (T-20, ADR-33); the raw page with its front matter for agents.
 	doc("PUT /api/pages/{id}/kind", h.apiPageKind)
 	doc("GET /api/pages/{id}/raw", h.apiRawPage)
+	// Data exchange (ADR-37): a table of a page as a file, a page as PDF.
+	doc("GET /api/pages/{id}/blocks/{block}/table", h.apiBlockTable)
+	doc("GET /api/pages/{id}/pdf", h.apiPagePDF)
 	// Changes by agents on human documentation: the diff, checking it and taking it back, one block at a time (ADR-33).
 	doc("GET /api/pages/{id}/blocks/{block}/change", h.apiChange)
 	doc("POST /api/pages/{id}/blocks/{block}/check", h.apiCheckChange)
@@ -304,6 +307,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	doc("POST /api/objects/{id}/move", h.apiMove)
 	doc("POST /api/objects/{id}/copy", h.apiCopy)
 	doc("GET /api/objects/{id}/export", h.apiExport)
+	doc("POST /api/objects/{id}/import-table", h.apiImportTable)
 	doc("GET /api/trash", h.apiTrash)
 	doc("GET /api/problems", h.apiProblems)
 	doc("POST /api/trash/{id}/restore", h.apiRestore)
@@ -320,6 +324,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	fil("GET /api/files/{id}/sheets", h.apiSheets)
 	fil("GET /api/files/{id}/sheets/grid", h.apiSheetGrid)
 	fil("GET /api/files/{id}/sheets/csv", h.apiSheetCSV)
+	fil("GET /api/files/{id}/sheets/export", h.apiSheetExport)
 	fil("GET /api/files/{id}/tables", h.apiFileTables)
 	fil("POST /api/files/{id}/tables", h.apiChooseTable)
 	fil("POST /api/files/{id}/tables/{table}/keep", h.apiKeepTable)

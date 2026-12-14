@@ -8,6 +8,9 @@ All notable changes to gridport are documented in this file. The format follows
 
 ### Added
 
+- Writing (UnderDoc T-14, ADR-37): `WriteXLSX`, `WriteODS`, `FromRows` and `Workbook.Extract`. A text is always written
+  as text, never as a formula; sheet names are mended to what Excel takes; the written files read back as they came.
+
 - gridport, extracted from the spreadsheet reader of UnderDoc (`internal/sheet`, task T-13): reading `.xlsx`, `.xlsm`,
   `.ods`, CSV and TSV within their limits, number formats in English and German, the grid of a rectangle, CSV written
   with every field quoted and defused, the count of a zip directory before it is read (`ZipParts`). Nothing but the

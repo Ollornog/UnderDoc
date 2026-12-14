@@ -23,7 +23,7 @@ Speicher zu erschöpfen.
   (`Defuse`).
 
 Stand: Version 0, im Repository von [UnderDoc](https://github.com/Ollornog/UnderDoc), das es nutzt; noch nicht als
-eigenes Modul veröffentlicht. Neue `.xlsx`- und `.ods`-Dateien schreiben ist geplant (unten).
+eigenes Modul veröffentlicht. Es schreibt auch neue `.xlsx`- und `.ods`-Dateien (unten).
 
 ## Nutzung
 
@@ -57,11 +57,26 @@ als `.xlsx`, `.ods` und `.csv` sowie die Anzeige von LibreOffice je Zelle, engli
 `tools/libreoffice/make.py` erzeugt sie in einem Container mit LibreOffice und `python3-uno`; `VERSION` nennt die
 LibreOffice-Version. In UnderDoc ist der Container `scripts/sheets-libreoffice.sh`.
 
-## Geplant: Schreiben
+## Schreiben
 
-Neue Dateien schreiben, für den Datenaustausch von UnderDoc (dort Aufgabe T-14), kommt vor der Veröffentlichung in
-dieses Modul, damit sich die API nicht zweimal ändert: `WriteXLSX` und `WriteODS` einer Arbeitsmappe oder eines
-Rechtecks, mit derselben Entschärfung wie `WriteCSV`. Bestehende Dateien bearbeiten ist kein Ziel.
+gridport schreibt neue Dateien mit Werten, für Daten, die ein Programm verlassen; bestehende Dateien bearbeiten ist
+kein Ziel.
+
+- `WriteXLSX` schreibt die sichtbaren Blätter als SpreadsheetML: Texte als Inline-Texte, Zahlen mit ihrem Zahlenformat,
+  Wahrheitswerte; ein Fehler oder ein von OpenDocument angezeigter Text als Text, eine Formel ohne Ergebnis als nichts.
+  Blattnamen werden so angepasst, wie Excel sie nimmt (31 Zeichen, keines von `[]:*?/\`, jeder einmal).
+- `WriteODS` schreibt sie als OpenDocument: Texte mit ihren Leerzeichen, Tabulatoren und Zeilen, Wahrheitswerte, Zahlen
+  ohne Format als Zahlen; eine Zahl mit Format als der Text, den sie in der angegebenen Sprache zeigt (noch keine
+  Zahlenstile von OpenDocument).
+- Ein Text wird immer als Text geschrieben: Ein Text, der mit `=` beginnt, wird in XLSX und ODS nie zur Formel. Nur CSV
+  braucht `Defuse`, das `WriteCSV` anwendet.
+- `Workbook.Extract` nimmt die sichtbaren Zellen eines Rechtecks als neue Arbeitsmappe, wie `WriteCSV` sie schreibt
+  (ausgeblendete Zeilen und Spalten fehlen, der Rest rückt ab A1 zusammen, ohne Verbünde, Namen und Tabellen);
+  `FromRows` macht eine Arbeitsmappe aus Textzeilen, ein Text, der eine schlichte Zahl ist, wird zur Zahl. Beide halten
+  die Grenzen des Lesens ein.
+
+Die Tests lesen die geschriebenen Dateien zurück; jede Zelle der LibreOffice-Testdatei erscheint so, wie LibreOffice sie
+zeigte (`write_test.go`).
 
 ## Umzug in ein eigenes Repository
 

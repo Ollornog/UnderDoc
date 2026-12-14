@@ -3,6 +3,7 @@
 package files
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -45,10 +46,22 @@ func (g Gotenberg) ToPDF(ctx context.Context, in io.Reader, contentType string, 
 	if !ok {
 		return fmt.Errorf("%w: %s", ErrNoPreview, contentType)
 	}
+	return g.convert(ctx, "/forms/libreoffice/convert", "document"+ext, in, out)
+}
+
+// HTMLToPDF sends one HTML document to the route of Chromium and writes the PDF it answers with (ADR-37). The document
+// must name nothing outside itself: Gotenberg runs Chromium without JavaScript and allows it only local files
+// (deploy/compose.yml), and the page says so itself with a Content Security Policy.
+func (g Gotenberg) HTMLToPDF(ctx context.Context, page []byte, out io.Writer) error {
+	return g.convert(ctx, "/forms/chromium/convert/html", "index.html", bytes.NewReader(page), out)
+}
+
+// convert sends one file to a route of Gotenberg and writes the PDF it answers with, at most MaxPDF bytes.
+func (g Gotenberg) convert(ctx context.Context, route, name string, in io.Reader, out io.Writer) error {
 	body, writer := io.Pipe()
 	form := multipart.NewWriter(writer)
 	go func() {
-		part, err := form.CreateFormFile("files", "document"+ext)
+		part, err := form.CreateFormFile("files", name)
 		if err == nil {
 			_, err = io.Copy(part, in)
 		}
@@ -57,7 +70,7 @@ func (g Gotenberg) ToPDF(ctx context.Context, in io.Reader, contentType string, 
 		}
 		_ = writer.CloseWithError(err)
 	}()
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(g.URL, "/")+"/forms/libreoffice/convert", body)
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(g.URL, "/")+route, body)
 	if err != nil {
 		return err
 	}
