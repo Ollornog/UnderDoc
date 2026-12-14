@@ -344,7 +344,12 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   the archive give none. **Leaving a group that denies reading** widens as well (review by the team server, M7): a
   person taken out of it, or a group taken out of it, moves the horizon of every object with a deny of reading of the
   group, or of a group it is inside where the deny holds for subgroups; leaving a group that only allows narrows and
-  moves nothing. Archiving a group moves nothing: its denies keep holding. A join or a leave waits for a change of
+  moves nothing. Archiving a group moves nothing: its denies keep holding. **Groups taken over from the sign-in** do the
+  same (review by the team server): a sign-in that names a group newly, the first one of a new account included, widens
+  what the group allows reading (not for a service account, for which such an allow does not hold), and one that no
+  longer names a group widens what it denied; without the history, as nobody is asked. The groups are compared first, so
+  a sign-in naming the same groups does nothing more. A sign-in takes the lock of the rights only where it is free and
+  widens all the same: it never waits for a change of rights and never fails as busy. A join or a leave waits for a change of
   rights running at the same moment, so it widens what holds when it is made. Only who
   sees the whole history gives it along (its owner, whoever manages it, or anyone where nothing ever widened it); from
   anyone else the wish is ignored and the horizon moves to the moment of widening (review by the team server), so the
@@ -352,9 +357,9 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   that held for an object **travels with it**: a widening keeps on the object at least the latest horizon on it or above
   it, so a move, with the history or without, never brings versions back that a place above held back. The text before
   an open change of an agent is a version too: older than the horizon, its diff says so instead of showing it, and only
-  the owner or a manager takes the change back. Not a horizon: a new account (an entry for the whole tenant was given
-  with its history), a group taken over from the sign-in that a sign-in names newly (a known limit), a transfer of the
-  ownership (the new owner manages it anyway). **Managers** are
+  the owner or a manager takes the change back. Not a horizon: a new account as a reader of what an entry for the
+  whole tenant allows (that entry was given with its history; its groups widen, as above), a transfer of the ownership
+  (the new owner manages it anyway). **Managers** are
   not held by the horizon: whoever is given Manage later sees the whole history, as a new owner does (a known limit, as
   with the transfer of the ownership).
 - **Restoring from the trash** brings an object back only where it lay (T-40). What was deleted on its own before its

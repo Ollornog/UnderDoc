@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -273,8 +274,9 @@ func (db *DB) seeExternal(ctx context.Context, user account.User, source string)
 		if local {
 			return ErrSource
 		}
-		var known bool
-		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1)", user.ID).Scan(&known); err != nil {
+		var known, service bool
+		var before []string
+		if err := tx.QueryRow(ctx, "SELECT true, groups, service FROM accounts WHERE id = $1", user.ID).Scan(&known, &before, &service); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 		if !known {
@@ -296,12 +298,71 @@ func (db *DB) seeExternal(ctx context.Context, user account.User, source string)
 			return err
 		}
 		// The groups the sign-in names are groups taken over (ADR-29).
-		if err := syncGroups(ctx, tx, user.Groups); err != nil || !inserted {
+		if err := syncGroups(ctx, tx, user.Groups); err != nil {
+			return err
+		}
+		if err := widenSyncedGroups(ctx, tx, before, user.Groups, service); err != nil || !inserted {
 			return err
 		}
 		_, err = insertObject(ctx, tx, Object{Kind: KindCollection, Title: MyNotes, Owner: user.ID, Private: true})
 		return err
 	})
+}
+
+// widenSyncedGroups widens what the groups taken over from the gate let an account read newly (review of T-48 by the
+// team server): with single sign-on a sign-in naming a group, also the first one of a new account, is the most common
+// way to more readers. A group the sign-in names newly widens the objects its entries allow reading, unless the account
+// is a service account (an allow through such a group does not hold for it); a group it no longer names widens those its
+// denies kept from the account. Without history: nobody was asked. The lists are compared first, so nearly every request
+// does nothing more. The lock of the rights is taken only where it is free: a sign-in never waits for a change of rights
+// and never fails as busy, and widens all the same; what can slip through is an entry given at the same moment with its
+// history.
+func widenSyncedGroups(ctx context.Context, tx pgx.Tx, before, after []string, service bool) error {
+	joined, left := setDiff(after, before), setDiff(before, after)
+	if service {
+		joined = nil
+	}
+	if len(joined) == 0 && len(left) == 0 {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, "SELECT pg_try_advisory_xact_lock(hashtext('underdoc rights ' || coalesce(current_setting('underdoc.tenant', true), '')))"); err != nil {
+		return err
+	}
+	ctx = WithHistory(ctx, "")
+	ids := func(names []string) ([]string, error) {
+		if len(names) == 0 {
+			return nil, nil
+		}
+		rows, err := tx.Query(ctx, "SELECT id FROM groups WHERE source = 'synced' AND name = ANY ($1::text[])", names)
+		if err != nil {
+			return nil, err
+		}
+		return pgx.CollectRows(rows, pgx.RowTo[string])
+	}
+	for _, step := range []struct {
+		names []string
+		value string
+	}{{joined, Allow}, {left, Deny}} {
+		groups, err := ids(step.names)
+		if err != nil {
+			return err
+		}
+		if err := widenGroups(ctx, tx, groups, true, step.value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// setDiff returns what of a is not in b.
+func setDiff(a, b []string) []string {
+	var out []string
+	for _, x := range a {
+		if !slices.Contains(b, x) && !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 // CountAccounts returns how many accounts the tenant has.

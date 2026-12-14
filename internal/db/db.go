@@ -265,7 +265,9 @@ func (db *DB) bindGate(ctx context.Context, user account.User) (Account, error) 
 	var a Account
 	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		var accountID string
-		err := tx.QueryRow(ctx, "SELECT id FROM accounts WHERE remote_id = $1", user.RemoteID).Scan(&accountID)
+		var before []string
+		err := tx.QueryRow(ctx, "SELECT id, groups FROM accounts WHERE remote_id = $1", user.RemoteID).Scan(&accountID, &before)
+		after := before
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			if err := roomForUser(ctx, tx); err != nil {
@@ -289,9 +291,13 @@ func (db *DB) bindGate(ctx context.Context, user account.User) (Account, error) 
 			if _, err := insertObject(ctx, tx, Object{Kind: KindCollection, Title: MyNotes, Owner: accountID, Private: true}); err != nil {
 				return err
 			}
+			after = user.Groups
 		case err != nil:
 			return err
 		default:
+			if user.AuthKind == account.AuthSession {
+				after = user.Groups
+			}
 			if _, err := tx.Exec(ctx, `UPDATE accounts SET login = $2, name = $3, email = $4, gate_kind = $5, last_seen = now(),
 				groups = CASE WHEN $6 THEN $7 ELSE groups END, service = $8 WHERE id = $1`, accountID, user.Login, user.Name, user.Email,
 				user.GateKind, user.AuthKind == account.AuthSession, nonNil(user.Groups), user.Kind == account.KindService); err != nil {
@@ -300,6 +306,9 @@ func (db *DB) bindGate(ctx context.Context, user account.User) (Account, error) 
 		}
 		// The groups the sign-in names are groups taken over (ADR-29).
 		if err := syncGroups(ctx, tx, user.Groups); err != nil {
+			return err
+		}
+		if err := widenSyncedGroups(ctx, tx, before, after, user.Kind == account.KindService); err != nil {
 			return err
 		}
 		a, err = scanAccount(tx.QueryRow(ctx, `SELECT `+accountColumns+` FROM accounts WHERE id = $1`, accountID))
