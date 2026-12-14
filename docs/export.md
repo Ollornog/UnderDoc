@@ -302,7 +302,12 @@ every content goes there first, checked against its hash, then everything comes 
   as the wiki does: Go's `encoding/json` with the fields in the order of the wiki, indented by one space, no line end at
   the end, sorted by the bytes of `<folder>/<name>`; a version new in UnderDoc goes to `.archiv` under the time it was
   made, with a sidecar written the same way, compact.
-- The web tools come along as files; UnderDoc has no kind of object for them yet.
+- **Web tools** (T-60, [web-tools.md](web-tools.md#from-a-team-wiki)): each tool in `tools/<name>/` becomes a web tool
+  of the collection of its space, its title and description from `tools/.meta/<name>.json`, each earlier version from
+  `tools/.archiv/<name>/<YYYYMMDD-hhmmss>/` at that time, oldest first; all of them are kept, the limit of five holds for
+  uploads. The export writes them back where they came from, the records as they came where nothing they say changed. A
+  tool that cannot be a web tool (no `index.html`, a name or path UnderDoc does not take, too large) comes in as files
+  of the store at its paths and is named.
 
 ### Rights of a wiki
 

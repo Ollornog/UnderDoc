@@ -99,6 +99,10 @@ func exportFiles(ctx context.Context, database *db.DB, root *os.Root, stdout io.
 	if err != nil {
 		return err
 	}
+	tools, err := database.AllTools(ctx)
+	if err != nil {
+		return err
+	}
 	if err := root.Mkdir(transfer.FilesDir, 0o755); err != nil {
 		return err
 	}
@@ -107,11 +111,14 @@ func exportFiles(ctx context.Context, database *db.DB, root *os.Root, stdout io.
 		return err
 	}
 	defer func() { _ = dir.Close() }()
-	done, err := transfer.WriteFiles(dir, roots, attachments, func(sha string) (io.ReadCloser, error) { return s.Open(t, sha) })
+	done, err := transfer.WriteFiles(dir, roots, attachments, tools, func(sha string) (io.ReadCloser, error) { return s.Open(t, sha) })
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "exported %d roots of the files with %d files and %d further versions and attachments to %s/\n", done.Roots, done.Files, done.Blobs, transfer.FilesDir)
+	if done.Tools > 0 {
+		fmt.Fprintf(stdout, "exported %d web tools with their versions to %s/%s\n", done.Tools, transfer.FilesDir, transfer.FilesManifest)
+	}
 	return nil
 }
 
@@ -189,6 +196,17 @@ func importFiles(ctx context.Context, owner, dir string, stdout, stderr io.Write
 	}
 	fmt.Fprintf(stdout, "imported %d roots with %d objects, %d versions and %d attachments, %d got a new id\n",
 		done.Roots, done.Objects, done.Versions, done.Attachments, len(done.Renamed))
+	// The web tools of the documents, into the collections and folders imported before (T-60).
+	if len(in.Tools) > 0 {
+		tools, err := database.ImportTools(ctx, owner, in.Tools, func(sha string) bool { return s.Has(t, sha) })
+		if err != nil {
+			return err
+		}
+		for _, w := range tools.Skipped {
+			fmt.Fprintln(stderr, "warning:", w)
+		}
+		fmt.Fprintf(stdout, "imported %d web tools\n", tools.Tools)
+	}
 	return nil
 }
 
@@ -416,6 +434,10 @@ func exportWiki(ctx context.Context, dir string, stdout, stderr io.Writer) error
 		return err
 	}
 	stores := transfer.WikiStore{Roots: map[string]*db.FileNode{}, Rights: &rights}
+	// The web tools of the spaces go into their stores (T-60).
+	if stores.Tools, err = database.AllTools(ctx); err != nil {
+		return err
+	}
 	for _, r := range roots {
 		for space, root := range links {
 			if root == r.ID {

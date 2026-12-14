@@ -192,9 +192,10 @@ backup/
     .underdoc-files.yaml        roots, IDs, owners, every version with its hash, the attachments of pages,
                                 the tables of spreadsheets with their IDs, the space whose files a root is,
                                 a break of the inheritance, where an object came from (import_sources),
-                                the notes and summaries of files
+                                the notes and summaries of files, the web tools of the documents with
+                                the ID of their collection or folder and every version they keep (T-60)
     Company/Contracts/plan.pdf  each file in its current version, under its folders
-    .blobs/<sha256>             older versions and attachments, each once
+    .blobs/<sha256>             older versions, attachments and the files of web tools, each once
 ```
 
 `underdoc import [--tenant <id>] --files --owner <login> <dir>/files` brings them back: every copy of every content is checked against its
@@ -203,4 +204,6 @@ their login, else the owner given; a user's folder comes back as that user's fol
 none yet, else as a collection. Import the documents first, so attachments find their pages and a root finds the space
 whose files it is (`space:`, T-56); a root whose space is not here, or has files already, is named and stays unlinked. A collection that grants
 the tenant nothing is written with `access: none` and comes back so (B-11); a root without a level, from an export made
-before ADR-29, means edit, as it did.
+before ADR-29, means edit, as it did. The web tools come back after the files, each into the collection or folder of its
+ID with all its versions; one whose place is not here, or has a tool of that name already, is named and left out (T-60,
+[web-tools.md](web-tools.md)).

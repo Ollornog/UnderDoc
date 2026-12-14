@@ -69,6 +69,8 @@ type wikiArea struct {
 	root  *db.FileNode
 	files map[string]*db.FileNode
 	store map[string]*storeFile
+	// tools are the web tools of its store (T-60, wiki_tools.go).
+	tools []db.ImportedTool
 }
 
 type wikiPage struct {
@@ -214,7 +216,7 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 			return out, err
 		}
 		a.top.Source = source
-		top := db.Top{Title: a.meta.Title, Node: a.top, Files: a.root}
+		top := db.Top{Title: a.meta.Title, Node: a.top, Files: a.root, Tools: a.tools}
 		if rights != nil {
 			rights.space(a.meta.Ref, &top, a.meta.Private, a.meta.Archived != "", a.nodes, a.files)
 		}

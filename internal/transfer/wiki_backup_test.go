@@ -55,7 +55,11 @@ func backup(t *testing.T, database *db.DB, sources bool) string {
 		t.Fatal(err)
 	}
 	defer func() { _ = files.Close() }()
-	if _, err := WriteFiles(files, roots, attachments, func(sha string) (io.ReadCloser, error) {
+	tools, err := database.AllTools(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WriteFiles(files, roots, attachments, tools, func(sha string) (io.ReadCloser, error) {
 		data, ok := testBlobs[sha]
 		if !ok {
 			return nil, fs.ErrNotExist
@@ -140,6 +144,13 @@ func restore(t *testing.T, database *db.DB, dir string, owners map[string]string
 	}
 	if len(done.Warnings) > 0 {
 		t.Errorf("warnings of the files: %q", done.Warnings)
+	}
+	tools, err := database.ImportTools(ctx, "anna", in.Tools, func(sha string) bool { _, ok := testBlobs[sha]; return ok })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tools.Skipped) > 0 {
+		t.Errorf("web tools left out: %q", tools.Skipped)
 	}
 }
 
