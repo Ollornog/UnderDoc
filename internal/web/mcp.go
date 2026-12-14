@@ -182,7 +182,7 @@ func (h *handler) mcpServer(r *http.Request, cache *mcp.SchemaCache) *mcp.Server
 			Description: "List the files of the view Files: the roots without in, or what lies in a folder; the files attached to a page with its address. At most 20 rows and the total."}, t.listFiles)
 		mcp.AddTool(server, &mcp.Tool{Name: "read_file_page", Annotations: readOnly,
 			Description: "Read the text of a file page by page: underdoc:<id>#page=2 for a page of a PDF, underdoc:<id> for the first; " +
-				"an attachment of a page as underdoc:<page>#a3 (list_files names it)."}, t.readFilePage)
+				"an attachment of a page as underdoc:<page>#a3 (list_files names it); image for the picture of a page of a scanned PDF."}, t.readFilePage)
 		mcp.AddTool(server, &mcp.Tool{Name: "upload_link",
 			Description: "Get a one-time link to upload a file into a folder, as a new version of a file, or to a page: a program sends it there with PUT, once, within 15 minutes. Never put a file into a message."}, t.uploadLink)
 	}

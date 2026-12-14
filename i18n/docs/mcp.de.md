@@ -130,7 +130,7 @@ Host). Eine Adresse wird immer nur über ihre ID nachgeschlagen: Nichts davon er
 | `move` | Ein Objekt in eine Sammlung, einen Ordner oder eine Seite, oder einen Block (`#b3`) oder einen ganzen Abschnitt (`#b3.section`) in eine andere Seite |
 | `trash` | Ein Objekt mit allem darunter in den Papierkorb, aus dem eine Person es zurückholen kann |
 | `list_files` | Die Wurzeln der Ansicht Dateien, was in einem Ordner liegt, oder die Anhänge einer Seite mit ihren Adressen (Modul Dateien) |
-| `read_file_page` | Den Text einer Datei oder eines Anhangs einer Seite, Seite für Seite (`#page=2`) (Modul Dateien) |
+| `read_file_page` | Den Text einer Datei oder eines Anhangs einer Seite, Seite für Seite (`#page=2`); mit `image` das Bild einer Seite eines gescannten PDF (Modul Dateien) |
 | `upload_link` | Einen Einmal-Link, um eine Datei in einen Ordner, als neue Version einer Datei oder an eine Seite hochzuladen (Modul Dateien) |
 
 **Argumente werden genommen, wie Agenten sie schicken** (T-37): eine Liste als JSON-Liste, als ein String mit den
@@ -239,6 +239,13 @@ gelesen, über die Adresse, die `list_files` und die Suche nennen (`underdoc:<pa
 Seite sie zeigt (`/api/pages/<page>/attachments/a3`) (T-37). Die erste Seite eines Texts von drei Seiten oder mehr und die
 Antwort eines Uploads sagen, vor einer Zusammenfassung das Inhaltsverzeichnis und Seiten vom Anfang, aus der Mitte und vom
 Ende zu lesen, nicht nur die erste.
+
+**Eine Seite eines Scans als Bild** (T-37): `read_file_page` mit `image: true` liefert das Bild, das ein Scanner für eine
+Seite eines PDF abgelegt hat, als JPEG mit höchstens 1.600 Pixeln an der längeren Kante, für Pläne und Scans, deren Text
+fehlt oder schlecht ist. Go allein findet es, ohne Renderer: Die Seite nennt ihr Bild, ein JPEG (`DCTDecode`), und der
+eine Datenstrom der Datei mit dieser Breite, Höhe und Länge ist es; zwei Ströme, die in allen dreien gleich sind, aber
+nicht im Inhalt, werden abgelehnt statt geraten. Eine Seite aus Text und Linien hat kein solches Bild und wird als Text
+gelesen. PDF bis 64 MB, zwei Bilder gleichzeitig; die Bytes der Datei erreichen den Agenten nie.
 
 Eine Datei erreicht UnderDoc über einen **Einmal-Upload-Link**, nie in einer Nachricht:
 

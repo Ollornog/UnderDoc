@@ -128,7 +128,7 @@ address is only ever looked up by its ID: nothing in it reaches a path on a disk
 | `move` | An object into a collection, folder or page, or a block (`#b3`) or a whole section (`#b3.section`) into another page |
 | `trash` | An object with everything below it into the trash, where a person can restore it |
 | `list_files` | The roots of the view Files, what lies in a folder, or the attachments of a page with their addresses (module Files) |
-| `read_file_page` | The text of a file or of an attachment of a page, page by page (`#page=2`) (module Files) |
+| `read_file_page` | The text of a file or of an attachment of a page, page by page (`#page=2`); with `image`, the picture of a page of a scanned PDF (module Files) |
 | `upload_link` | A one-time link to upload a file into a folder, as a new version of a file, or to a page (module Files) |
 
 **Arguments are taken as agents send them** (T-37): a list as a JSON list, as one string with its elements apart by
@@ -227,6 +227,13 @@ names the same pages. The **attachments of a page** are read the same way, by th
 name (`underdoc:<page>#a3`), or by the path the page shows them at (`/api/pages/<page>/attachments/a3`) (T-37). The first
 page of a text of three pages or more, and the answer of an upload, say to read the contents and pages from the start,
 middle and end before summing a file up, not only the first.
+
+**A page of a scan as a picture** (T-37): `read_file_page` with `image: true` answers the picture a scanner stored for a
+page of a PDF, as a JPEG of at most 1,600 pixels on its longer edge, for plans and scans whose text is missing or poor.
+Go alone finds it, without a renderer: the page names its image, a JPEG (`DCTDecode`), and the one stream of the file with
+that width, height and length is it; two streams alike in all three but not in content are refused rather than guessed.
+A page drawn from text and lines has no such picture and is read as text. PDFs up to 64 MB, two pictures at a time; the
+bytes of the file never reach the agent.
 
 A file reaches UnderDoc through a **one-time upload link**, never inside a message:
 

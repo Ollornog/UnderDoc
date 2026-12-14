@@ -3,16 +3,21 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"image/jpeg"
 	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/files"
+	"github.com/Ollornog/UnderDoc/internal/files/pdftest"
 	"github.com/Ollornog/UnderDoc/internal/search"
 	"github.com/Ollornog/UnderDoc/internal/tenant"
 )
@@ -257,5 +262,64 @@ func TestMCPAttachmentText(t *testing.T) {
 	}
 	if got, failed := call(t, session, "read_file_page", map[string]any{"file": "underdoc:" + page.ID + "#a99"}); !failed || got != errNotFound {
 		t.Errorf("an attachment that is not there: %s", got)
+	}
+}
+
+// TestMCPPageImage: a page of a scanned PDF, as a file or attached to a page, comes as its picture, never as the bytes
+// of the file; a page of text, a file that is no PDF and a page beyond the end are refused with a word. Attack: bob's
+// agent gets no picture of anna's scan.
+func TestMCPPageImage(t *testing.T) {
+	s := withFiles(t)
+	mine := s.root(nil, "user")
+	scan := pdftest.Build([]pdftest.Page{{JPEG: pdftest.ScanJPEG(1240, 1754, 400), W: 1240, H: 1754}, {Text: "Typed"}})
+	file := decode[finished](t, s.put(nil, `"parent":"`+mine.ID+`"`, "scan.pdf", scan, 64<<10)).ID
+	text := decode[finished](t, s.put(nil, `"parent":"`+mine.ID+`"`, "notes.txt", []byte("Plain text."), 64)).ID
+	notes := decode[apiState](t, s.get("/api/state")).Collections[0]
+	page := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Receipts","parent":"`+notes.ID+`"}`, sameSite))
+	attached := decode[finished](t, s.put(nil, `"page":"`+page.ID+`"`, "receipt.pdf", scan, 64<<10)).Attach
+	session := mcpSession(t, s.http, annasAgent)
+	picture := func(session *mcp.ClientSession, ref string) (*mcp.CallToolResult, string) {
+		t.Helper()
+		result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "read_file_page", Arguments: map[string]any{"file": ref, "image": true}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var words strings.Builder
+		for _, c := range result.Content {
+			if tc, ok := c.(*mcp.TextContent); ok {
+				words.WriteString(tc.Text)
+			}
+		}
+		return result, words.String()
+	}
+	for _, ref := range []string{"underdoc:" + file, "underdoc:" + page.ID + "#" + attached} {
+		result, words := picture(session, ref)
+		if result.IsError || len(result.Content) != 2 || !strings.Contains(words, "page 1 as a picture") {
+			t.Fatalf("the picture of %s: %s", ref, words)
+		}
+		img, ok := result.Content[1].(*mcp.ImageContent)
+		if !ok || img.MIMEType != "image/jpeg" {
+			t.Fatalf("no JPEG for %s: %#v", ref, result.Content[1])
+		}
+		config, err := jpeg.DecodeConfig(bytes.NewReader(img.Data))
+		if err != nil || config.Height != files.ScanImageEdge || bytes.Contains(img.Data, []byte("%PDF")) {
+			t.Errorf("the picture of %s: %+v %v", ref, config, err)
+		}
+	}
+	for ref, want := range map[string]string{
+		"underdoc:" + file + "#page=2": "no scan",
+		"underdoc:" + file + "#page=3": "has 2 pages",
+		"underdoc:" + text:             "no PDF",
+	} {
+		if result, words := picture(session, ref); !result.IsError || !strings.Contains(words, want) {
+			t.Errorf("%s: %s", ref, words)
+		}
+	}
+	s.send(http.MethodGet, "/api/state", "", plain)
+	bobs := mcpSession(t, s.http, bobsAgent)
+	for _, ref := range []string{"underdoc:" + file, "underdoc:" + page.ID + "#" + attached} {
+		if result, words := picture(bobs, ref); !result.IsError || words != errNotFound {
+			t.Errorf("bob's agent sees anna's scan %s: %s", ref, words)
+		}
 	}
 }
