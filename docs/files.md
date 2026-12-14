@@ -170,4 +170,6 @@ backup/
 `underdoc import [--tenant <id>] --files --owner <login> <dir>/files` brings them back: every copy of every content is checked against its
 hash first, then everything comes in one transaction. IDs are kept where they are free. Owners and authors are found by
 their login, else the owner given; a user's folder comes back as that user's folder if they have signed in once and have
-none yet, else as a collection. Import the documents first, so attachments find their pages.
+none yet, else as a collection. Import the documents first, so attachments find their pages. A collection that grants
+the tenant nothing is written with `access: none` and comes back so (B-11); a root without a level, from an export made
+before ADR-29, means edit, as it did.
