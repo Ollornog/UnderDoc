@@ -246,10 +246,12 @@ an; anderswo ist der Benutzername `<DOMÄNE>\<benutzername>` mit dem Passwort de
 
 - ~~**Geratene Namen über einer eigenen Freigabe.**~~ Geschlossen am 2026-11-24 (T-43): Die Ordner, die jemand auf dem Weg
   zu einer eigenen Freigabe nur durchschreitet (`--x`), sind in der Freigabe der Bibliothek vor ihm verborgen
-  (`veto files`, eine Liste je Benutzer und Freigabe, `include = …/%U.conf` in der Freigabe; bis die Datei eines Benutzers
-  gelesen ist, verbirgt die Freigabe jeden solchen Ordner von irgendwem, eine fehlende Datei verbirgt also mehr, nie
-  weniger). Ein geratener Name dort antwortet `NT_STATUS_OBJECT_PATH_NOT_FOUND`, ob es ihn gibt oder nicht; die eigene
-  Freigabe bleibt wie zuvor erreichbar (`TestSambaPassageTellsNoGuessedNames`).
+  (`veto files`, eine Liste je Benutzer und Freigabe, `veto files : S-1-22-1-<uid> = …` in der Freigabe, die smbd für
+  jede Sitzung entscheidet; bis 2026-12-14 ein `include = …/%U.conf`, das eine Anmeldung für alle Sitzungen einer
+  Verbindung festlegte, B-10). Ein geratener Name dort antwortet `NT_STATUS_OBJECT_PATH_NOT_FOUND`, ob es ihn gibt oder
+  nicht, in jeder Groß- und Kleinschreibung und auch über seinen 8.3-Namen; die eigene Freigabe bleibt wie zuvor
+  erreichbar (`TestSambaPassageTellsNoGuessedNames`, `TestSambaPassageHoldsForEverySpelling`,
+  `TestSambaPassageHoldsForEverySessionOfAConnection`).
 - **Ein Name wie ein lesbarer.** Samba verbirgt nach Namen, nicht nach Pfad: Wo der Benutzer eine Datei oder einen Ordner
   gleichen Namens (in jeder Schreibweise) in der Bibliothek liest, wird der durchschrittene Ordner nicht verborgen, weil
   das den lesbaren mit verbergen würde; dieser eine Name verrät einen geratenen Namen weiter, wie vor T-43, und das
@@ -263,7 +265,8 @@ an; anderswo ist der Benutzername `<DOMÄNE>\<benutzername>` mit dem Passwort de
   `smbclient` gegen sie aus: Ein Speichern wird eine Version, das Speichern von Office über ein Umbenennen behält die ID,
   Löschen geht in den Papierkorb, Rechte je Ordner halten, ein Benutzer ohne Rolle sieht nichts, ein falsches
   App-Passwort wird abgewiesen, ein entferntes App-Passwort hört sofort auf, und ein Benutzer eines Mandanten erreicht
-  nie den anderen. Die Angriffsrunde vom 2026-11-20 (`attack_samba_test.go`) läuft dort auch: eine Flut von Auflistungen,
+  nie den anderen. Das Abbild der Tests enthält auch impacket, dessen Client sich zweimal auf einer Verbindung anmeldet,
+  wie es ein Terminalserver tut (B-10). Die Angriffsrunde vom 2026-11-20 (`attack_samba_test.go`) läuft dort auch: eine Flut von Auflistungen,
   ein harter Link, ein Verschieben mit alter ACL, Dateien, die die Vererbung brechen.
   Für die Domäne (T-42) startet es einen Domänencontroller von Samba mit erfundenen Konten und einem für den Lauf
   erzeugten Passwort (nie im Repository) und einen Begleiter für den Mandanten corp, der ihm beitritt. Das Skript prüft,

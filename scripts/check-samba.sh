@@ -57,6 +57,9 @@ for t in main acme; do
     # The tests talk SMB through smbclient inside the companion, as a client on the same host would.
     printf '#!/usr/bin/env bash\nexec docker exec -i %q smbclient "$@"\n' "$run-$t" >"$work/bin/smbclient-$t"
     chmod 755 "$work/bin/smbclient-$t"
+    # And impacket, whose client holds several sessions on one connection (B-10).
+    printf '#!/usr/bin/env bash\nexec docker exec -i %q python3 "$@"\n' "$run-$t" >"$work/bin/python-$t"
+    chmod 755 "$work/bin/python-$t"
 done
 for t in main acme; do
     for _ in $(seq 1 60); do
@@ -173,6 +176,7 @@ dock rm -f -v "$run-corp-fresh" >/dev/null
 export UNDERDOC_TEST_SAMBA_DIR="$work/share"
 export UNDERDOC_TEST_SAMBA_SOCKETS="main=$work/sock/main/helper.sock,acme=$work/sock/acme/helper.sock"
 export UNDERDOC_TEST_SAMBA_CLIENTS="main=$work/bin/smbclient-main,acme=$work/bin/smbclient-acme"
+export UNDERDOC_TEST_SAMBA_PYTHON="main=$work/bin/python-main,acme=$work/bin/python-acme"
 export UNDERDOC_TEST_SAMBA_DOMAIN="corp=$work/sock/corp/helper.sock"
 export UNDERDOC_TEST_SAMBA_DOMAIN_CLIENT="$work/bin/smbclient-corp"
 export UNDERDOC_TEST_SAMBA_DOMAIN_PASSWORD_FILE="$work/secret/join"
