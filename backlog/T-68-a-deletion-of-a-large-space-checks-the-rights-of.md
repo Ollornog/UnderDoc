@@ -1,7 +1,7 @@
 ---
 type: Task
 title: A deletion of a large space checks the rights of the tree set-based
-status: offen
+status: erledigt
 sprint: S1
 id: T-68
 milestone: M-30

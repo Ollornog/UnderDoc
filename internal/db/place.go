@@ -362,7 +362,7 @@ func (db *DB) moveOnce(ctx context.Context, objectID, viewer string, seen *strin
 		// To another place goes only what the mover may delete, everything below it included, as a deletion would
 		// (ADR-36: moving is delete where it is and create where it goes).
 		if parent != o.Parent {
-			if err := mayTakeAll(ctx, tx, objectID, viewer, "c.deleted_at IS NULL"); err != nil {
+			if err := mayTakeAll(ctx, tx, objectID, viewer, true); err != nil {
 				return err
 			}
 		}

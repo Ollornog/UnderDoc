@@ -303,7 +303,11 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   as the deletion, 13 s at 10,000 objects and 12 s at 50,000; with the lock per space the longest move took
   48 ms at 10,000 (639 moves meanwhile) and 242 ms at 50,000 (246 moves). Before that, checking an action read the
   decision once per object of the tenant (`mayDo`, fixed with T-54): a move took 4.8 s in a tenant of 4,000 objects, the
-  deletion of 10,000 objects 29 s. The deletion itself checks each object below it on its own.
+  deletion of 10,000 objects 29 s. Whether the viewer may delete everything below is decided for the whole tree at
+  once (T-68, `object_tree_denied`, migration 056), by the rules of `object_decide`; only an object where a link the
+  viewer took could decide is still decided on its own. Measured with the same space and the statistics of the
+  tables: the check took 0.4 s, 2.1 s and 11 s at 2,000, 10,000 and 50,000 objects one object at a time, and takes 5 ms,
+  13 ms and 0.1 s now; the whole deletion takes 0.5 s at 10,000 objects and 2 s at 50,000.
 - **A link is a link:** "agents never publish" and the mark compare whether a live link shows an object, not which link.
   A copy under another link reaches the holders of that link too (B-8, a note of the review).
 - **Who invited a person** manages them as a group admin only while the person belongs nowhere else, as long as they
