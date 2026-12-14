@@ -34,20 +34,31 @@ func (b *browser) dragToX(from, to string, fraction, dx float64, check func()) {
 	a := b.rect(from)
 	b.mouse("mouseMoved", a.X, a.Y, 0, 0)
 	b.mouse("mousePressed", a.X, a.Y, 1, 0)
-	// Lift first, as a hand does, then aim: lifting several entries changes where the others are.
+	// Lift first, as a hand does, then aim: lifting several entries changes where the others are, and they slide there.
 	b.mouse("mouseMoved", a.X, a.Y+8, 0, 0)
-	time.Sleep(200 * time.Millisecond)
+	b.slid()
 	z := b.rect(to)
 	x, y := z.X+dx, z.Top+(z.Bottom-z.Top)*fraction
 	for step := 1; step <= 8; step++ {
 		b.mouse("mouseMoved", a.X+(x-a.X)*float64(step)/8, a.Y+(y-a.Y)*float64(step)/8, 0, 0)
 	}
-	time.Sleep(150 * time.Millisecond) // the entries slide for 140 ms
+	b.slid()
 	if check != nil {
 		check()
 	}
 	b.mouse("mouseReleased", x, y, 1, 0)
 	b.settled() // the drop is sent, and the entries stand where the server put them, also on a loaded host
+}
+
+// slid waits until the entries that make room for the gap stand where they slide to. The slide is an animation of 140 ms
+// on the page's clock; a fixed pause of 150 ms left 10 ms to spare, and on a loaded host the slide ended later: a check
+// saw the next entry still overlapping the gap (TestPrivateListsSortWithAGap, 2026-12-14), and an aim taken after the
+// lift hit an entry still on its way (TestSelectSeveralAndMove). Animations without an end (a spinner) do not count.
+func (b *browser) slid() {
+	b.t.Helper()
+	if !b.waitFor(`document.getAnimations().every(a => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity)`) {
+		b.t.Fatalf("the entries did not stop sliding: %s", b.eval(`document.getAnimations().map(a => a.playState + ' ' + a.currentTime).join(', ')`))
+	}
 }
 
 // gapAt tells where the gap of a drag is: right below which entry, as the text or the mark of that entry.

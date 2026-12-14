@@ -521,6 +521,12 @@ func setupWith(t *testing.T, options web.Options, extra map[string]string) (*bro
 	if n, err := strconv.Atoi(os.Getenv("UNDERDOC_BROWSERTEST_CPU_SLOWDOWN")); err == nil && n > 1 {
 		b.call("Emulation.setCPUThrottlingRate", map[string]any{"rate": n}, nil)
 	}
+	// UNDERDOC_BROWSERTEST_ANIMATION_SLOWDOWN plays the animations of the page that many times slower, as a renderer does
+	// that is starved or paged out: they end later on the wall clock. A test that waits a fixed time for a slide to end
+	// fails with it (try 3), a test that waits until the slide has ended (slid) does not.
+	if n, err := strconv.Atoi(os.Getenv("UNDERDOC_BROWSERTEST_ANIMATION_SLOWDOWN")); err == nil && n > 1 {
+		b.call("Animation.setPlaybackRate", map[string]any{"playbackRate": 1 / float64(n)}, nil)
+	}
 	// UNDERDOC_BROWSERTEST_STALL_MS stalls the test between two pointer events, as a host does whose processes are starved
 	// (the page's own clock runs on): a test that reads a dwell on the wall clock fails with it (try 400), a test that
 	// holds the page's clock (freezeClock) does not.
