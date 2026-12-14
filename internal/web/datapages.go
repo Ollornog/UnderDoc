@@ -28,9 +28,14 @@ import (
 // dataRows is how many rows a data table shows in a page; MCP shows mcpMaxRows.
 const dataRows = 500
 
+// sentence is what a data table tells its reader about a source, a whole sentence, as datapage.Reader asks.
+type sentence string
+
+func (s sentence) Error() string { return string(s) }
+
 // errSource is the one answer for a source that cannot be read: it never tells whether a file exists that the reader
 // may not read.
-var errSource = errors.New("A source of this table is not to be found, or you may not read it.")
+var errSource error = sentence("A source of this table is not to be found, or you may not read it.")
 
 // dataReader reads the sources of data tables for the reader of the request: a file of the database the reader reads,
 // by its address, its first visible sheet with its first row as the head. file:<name> is a file an import has not
@@ -38,7 +43,7 @@ var errSource = errors.New("A source of this table is not to be found, or you ma
 func (h *handler) dataReader(r *http.Request) datapage.Reader {
 	return func(source string) (datapage.Rows, error) {
 		if name, ok := strings.CutPrefix(source, "file:"); ok {
-			return datapage.Rows{}, fmt.Errorf("The file %q was not found when this page was imported; choose the file in the table's source.", name)
+			return datapage.Rows{}, sentence(fmt.Sprintf("The file %q was not found when this page was imported; choose the file in the table's source.", name))
 		}
 		ref, err := parseRef(source)
 		if err != nil || ref.Folder != "" || ref.FilePage != 0 || ref.Address.Block != "" || h.options.DB == nil || h.options.Sheets == nil {
@@ -51,15 +56,15 @@ func (h *handler) dataReader(r *http.Request) datapage.Reader {
 			return datapage.Rows{}, errSource
 		}
 		if !sheet.Readable(f.ContentType) {
-			return datapage.Rows{}, fmt.Errorf("%s is no CSV file or spreadsheet.", f.Title)
+			return datapage.Rows{}, sentence(fmt.Sprintf("%s is no CSV file or spreadsheet.", f.Title))
 		}
 		wb, err := h.options.Sheets.Workbook(ctx, h.tenant(r), f.Blob, f.ContentType, f.Title)
 		var reason *sheet.Reason
 		switch {
 		case errors.As(err, &reason):
-			return datapage.Rows{}, fmt.Errorf("%s: %s", f.Title, reason.Text)
+			return datapage.Rows{}, sentence(fmt.Sprintf("%s: %s", f.Title, reason.Text))
 		case err != nil:
-			return datapage.Rows{}, fmt.Errorf("%s cannot be read now.", f.Title)
+			return datapage.Rows{}, sentence(fmt.Sprintf("%s cannot be read now.", f.Title))
 		}
 		visible := wb.Visible()
 		if len(visible) == 0 {
