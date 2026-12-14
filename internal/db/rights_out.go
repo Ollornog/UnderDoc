@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: MIT
+
+package db
+
+import (
+	"context"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Ollornog/UnderDoc/internal/account"
+)
+
+// RightsOut is what an export of the rights of a team wiki reads beside its spaces (T-58, docs/export.md#rights-of-a-wiki):
+// the accounts, the groups with their places, admins and members, the share links, and what the exporter manages. Whoever
+// runs the server exports every right; a person in a request only those of what they manage; an agent none.
+type RightsOut struct {
+	Accounts []Account
+	Groups   []GroupOut
+	// Links counts the share links of each object that still live.
+	Links map[string]int
+	// Admin tells that the exporter administers the tenant: whoever runs the server, or an administrator.
+	Admin bool
+	// Manages tells whether the exporter manages an object with rights of its own (a top, a root of files, an object
+	// with entries or a break of the inheritance); nil where whoever runs the server exports, who manages everything.
+	Manages func(objectID string) bool
+}
+
+// GroupOut is a group as an export of rights names it: its parents by name, its admins and the persons in it directly
+// (the admins among them) by account ID, the time it was archived, and whether the exporter administers it.
+type GroupOut struct {
+	ID, Name, Source string
+	Parents          []string
+	Admins, Members  []string
+	Archived         time.Time
+	Managed          bool
+}
+
+// RightsOut reads what an export of rights needs, for the request in ctx: everything for whoever runs the server (no
+// account in ctx); for a person, the objects they manage and the groups they administer (every group for an
+// administrator); an agent, a key and an app password are refused, as for every change of rights (ADR-36).
+func (db *DB) RightsOut(ctx context.Context) (RightsOut, error) {
+	var out RightsOut
+	if err := noAgent(ctx); err != nil {
+		return out, err
+	}
+	user, inRequest := account.From(ctx)
+	var err error
+	if out.Accounts, err = db.Accounts(ctx); err != nil {
+		return out, err
+	}
+	administered := map[string]bool{}
+	admin := !inRequest
+	if inRequest {
+		i := slices.IndexFunc(out.Accounts, func(a Account) bool { return a.ID == user.ID })
+		if i < 0 {
+			return out, ErrNoAccount
+		}
+		admin = out.Accounts[i].Admin
+		groups, err := db.AdministeredGroups(ctx, user.ID)
+		if err != nil {
+			return out, err
+		}
+		for _, g := range groups {
+			administered[g] = true
+		}
+		// The objects with rights of their own that this person manages, in one query (B-14); an administrator manages
+		// every one that is not private (ADR-29).
+		rows, err := db.pool.Query(ctx, `SELECT o.id FROM objects o WHERE `+alive+` AND NOT o.private
+			AND (o.parent IS NULL OR NOT o.inherit OR EXISTS (SELECT 1 FROM grants g WHERE g.object = o.id))
+			AND ($2 OR object_may(o.id, $1, 'manage'))`, user.ID, admin)
+		if err != nil {
+			return out, err
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return out, err
+		}
+		managed := map[string]bool{}
+		for _, id := range ids {
+			managed[id] = true
+		}
+		out.Manages = func(objectID string) bool { return managed[objectID] }
+	}
+	out.Admin = admin
+	rows, err := db.pool.Query(ctx, `SELECT g.id, g.name, g.source, coalesce(g.archived, 'epoch'::timestamptz), g.archived IS NOT NULL,
+			coalesce((SELECT array_agg(p.name ORDER BY lower(p.name), p.id) FROM group_groups x JOIN groups p ON p.id = x.grp WHERE x.member = g.id), '{}'),
+			coalesce((SELECT array_agg(a.account ORDER BY a.account) FROM group_admins a WHERE a.grp = g.id), '{}'),
+			coalesce((SELECT array_agg(m.account ORDER BY m.account) FROM group_members m WHERE m.grp = g.id), '{}')
+		FROM groups g ORDER BY lower(g.name), g.source, g.id`)
+	if err != nil {
+		return out, err
+	}
+	out.Groups, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (GroupOut, error) {
+		var g GroupOut
+		var archived time.Time
+		var isArchived bool
+		err := row.Scan(&g.ID, &g.Name, &g.Source, &archived, &isArchived, &g.Parents, &g.Admins, &g.Members)
+		if isArchived {
+			g.Archived = archived
+		}
+		// Who is in a group goes out only where the exporter administers it.
+		if g.Managed = admin || administered[g.ID]; !g.Managed {
+			g.Admins, g.Members = nil, nil
+		}
+		return g, err
+	})
+	if err != nil {
+		return out, err
+	}
+	rows, err = db.pool.Query(ctx, `SELECT object, count(*) FROM share_links WHERE expires IS NULL OR expires > now() GROUP BY object`)
+	if err != nil {
+		return out, err
+	}
+	out.Links = map[string]int{}
+	err = func() error {
+		defer rows.Close()
+		for rows.Next() {
+			var object string
+			var n int
+			if err := rows.Scan(&object, &n); err != nil {
+				return err
+			}
+			out.Links[object] = n
+		}
+		return rows.Err()
+	}()
+	return out, err
+}

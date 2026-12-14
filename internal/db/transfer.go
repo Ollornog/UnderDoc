@@ -347,7 +347,11 @@ func importGroups(ctx context.Context, tx pgx.Tx, groups []ImportedGroup, result
 		return err
 	}
 	made := map[string]string{}
-	var archive []string
+	type archiving struct {
+		id string
+		on time.Time
+	}
+	var archive []archiving
 	for _, g := range groups {
 		name, description := strings.TrimSpace(g.Name), strings.TrimSpace(g.Description)
 		if n := len([]rune(name)); n < 1 || n > 200 || len([]rune(description)) > 1000 {
@@ -394,11 +398,15 @@ func importGroups(ctx context.Context, tx pgx.Tx, groups []ImportedGroup, result
 			}
 		}
 		if g.Archived {
-			archive = append(archive, groupID)
+			archive = append(archive, archiving{groupID, g.ArchivedOn})
 		}
 	}
-	for _, groupID := range archive {
-		if _, err := tx.Exec(ctx, "UPDATE groups SET archived = now() WHERE id = $1", groupID); err != nil {
+	for _, a := range archive {
+		on := &a.on
+		if a.on.IsZero() {
+			on = nil
+		}
+		if _, err := tx.Exec(ctx, "UPDATE groups SET archived = coalesce($2, now()) WHERE id = $1", a.id, on); err != nil {
 			return err
 		}
 	}
@@ -422,11 +430,13 @@ type ImportSet struct {
 }
 
 // ImportedGroup is a local group an import makes: its parent a group made before it in the same import or a local group
-// that is there, its admins and members accounts by ID (an admin is a member too), archived at the end where it says so.
+// that is there, its admins and members accounts by ID (an admin is a member too), archived at the end where it says so,
+// since ArchivedOn where that is set (T-58: the day a team wiki archived it), else since now.
 type ImportedGroup struct {
 	Name, Description, Parent string
 	Admins, Members           []string
 	Archived                  bool
+	ArchivedOn                time.Time
 }
 
 // accountOf is the account with a login, the one seen first where two share it.

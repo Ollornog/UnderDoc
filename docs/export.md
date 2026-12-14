@@ -221,7 +221,7 @@ underdoc export --wiki ./out                                      # every space 
   byte for byte. Mixed line ends are named too; they come back as LF.
 - What a page came from is kept in the table `import_sources` with its object. The export of UnderDoc's own format above
   does not carry it yet, so a wiki that went through such a backup comes back in UnderDoc's own form.
-- The export does not write the rights back yet.
+- The export writes the rights back into `underdoc-rights.yaml` ([below](#the-rights-on-the-way-out)).
 
 ### The file store of a wiki
 
@@ -251,8 +251,8 @@ every content goes there first, checked against its hash, then everything comes 
 
 ### Rights of a wiki
 
-The repositories hold no rights, so they come in `underdoc-rights.yaml` beside the manifest, read on import and never
-written. Each space comes in with what this file gives it and nothing more.
+The repositories hold no rights, so they come in `underdoc-rights.yaml` beside the manifest, read on import and written
+by the export. Each space comes in with what this file gives it and nothing more.
 
 ```yaml
 format: 1
@@ -298,3 +298,35 @@ spaces:
 - **A private space** (`private: true`) belongs to the owner the file names, with no other rights; without an owner it
   stays out, since it would show someone's notes to whoever imports. **An archived space** keeps its owner only: in the
   wiki nobody sees it. Rights of either are named as left out.
+
+#### The rights on the way out
+
+`underdoc export --wiki` writes `underdoc-rights.yaml` again, in the same format 1, so that an import of the export holds
+the same rights: every action of every account on every folder, page and file, the groups with their places, admins,
+members and the day of their archive, the locked accounts and the owners of the spaces
+(`internal/transfer/wiki_rights_out.go`, the test `TestWikiRightsRoundTrip`).
+
+- **People** keep the code the wiki gave them, found by their lasting ID; an account that came from no wiki gets one
+  made of its login in capitals. An account without a lasting ID is named: an import binds nobody to it. The file names
+  each person the rights name, and for whoever administers the tenant also every person the wiki had and every locked
+  account. `admin` is set where the account is an administrator here.
+- **Groups**: every local group the exporter administers, with the id the wiki gave it (else its name in lower case
+  with hyphens), its first parent (more parents are named), its admins as `leaders` and the others as `members`, and
+  `archived` as the day in Berlin. The import keeps that day too.
+- **A space** gives its owner, its persons and groups with the strongest preset whose actions they hold (Members
+  `moderators`, Edit `write`, Read `read`), and `everyone` from the role of the tenant. **A rule on a path** is written
+  for each folder, page or file (`ablage/<folder>/<name>`) whose rights differ from what it would inherit there; the
+  export tries `only`, `readonly`, `write` and `"*"` and reads each rule back with the reader of the import, so the rule
+  it writes gives exactly what the object holds.
+- **What the form cannot say** goes out narrower, never wider, and is named in the warnings: a deny per action, a role
+  that is no preset of the wiki (Comment, Manage), a person given access on a path who has no role on the space, a
+  group taken over from the sign-in, denies on Agents, share links, a folder or page with an owner of its own, a group
+  inside several groups. A deny of a group or of the tenant takes its actions from every grant of that object, since it
+  may hold for anyone. A private space goes out with its owner only, an archived one as well.
+- **Only what one manages:** the command line runs as whoever runs the server, who manages everything. The database
+  hands a person in a request only the spaces they manage in full and whose groups they administer (an administrator
+  every shared one), and refuses an agent, a key and an app password (`db.RightsOut`): leaving a rule or a group out
+  would open the space wider on the way back. Who is in a group goes out only where the exporter administers it.
+- A wiki of one space has no manifest, so no file of rights either: rights beyond its owner are named as left out. A
+  wiki that came without rights gets no file as long as nothing beyond the owner was granted and one account owns
+  every space.

@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Export the rights back into underdoc-rights.yaml
-status: offen
+status: erledigt
 sprint: S2
 id: T-58
 milestone: M-31

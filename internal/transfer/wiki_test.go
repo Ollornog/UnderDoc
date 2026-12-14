@@ -313,6 +313,12 @@ func importWikiWith(t *testing.T, database *db.DB, files map[string]string, pers
 
 func exportWiki(t *testing.T, database *db.DB) (map[string]string, WikiWritten) {
 	t.Helper()
+	return exportWikiAs(t, database, tenant.With(context.Background(), tenant.Main))
+}
+
+// exportWikiAs is exportWiki with the rights read for the request in as: whoever runs the server, or a person.
+func exportWikiAs(t *testing.T, database *db.DB, as context.Context) (map[string]string, WikiWritten) {
+	t.Helper()
 	shared, private, err := database.Everything(tenant.With(context.Background(), tenant.Main))
 	if err != nil {
 		t.Fatal(err)
@@ -330,7 +336,11 @@ func exportWiki(t *testing.T, database *db.DB) (map[string]string, WikiWritten) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := WikiStore{Roots: map[string]*db.FileNode{}, Open: func(sha string) (io.ReadCloser, error) {
+	rights, err := database.RightsOut(as)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := WikiStore{Roots: map[string]*db.FileNode{}, Rights: &rights, Open: func(sha string) (io.ReadCloser, error) {
 		data, ok := testBlobs[sha]
 		if !ok {
 			return nil, fs.ErrNotExist

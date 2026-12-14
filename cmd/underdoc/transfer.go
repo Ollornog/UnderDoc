@@ -374,8 +374,8 @@ func importWiki(ctx context.Context, owner, dir, title, ref string, archived boo
 }
 
 // exportWiki writes the spaces that came from a Git Markdown wiki back as that wiki into dir, which must not exist yet or
-// be empty (T-28). Whoever runs it runs the server and reads every space; a private space goes only where it came from a
-// wiki, other private notes never.
+// be empty (T-28), with their rights in the form the import reads (T-58). Whoever runs it runs the server and reads every
+// space; a private space goes only where it came from a wiki, other private notes never.
 func exportWiki(ctx context.Context, dir string, stdout, stderr io.Writer) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -409,7 +409,12 @@ func exportWiki(ctx context.Context, dir string, stdout, stderr io.Writer) error
 	if err != nil {
 		return err
 	}
-	stores := transfer.WikiStore{Roots: map[string]*db.FileNode{}}
+	// The rights go out with them, in the form the import reads; whoever runs the server manages every one.
+	rights, err := database.RightsOut(ctx)
+	if err != nil {
+		return err
+	}
+	stores := transfer.WikiStore{Roots: map[string]*db.FileNode{}, Rights: &rights}
 	for _, r := range roots {
 		for space, root := range links {
 			if root == r.ID {
@@ -453,6 +458,9 @@ func exportWiki(ctx context.Context, dir string, stdout, stderr io.Writer) error
 		fmt.Fprintf(stderr, "left out: the space %q did not come from a wiki\n", left)
 	}
 	fmt.Fprintf(stdout, "exported %d spaces of a wiki with %d pages and %d other files to %s\n", done.Spaces, done.Pages, done.Files, dir)
+	if done.Rights {
+		fmt.Fprintf(stdout, "wrote their rights to %s; what the file cannot say is named above\n", transfer.WikiRights)
+	}
 	return nil
 }
 

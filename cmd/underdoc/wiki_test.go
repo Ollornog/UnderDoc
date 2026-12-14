@@ -105,12 +105,14 @@ func TestWikiCommands(t *testing.T) {
 	if code != 0 || !strings.Contains(stdout, "locked 1 accounts") || !strings.Contains(errOut, "underdoc admin grant 201") {
 		t.Fatalf("import with rights: exit %d, %q %q", code, stdout, errOut)
 	}
-	// Out again as it came, the file of rights aside.
+	// Out again as it came, with the rights as UnderDoc holds them (T-58): AB is no administrator here.
 	back := filepath.Join(t.TempDir(), "back")
-	if code, stdout, errOut := runCommand(t, "export", "--wiki", back); code != 0 || errOut != "" {
+	if code, stdout, errOut := runCommand(t, "export", "--wiki", back); code != 0 || errOut != "" || !strings.Contains(stdout, "wrote their rights to underdoc-rights.yaml") {
 		t.Fatalf("export: exit %d, %q %q", code, stdout, errOut)
 	}
 	exported := files(t, back)
+	moved["underdoc-rights.yaml"] = "format: 1\npeople:\n    AB:\n        id: \"201\"\n        name: AB\n    CD:\n        id: \"202\"\n        name: CD\n        locked: true\n" +
+		"spaces:\n    team:\n        owner: AB\n        read:\n            - CD\n"
 	for name, want := range moved {
 		if exported[name] != want {
 			t.Errorf("%s:\n%q\nwant\n%q", name, exported[name], want)
