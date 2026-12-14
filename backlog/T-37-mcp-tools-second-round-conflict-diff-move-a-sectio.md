@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'MCP tools, second round: conflict diff, move a section, search filters, attachment text'
-status: offen
+status: erledigt
 sprint: S3
 points: 8
 id: T-37
@@ -19,3 +19,5 @@ What the team wiki missed most in its use, after the review of T-21 (2026-11-23)
 - **PDF page as image** for scans only (low).
 
 Browser gaps from T-21 belong here too: set the description of a page in the browser; open a PDF at the page of the hit.
+
+**Done 2026-12-14** ([docs/mcp.md](../docs/mcp.md)), with the expectations of the team wiki's operation: conflict with the block diff (counts as read), `move` of a whole section, search with `Search for:`, no empty search, filters by kind, author and days, offset and suggestions, attachment text, a page of a scan as a picture, tolerant arguments, reading hints, the instructions measured as received; in the browser the description of a page and a PDF opened at the page of a hit. Points grew to about 13 (master told).
