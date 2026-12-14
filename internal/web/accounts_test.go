@@ -359,7 +359,7 @@ func TestTheDelegatedAdministrator(t *testing.T) {
 	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
 	rules := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Rules","parent":"`+team.ID+`","kind":"agent-notes"}`, sameSite))
 	for name, call := range map[string][3]string{
-		"the log's keeping":    {http.MethodPut, "/api/log/keep", `{"days":30}`},
+		"the log's keeping":    {http.MethodPut, "/api/log/settings", `{"versions":30,"audit":30,"access":7}`},
 		"the rules page":       {http.MethodPut, "/api/rules-page", `{"page":"` + rules.ID + `"}`},
 		"an administrator":     {http.MethodPut, "/api/users/1007/admin", `{"admin":false}`},
 		"a top-level group":    {http.MethodPost, "/api/groups", `{"name":"Mine"}`},

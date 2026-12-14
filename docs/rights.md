@@ -492,18 +492,34 @@ the text is made, revealed, copied, changed, restored, restricted, moved or dele
 value. Nothing that lies in something private is logged. An entry keeps the plain IDs, so it outlives
 what it names.
 
+**Classes** ([T-44](../backlog/T-44-log-classes-retention-audit-role-and-self-disclosu.md), migration 058): every entry belongs to one class, which the database derives from its action (`log_class`):
+
+| Class | What | Kept by default | Bounds |
+|---|---|---|---|
+| `versions` | who changed which object when (`change`), the trail beside the versions of the content | 365 days | 30 to 3650 |
+| `audit` | everything else: rights, groups, accounts, invitations, locks, settings, share links, refusals, secrets, and every action of an agent on behalf of a person | 365 days | 30 to 3650 |
+| `access` | who read which object (`open`) | 90 days | 7 to 365 |
+
+**Minimal by default:** reads of people are not logged. Administrators switch the class `access` on only with the
+confirmation that a works agreement or the information of the people is in place; the log names who confirmed it and
+when. The confirmation stays while reads are on, and switching them off drops it. Reads logged before stay until their class deletes them. An agent's
+action is an entry of the person it acts for, marked as an agent's (`via = 'agent'`, `"agent": true`), and always
+`audit`; an agent's read is never an entry, only the state of what it read (`agent_reads`, T-38).
+
 Administrators read the whole log in the tab Rights (and under Audit log in the administration of the profile), everyone
 else what they did and what happened to what they manage. `GET /api/log[?object=<id>&actor=<id>&before=<entry>&limit=<n>]`
-answers the newest entries first.
+answers the newest entries first, each with its `class`.
 
-**Retention:** each tenant keeps an entry **365 days** (with one tenant: the instance). Administrators set 30 to 3650 days
-in the section Log of the tab Rights; the change is logged (`log kept`, with the days before and after). The job that
-empties the trash deletes older entries of every tenant at start and then every hour (table `log_settings`, migration
-026).
+**Retention:** each tenant keeps the entries of each class as long as the table says (with one tenant: the instance).
+Administrators set the days in the section Log of the tab Rights; the change is logged (`log kept`, with the settings
+before and after). The job that empties the trash deletes older entries of every tenant at start and then every hour,
+class by class, and logs what it deleted (`log expired`: the class, how many, older than how many days; these entries
+go with the class `audit`, the last one stays). Table `log_settings`, migrations 026 and 058.
 
 ```text
-GET  /api/log/keep                   {"days": 365, "min": 30, "max": 3650}
-PUT  /api/log/keep                   {"days": 730}   administrators
+GET  /api/log/settings   {"classes": [{"name": "versions", "days": 365, "default": 365, "min": 30, "max": 3650}, …],
+                          "accessOn": false}
+PUT  /api/log/settings   {"versions": 365, "audit": 730, "access": 90, "accessOn": true, "confirm": true}   administrators
 ```
 
 ## One check

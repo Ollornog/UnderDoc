@@ -5,6 +5,8 @@ package db
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -50,30 +52,66 @@ const (
 	LogHistorySetting = "history for later readers"
 )
 
+// LogExpired is the entry the expiry writes for what it deleted, per class (T-44): deleting the log is logged.
+const LogExpired = "log expired"
+
+// Classes of the log (T-44, docs/rights.md#the-log), each with its own retention and readers. The database decides the
+// class of an entry from its action and whether an agent made it (log_class, migration 058).
+const (
+	// LogClassVersions is who changed which object when: the trail of the content.
+	LogClassVersions = "versions"
+	// LogClassAudit is rights, groups, accounts, invitations, locks, settings, share links, refusals, and everything an
+	// agent did on behalf of a person.
+	LogClassAudit = "audit"
+	// LogClassAccess is who read which object. Off unless the tenant switched it on.
+	LogClassAccess = "access"
+)
+
 // hourly are the actions kept at most once per account, object and hour.
 var hourly = map[string]bool{LogOpen: true, LogChange: true, LogLinkOpened: true, LogRefused: true}
 
-// Log writes an entry. Opening and changing are kept once per account, object and hour, so reading a page all day is one
-// line an hour, not a thousand.
+// Log writes an entry of a person, or of nobody for a visitor without an account. Opening and changing are kept once per
+// account, object and hour, so reading a page all day is one line an hour, not a thousand. A read (LogOpen) is written
+// only while the tenant has the access class on (T-44: minimal by default).
 func (db *DB) Log(ctx context.Context, actor, action, objectID, detail string) error {
+	return db.write(ctx, actor, "", action, objectID, detail)
+}
+
+// LogAgent writes an entry of an agent acting for the person actor (T-44): it is audit, whatever the action, and shows
+// the person and that an agent did it. An agent's read is no entry at all: only the state of what it read is kept
+// (agent_reads, T-38), never a history.
+func (db *DB) LogAgent(ctx context.Context, actor, action, objectID, detail string) error {
+	if action == LogOpen {
+		return nil
+	}
+	return db.write(ctx, actor, "agent", action, objectID, detail)
+}
+
+func (db *DB) write(ctx context.Context, actor, via, action, objectID, detail string) error {
 	if len([]rune(detail)) > 1000 {
 		detail = string([]rune(detail)[:1000])
 	}
+	// The class decides in the database, in the same statement: a read goes in only while the access class is on.
+	const allowed = `(log_class($2, $5) <> 'access' OR coalesce((SELECT access_on FROM log_settings), false))`
 	if hourly[action] {
-		_, err := db.pool.Exec(ctx, `INSERT INTO audit_log (actor, action, object, detail)
-			SELECT $1, $2, $3, $4 WHERE NOT EXISTS (SELECT 1 FROM audit_log WHERE actor = $1 AND action = $2 AND object = $3
-				AND at > now() - interval '1 hour')`, actor, action, objectID, detail)
+		_, err := db.pool.Exec(ctx, `INSERT INTO audit_log (actor, action, object, detail, via)
+			SELECT $1, $2, $3, $4, $5 WHERE `+allowed+` AND NOT EXISTS (SELECT 1 FROM audit_log WHERE actor = $1 AND action = $2
+				AND object = $3 AND via = $5 AND at > now() - interval '1 hour')`, actor, action, objectID, detail, via)
 		return err
 	}
-	_, err := db.pool.Exec(ctx, "INSERT INTO audit_log (actor, action, object, detail) VALUES ($1, $2, $3, $4)", actor, action, objectID, detail)
+	_, err := db.pool.Exec(ctx, `INSERT INTO audit_log (actor, action, object, detail, via) SELECT $1, $2, $3, $4, $5 WHERE `+allowed,
+		actor, action, objectID, detail, via)
 	return err
 }
 
 // Entry is one line of the log, with the names of who and what where they are known.
 type Entry struct {
-	ID                  int64
-	At                  time.Time
-	Actor, ActorName    string
+	ID               int64
+	At               time.Time
+	Actor, ActorName string
+	// Agent tells that an agent did it on behalf of Actor (T-44).
+	Agent               bool
+	Class               string
 	Action              string
 	Object, ObjectTitle string
 	Detail              string
@@ -92,7 +130,7 @@ func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry
 	if f.Limit <= 0 || f.Limit > 500 {
 		f.Limit = 100
 	}
-	rows, err := db.pool.Query(ctx, `SELECT l.id, l.at, l.actor, coalesce(a.name, l.actor), l.action, l.object, coalesce(o.title, ''), l.detail
+	rows, err := db.pool.Query(ctx, `SELECT l.id, l.at, l.actor, coalesce(a.name, l.actor), l.via = 'agent', l.class, l.action, l.object, coalesce(o.title, ''), l.detail
 		FROM audit_log l LEFT JOIN accounts a ON a.id = l.actor LEFT JOIN objects o ON o.id = l.object
 		WHERE ($2 = '' OR l.object = $2) AND ($3 = '' OR l.actor = $3) AND ($4 = 0 OR l.id < $4)
 		  AND ($5 OR l.actor = $1 OR (l.object <> '' AND object_may(l.object, $1, 'manage')))
@@ -103,55 +141,116 @@ func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Entry, error) {
 		var e Entry
-		err := row.Scan(&e.ID, &e.At, &e.Actor, &e.ActorName, &e.Action, &e.Object, &e.ObjectTitle, &e.Detail)
+		err := row.Scan(&e.ID, &e.At, &e.Actor, &e.ActorName, &e.Agent, &e.Class, &e.Action, &e.Object, &e.ObjectTitle, &e.Detail)
 		return e, err
 	})
 }
 
-// Retention of the log (ADR-29, 2026-11-19): each tenant keeps an entry LogKeepDays days unless its administrators set
-// between LogKeepMin and LogKeepMax.
-const (
-	LogKeepDays = 365
-	LogKeepMin  = 30
-	LogKeepMax  = 3650
-)
-
-// ErrLogKeep is a retention of the log outside LogKeepMin to LogKeepMax days.
-var ErrLogKeep = errors.New("the log is kept for 30 to 3650 days")
-
-// LogKeep returns how many days the tenant of ctx keeps an entry of the log.
-func (db *DB) LogKeep(ctx context.Context) (int, error) {
-	days := LogKeepDays
-	err := db.pool.QueryRow(ctx, "SELECT keep_days FROM log_settings").Scan(&days)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return LogKeepDays, nil
-	}
-	return days, err
+// LogSettings are how long each class of the log keeps an entry, in days, and whether reads are logged at all (T-44).
+type LogSettings struct {
+	AuditDays, VersionsDays, AccessDays int
+	// AccessOn logs who read which object. Switching it on needs AccessConfirmed: who confirmed that a works agreement
+	// or the information of the people is in place.
+	AccessOn        bool
+	AccessConfirmed string
+	Changed         time.Time
 }
 
-// SetLogKeep sets how many days the tenant of ctx keeps an entry of the log. Only administrators do; the caller checks
-// and logs it.
-func (db *DB) SetLogKeep(ctx context.Context, days int) error {
-	if days < LogKeepMin || days > LogKeepMax {
-		return ErrLogKeep
+// LogClass is a class of the log with the default and the bounds of its retention, a proposal an operator checks against
+// its own rules (docs/rights.md#the-log).
+type LogClass struct {
+	Name                 string
+	DefaultDays, MinDays int
+	MaxDays              int
+}
+
+// LogClasses are the classes of the log: versions and audit a year by default (ADR-29, 2026-11-19), reads 90 days.
+var LogClasses = []LogClass{
+	{Name: LogClassVersions, DefaultDays: 365, MinDays: 30, MaxDays: 3650},
+	{Name: LogClassAudit, DefaultDays: 365, MinDays: 30, MaxDays: 3650},
+	{Name: LogClassAccess, DefaultDays: 90, MinDays: 7, MaxDays: 365},
+}
+
+// DefaultLogSettings are the settings of a tenant that set none: access off.
+func DefaultLogSettings() LogSettings {
+	return LogSettings{VersionsDays: LogClasses[0].DefaultDays, AuditDays: LogClasses[1].DefaultDays, AccessDays: LogClasses[2].DefaultDays}
+}
+
+// ErrLogKeep is a retention outside the bounds of its class.
+var ErrLogKeep = errors.New("a class of the log keeps its entries within its bounds: versions and audit 30 to 3650 days, access 7 to 365")
+
+// ErrLogConfirm is switching the access class on without confirming that a works agreement or the information of the
+// people is in place.
+var ErrLogConfirm = errors.New("logging reads needs a confirmation that a works agreement or the information of the people is in place")
+
+// LogSettingsOf returns the settings of the log of the tenant of ctx.
+func (db *DB) LogSettingsOf(ctx context.Context) (LogSettings, error) {
+	s := DefaultLogSettings()
+	err := db.pool.QueryRow(ctx, "SELECT keep_days, versions_days, access_days, access_on, access_confirmed, changed FROM log_settings").
+		Scan(&s.AuditDays, &s.VersionsDays, &s.AccessDays, &s.AccessOn, &s.AccessConfirmed, &s.Changed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return DefaultLogSettings(), nil
 	}
-	_, err := db.pool.Exec(ctx, `INSERT INTO log_settings (keep_days) VALUES ($1)
-		ON CONFLICT (tenant) DO UPDATE SET keep_days = EXCLUDED.keep_days, changed = now()`, days)
+	return s, err
+}
+
+// SetLogSettings sets the settings of the log of the tenant of ctx. Only administrators do; the caller checks and logs
+// it. Switched off, the confirmation is dropped; reads logged before stay until their class expires them.
+func (db *DB) SetLogSettings(ctx context.Context, s LogSettings) error {
+	for _, c := range []struct {
+		days  int
+		class LogClass
+	}{{s.VersionsDays, LogClasses[0]}, {s.AuditDays, LogClasses[1]}, {s.AccessDays, LogClasses[2]}} {
+		if c.days < c.class.MinDays || c.days > c.class.MaxDays {
+			return ErrLogKeep
+		}
+	}
+	s.AccessConfirmed = strings.TrimSpace(s.AccessConfirmed)
+	if !s.AccessOn {
+		s.AccessConfirmed = ""
+	} else if s.AccessConfirmed == "" {
+		return ErrLogConfirm
+	}
+	if len([]rune(s.AccessConfirmed)) > 200 {
+		s.AccessConfirmed = string([]rune(s.AccessConfirmed)[:200])
+	}
+	_, err := db.pool.Exec(ctx, `INSERT INTO log_settings (keep_days, versions_days, access_days, access_on, access_confirmed)
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (tenant) DO UPDATE SET keep_days = EXCLUDED.keep_days, versions_days = EXCLUDED.versions_days,
+			access_days = EXCLUDED.access_days, access_on = EXCLUDED.access_on, access_confirmed = EXCLUDED.access_confirmed,
+			changed = now()`, s.AuditDays, s.VersionsDays, s.AccessDays, s.AccessOn, s.AccessConfirmed)
 	return err
 }
 
-// ExpireLog deletes the entries of the log of the tenant of ctx that are older than it keeps them, as of now, and
-// returns how many went.
+// ExpireLog deletes the entries of the log of the tenant of ctx that their class keeps no longer, as of now, and returns
+// how many went. What went is logged, per class, as one entry of the audit class (T-44).
 func (db *DB) ExpireLog(ctx context.Context, now time.Time) (int64, error) {
-	days, err := db.LogKeep(ctx)
+	s, err := db.LogSettingsOf(ctx)
 	if err != nil {
 		return 0, err
 	}
-	tag, err := db.pool.Exec(ctx, "DELETE FROM audit_log WHERE at < $1", now.AddDate(0, 0, -days))
-	if err != nil {
-		return 0, err
+	var total int64
+	for _, c := range []struct {
+		class string
+		days  int
+	}{{LogClassVersions, s.VersionsDays}, {LogClassAudit, s.AuditDays}, {LogClassAccess, s.AccessDays}} {
+		tag, err := db.pool.Exec(ctx, "DELETE FROM audit_log WHERE class = $1 AND at < $2 AND action <> $3",
+			c.class, now.AddDate(0, 0, -c.days), LogExpired)
+		if err != nil {
+			return total, err
+		}
+		if n := tag.RowsAffected(); n > 0 {
+			total += n
+			detail := fmt.Sprintf("%s: %d entries older than %d days", c.class, n, c.days)
+			if err := db.write(ctx, "", "", LogExpired, "", detail); err != nil {
+				return total, err
+			}
+		}
 	}
-	return tag.RowsAffected(), nil
+	// The entries of the expiry itself go with the audit class, but never the last one: it says what went before.
+	_, err = db.pool.Exec(ctx, `DELETE FROM audit_log WHERE action = $1 AND at < $2
+		AND id < (SELECT max(id) FROM audit_log WHERE action = $1)`, LogExpired, now.AddDate(0, 0, -s.AuditDays))
+	return total, err
 }
 
 // Private tells whether an object lies in something private.

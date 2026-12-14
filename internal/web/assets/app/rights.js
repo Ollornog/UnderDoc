@@ -309,7 +309,7 @@ window.UDRights = (() => {
 
   const ACTION = { open: "opened", change: "changed", grant: "role", inherit: "inheritance", owner: "owner", group: "group", member: "member", admin: "administrator",
     "link made": "link made", "link revoked": "link revoked", "link renewed": "link renewed", "link opened": "link opened", "link used": "link used",
-    "link wrong password": "✗ wrong password of a link", "link upload": "upload through a link", "log kept": "log kept" };
+    "link wrong password": "✗ wrong password of a link", "link upload": "upload through a link", "log kept": "log kept", "log expired": "log expired" };
   // named turns the IDs of accounts and groups in a line of the log into their names, where they are known.
   function named(text) {
     const p = st.people || { people: [], groups: [] };
@@ -318,13 +318,20 @@ window.UDRights = (() => {
     p.groups.forEach((g) => (out = out.split(esc(g.id)).join(esc(g.name))));
     return out;
   }
-  // keepHtml says how long the log keeps an entry; administrators change it (ADR-29, 2026-11-19).
+  // keepHtml says how long each class of the log keeps an entry and whether reads are logged; administrators change it
+  // (ADR-29, T-44). Reads go on only with the confirmation that a works agreement or the information of the people is in
+  // place (docs/rights.md#the-log).
+  const CLASSWORD = { versions: "Changes", audit: "Audit", access: "Reads" };
   function keepHtml() {
-    load("keep", "/api/log/keep");
+    load("keep", "/api/log/settings");
     if (st.keep === null) return "";
-    if (!me.admin) return hint(`Entries are kept ${st.keep.days} days.`, " data-keep");
+    const k = st.keep;
+    const reads = k.accessOn ? "Reads are logged." : "Reads are not logged.";
+    if (!me.admin) return hint(`${k.classes.map((c) => `${CLASSWORD[c.name] || esc(c.name)} ${c.days} days`).join(" · ")}. ${reads}`, " data-keep");
     // A number with its unit is C22's input group.
-    return `<form class="flex flex-wrap items-center gap-2" data-rform="keep" data-keep><label class="text-sm" for="udkeep">Keep entries for</label><div class="input-group w-28"><input class="input" id="udkeep" type="number" name="days" min="${st.keep.min}" max="${st.keep.max}" value="${st.keep.days}" required aria-label="Days the log keeps an entry"><span data-align="inline-end">days</span></div>${submit("Save")}</form>`;
+    const day = (c) =>
+      `<label class="text-sm" for="udkeep-${esc(c.name)}">${CLASSWORD[c.name] || esc(c.name)}</label><div class="input-group w-28"><input class="input" id="udkeep-${esc(c.name)}" type="number" name="${esc(c.name)}" min="${c.min}" max="${c.max}" value="${c.days}" required aria-label="Days the log keeps ${esc(c.name)}"><span data-align="inline-end">days</span></div>`;
+    return `<form class="flex flex-col gap-2" data-rform="keep" data-keep><div class="flex flex-wrap items-center gap-2">${k.classes.map(day).join("")}</div><label class="label"><input class="input" type="checkbox" name="accessOn"${k.accessOn ? " checked" : ""}> Log who read what</label><label class="label"><input class="input" type="checkbox" name="confirm"> A works agreement, or the information of the people, is in place</label>${k.accessOn && k.accessConfirmed ? hint(`Reads confirmed by ${named(k.accessConfirmed)}.`) : ""}<div>${submit("Save")}</div></form>`;
   }
 
   function logHtml() {
@@ -343,7 +350,8 @@ window.UDRights = (() => {
     const what = ACTION[e.action] || esc(e.action);
     const badge = `<span class="badge" data-variant="${e.action === "link wrong password" ? "destructive" : "outline"}">${what}</span>`;
     const detail = `${e.objectTitle ? esc(e.objectTitle) : ""}${e.objectTitle && e.detail ? " · " : ""}${e.detail ? named(e.detail) : ""}`;
-    return `<li data-entry="${esc(e.action)}"><header>${badge}<span>${e.actor ? esc(e.actorName) : "someone with a link"}</span><time datetime="${esc(e.at)}">${when(e.at)}</time></header>${detail ? `<p>${detail}</p>` : ""}</li>`;
+    const who = e.actor ? esc(e.actorName) + (e.agent ? " (agent)" : "") : e.action === "log expired" ? "UnderDoc" : "someone with a link";
+    return `<li data-entry="${esc(e.action)}" data-class="${esc(e.class || "")}"><header>${badge}<span>${who}</span><time datetime="${esc(e.at)}">${when(e.at)}</time></header>${detail ? `<p>${detail}</p>` : ""}</li>`;
   }
 
   // heldHtml lists where the account asked for holds a role of its own; administrators transfer in place what it owns,
@@ -885,7 +893,17 @@ window.UDRights = (() => {
     const v = (n) => (f.elements[n] ? f.elements[n].value : "");
     switch (f.dataset.rform) {
       case "keep":
-        act(() => api("PUT", "/api/log/keep", { days: Number(v("days")) }), "keep");
+        act(
+          () =>
+            api("PUT", "/api/log/settings", {
+              versions: Number(v("versions")),
+              audit: Number(v("audit")),
+              access: Number(v("access")),
+              accessOn: f.elements.accessOn.checked,
+              confirm: f.elements.confirm.checked,
+            }),
+          "keep",
+        );
         return;
       case "new":
         if (stepped) return;

@@ -98,8 +98,8 @@ something private, which is not logged.
 
 Making, revealing, copying, changing, restoring, restricting, moving and deleting a secret are each logged on its page
 (`secret made`, `secret revealed`, `secret copied`, …), with the ID of the secret and the version where one was named,
-never a value; the tab Rights shows them like every entry ([rights.md](rights.md#the-log)), kept 365 days unless the
-administrators set 30 to 3650. Nothing of a private page is logged, as for everything private. A move is logged on both
+never a value; the tab Rights shows them like every entry ([rights.md](rights.md#the-log)), in the class `audit`, kept
+365 days unless the administrators set 30 to 3650. Nothing of a private page is logged, as for everything private. A move is logged on both
 pages, so the page a secret leaves keeps the trace: it names the page it went to, or says only "into something private".
 
 ## The key
