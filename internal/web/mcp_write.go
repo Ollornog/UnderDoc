@@ -180,7 +180,7 @@ func (t *mcpTools) setFrontMatter(_ context.Context, _ *mcp.CallToolRequest, in 
 		f := *in.Fields
 		for _, v := range []*string{&f.NetPlan, &f.NetPlanTarget} {
 			if *v, err = planAddress(*v); err != nil {
-				return refusal("fields: "+err.Error()+"."), nil, nil
+				return refusal("fields: " + err.Error() + "."), nil, nil
 			}
 		}
 		if _, err = database.SetPageFields(ctx, a.Object, user.ID, f); err != nil {
