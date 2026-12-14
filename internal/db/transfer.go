@@ -3,6 +3,7 @@
 package db
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -306,6 +307,8 @@ type Imported struct {
 	// Skipped names the entries of rights that were left out, as a sentence each: a person or group not here, an entry
 	// that cannot be (T-15).
 	Skipped []string
+	// Files says what came into the view Files with the tops (Top.Files).
+	Files FilesImported
 }
 
 var blockID = regexp.MustCompile(`^b[1-9][0-9]{0,8}$`)
@@ -325,6 +328,9 @@ type Top struct {
 	Title string
 	Node  *Node
 	Owner string
+	// Files is a root of the view Files the import makes with it, linked as the files of this space (T-28: the store of
+	// a space of a team wiki); its blobs must be in the store already.
+	Files *FileNode
 }
 
 // importGroups makes the local groups of an import in its transaction, under the lock of the groups, each once by name:
@@ -411,6 +417,8 @@ type ImportSet struct {
 	Groups []ImportedGroup
 	// Locked are accounts the import locks, as the wiki had them locked: that only narrows.
 	Locked []string
+	// Have tells whether the content store holds a blob, for the files of the tops (Top.Files).
+	Have func(sha string) bool
 }
 
 // ImportedGroup is a local group an import makes: its parent a group made before it in the same import or a local group
@@ -462,6 +470,31 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 		}
 		if len(set.Locked) > 0 {
 			if _, err := tx.Exec(ctx, "UPDATE accounts SET locked = coalesce(locked, now()) WHERE id = ANY($1)", set.Locked); err != nil {
+				return err
+			}
+		}
+		// The files first, so the links of the pages, which name their IDs, find them.
+		var roots []*FileNode
+		for _, t := range tops {
+			if t.Files != nil {
+				if t.Files.ID == "" {
+					return fmt.Errorf("%s: the root of its files needs its ID before the import", t.Title)
+				}
+				t.Files.OwnerLogin = cmp.Or(t.Owner, login)
+				t.Files.Private = t.Node.Private
+				roots = append(roots, t.Files)
+			}
+		}
+		if len(roots) > 0 {
+			if set.Have == nil {
+				return errors.New("files to import, but no content store")
+			}
+			accounts, err := accountsByLogin(ctx, tx)
+			if err != nil {
+				return err
+			}
+			result.Files.Renamed = map[string]string{}
+			if err := importFilesIn(ctx, tx, accounts, owner, roots, nil, set.Have, &result.Files); err != nil {
 				return err
 			}
 		}
@@ -534,6 +567,12 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 				m.Archived = true
 			}
 			result.Tops = append(result.Tops, m)
+			if t.Files != nil {
+				root := cmp.Or(result.Files.Renamed[t.Files.ID], t.Files.ID)
+				if _, err := tx.Exec(ctx, "INSERT INTO space_files (space, root) VALUES ($1, $2)", m.ID, root); err != nil {
+					return err
+				}
+			}
 		}
 		result.Top = result.Tops[0]
 		// The records of where each object came from (T-28), kept as they are.

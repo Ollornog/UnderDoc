@@ -3,6 +3,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -81,18 +83,41 @@ func TestWikiCommands(t *testing.T) {
 		}
 	}
 	many := t.TempDir()
+	moved := map[string]string{
+		"underdoc-wiki.yaml":                 "format: 1\nspaces:\n    - dir: team\n      ref: team\n      title: Team\n",
+		"spaces/team/repo/Wiki/x.md":         "# X\n\n![A plan](datei:plan.png)\n",
+		"spaces/team/store/meta.json":        `[{"ordner":"dateien","name":"plan.png","groesse":4,"sha256":"` + sha("plan") + `","von":"AB","erstellt":"2026-12-01 09:05"}]`,
+		"spaces/team/store/dateien/plan.png": "plan",
+		"spaces/team/repo/.gitignore":        "*.tmp\n",
+	}
+	writeFiles(t, many, moved)
 	writeFiles(t, many, map[string]string{
-		"underdoc-wiki.yaml":          "format: 1\nspaces:\n    - dir: team\n      ref: team\n      title: Team\n",
-		"underdoc-rights.yaml":        "format: 1\npeople:\n    AB: {id: \"201\", admin: true}\n    CD: {id: \"202\", locked: true}\nspaces:\n    team:\n        owner: AB\n        read: [CD]\n",
-		"spaces/team/repo/Wiki/x.md":  "# X\n",
-		"spaces/team/store/meta.json": "[]\n",
-		"spaces/team/repo/.gitignore": "*.tmp\n",
+		"underdoc-rights.yaml": "format: 1\npeople:\n    AB: {id: \"201\", admin: true}\n    CD: {id: \"202\", locked: true}\nspaces:\n    team:\n        owner: AB\n        read: [CD]\n",
 	})
 	t.Setenv("UNDERDOC_DATABASE_URL", secondURL)
+	// The files of the store need the content store.
+	t.Setenv("UNDERDOC_STORE_DIR", "")
+	if code, _, errOut := runCommand(t, "import", "--wiki", "--owner", "anna", many); code != 1 || !strings.Contains(errOut, "set UNDERDOC_STORE_DIR") {
+		t.Errorf("files without a content store: exit %d, %q", code, errOut)
+	}
+	t.Setenv("UNDERDOC_STORE_DIR", t.TempDir())
 	code, stdout, errOut = runCommand(t, "import", "--wiki", "--owner", "anna", many)
-	if code != 0 || !strings.Contains(stdout, "locked 1 accounts") || !strings.Contains(errOut, "underdoc admin grant 201") ||
-		!strings.Contains(errOut, "file store of a space is not imported yet") {
+	if code != 0 || !strings.Contains(stdout, "locked 1 accounts") || !strings.Contains(errOut, "underdoc admin grant 201") {
 		t.Fatalf("import with rights: exit %d, %q %q", code, stdout, errOut)
+	}
+	// Out again as it came, the file of rights aside.
+	back := filepath.Join(t.TempDir(), "back")
+	if code, stdout, errOut := runCommand(t, "export", "--wiki", back); code != 0 || errOut != "" {
+		t.Fatalf("export: exit %d, %q %q", code, stdout, errOut)
+	}
+	exported := files(t, back)
+	for name, want := range moved {
+		if exported[name] != want {
+			t.Errorf("%s:\n%q\nwant\n%q", name, exported[name], want)
+		}
+	}
+	if len(exported) != len(moved) {
+		t.Errorf("files %v", exported)
 	}
 	if a, err := second.AccountByRemoteID(inMain(), "202"); err != nil || !a.Locked {
 		t.Errorf("CD is not locked: %+v %v", a, err)
@@ -100,4 +125,9 @@ func TestWikiCommands(t *testing.T) {
 	if a, err := second.AccountByRemoteID(inMain(), "201"); err != nil || a.Admin {
 		t.Errorf("AB is an administrator: %+v %v", a, err)
 	}
+}
+
+func sha(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
 }

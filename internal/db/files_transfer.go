@@ -34,6 +34,8 @@ type FileNode struct {
 	// Entries are the entries of rights on it beyond the role of the tenant (T-15).
 	Entries []RightsEntry
 	Kids    []*FileNode
+	// Source is where it came from (T-28), as db.Node.Source.
+	Source []byte
 }
 
 // AttachmentRecord is an attachment of a page with the login of its author.
@@ -74,6 +76,22 @@ func (db *DB) AllFiles(ctx context.Context) ([]*FileNode, []AttachmentRecord, er
 		if n.Parent == "" && !n.Private && n.Access == "" {
 			n.Access = AccessNone
 		}
+	}
+	// Where a file came from (T-28), for the export of a wiki.
+	sources, err := db.pool.Query(ctx, "SELECT object, source FROM import_sources")
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := forEach(sources, func(row pgx.CollectableRow) error {
+		var object string
+		var source []byte
+		err := row.Scan(&object, &source)
+		if n := byID[object]; n != nil {
+			n.Source = source
+		}
+		return err
+	}); err != nil {
+		return nil, nil, err
 	}
 	tables, err := db.tablesForExport(ctx)
 	if err != nil {
@@ -144,6 +162,23 @@ func forEach(rows pgx.Rows, fn func(row pgx.CollectableRow) error) error {
 	return rows.Err()
 }
 
+// AllSpaceFiles reads every link of a collection of the documents to its root of the files, space to root, as a full
+// export on the server needs it (T-28: the store of a space of a wiki).
+func (db *DB) AllSpaceFiles(ctx context.Context) (map[string]string, error) {
+	rows, err := db.pool.Query(ctx, "SELECT space, root FROM space_files")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	err = forEach(rows, func(row pgx.CollectableRow) error {
+		var space, root string
+		err := row.Scan(&space, &root)
+		out[space] = root
+		return err
+	})
+	return out, err
+}
+
 // FilesImported says what an import of files did.
 type FilesImported struct {
 	Roots, Objects, Versions, Attachments int
@@ -159,30 +194,52 @@ type FilesImported struct {
 // each becomes a collection, and the warnings say so. An attachment whose page is not there is left out with a warning.
 func (db *DB) ImportFiles(ctx context.Context, ownerLogin string, roots []*FileNode, attachments []AttachmentRecord, have func(sha string) bool) (FilesImported, error) {
 	result := FilesImported{Renamed: map[string]string{}}
-	accounts := map[string]string{}
-	rows, err := db.pool.Query(ctx, "SELECT login, id FROM accounts ORDER BY first_seen DESC")
+	accounts, err := accountsByLogin(ctx, db.pool)
 	if err != nil {
-		return result, err
-	}
-	if err := forEach(rows, func(row pgx.CollectableRow) error {
-		var login, id string
-		err := row.Scan(&login, &id)
-		accounts[login] = id
-		return err
-	}); err != nil {
 		return result, err
 	}
 	owner, ok := accounts[ownerLogin]
 	if !ok {
 		return result, ErrNoAccount
 	}
+	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		return importFilesIn(ctx, tx, accounts, owner, roots, attachments, have, &result)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return result, err
+}
+
+// accountsByLogin reads every account by its login, the one seen first where two share it.
+func accountsByLogin(ctx context.Context, q interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}) (map[string]string, error) {
+	accounts := map[string]string{}
+	rows, err := q.Query(ctx, "SELECT login, id FROM accounts ORDER BY first_seen DESC")
+	if err != nil {
+		return nil, err
+	}
+	err = forEach(rows, func(row pgx.CollectableRow) error {
+		var login, id string
+		err := row.Scan(&login, &id)
+		accounts[login] = id
+		return err
+	})
+	return accounts, err
+}
+
+// importFilesIn is ImportFiles in the transaction of its caller, so that an import of documents brings files along in
+// the same one (T-28). The records of where a file came from go with it (import_sources).
+func importFilesIn(ctx context.Context, tx pgx.Tx, accounts map[string]string, owner string, roots []*FileNode, attachments []AttachmentRecord,
+	have func(sha string) bool, result *FilesImported) error {
 	account := func(login string) string {
 		if id, ok := accounts[login]; ok && login != "" {
 			return id
 		}
 		return owner
 	}
-	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+	{
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockRoots); err != nil {
 			return err
 		}
@@ -219,6 +276,14 @@ func (db *DB) ImportFiles(ctx context.Context, ownerLogin string, roots []*FileN
 			}
 			if made.ID != o.ID && o.ID != "" {
 				result.Renamed[o.ID] = made.ID
+			}
+			if len(n.Source) > 0 {
+				if len(n.Source) > MaxSource {
+					return fmt.Errorf("%s: the record of its source is larger than %d MiB", o.Title, MaxSource>>20)
+				}
+				if _, err := tx.Exec(ctx, "INSERT INTO import_sources (object, source) VALUES ($1, $2)", made.ID, n.Source); err != nil {
+					return err
+				}
 			}
 			if len(n.Entries) > 0 {
 				withEntries = append(withEntries, madeNode{made.ID, n})
@@ -370,9 +435,5 @@ func (db *DB) ImportFiles(ctx context.Context, ownerLogin string, roots []*FileN
 			result.Attachments++
 		}
 		return nil
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = ErrNotFound
 	}
-	return result, err
 }

@@ -4,6 +4,7 @@ package transfer
 
 import (
 	"bytes"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -139,6 +140,8 @@ type linkSource struct {
 type wikiTarget struct {
 	ID, Ref, Path, WikiID string
 	Moved                 bool
+	// File tells a file of the store of the space, whose path is ablage/<path>; the wiki links it as datei:<name>.
+	File bool
 }
 
 // wikiIndex finds the targets of links: by ID, and by the space and path they had at the import.
@@ -242,6 +245,7 @@ type renderer struct {
 
 var (
 	objectTarget = regexp.MustCompile(`\]\(/o/([^\s)#/"?<>]+)(#[^)\s]*)?\)`)
+	fileContent  = regexp.MustCompile(`\]\(/api/files/([^\s)#/"?<>]+)/content(#[^)\s]*)?\)`)
 	embedTarget  = regexp.MustCompile(`(:embed\{ref=")([^"#]+)((?:#[^"]*)?)"`)
 	partAnchor   = regexp.MustCompile(`^#b[0-9]+\.(t[0-9]+)$`)
 )
@@ -387,15 +391,23 @@ func (r *renderer) relinkLines(text string, self *wikiTarget) string {
 		if f.inside(line) {
 			continue
 		}
-		line = objectTarget.ReplaceAllStringFunc(line, func(m string) string {
-			parts := objectTarget.FindStringSubmatch(m)
-			t := r.index.byID[parts[1]]
-			if t == nil {
-				r.warnings = append(r.warnings, self.Path+": a link to /o/"+parts[1]+" stays as it is, its target is not in the export")
-				return m
-			}
-			return "](" + wikiLinkTo(self, t) + parts[2] + ")"
-		})
+		for _, re := range []*regexp.Regexp{objectTarget, fileContent} {
+			line = re.ReplaceAllStringFunc(line, func(m string) string {
+				parts := re.FindStringSubmatch(m)
+				t := r.index.byID[parts[1]]
+				switch {
+				case t == nil:
+					r.warnings = append(r.warnings, self.Path+": a link to "+parts[1]+" stays as it is, its target is not in the export")
+					return m
+				case t.File && t.Ref != self.Ref:
+					// The wiki links only the files of the same space.
+					return m
+				case t.File:
+					return "](datei:" + path.Base(t.Path) + parts[2] + ")"
+				}
+				return "](" + wikiLinkTo(self, t) + parts[2] + ")"
+			})
+		}
 		line = embedTarget.ReplaceAllStringFunc(line, func(m string) string {
 			parts := embedTarget.FindStringSubmatch(m)
 			t := r.index.byID[parts[2]]

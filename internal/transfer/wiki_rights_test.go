@@ -38,6 +38,7 @@ spaces:
             - {path: Wiki/geräte/drucker.md, readonly: [AB]}
             - {path: Wiki/nowhere, only: [AB]}
             - {path: README.md, readonly: ["*"], write: ["*"]}
+            - {path: ablage/dateien/manual.pdf, only: [AB]}
     team:
         owner: AB
         moderators: [CD]
@@ -106,7 +107,7 @@ func TestWikiRights(t *testing.T) {
 	}
 	for _, want := range []string{
 		`rights: "KL" has no id in people`, `rights: "MN": no account is bound to its id`, `Wiki/netz: "ZZ" has no role on the space, only gives it nothing`,
-		`space firma names no owner, whoever imports owns it`, `"Wiki/nowhere" is no folder or page of the space`,
+		`space firma names no owner, whoever imports owns it`, `"Wiki/nowhere" is no folder, page or file of the space`,
 		`space abt:XY is archived, and nobody sees it in the wiki`, `group "nobody" with role "read" is not a group of the file`,
 	} {
 		if !slices.ContainsFunc(warnings, func(w string) bool { return strings.Contains(w, want) }) {
@@ -193,6 +194,30 @@ func TestWikiRights(t *testing.T) {
 	// A code without an id is bound by nothing, also not by an account whose login looks like it.
 	if got, err := database.May(ctx, at["company/Wiki/geräte/übersicht.md"].ID, "u-kl", "read"); err != nil || got {
 		t.Errorf("kl reads the folder only AB sees: %v %v", got, err)
+	}
+	// The files of the company: everyone writes them as the space says; the manual only AB sees, by its rule.
+	roots, _, err := database.AllFiles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := map[string]string{}
+	var walk func(n *db.FileNode)
+	walk = func(n *db.FileNode) {
+		stored[n.Title] = n.ID
+		for _, k := range n.Kids {
+			walk(k)
+		}
+	}
+	for _, r := range roots {
+		walk(r)
+	}
+	for _, c := range []struct {
+		code, file, action string
+		want               bool
+	}{{"GH", "lid.png", "write", true}, {"AB", "manual.pdf", "read", true}, {"GH", "manual.pdf", "read", false}, {"CD", "manual.pdf", "read", false}} {
+		if got, err := database.May(ctx, stored[c.file], ids[c.code], c.action); err != nil || got != c.want {
+			t.Errorf("%s may %s %s: %v %v, want %v", c.code, c.action, c.file, got, err, c.want)
+		}
 	}
 	// The archived department: its owner only, GH does not see it.
 	may("GH", "dept-xy/Wiki/plan.md", "read", false)
