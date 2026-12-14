@@ -147,6 +147,15 @@ func TestReadsAreLoggedOnlyWhenSwitchedOn(t *testing.T) {
 	}) {
 		t.Errorf("switching reads on is logged with who confirmed: %+v", entries)
 	}
+	// While reads stay on, a change of the days needs no new confirmation and keeps the one given.
+	confirmed := got.AccessConfirmed
+	again := s.send(http.MethodPut, "/api/log/settings", `{"versions":365,"audit":365,"access":60,"accessOn":true}`, sameSite)
+	if again.Code != http.StatusOK {
+		t.Fatalf("reads stay on, the days change, without a new confirmation = %d", again.Code)
+	}
+	if got = decode[apiLogSettings](t, again); !got.AccessOn || got.Classes[2].Days != 60 || got.AccessConfirmed != confirmed {
+		t.Errorf("the confirmation stays while reads stay on: %+v, want confirmed %q", got, confirmed)
+	}
 	raw, v := readVersion(t, s, agent, page.ID)
 	edited := strings.Replace(raw[strings.Index(raw, "---\n"):], "One.", "One, by an agent.", 1)
 	if got, failed := call(t, mcpSession(t, s.http, agent), "write", map[string]any{"page": page.ID, "base": v, "markdown": edited}); failed {
