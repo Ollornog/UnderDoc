@@ -87,7 +87,11 @@ func (b *browser) edWait(condition string) bool {
 	return b.waitFor(`(() => { const t = ` + edText + `; return ` + condition + `; })()`)
 }
 
-// openEditing opens a page and turns it to editing with the status button.
+// openEditing opens a page and turns it to editing with the status button, and waits until the editor has parsed the
+// whole page. CodeMirror parses a first slice of 20 ms when the editor opens and the rest in the background, so on a
+// loaded host the live preview first draws a code block or a table further down as plain lines: a check of the preview
+// right after opening then saw the marker line inside a code block as a marker shown as text (Register 2026-12-14,
+// TestTheEditorRoundTripChangesNothing, 3 of 40 runs red on two loaded cores).
 func (b *browser) openEditing(base, page, title string) {
 	b.t.Helper()
 	b.open(base + "/o/" + page)
@@ -96,6 +100,9 @@ func (b *browser) openEditing(base, page, title string) {
 	b.clickOn(`[data-win="0"] [data-mode]`, 1)
 	if !b.waitFor(`!!document.querySelector('article.typeset .cm-editor .cm-content') && document.activeElement?.classList.contains('cm-content')`) {
 		b.t.Fatalf("the page did not open in the editor: %s", b.eval(`document.querySelector('article.typeset')?.innerHTML.slice(0, 300)`))
+	}
+	if !b.waitFor(`!!EDS[at(0)?.d]?.ed.parsed`) {
+		b.t.Fatalf("the editor did not parse the whole page: %s", b.eval(edText))
 	}
 }
 
