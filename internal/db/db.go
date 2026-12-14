@@ -285,8 +285,10 @@ func (db *DB) bindGate(ctx context.Context, user account.User) (Account, error) 
 	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		var accountID string
 		var before []string
-		err := tx.QueryRow(ctx, "SELECT id, groups FROM accounts WHERE remote_id = $1", user.RemoteID).Scan(&accountID, &before)
+		var wasService, fresh bool
+		err := tx.QueryRow(ctx, "SELECT id, groups, service FROM accounts WHERE remote_id = $1", user.RemoteID).Scan(&accountID, &before, &wasService)
 		after := before
+		var update func() error
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			if err := roomForUser(ctx, tx); err != nil {
@@ -310,24 +312,30 @@ func (db *DB) bindGate(ctx context.Context, user account.User) (Account, error) 
 			if _, err := insertObject(ctx, tx, Object{Kind: KindCollection, Title: MyNotes, Owner: accountID, Private: true}); err != nil {
 				return err
 			}
-			after = user.Groups
+			after, fresh = user.Groups, true
+			update = func() error { return nil }
 		case err != nil:
 			return err
 		default:
 			if user.AuthKind == account.AuthSession {
 				after = user.Groups
 			}
-			if _, err := tx.Exec(ctx, `UPDATE accounts SET login = $2, name = $3, email = $4, gate_kind = $5, last_seen = now(),
-				groups = CASE WHEN $6 THEN $7 ELSE groups END, service = $8 WHERE id = $1`, accountID, user.Login, user.Name, user.Email,
-				user.GateKind, user.AuthKind == account.AuthSession, nonNil(user.Groups), user.Kind == account.KindService); err != nil {
+			update = func() error {
+				_, err := tx.Exec(ctx, `UPDATE accounts SET login = $2, name = $3, email = $4, gate_kind = $5, last_seen = now(),
+					groups = CASE WHEN $6 THEN $7 ELSE groups END, service = $8 WHERE id = $1`, accountID, user.Login, user.Name, user.Email,
+					user.GateKind, user.AuthKind == account.AuthSession, nonNil(user.Groups), user.Kind == account.KindService)
 				return err
 			}
 		}
-		// The groups the sign-in names are groups taken over (ADR-29).
-		if err := syncGroups(ctx, tx, user.Groups); err != nil {
-			return err
+		// The groups the sign-in names are groups taken over (ADR-29); what the account begins to read through them, or
+		// as a new account, or as a service account turned into a person, is settled (T-67).
+		sync := func() error {
+			if err := update(); err != nil {
+				return err
+			}
+			return syncGroups(ctx, tx, user.Groups)
 		}
-		if err := widenSyncedGroups(ctx, tx, before, after, user.Kind == account.KindService); err != nil {
+		if err := signInReads(ctx, tx, accountID, fresh, before, after, wasService, user.Kind == account.KindService, sync); err != nil {
 			return err
 		}
 		a, err = scanAccount(tx.QueryRow(ctx, `SELECT `+accountColumns+` FROM accounts WHERE id = $1`, accountID))
@@ -341,7 +349,27 @@ func (db *DB) bindGate(ctx context.Context, user account.User) (Account, error) 
 // account that has not signed in since holds as well; each sign-in marks its account again (BindGate).
 func (db *DB) SetServiceAccounts(ctx context.Context, remoteIDs []string) error {
 	return db.ForEachTenant(ctx, func(ctx context.Context) error {
-		_, err := db.pool.Exec(ctx, `UPDATE accounts SET service = (remote_id IS NOT NULL AND remote_id = ANY ($1::text[]))
+		// A service account turned into a person begins to read what it was kept from (T-67), one account at a time.
+		rows, err := db.pool.Query(ctx, "SELECT id FROM accounts WHERE service AND NOT (remote_id IS NOT NULL AND remote_id = ANY ($1::text[])) ORDER BY id",
+			nonNil(remoteIDs))
+		if err != nil {
+			return err
+		}
+		persons, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		for _, id := range persons {
+			if err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+				return signInReads(ctx, tx, id, false, nil, nil, true, false, func() error {
+					_, err := tx.Exec(ctx, "UPDATE accounts SET service = false WHERE id = $1", id)
+					return err
+				})
+			}); err != nil {
+				return err
+			}
+		}
+		_, err = db.pool.Exec(ctx, `UPDATE accounts SET service = (remote_id IS NOT NULL AND remote_id = ANY ($1::text[]))
 			WHERE service IS DISTINCT FROM (remote_id IS NOT NULL AND remote_id = ANY ($1::text[]))`, nonNil(remoteIDs))
 		return err
 	})

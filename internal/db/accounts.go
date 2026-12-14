@@ -187,8 +187,21 @@ func (db *DB) SetLocked(ctx context.Context, accountID string, locked bool, by s
 		return scanAccount(db.pool.QueryRow(ctx, `UPDATE accounts SET locked = coalesce(locked, now()), locked_by = $2
 			WHERE id = $1 RETURNING `+accountColumns, accountID, by))
 	}
-	return scanAccount(db.pool.QueryRow(ctx, `UPDATE accounts SET locked = NULL, locked_by = '', unlocked = CASE WHEN locked IS NULL THEN unlocked ELSE now() END WHERE id = $1
-		RETURNING `+accountColumns, accountID))
+	// Unlocked, it begins to read again what it may read (T-67): from now on, as it read nothing while it was locked.
+	var a Account
+	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		values, err := noHistory(ctx, tx)
+		if err != nil {
+			return err
+		}
+		return readerChange(ctx, tx, accountID, nil, false, values, func() error {
+			var err error
+			a, err = scanAccount(tx.QueryRow(ctx, `UPDATE accounts SET locked = NULL, locked_by = '', unlocked = CASE WHEN locked IS NULL THEN unlocked ELSE now() END WHERE id = $1
+				RETURNING `+accountColumns, accountID))
+			return err
+		})
+	})
+	return a, err
 }
 
 // Managed is how a group admin may manage the account of a person (B-7).
@@ -285,50 +298,59 @@ func (db *DB) seeExternal(ctx context.Context, user account.User, source string)
 			}
 		}
 		var inserted bool
-		err := tx.QueryRow(ctx, `
-			INSERT INTO accounts (id, login, name, email, groups, source) VALUES ($1, $2, $3, $4, $5, $6)
-			ON CONFLICT (tenant, id) DO UPDATE SET login = EXCLUDED.login, name = EXCLUDED.name, email = EXCLUDED.email,
-				groups = EXCLUDED.groups, source = EXCLUDED.source, last_seen = now()
-			WHERE accounts.source <> 'local'
-			RETURNING (xmax = 0)`, user.ID, user.Login, user.Name, user.Email, nonNil(user.Groups), source).Scan(&inserted)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrSource
+		upsert := func() error {
+			err := tx.QueryRow(ctx, `
+				INSERT INTO accounts (id, login, name, email, groups, source) VALUES ($1, $2, $3, $4, $5, $6)
+				ON CONFLICT (tenant, id) DO UPDATE SET login = EXCLUDED.login, name = EXCLUDED.name, email = EXCLUDED.email,
+					groups = EXCLUDED.groups, source = EXCLUDED.source, last_seen = now()
+				WHERE accounts.source <> 'local'
+				RETURNING (xmax = 0)`, user.ID, user.Login, user.Name, user.Email, nonNil(user.Groups), source).Scan(&inserted)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrSource
+			}
+			if err != nil {
+				return err
+			}
+			// The groups the sign-in names are groups taken over (ADR-29).
+			return syncGroups(ctx, tx, user.Groups)
 		}
-		if err != nil {
+		if err := signInReads(ctx, tx, user.ID, !known, before, user.Groups, service, service, upsert); err != nil || !inserted {
 			return err
 		}
-		// The groups the sign-in names are groups taken over (ADR-29).
-		if err := syncGroups(ctx, tx, user.Groups); err != nil {
-			return err
-		}
-		if err := widenSyncedGroups(ctx, tx, before, user.Groups, service); err != nil || !inserted {
-			return err
-		}
-		_, err = insertObject(ctx, tx, Object{Kind: KindCollection, Title: MyNotes, Owner: user.ID, Private: true})
+		_, err := insertObject(ctx, tx, Object{Kind: KindCollection, Title: MyNotes, Owner: user.ID, Private: true})
 		return err
 	})
 }
 
-// widenSyncedGroups widens what the groups taken over from the gate let an account read newly (review of T-48 by the
-// team server): with single sign-on a sign-in naming a group, also the first one of a new account, is the most common
-// way to more readers. A group the sign-in names newly widens the objects its entries allow reading, unless the account
-// is a service account (an allow through such a group does not hold for it); a group it no longer names widens those its
-// denies kept from the account. Without history: nobody was asked. The lists are compared first, so nearly every request
-// does nothing more. The lock of the rights is taken only where it is free: a sign-in never waits for a change of rights
-// and never fails as busy, and widens all the same; what can slip through is an entry given at the same moment with its
-// history.
-func widenSyncedGroups(ctx context.Context, tx pgx.Tx, before, after []string, service bool) error {
+// signInReads runs change, what a sign-in changes of an account, and settles what the account begins to read through it
+// (review of T-48 by the team server, T-67): with single sign-on a sign-in naming a group, also the first one of a new
+// account, is the most common way to more readers. A new account (fresh) begins to read everything it reads; an account
+// that exists, what a group the sign-in names newly allows it (for a service account such an allow does not hold), what
+// a group it no longer names denied it, and everything a service account turned into a person was kept from. Without
+// history: nobody was asked. The lists are compared first, so nearly every request does nothing more. The lock of the
+// rights is taken only where it is free: a sign-in never waits for a change of rights and never fails as busy, and
+// settles all the same; what can slip through is an entry given at the same moment, which this sign-in does not see
+// yet and whose change does not see the sign-in (docs/rights.md).
+func signInReads(ctx context.Context, tx pgx.Tx, accountID string, fresh bool, before, after []string, wasService, service bool, change func() error) error {
 	joined, left := setDiff(after, before), setDiff(before, after)
-	if service {
-		joined = nil
-	}
-	if len(joined) == 0 && len(left) == 0 {
-		return nil
+	person := wasService && !service
+	if !fresh && len(joined) == 0 && len(left) == 0 && !person {
+		return change()
 	}
 	if _, err := tx.Exec(ctx, "SELECT pg_try_advisory_xact_lock(hashtext('underdoc rights ' || coalesce(current_setting('underdoc.tenant', true), '')))"); err != nil {
 		return err
 	}
-	ctx = WithHistory(ctx, "")
+	values, err := noHistory(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if fresh {
+		// A new account read nothing before: it begins to read everything it reads now.
+		if err := change(); err != nil {
+			return err
+		}
+		return readerChange(ctx, tx, accountID, nil, true, values, nil)
+	}
 	ids := func(names []string) ([]string, error) {
 		if len(names) == 0 {
 			return nil, nil
@@ -339,6 +361,7 @@ func widenSyncedGroups(ctx context.Context, tx pgx.Tx, before, after []string, s
 		}
 		return pgx.CollectRows(rows, pgx.RowTo[string])
 	}
+	var roots []string
 	for _, step := range []struct {
 		names []string
 		value string
@@ -347,11 +370,25 @@ func widenSyncedGroups(ctx context.Context, tx pgx.Tx, before, after []string, s
 		if err != nil {
 			return err
 		}
-		if err := widenGroups(ctx, tx, groups, true, step.value); err != nil {
+		objects, err := groupEntryObjects(ctx, tx, groups, true, step.value)
+		if err != nil {
 			return err
 		}
+		roots = append(roots, objects...)
 	}
-	return nil
+	if person {
+		// A service account turned into a person: no agents' ceiling holds for it any more.
+		rows, err := tx.Query(ctx, "SELECT DISTINCT object FROM grants WHERE kind = 'agents' AND action = 'read'")
+		if err != nil {
+			return err
+		}
+		objects, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		roots = append(roots, objects...)
+	}
+	return readerChange(ctx, tx, accountID, roots, false, values, change)
 }
 
 // setDiff returns what of a is not in b.

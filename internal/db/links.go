@@ -141,9 +141,11 @@ func (db *DB) CreateLink(ctx context.Context, objectID string, actor Actor, in N
 			nonNil(in.Released)); err != nil {
 			return err
 		}
-		// A link that shows the object widens who reads it (T-40); one to upload shows nothing.
+		// A link that shows the object widens who reads it (T-40): an agent restoring something into it compares it
+		// with the moment of the deletion. One to upload shows nothing. Accounts begin to read it when they take the
+		// link (UseLink, T-67); whoever reads it through a link without an account reads no versions.
 		if in.Mode != LinkUpload {
-			return widen(ctx, tx, objectID)
+			return markWidened(ctx, tx, []string{objectID})
 		}
 		return nil
 	})
@@ -241,11 +243,28 @@ func (db *DB) RenewLink(ctx context.Context, linkID string, actor Actor, frozen 
 	return err
 }
 
-// UseLink gives an account the role of a link to comment or edit, from now on and as long as the link lives.
+// UseLink gives an account the role of a link to comment or edit, from now on and as long as the link lives. Taking it
+// is when the account begins to read through it (T-67), not the making of the link.
 func (db *DB) UseLink(ctx context.Context, linkID, accountID string) error {
-	_, err := db.pool.Exec(ctx, `INSERT INTO share_link_users (link, account)
-		SELECT id, $2 FROM share_links WHERE id = $1 AND mode IN ('comment', 'edit') ON CONFLICT DO NOTHING`, linkID, accountID)
-	return err
+	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		var object string
+		err := tx.QueryRow(ctx, `SELECT l.object FROM share_links l WHERE l.id = $1 AND l.mode IN ('comment', 'edit')
+			AND NOT EXISTS (SELECT 1 FROM share_link_users u WHERE u.link = l.id AND u.account = $2)`, linkID, accountID).Scan(&object)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		values, err := noHistory(ctx, tx)
+		if err != nil {
+			return err
+		}
+		return readerChange(ctx, tx, accountID, []string{object}, false, values, func() error {
+			_, err := tx.Exec(ctx, "INSERT INTO share_link_users (link, account) VALUES ($1, $2) ON CONFLICT DO NOTHING", linkID, accountID)
+			return err
+		})
+	})
 }
 
 // passLife is how long a browser that gave the password of a link may read it.

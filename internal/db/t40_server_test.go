@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Ollornog/UnderDoc/internal/account"
 	"github.com/Ollornog/UnderDoc/internal/pagekind"
 )
 
@@ -28,11 +29,24 @@ func versionTexts(t *testing.T, db *DB, pageID, viewer string) map[string]bool {
 	return out
 }
 
-// horizonSetup is the example of finding H1: page P lies in folder F of a space; bob and dora edit the space (no
-// manage), dora manages P. P had the versions "v1" and "v2" when F was opened up (to carl) at the horizon H, and "v3" after it.
+// Two more persons of the tests of the horizon per account (T-67).
+var (
+	eve = account.User{ID: "u-eve", Login: "eve", Name: "Eve"}
+	fay = account.User{ID: "u-fay", Login: "fay", Name: "Fay"}
+)
+
+// horizonSetup is the example of finding H1, per account (T-67): page P lies in folder F of a space; bob and dora edit
+// the space from before P was made (no manage), dora manages P. carl reads folder G since before P, and F from the
+// moment H, when P had the versions "v1" and "v2"; "v3" came after it. eve edits G only, fay nothing (the versions are
+// for whoever writes).
 func horizonSetup(t *testing.T) (db *DB, f, g, p Object) {
 	t.Helper()
 	db, ctx := setup(t)
+	for _, u := range []account.User{eve, fay} {
+		if err := db.SeeAccount(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
 	space, _ := db.CreateCollection(ctx, anna, "Space", "")
 	f, _ = db.CreateFolder(ctx, anna, "F", space.ID)
 	g, _ = db.CreateFolder(ctx, anna, "G", space.ID)
@@ -41,6 +55,10 @@ func horizonSetup(t *testing.T) (db *DB, f, g, p Object) {
 			t.Fatal(err)
 		}
 	}
+	if err := db.SetGrant(ctx, g.ID, admin, ToPerson, carl.ID, RoleEdit); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond)
 	p, _ = db.CreatePage(ctx, anna, "P", f.ID)
 	if err := db.SetGrant(ctx, p.ID, admin, ToPerson, dora.ID, RoleManage); err != nil {
 		t.Fatal(err)
@@ -57,70 +75,88 @@ func horizonSetup(t *testing.T) (db *DB, f, g, p Object) {
 	if _, err := db.EditBlock(ctx, p.ID, b.ID, anna.ID, "v3"); err != nil {
 		t.Fatal(err)
 	}
-	if got := versionTexts(t, db, p.ID, bob.ID); got["v1"] || got["v2"] || !got["v3"] {
-		t.Fatalf("bob reads the versions %v of P in F", got)
+	if err := db.SetGrant(ctx, g.ID, admin, ToPerson, eve.ID, RoleEdit); err != nil {
+		t.Fatal(err)
+	}
+	if got := versionTexts(t, db, p.ID, carl.ID); got["v1"] || got["v2"] || !got["v3"] {
+		t.Fatalf("carl reads the versions %v of P in F", got)
+	}
+	// Who read before keeps it (T-67): bob read the space before P was made.
+	if got := versionTexts(t, db, p.ID, bob.ID); !got["v1"] || !got["v2"] || !got["v3"] {
+		t.Fatalf("bob, who read the space before P was made, reads the versions %v", got)
 	}
 	return db, f, g, p
 }
 
-// Finding H1: the horizon of an object is the latest one on it or above it, and a move changes what is above. A move with
-// "history": true kept only the object's own horizon (none): bob, who edits but does not manage, moved P from F to G
-// and read the versions from before F was opened up. The horizon that held travels with the object now, and only who sees
-// the whole history gives it along.
+// Finding H1: a move with "history": true kept only the horizon of the object itself, and lost the one of the place
+// above it. Per account (T-67), what held for a reader travels with the object: carl, who began to read P at H in F
+// and reads G from before, still reads it from H once bob moved it into G, with the history or without. eve begins to
+// read it with the move, and bob, who does not see its whole history, gives her none along.
 func TestTheHorizonTravelsWithAMove(t *testing.T) {
 	db, _, g, p := horizonSetup(t)
 	if _, err := db.Move(WithHistory(asPerson(bob), bob.ID), p.ID, bob.ID, g.ID, ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := versionTexts(t, db, p.ID, bob.ID); got["v1"] || got["v2"] {
-		t.Errorf("bob moved P with the history into G and reads its versions from before F was opened: %v", got)
+	if got := versionTexts(t, db, p.ID, carl.ID); got["v1"] || got["v2"] || !got["v3"] {
+		t.Errorf("carl began to read P at H, it moved into G which he read before; he reads %v", got)
 	}
-	// bob does not see the whole history, so he gives none along: v3 is behind the horizon of the move too.
-	if got := versionTexts(t, db, p.ID, bob.ID); got["v3"] {
-		t.Errorf("bob gave along a history he does not see whole: %v", got)
+	if got := versionTexts(t, db, p.ID, eve.ID); got["v1"] || got["v2"] || got["v3"] {
+		t.Errorf("bob gave along a history he does not see whole: eve reads %v", got)
+	}
+	if got := versionTexts(t, db, p.ID, bob.ID); !got["v1"] || !got["v3"] {
+		t.Errorf("bob read P all along and reads %v after his move", got)
 	}
 }
 
 // The part that travels, also when the history is given along by whoever sees it whole: dora manages P and moves it with
-// the history; what F held back stays held back in G.
+// the history; eve, who begins to read it there, gets it all, and carl keeps what he read, from H.
 func TestTheHorizonAboveTravelsAlsoWithTheHistory(t *testing.T) {
 	db, _, g, p := horizonSetup(t)
 	if _, err := db.Move(WithHistory(asPerson(dora), dora.ID), p.ID, dora.ID, g.ID, ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := versionTexts(t, db, p.ID, bob.ID); got["v1"] || got["v2"] || !got["v3"] {
-		t.Errorf("after dora moved P with the history, bob reads %v; want v3 only", got)
+	if got := versionTexts(t, db, p.ID, carl.ID); got["v1"] || got["v2"] || !got["v3"] {
+		t.Errorf("after dora moved P with the history, carl reads %v; want v3 only", got)
+	}
+	if got := versionTexts(t, db, p.ID, eve.ID); !got["v1"] || !got["v2"] || !got["v3"] {
+		t.Errorf("dora gave the history along; eve reads %v", got)
 	}
 	if got := versionTexts(t, db, p.ID, dora.ID); !got["v1"] || !got["v3"] {
 		t.Errorf("dora, who manages P, reads %v", got)
 	}
 }
 
-// The same holds for a link: bob may share but not manage; the history he gives along with his link is ignored.
+// The same holds for a join: bob administers a group that reads P but does not see the whole history of P; the history
+// he gives along with eve is ignored. dora, who manages P, gives it along with fay.
 func TestOnlyWhoSeesTheWholeHistoryGivesItAlong(t *testing.T) {
-	db, f, _, p := horizonSetup(t)
+	db, _, _, p := horizonSetup(t)
 	ctx := inMain()
-	if err := db.SetEntries(ctx, f.ID, admin, ToPerson, bob.ID, entries(ActShare, Allow), true); err != nil {
+	readers, err := db.CreateGroup(ctx, admin, "Readers", "", "")
+	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(5 * time.Millisecond)
-	if _, _, err := db.CreateLink(WithHistory(asPerson(bob), bob.ID), p.ID, Actor{ID: bob.ID}, NewLink{Mode: LinkComment}); err != nil {
+	if err := db.SetEntries(ctx, p.ID, admin, ToGroup, readers.ID, entries(ActRead, Allow, ActWrite, Allow), true); err != nil {
 		t.Fatal(err)
 	}
-	if got := versionTexts(t, db, p.ID, carl.ID); got["v3"] {
-		t.Errorf("bob's link gave along v3, which he does not manage: carl reads %v", got)
+	for _, who := range []string{bob.ID, dora.ID} {
+		if err := db.SetGroupAdmin(ctx, admin, readers.ID, who, true); err != nil {
+			t.Fatal(err)
+		}
 	}
-	// Whoever manages it gives it along.
-	q, _ := db.CreatePage(ctx, anna, "Q", f.ID)
-	if _, err := db.AddBlock(ctx, q.ID, anna.ID, "", "q1"); err != nil {
+	if err := db.SetMember(WithHistory(ctx, bob.ID), Actor{ID: bob.ID}, readers.ID, fay.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(5 * time.Millisecond)
-	if _, _, err := db.CreateLink(WithHistory(asPerson(anna), anna.ID), q.ID, Actor{ID: anna.ID}, NewLink{Mode: LinkComment}); err != nil {
+	if got := versionTexts(t, db, p.ID, fay.ID); got["v1"] || got["v3"] {
+		t.Errorf("bob gave along a history he does not see whole: fay reads %v", got)
+	}
+	if err := db.SetMember(ctx, admin, readers.ID, fay.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := versionTexts(t, db, q.ID, carl.ID); !got["q1"] {
-		t.Errorf("anna gave the history of Q along; carl reads %v", got)
+	if err := db.SetMember(WithHistory(ctx, dora.ID), Actor{ID: dora.ID}, readers.ID, fay.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := versionTexts(t, db, p.ID, fay.ID); !got["v1"] || !got["v3"] {
+		t.Errorf("dora, who manages P, gave the history along; fay reads %v", got)
 	}
 }
 

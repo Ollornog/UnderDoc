@@ -27,28 +27,26 @@ func (db *DB) groupNamedForTest(ctx context.Context, name string) (string, error
 	return id, err
 }
 
-// horizonOf returns the horizon kept on an object itself, nil for none.
-func horizonOf(t *testing.T, db *DB, ctx context.Context, id string) *time.Time {
+// began tells whether a row of read_since holds for the account on the object with a moment: it began to read it
+// without the history (T-67).
+func began(t *testing.T, db *DB, ctx context.Context, objectID, accountID string) bool {
 	t.Helper()
-	var h *time.Time
-	if err := db.pool.QueryRow(ctx, "SELECT horizon FROM objects WHERE id = $1", id).Scan(&h); err != nil {
-		t.Fatal(err)
-	}
-	return h
+	found, since := sinceOf(t, db, ctx, objectID, accountID)
+	return found && since != nil
 }
 
-// clearHorizon takes the horizon of an object away, as if nothing ever widened it.
-func clearHorizon(t *testing.T, db *DB, ctx context.Context, id string) {
+// forgetReads takes every row of read_since away, as if every reader read from the start.
+func forgetReads(t *testing.T, db *DB, ctx context.Context) {
 	t.Helper()
-	if _, err := db.pool.Exec(ctx, "UPDATE objects SET horizon = NULL, widened = NULL WHERE id = $1", id); err != nil {
+	if _, err := db.pool.Exec(ctx, "DELETE FROM read_since"); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// T-48: a person joining a group reads what the group reads from now on, so the join moves the horizon of every object
-// with an entry that allows reading to the group (or to a group it is inside, for its subgroups). The old versions stay
-// with the owner and the managers unless one of them gives them along.
-func TestJoiningAGroupMovesTheHorizon(t *testing.T) {
+// T-48, T-67: a person joining a group reads what the group reads from now on, and begins to read it now: the old
+// versions stay with whoever read them before, the owner and the managers, unless one who sees them all gives them
+// along.
+func TestJoiningAGroupSetsTheHorizonOfTheJoiner(t *testing.T) {
 	db, ctx := setup(t)
 	team, err := db.CreateGroup(ctx, admin, "Team", "", "")
 	if err != nil {
@@ -56,14 +54,18 @@ func TestJoiningAGroupMovesTheHorizon(t *testing.T) {
 	}
 	space, _ := db.CreateCollection(ctx, anna, "Space", "")
 	page, _ := db.CreatePage(ctx, anna, "Offer", space.ID)
+	if err := db.SetEntries(ctx, space.ID, admin, ToGroup, team.ID, entries(ActRead, Allow, ActWrite, Allow), true); err != nil {
+		t.Fatal(err)
+	}
+	// bob is in Team from before the price was taken out.
+	if err := db.SetMember(ctx, admin, team.ID, bob.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond)
 	b, _ := db.AddBlock(ctx, page.ID, anna.ID, "", "Our lowest price is 7000.")
 	if _, err := db.EditBlock(ctx, page.ID, b.ID, anna.ID, "Price on request."); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetEntries(ctx, space.ID, admin, ToGroup, team.ID, entries(ActRead, Allow, ActWrite, Allow), true); err != nil {
-		t.Fatal(err)
-	}
-	clearHorizon(t, db, ctx, space.ID)
 	versions := func(who string) int {
 		t.Helper()
 		v, err := db.Versions(ctx, page.ID, who, 50)
@@ -72,57 +74,63 @@ func TestJoiningAGroupMovesTheHorizon(t *testing.T) {
 		}
 		return len(v)
 	}
-	// carl joins: the price taken out stays with anna.
+	// carl joins: the price taken out stays with anna and bob, who read it before.
 	if err := db.SetMember(ctx, admin, team.ID, carl.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	if horizonOf(t, db, ctx, space.ID) == nil {
-		t.Fatal("joining a group that reads the space moves no horizon")
+	if !began(t, db, ctx, space.ID, carl.ID) {
+		t.Fatal("carl joined a group that reads the space and began to read it with the whole history")
 	}
 	if n := versions(carl.ID); n != 0 {
 		t.Errorf("carl, who joined after the price was taken out, reads %d old versions", n)
 	}
-	if n := versions(anna.ID); n != 2 {
-		t.Errorf("the owner reads %d versions, want 2", n)
+	if versions(anna.ID) != 2 || versions(bob.ID) != 2 {
+		t.Errorf("the owner reads %d versions, bob who read before %d; want 2 and 2", versions(anna.ID), versions(bob.ID))
 	}
 	// Joining again changes nothing.
-	clearHorizon(t, db, ctx, space.ID)
+	forgetReads(t, db, ctx)
 	if err := db.SetMember(ctx, admin, team.ID, carl.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	if horizonOf(t, db, ctx, space.ID) != nil {
-		t.Error("a person already in the group moved the horizon again")
+	if began(t, db, ctx, space.ID, carl.ID) {
+		t.Error("a person already in the group began to read again")
 	}
 	// The owner gives the history along: dora reads it all.
 	if err := db.SetMember(WithHistory(ctx, anna.ID), admin, team.ID, dora.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	if horizonOf(t, db, ctx, space.ID) != nil || versions(dora.ID) != 2 {
+	if began(t, db, ctx, space.ID, dora.ID) || versions(dora.ID) != 2 {
 		t.Errorf("with the history given along by the owner dora reads %d versions", versions(dora.ID))
 	}
-	// A group admin who does not manage the space cannot give it along: the wish is ignored.
-	if err := db.SetGroupAdmin(ctx, admin, team.ID, bob.ID, true); err != nil {
+	// A group admin who does not see the whole history of the space cannot give it along: the wish is ignored.
+	if err := db.SetGroupAdmin(ctx, admin, team.ID, carl.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetMember(ctx, admin, team.ID, carl.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetMember(ctx, admin, team.ID, carl.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	eve := "t48-eve"
 	if _, err := db.pool.Exec(ctx, "INSERT INTO accounts (id, login, name) VALUES ($1, $1, $1)", eve); err != nil {
 		t.Fatal(err)
 	}
-	// The space was widened before, at a time before the versions: they are every reader's, as long as nobody moves it.
-	if _, err := db.pool.Exec(ctx, "UPDATE objects SET horizon = now() - interval '1 day' WHERE id = $1", space.ID); err != nil {
+	if err := db.SetMember(WithHistory(ctx, carl.ID), Actor{ID: carl.ID}, team.ID, eve, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetMember(WithHistory(ctx, bob.ID), Actor{ID: bob.ID}, team.ID, eve, true); err != nil {
-		t.Fatal(err)
+	if !began(t, db, ctx, space.ID, eve) || versions(eve) != 0 {
+		t.Errorf("a group admin who does not see the whole history gave it along: eve reads %d versions", versions(eve))
 	}
-	if horizonOf(t, db, ctx, space.ID) == nil || versions(eve) != 0 {
-		t.Errorf("a group admin who does not manage the space gave the history along: eve reads %d versions", versions(eve))
+	// Those who read before still do (T-67).
+	if versions(bob.ID) != 2 || versions(dora.ID) != 2 {
+		t.Errorf("new members took the history from bob (%d) and dora (%d)", versions(bob.ID), versions(dora.ID))
 	}
 }
 
-// T-48: which entries a join widens. A person in a group gets the group's own entries and those of the groups it is
-// inside that hold for subgroups; a group put inside another only entries that hold for subgroups; a group back from the
-// archive its own again. A deny or an entry of another action opens nothing.
+// T-48, T-67: what a join lets read. A person in a group begins to read the group's own entries and those of the groups
+// it is inside that hold for subgroups; the persons of a group put inside another only entries that hold for subgroups;
+// the persons of a group back from the archive its own again. A deny or an entry of another action opens nothing.
 func TestWhatAJoinWidens(t *testing.T) {
 	db, ctx := setup(t)
 	group := func(name string) Group {
@@ -177,51 +185,58 @@ func TestWhatAJoinWidens(t *testing.T) {
 		}
 		object[name] = p.ID
 	}
+	// bob is in Inner and in Archived; carl reads the page Team denies by an entry of his own, which the deny of Team
+	// overrides while he is in it.
+	for _, g := range []string{inner.ID, archived.ID} {
+		if err := db.SetMember(ctx, admin, g, bob.ID, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.SetEntries(ctx, object["team denied"], admin, ToPerson, carl.ID, entries(ActRead, Allow), true); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.ArchiveGroup(ctx, admin, archived.ID); err != nil {
 		t.Fatal(err)
 	}
-	check := func(step string, widened ...string) {
+	check := func(step, who string, widened ...string) {
 		t.Helper()
 		for name, id := range object {
 			want := false
 			for _, w := range widened {
 				want = want || w == name
 			}
-			if got := horizonOf(t, db, ctx, id) != nil; got != want {
-				t.Errorf("%s: horizon on %q %v, want %v", step, name, got, want)
+			if got := began(t, db, ctx, id, who); got != want {
+				t.Errorf("%s: %s began to read %q %v, want %v", step, who, name, got, want)
 			}
-			clearHorizon(t, db, ctx, id)
 		}
+		forgetReads(t, db, ctx)
 	}
-	// Giving the entries moved horizons of its own (T-40); only the joins count here.
-	for _, id := range object {
-		clearHorizon(t, db, ctx, id)
-	}
+	forgetReads(t, db, ctx)
 	if err := db.SetMember(ctx, admin, team.ID, carl.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	check("carl joins Team", "team reads", "team reads, no subgroups", "outer reads")
+	check("carl joins Team", carl.ID, "team reads", "team reads, no subgroups", "outer reads")
 	if err := db.SetSubgroup(ctx, admin, team.ID, inner.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	check("Inner is put inside Team", "team reads", "outer reads")
+	check("Inner is put inside Team", bob.ID, "team reads", "outer reads")
 	if err := db.InviteMember(ctx, admin, inner.ID, dora.ID); err != nil {
 		t.Fatal(err)
 	}
-	check("dora is invited into Inner", "inner reads", "team reads", "outer reads")
+	check("dora is invited into Inner", dora.ID, "inner reads", "team reads", "outer reads")
 	if err := db.RestoreGroup(ctx, admin, archived.ID); err != nil {
 		t.Fatal(err)
 	}
-	check("Archived comes back", "archived reads")
+	check("Archived comes back", bob.ID, "archived reads")
 	if err := db.SetMember(ctx, admin, team.ID, carl.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	check("carl leaves Team: Team no longer denies him (M7)", "team denied")
+	check("carl leaves Team: Team no longer denies him (M7)", carl.ID, "team denied")
 }
 
-// T-48 with parallel transactions: a join waits for a change of rights that runs at the same moment and widens the
+// T-48 with parallel transactions: a join waits for a change of rights that runs at the same moment and settles the
 // entries that hold when it is made, also one given meanwhile; joins of several groups over the same objects at once
-// neither deadlock nor lose a horizon.
+// neither deadlock nor lose a row of read_since.
 func TestJoinsBesideChangesOfRights(t *testing.T) {
 	db, ctx := setup(t)
 	team, err := db.CreateGroup(ctx, admin, "Team", "", "")
@@ -265,7 +280,7 @@ func TestJoinsBesideChangesOfRights(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if horizonOf(t, db, ctx, space.ID) == nil {
+	if !began(t, db, ctx, space.ID, carl.ID) {
 		t.Error("the join missed the entry given while it waited")
 	}
 	// Joins of two groups that read the same objects, at once.
@@ -291,9 +306,6 @@ func TestJoinsBesideChangesOfRights(t *testing.T) {
 		}
 		people = append(people, id)
 	}
-	for _, p := range pages {
-		clearHorizon(t, db, ctx, p)
-	}
 	var wg sync.WaitGroup
 	errs := make(chan error, len(people))
 	for i, person := range people {
@@ -315,16 +327,19 @@ func TestJoinsBesideChangesOfRights(t *testing.T) {
 		}
 	}
 	for _, p := range pages {
-		if horizonOf(t, db, ctx, p) == nil {
-			t.Errorf("page %s lost its horizon among the joins", p)
+		for _, person := range people {
+			if !began(t, db, ctx, p, person) {
+				t.Errorf("%s lost the moment it began to read page %s among the joins", person, p)
+			}
 		}
 	}
 }
 
 // Review of T-48 by the team server, M7: leaving a group that denies reading is a widening too. A person taken out of a
 // group whose deny kept them from a space everyone else reads reads it from now on, and so does whoever is in a group
-// taken out of such a group; their old versions stay held back. Leaving a group that only allows widens nothing.
-func TestLeavingAGroupThatDeniesMovesTheHorizon(t *testing.T) {
+// taken out of such a group; their old versions stay held back (T-67: for them alone). Leaving a group that only allows
+// widens nothing.
+func TestLeavingAGroupThatDeniesSetsTheHorizon(t *testing.T) {
 	db, ctx := setup(t)
 	group := func(name string) Group {
 		t.Helper()
@@ -361,45 +376,44 @@ func TestLeavingAGroupThatDeniesMovesTheHorizon(t *testing.T) {
 			t.Fatal(step)
 		}
 	}
-	for _, id := range []string{denied, deniedAbove, allowed.ID} {
-		clearHorizon(t, db, ctx, id)
-	}
+	forgetReads(t, db, ctx)
 	if err := db.SetMember(ctx, admin, extern.ID, carl.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	if horizonOf(t, db, ctx, denied) == nil {
+	if !began(t, db, ctx, denied, carl.ID) {
 		t.Error("carl, out of the group that denied him the space, reads its old versions")
 	}
-	if horizonOf(t, db, ctx, deniedAbove) != nil {
-		t.Error("carl leaving Extern moved the horizon of a space Outer denies")
+	if began(t, db, ctx, deniedAbove, carl.ID) {
+		t.Error("carl leaving Extern began to read a space he read before")
 	}
 	if err := db.SetSubgroup(ctx, admin, outer.ID, inner.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	if horizonOf(t, db, ctx, deniedAbove) == nil {
-		t.Error("Inner taken out of Outer, which denied its persons the space: no horizon")
+	if !began(t, db, ctx, deniedAbove, dora.ID) {
+		t.Error("Inner taken out of Outer, which denied its persons the space: dora reads its old versions")
 	}
 	if err := db.SetMember(ctx, admin, readers.ID, bob.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	if horizonOf(t, db, ctx, allowed.ID) != nil {
-		t.Error("leaving a group that only allows moved the horizon")
+	var n int
+	if err := db.pool.QueryRow(ctx, "SELECT count(*) FROM read_since WHERE account = $1", bob.ID).Scan(&n); err != nil || n != 0 {
+		t.Errorf("leaving a group that only allows wrote %d rows: %v", n, err)
 	}
 	// Taking out who is not in it changes nothing.
-	clearHorizon(t, db, ctx, denied)
+	forgetReads(t, db, ctx)
 	if err := db.SetMember(ctx, admin, extern.ID, carl.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	if horizonOf(t, db, ctx, denied) != nil {
-		t.Error("taking out a person not in the group moved the horizon")
+	if began(t, db, ctx, denied, carl.ID) {
+		t.Error("taking out a person not in the group wrote a row")
 	}
 }
 
 // Review of T-48 by the team server: with single sign-on a group the sign-in names is the most common way to more
-// readers, also at the first sign-in of a new account. A group named newly widens what it allows reading, one no longer
-// named what it denied; a service account, for which such an allow does not hold, widens nothing by joining. A sign-in
-// that names the same groups as before moves nothing.
-func TestGroupsOfTheSignInMoveTheHorizon(t *testing.T) {
+// readers, also at the first sign-in of a new account. The account begins to read what a group named newly allows, and
+// what a group no longer named denied it; a service account, for which such an allow does not hold, begins to read
+// nothing by joining. A sign-in that names the same groups as before writes nothing.
+func TestGroupsOfTheSignInSetTheHorizon(t *testing.T) {
 	db, ctx := setup(t)
 	readers, err := db.groupNamedForTest(ctx, "Sales")
 	if err != nil {
@@ -420,12 +434,9 @@ func TestGroupsOfTheSignInMoveTheHorizon(t *testing.T) {
 	if err := db.SetEntries(ctx, open.ID, admin, ToGroup, blocked, entries(ActRead, Deny), true); err != nil {
 		t.Fatal(err)
 	}
-	reset := func() {
-		clearHorizon(t, db, ctx, sales.ID)
-		clearHorizon(t, db, ctx, open.ID)
-	}
-	moved := func() (bool, bool) {
-		return horizonOf(t, db, ctx, sales.ID) != nil, horizonOf(t, db, ctx, open.ID) != nil
+	reset := func() { forgetReads(t, db, ctx) }
+	moved := func(who string) (bool, bool) {
+		return began(t, db, ctx, sales.ID, who), began(t, db, ctx, open.ID, who)
 	}
 	lena := account.User{RemoteID: "4801", Login: "lena", Name: "Lena", Kind: account.KindPerson, AuthKind: account.AuthSession}
 	for _, step := range []struct {
@@ -443,35 +454,37 @@ func TestGroupsOfTheSignInMoveTheHorizon(t *testing.T) {
 	} {
 		reset()
 		lena.Groups, lena.AuthKind = step.groups, step.auth
-		if _, err := db.BindGate(ctx, lena); err != nil {
+		a, err := db.BindGate(ctx, lena)
+		if err != nil {
 			t.Fatalf("%s: %v", step.name, err)
 		}
-		if s, o := moved(); s != step.sales || o != step.opens {
-			t.Errorf("%s: horizon on Sales %v, on Open %v; want %v, %v", step.name, s, o, step.sales, step.opens)
+		if s, o := moved(a.ID); s != step.sales || o != step.opens {
+			t.Errorf("%s: lena began to read Sales %v, Open %v; want %v, %v", step.name, s, o, step.sales, step.opens)
 		}
 	}
 	// A service account joining Sales: an allow through a group of the sign-in does not hold for it.
 	reset()
-	if _, err := db.BindGate(ctx, account.User{RemoteID: "4802", Login: "bot", Name: "Bot", Kind: account.KindService,
-		AuthKind: account.AuthSession, Groups: []string{"Sales"}}); err != nil {
+	bot, err := db.BindGate(ctx, account.User{RemoteID: "4802", Login: "bot", Name: "Bot", Kind: account.KindService,
+		AuthKind: account.AuthSession, Groups: []string{"Sales"}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if s, _ := moved(); s {
-		t.Error("a service account joining a group of the sign-in moved the horizon")
+	if may(t, db, ctx, sales.ID, bot.ID, ActRead) || may(t, db, ctx, open.ID, bot.ID, ActRead) {
+		t.Error("a service account reads through a group of the sign-in or the tenant")
 	}
 	// The older way in (SeeAccount) widens the same, at the first sign-in too.
 	reset()
 	if err := db.SeeAccount(ctx, account.User{ID: "4803", Login: "mia", Name: "Mia", Groups: []string{"Sales"}}); err != nil {
 		t.Fatal(err)
 	}
-	if s, _ := moved(); !s {
-		t.Error("the first sign-in through SeeAccount in Sales moved no horizon")
+	if s, _ := moved("4803"); !s {
+		t.Error("the first sign-in through SeeAccount in Sales began to read it with the whole history")
 	}
 }
 
 // A sign-in that brings a new group while a change of rights holds the lock widens all the same, without waiting and
 // without failing as busy (review of T-48 by the team server).
-func TestASignInWidensWhileTheRightsAreLocked(t *testing.T) {
+func TestASignInSettlesWhileTheRightsAreLocked(t *testing.T) {
 	db, ctx := setup(t)
 	readers, err := db.groupNamedForTest(ctx, "Sales")
 	if err != nil {
@@ -481,7 +494,6 @@ func TestASignInWidensWhileTheRightsAreLocked(t *testing.T) {
 	if err := db.SetEntries(ctx, sales.ID, admin, ToGroup, readers, entries(ActRead, Allow), true); err != nil {
 		t.Fatal(err)
 	}
-	clearHorizon(t, db, ctx, sales.ID)
 	tx, err := db.pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -491,8 +503,10 @@ func TestASignInWidensWhileTheRightsAreLocked(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
+	var lena Account
 	go func() {
-		_, err := db.BindGate(ctx, account.User{RemoteID: "4811", Login: "lena", Name: "Lena", Kind: account.KindPerson,
+		var err error
+		lena, err = db.BindGate(ctx, account.User{RemoteID: "4811", Login: "lena", Name: "Lena", Kind: account.KindPerson,
 			AuthKind: account.AuthSession, Groups: []string{"Sales"}})
 		done <- err
 	}()
@@ -504,14 +518,15 @@ func TestASignInWidensWhileTheRightsAreLocked(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the sign-in waited for the lock of the rights")
 	}
-	if horizonOf(t, db, ctx, sales.ID) == nil {
-		t.Error("the sign-in into Sales while the rights were locked moved no horizon")
+	if !began(t, db, ctx, sales.ID, lena.ID) {
+		t.Error("the sign-in into Sales while the rights were locked began to read it with the whole history")
 	}
 }
 
-// Review of T-48 by the team server, N19: a sign-in that widens for new groups updates objects and may lose a deadlock to
-// a deletion or a move at the same moment. It is made again, up to three times, so the sign-in does not fail on it; a
-// fourth lost deadlock is told. The deadlocks are made by a trigger that fails the update of objects as PostgreSQL does.
+// Review of T-48 by the team server, N19: a sign-in that settles new groups writes rows and updates objects and may lose
+// a deadlock to a deletion, a move or a change of rights at the same moment. It is made again, up to three times, so the
+// sign-in does not fail on it; a fourth lost deadlock is told. The deadlocks are made by a trigger that fails the writing
+// of read_since as PostgreSQL does.
 func TestASignInLosingADeadlockIsMadeAgain(t *testing.T) {
 	url := pgtest.URL(t)
 	ctx := inMain()
@@ -539,18 +554,14 @@ func TestASignInLosingADeadlockIsMadeAgain(t *testing.T) {
 	}
 	deadlocks := func(n int) {
 		t.Helper()
-		if _, err := owner.Exec(ctx, "DROP TRIGGER IF EXISTS t48_deadlock ON objects"); err != nil {
-			t.Fatal(err)
-		}
-		clearHorizon(t, db, ctx, sales.ID)
 		for _, sql := range []string{
-			"DROP TRIGGER IF EXISTS t48_deadlock ON objects",
+			"DROP TRIGGER IF EXISTS t48_deadlock ON read_since",
 			"DROP SEQUENCE IF EXISTS t48_deadlocks",
 			"CREATE SEQUENCE t48_deadlocks",
 			fmt.Sprintf(`CREATE OR REPLACE FUNCTION t48_deadlock() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
 				IF nextval('t48_deadlocks') <= %d THEN RAISE EXCEPTION 'deadlock detected' USING ERRCODE = '40P01'; END IF;
 				RETURN NULL; END $$`, n),
-			"CREATE TRIGGER t48_deadlock BEFORE UPDATE OF horizon ON objects FOR EACH STATEMENT EXECUTE FUNCTION t48_deadlock()",
+			"CREATE TRIGGER t48_deadlock BEFORE INSERT ON read_since FOR EACH STATEMENT EXECUTE FUNCTION t48_deadlock()",
 			"GRANT USAGE ON SEQUENCE t48_deadlocks TO " + AppRole,
 		} {
 			if _, err := owner.Exec(ctx, sql); err != nil {
@@ -559,19 +570,20 @@ func TestASignInLosingADeadlockIsMadeAgain(t *testing.T) {
 		}
 	}
 	deadlocks(3)
-	if _, err := db.BindGate(ctx, account.User{RemoteID: "4821", Login: "lena", Name: "Lena", Kind: account.KindPerson,
-		AuthKind: account.AuthSession, Groups: []string{"Sales"}}); err != nil {
+	lena, err := db.BindGate(ctx, account.User{RemoteID: "4821", Login: "lena", Name: "Lena", Kind: account.KindPerson,
+		AuthKind: account.AuthSession, Groups: []string{"Sales"}})
+	if err != nil {
 		t.Fatalf("a sign-in that lost three deadlocks: %v", err)
 	}
-	if horizonOf(t, db, ctx, sales.ID) == nil {
-		t.Error("the sign-in made again moved no horizon")
+	if !began(t, db, ctx, sales.ID, lena.ID) {
+		t.Error("the sign-in made again wrote no row")
 	}
 	deadlocks(3)
 	if err := db.SeeAccount(ctx, account.User{ID: "4822", Login: "mia", Name: "Mia", Groups: []string{"Sales"}}); err != nil {
 		t.Fatalf("SeeAccount after three lost deadlocks: %v", err)
 	}
-	if horizonOf(t, db, ctx, sales.ID) == nil {
-		t.Error("SeeAccount made again moved no horizon")
+	if !began(t, db, ctx, sales.ID, "4822") {
+		t.Error("SeeAccount made again wrote no row")
 	}
 	deadlocks(4)
 	if _, err := db.BindGate(ctx, account.User{RemoteID: "4823", Login: "noa", Name: "Noa", Kind: account.KindPerson,

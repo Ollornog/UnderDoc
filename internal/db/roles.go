@@ -381,13 +381,18 @@ func (db *DB) SetEntries(ctx context.Context, objectID string, actor Actor, kind
 		if err := db.mayOpenUp(ctx, tx, o, actor, opened); err != nil {
 			return err
 		}
-		// Opening reading up to more moves the horizon of old versions (T-40); the agents' ceiling opens nothing to anyone.
-		if kind != ToAgents && slices.Contains(opened, ActRead) {
-			if err := widen(ctx, tx, objectID); err != nil {
-				return err
-			}
+		set := func() error { return setEntries(ctx, tx, objectID, kind, who, keys, actions, subgroups, actor.ID) }
+		if len(opened) == 0 {
+			return set()
 		}
-		return setEntries(ctx, tx, objectID, kind, who, keys, actions, subgroups, actor.ID)
+		// What opens up may let more accounts read it and below it (T-67): reading, sharing for the holders of links of a
+		// maker, the agents' ceiling taken away (which holds below a break of the inheritance too). Each account that
+		// begins to read is given the moment of the change, or the history where the actor sees all of it.
+		values, err := historyValues(ctx, tx)
+		if err != nil {
+			return err
+		}
+		return readersChange(ctx, tx, []string{objectID}, kind == ToAgents, values, set)
 	})
 }
 
@@ -536,14 +541,18 @@ func (db *DB) SetInherit(ctx context.Context, objectID string, actor Actor, inhe
 				}
 			}
 		}
-		// Taking from above again may widen who reads it (T-40).
-		if inherit {
-			if err := widen(ctx, tx, objectID); err != nil {
-				return err
-			}
+		set := func() error {
+			_, err := tx.Exec(ctx, "UPDATE objects SET inherit = $2, changed = now() WHERE id = $1", objectID, inherit)
+			return err
 		}
-		_, err = tx.Exec(ctx, "UPDATE objects SET inherit = $2, changed = now() WHERE id = $1", objectID, inherit)
-		return err
+		// Taking from above again may let more accounts read it (T-67). Either way the rows above it hold for it or no
+		// longer do: whoever reads it on keeps the moment it began to, written on it where the levels above no longer
+		// tell it, or where they would tell another.
+		values, err := historyValues(ctx, tx)
+		if err != nil {
+			return err
+		}
+		return readersChange(ctx, tx, []string{objectID}, false, values, set)
 	})
 }
 
@@ -593,15 +602,23 @@ func (db *DB) TransferOwner(ctx context.Context, objectID string, actor Actor, t
 		if to == owner {
 			return nil
 		}
-		if _, err := tx.Exec(ctx, "UPDATE objects SET owner = $2, changed = now() WHERE id = $1", objectID, to); err != nil {
+		// The new owner begins to read it where it did not, without the history: it manages it and sees all of it, and
+		// keeps the moment only if it ever stops managing it (T-67).
+		values, err := historyValues(WithHistory(ctx, ""), tx)
+		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM grants WHERE object = $1 AND kind = 'person' AND who = $2", objectID, to); err != nil {
+		return readersChange(ctx, tx, []string{objectID}, false, values, func() error {
+			if _, err := tx.Exec(ctx, "UPDATE objects SET owner = $2, changed = now() WHERE id = $1", objectID, to); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, "DELETE FROM grants WHERE object = $1 AND kind = 'person' AND who = $2", objectID, to); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, `INSERT INTO grants (object, kind, who, action, value, granted_by)
+				SELECT $1, 'person', $2, a, 'allow', $3 FROM unnest(preset_actions('edit')) AS a ON CONFLICT DO NOTHING`, objectID, owner, actor.ID)
 			return err
-		}
-		_, err := tx.Exec(ctx, `INSERT INTO grants (object, kind, who, action, value, granted_by)
-			SELECT $1, 'person', $2, a, 'allow', $3 FROM unnest(preset_actions('edit')) AS a ON CONFLICT DO NOTHING`, objectID, owner, actor.ID)
-		return err
+		})
 	})
 }
 
@@ -965,11 +982,12 @@ func (db *DB) RestoreGroup(ctx context.Context, actor Actor, groupID string) err
 		if outer {
 			return ErrGroupArchived
 		}
-		if err := widenGroup(ctx, tx, groupID, true, Allow); err != nil {
+		// Its persons and the persons of the groups inside it begin to read what it allows, without the history: nobody
+		// was asked (T-67).
+		return widenGroup(ctx, tx, groupID, true, Allow, false, func() error {
+			_, err := tx.Exec(ctx, "UPDATE groups SET archived = NULL, archived_by = '' WHERE id = $1", groupID)
 			return err
-		}
-		_, err := tx.Exec(ctx, "UPDATE groups SET archived = NULL, archived_by = '' WHERE id = $1", groupID)
-		return err
+		})
 	})
 }
 
@@ -1015,9 +1033,10 @@ func (db *DB) SetMember(ctx context.Context, actor Actor, groupID, accountID str
 	return db.join(ctx, groupID, accountID)
 }
 
-// join puts an account into a local group and moves the horizon of what the group reads (T-48): a person who joins reads
-// everything the group reads from now on, the most common way to more readers. One change of the rights of the tenant
-// at a time (T-15), so the entries it widens are those that hold when it is made, an entry given meanwhile included.
+// join puts an account into a local group (T-48, T-67): a person who joins reads everything the group reads from now on,
+// the most common way to more readers, and begins to read it now where it did not before, or with the history where the
+// one asking sees all of it. One change of the rights of the tenant at a time (T-15), so what it settles is what holds
+// when it is made, an entry given meanwhile included.
 func (db *DB) join(ctx context.Context, groupID, accountID string) error {
 	if err := db.rights.lock(ctx); err != nil {
 		return err
@@ -1031,17 +1050,16 @@ func (db *DB) join(ctx context.Context, groupID, accountID string) error {
 		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM group_members WHERE grp = $1 AND account = $2)", groupID, accountID).Scan(&in); err != nil || in {
 			return err
 		}
-		if err := widenGroup(ctx, tx, groupID, true, Allow); err != nil {
+		return memberChange(ctx, tx, accountID, []string{groupID}, Allow, true, func() error {
+			_, err := tx.Exec(ctx, "INSERT INTO group_members (grp, account) VALUES ($1, $2)", groupID, accountID)
 			return err
-		}
-		_, err := tx.Exec(ctx, "INSERT INTO group_members (grp, account) VALUES ($1, $2)", groupID, accountID)
-		return err
+		})
 	})
 }
 
 // leave takes a person (own) or a group out of a group (delete, with the group as $1 and who leaves as $2): whoever
-// leaves is no longer held by the denies of reading of the group, so leaving widens as joining does (review of T-48 by
-// the team server, M7), under the lock of the rights and in the transaction of the change. Leaving a group that
+// leaves is no longer held by the denies of reading of the group, so leaving lets read as joining does (review of T-48
+// by the team server, M7), under the lock of the rights and in the transaction of the change. Leaving a group that
 // allows only narrows.
 func (db *DB) leave(ctx context.Context, delete, groupID, who string, own bool) error {
 	if err := db.rights.lock(ctx); err != nil {
@@ -1052,39 +1070,64 @@ func (db *DB) leave(ctx context.Context, delete, groupID, who string, own bool) 
 		if err := lockRights(ctx, tx); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, delete, groupID, who)
-		if err != nil || tag.RowsAffected() == 0 {
+		var in bool
+		check := "SELECT EXISTS (SELECT 1 FROM group_members WHERE grp = $1 AND account = $2)"
+		if !own {
+			check = "SELECT EXISTS (SELECT 1 FROM group_groups WHERE grp = $1 AND member = $2)"
+		}
+		if err := tx.QueryRow(ctx, check, groupID, who).Scan(&in); err != nil || !in {
 			return err
 		}
-		return widenGroup(ctx, tx, groupID, own, Deny)
+		out := func() error {
+			_, err := tx.Exec(ctx, delete, groupID, who)
+			return err
+		}
+		if own {
+			return memberChange(ctx, tx, who, []string{groupID}, Deny, true, out)
+		}
+		return widenGroup(ctx, tx, groupID, false, Deny, true, out)
 	})
 }
 
-// widenGroup notes that the readers of what a group reads may have grown now (T-48): a person or a group joined it
-// (value Allow: its entries that allow reading hold for them now), or left it (value Deny: its denies of reading no
-// longer hold for them, review by the team server, M7), or it came back from the archive. Every object with such an
-// entry of the group, or of a group it is inside where the entry holds for subgroups, moves its horizon as widen does:
-// with the history given along only where the one who gives it sees all of it, otherwise to now. own tells whether the
-// entries of the group itself count whatever they say of subgroups: for a person in it they do, for a group put inside
-// it only those that hold for subgroups. It runs before the change, under the lock of the rights. Widening more than
-// needed only holds old versions back.
-func widenGroup(ctx context.Context, q runner, groupID string, own bool, value string) error {
-	return widenGroups(ctx, q, []string{groupID}, own, value)
+// memberChange runs change, which puts one account into groups (value Allow: their entries that allow reading hold
+// for it now) or takes it out (value Deny: their denies no longer hold for it), and settles what it begins to read
+// (T-67): the objects with such an entry of the groups, or of a group they are inside where the entry holds for
+// subgroups, and every level where something else decides for it. ask tells whether the wish of the request to give the
+// history along counts; it does only where the one asking sees all of it. Without it the account is given the moment.
+func memberChange(ctx context.Context, tx pgx.Tx, accountID string, groupIDs []string, value string, ask bool, change func() error) error {
+	roots, err := groupEntryObjects(ctx, tx, groupIDs, true, value)
+	if err != nil {
+		return err
+	}
+	values, err := noHistory(ctx, tx)
+	if ask {
+		values, err = historyDecisions(ctx, tx)
+	}
+	if err != nil {
+		return err
+	}
+	return readerChange(ctx, tx, accountID, roots, false, values, change)
 }
 
-// widenGroups is widenGroup for several groups at once.
-func widenGroups(ctx context.Context, q runner, groupIDs []string, own bool, value string) error {
-	if len(groupIDs) == 0 {
-		return nil
+// widenGroup runs change, which lets the persons of a group, and of the groups inside it, read what it reads (T-48,
+// T-67): a group put inside it or back from the archive (value Allow), or a group taken out of a group that denies
+// (value Deny, M7). Every object with such an entry of the group, or of a group it is inside where the entry holds for
+// subgroups, is settled for everyone who begins to read it: own tells whether the entries of the group itself count
+// whatever they say of subgroups. ask tells whether the wish of the request to give the history along counts, per
+// object where the one asking sees all of it. It runs under the lock of the rights.
+func widenGroup(ctx context.Context, tx pgx.Tx, groupID string, own bool, value string, ask bool, change func() error) error {
+	roots, err := groupEntryObjects(ctx, tx, []string{groupID}, own, value)
+	if err != nil {
+		return err
 	}
-	_, err := q.Exec(ctx, `WITH RECURSIVE up(id) AS (
-			SELECT unnest($1::text[]) UNION SELECT gg.grp FROM group_groups gg JOIN up ON gg.member = up.id
-		) UPDATE objects SET widened = now(), horizon = CASE
-			WHEN $2 <> '' AND (object_horizon(id) IS NULL OR object_may(id, $2, 'manage')) THEN object_horizon(id)
-			ELSE now() END
-		WHERE id IN (SELECT g.object FROM grants g WHERE g.kind = 'group' AND g.action = 'read' AND g.value = $4
-			AND g.who IN (SELECT id FROM up) AND (g.subgroups OR ($3 AND g.who = ANY ($1::text[]))))`, groupIDs, historyOf(ctx), own, value)
-	return err
+	if !ask {
+		ctx = WithHistory(ctx, "")
+	}
+	values, err := historyValues(ctx, tx)
+	if err != nil {
+		return err
+	}
+	return readersChange(ctx, tx, roots, false, values, change)
 }
 
 // InviteMember puts an account a person was just invited as into a local group (T-33): who may change the members of
@@ -1160,11 +1203,11 @@ func (db *DB) SetSubgroup(ctx context.Context, actor Actor, groupID, memberID st
 		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM group_groups WHERE grp = $1 AND member = $2)", groupID, memberID).Scan(&in); err != nil || in {
 			return err
 		}
-		if err := widenGroup(ctx, tx, groupID, false, Allow); err != nil {
+		// Whoever is in the inner group begins to read what the outer one reads with its subgroups (T-67).
+		return widenGroup(ctx, tx, groupID, false, Allow, true, func() error {
+			_, err := tx.Exec(ctx, "INSERT INTO group_groups (grp, member) VALUES ($1, $2)", groupID, memberID)
 			return err
-		}
-		_, err := tx.Exec(ctx, "INSERT INTO group_groups (grp, member) VALUES ($1, $2)", groupID, memberID)
-		return err
+		})
 	})
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23514" && (pg.ConstraintName == "group_groups_cycle" || pg.ConstraintName == "group_groups_check") {

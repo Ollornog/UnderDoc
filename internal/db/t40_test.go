@@ -225,34 +225,30 @@ func TestOldVersionsStayWithTheirReaders(t *testing.T) {
 	if v, err := db.Versions(ctx, shared.ID, carl.ID, 50); err != nil || len(v) != 2 {
 		t.Errorf("with the history given along carl reads %d versions: %v", len(v), err)
 	}
-	// Each way of widening moves the horizon; a deny or an entry for the agents does not.
-	horizonOf := func(id string) *time.Time {
-		t.Helper()
-		var h *time.Time
-		if err := db.pool.QueryRow(ctx, "SELECT horizon FROM objects WHERE id = $1", id).Scan(&h); err != nil {
-			t.Fatal(err)
-		}
-		return h
-	}
+	// Each way of widening lets carl begin to read now (T-67), a row at the level of the change; a deny or an entry for
+	// the agents writes none.
 	team, _ := db.createShared(ctx, anna, "Team")
+	began := func(name, id string) {
+		t.Helper()
+		if found, since := sinceOf(t, db, ctx, id, carl.ID); !found || since == nil {
+			t.Errorf("%s: carl began to read it with no moment (%v, %v)", name, found, since)
+		}
+	}
 	for name, widen := range map[string]func(o Object) error{
 		"a move to another place": func(o Object) error { _, err := db.Move(asPerson(anna), o.ID, anna.ID, team.ID, ""); return err },
-		"a link to comment": func(o Object) error {
-			_, _, err := db.CreateLink(asPerson(anna), o.ID, Actor{ID: anna.ID}, NewLink{Mode: LinkComment})
-			return err
-		},
-		"the inheritance restored": func(o Object) error {
-			if err := db.SetInherit(ctx, o.ID, admin, false); err != nil {
+		"a link to comment, taken": func(o Object) error {
+			l, _, err := db.CreateLink(asPerson(anna), o.ID, Actor{ID: anna.ID}, NewLink{Mode: LinkComment})
+			if err != nil {
 				return err
 			}
-			if _, err := db.pool.Exec(ctx, "UPDATE objects SET horizon = NULL, widened = NULL WHERE id = $1", o.ID); err != nil {
-				return err
-			}
-			return db.SetInherit(ctx, o.ID, admin, true)
+			return db.UseLink(ctx, l.ID, carl.ID)
 		},
 		"an entry that allows reading to a group": func(o Object) error {
 			g, err := db.CreateGroup(ctx, admin, "Readers of "+o.Title, "", "")
 			if err != nil {
+				return err
+			}
+			if err := db.SetMember(ctx, admin, g.ID, carl.ID, true); err != nil {
 				return err
 			}
 			return db.SetEntries(ctx, o.ID, admin, ToGroup, g.ID, entries(ActRead, Allow), true)
@@ -262,10 +258,23 @@ func TestOldVersionsStayWithTheirReaders(t *testing.T) {
 		if err := widen(o); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if horizonOf(o.ID) == nil {
-			t.Errorf("%s moves no horizon", name)
-		}
+		began(name, o.ID)
 	}
+	// The inheritance restored: carl read it in Team, did not while it broke the inheritance, and begins again.
+	back, _ := db.CreatePage(ctx, anna, "Back", team.ID)
+	if err := db.SetInherit(ctx, back.ID, admin, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetEntries(ctx, back.ID, admin, ToTenant, "", entries(ActRead, Inherit, ActComment, Inherit, ActCreate, Inherit, ActWrite, Inherit, ActDelete, Inherit), true); err != nil {
+		t.Fatal(err)
+	}
+	if may(t, db, ctx, back.ID, carl.ID, ActRead) {
+		t.Fatal("carl still reads Back")
+	}
+	if err := db.SetInherit(ctx, back.ID, admin, true); err != nil {
+		t.Fatal(err)
+	}
+	began("the inheritance restored", back.ID)
 	for name, narrow := range map[string]func(o Object) error{
 		"a deny": func(o Object) error {
 			return db.SetEntries(ctx, o.ID, admin, ToPerson, bob.ID, entries(ActRead, Deny), true)
@@ -285,8 +294,12 @@ func TestOldVersionsStayWithTheirReaders(t *testing.T) {
 		if err := narrow(o); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if horizonOf(o.ID) != nil {
-			t.Errorf("%s moves the horizon", name)
+		var n int
+		if err := db.pool.QueryRow(ctx, "SELECT count(*) FROM read_since WHERE object = $1", o.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 {
+			t.Errorf("%s wrote %d rows of read_since", name, n)
 		}
 	}
 }
@@ -389,6 +402,11 @@ func TestRestoringComesBackNarrow(t *testing.T) {
 		t.Errorf("a file comes back without its folder: %v", err)
 	}
 	// An agent: where more may read now than at the deletion, nothing comes back; where not, it does.
+	// carl is kept out of Team when they are deleted, and let in afterwards: more read it now (T-67: an entry that lets
+	// none read newly widens nothing).
+	if err := db.SetEntries(ctx, team.ID, admin, ToPerson, carl.ID, entries(ActRead, Deny), true); err != nil {
+		t.Fatal(err)
+	}
 	open, _ := db.CreatePage(ctx, anna, "Open", team.ID)
 	quiet, _ := db.CreatePage(ctx, anna, "Quiet", team.ID)
 	for _, id := range []string{open.ID, quiet.ID} {
