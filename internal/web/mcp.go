@@ -242,6 +242,9 @@ func (t *mcpTools) failure(err error, what string) *mcp.CallToolResult {
 	case errors.Is(err, db.ErrTitle), errors.Is(err, db.ErrKind), errors.Is(err, db.ErrBlock), errors.Is(err, db.ErrPlace), errors.Is(err, db.ErrArchivePlace),
 		errors.Is(err, db.ErrTooMany), errors.Is(err, db.ErrTag), errors.Is(err, db.ErrDescription), errors.Is(err, db.ErrQuota):
 		return refusal(err.Error())
+	case errors.Is(err, db.ErrTryAgain), errors.Is(err, db.ErrMovedElsewhere):
+		// Another change at the same moment (B-8, B-12): nothing was changed, and the answer says how to go on.
+		return refusal(err.Error())
 	}
 	t.h.log.Error("mcp "+what+" failed", slog.String("error", err.Error()))
 	return refusal("Internal error while trying to " + what + ".")

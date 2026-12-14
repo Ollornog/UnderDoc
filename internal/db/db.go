@@ -441,6 +441,20 @@ func insertObject(ctx context.Context, tx execer, o Object) (Object, error) {
 		if err := holdSpace(ctx, tx, o.Parent); err != nil {
 			return Object{}, err
 		}
+		// The parent is held FOR SHARE, which a deletion (FOR NO KEY UPDATE, holdTree) waits for and which waits for a
+		// deletion, and it must be alive under that lock: otherwise the page landed, alive, below something going into the
+		// trash at that moment (follow-up of B-12). FOR KEY SHARE, which the reference takes, waits for neither. Pages
+		// made side by side in one place do not wait for each other.
+		var gone bool
+		if err := tx.QueryRow(ctx, "SELECT deleted_at IS NOT NULL FROM objects WHERE id = $1 FOR SHARE", o.Parent).Scan(&gone); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return Object{}, ErrNotFound
+			}
+			return Object{}, err
+		}
+		if gone {
+			return Object{}, ErrNotFound
+		}
 	}
 	for attempt := 0; ; attempt++ {
 		o.ID = id.New()

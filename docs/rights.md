@@ -247,6 +247,10 @@ copied: they hold as a ceiling anyway.
 [accounts.md](accounts.md#deleting-for-good-with-an-approval), `db.SetApprover`): what goes is locked and checked
   first, then the approval is asked for, then it goes, nothing in between, so an approval is used up only by what goes.
   Emptying the trash asks for one approval bound to a cutoff, and takes only what was deleted at or before it (B-6).
+  Nothing alive goes for good: something alive below something in the trash (left by a deletion at the same moment as
+  making or moving something into it, before that was closed) keeps what lies above it there; deleting that for good
+  answers 409 and names it, emptying the trash leaves it, and the trash emptying itself after 30 days takes the rest and
+  logs the objects alive there, per tenant, for whoever runs the instance.
 - **Versions are for write:** the history of a page or a file holds what was taken out, so whoever only reads gets the
   current state, not the versions.
 - **Embedding bypasses nothing:** an embedded page or block shows "not to be found" to whoever may not read it, a deny
@@ -267,6 +271,13 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   answers 409 and changes nothing; it never turns into a move back. Moving a whole space into private notes while someone writes in it can end in a
   deadlock, which the database breaks by refusing one of the two: the move then answers 409 *try again* and changed
   nothing. The tree stays locked `FOR UPDATE` so that nothing made below it at that moment lands in private notes.
+- **A deletion and what comes in below it go one after the other** (a follow-up of B-12). A deletion takes the lock of
+  moves, so a move into the tree commits before it or finds its place deleted, and a move inside the tree no longer ends
+  in a deadlock with it. It then locks everything alive below, from the top down, round by round, before it checks
+  anything; making something holds its place `FOR SHARE`, so a page made below at that moment is waited for and goes
+  into the trash with the rest, one made after finds its place deleted (404). A deletion that still meets a deadlock
+  answers 409 *try again* and changed nothing. Pages made side by side in one place do not wait for each other; making
+  something waits for a change of its place itself.
 - **A link is a link:** "agents never publish" and the mark compare whether a live link shows an object, not which link.
   A copy under another link reaches the holders of that link too (B-8, a note of the review).
 - **Who invited a person** manages them as a group admin only while the person belongs nowhere else, as long as they

@@ -812,6 +812,9 @@ func (h *handler) purgeRefused(w http.ResponseWriter, _ *http.Request, err error
 	case errors.Is(err, db.ErrNotAllowed), errors.Is(err, db.ErrAgent), errors.Is(err, db.ErrSession), errors.Is(err, db.ErrConfirmName):
 		back.Text = "You may not delete this for good (any more). Nothing was deleted: " + err.Error()
 		h.message(w, http.StatusForbidden, back)
+	case errors.Is(err, db.ErrAliveInTrash):
+		back.Text = "Nothing was deleted: " + err.Error() + "."
+		h.message(w, http.StatusConflict, back)
 	default:
 		h.log.Error("delete for good failed", slog.String("error", err.Error()))
 		back.Text = "Something failed. Nothing was deleted."

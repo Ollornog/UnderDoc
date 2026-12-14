@@ -281,7 +281,8 @@ func (db *DB) moveOnce(ctx context.Context, objectID, viewer, parent, after stri
 			// Create where it goes, whether that is private, and who reads it there were decided on the way up from there
 			// as it was read before; read it again (B-12). Under the lock of moves it holds until the end: every other
 			// change of parent is a move, which waits for that lock, or the return of something deleted, whose way up is
-			// deleted too, and nothing on this one may be. A deletion above waits for the row of parent, locked above.
+			// deleted too, and nothing on this one may be. A deletion takes the lock of moves too: it went before, and the
+			// way up shows it, or it waits until this move is done and then takes what it moved (follow-up of B-12).
 			var up []string
 			var gone bool
 			if err := tx.QueryRow(ctx, `WITH RECURSIVE up AS (
@@ -393,17 +394,39 @@ func lockMoves(ctx context.Context, tx pgx.Tx) error {
 // whole space into private notes while someone writes in it can end in a deadlock, which the database breaks by refusing
 // one of the two; nothing is lost, the move answers ErrTryAgain (409) and is done again by whoever asked for it.
 func lockTree(ctx context.Context, tx pgx.Tx, objectID string) error {
+	return lockRounds(ctx, tx, objectID, `WITH locked AS (
+			SELECT id FROM objects WHERE id IN (
+				WITH RECURSIVE down AS (
+					SELECT id FROM objects WHERE id = $1
+					UNION ALL SELECT c.id FROM objects c JOIN down ON c.parent = down.id
+				) SELECT id FROM down)
+			ORDER BY id FOR UPDATE
+		) SELECT coalesce(array_agg(id ORDER BY id), '{}') FROM locked`)
+}
+
+// holdTree locks an object and everything alive below it FOR NO KEY UPDATE, round by round as lockTree does, for a
+// deletion (follow-up of B-12): making something below waits for it too, since insertObject holds the parent FOR SHARE,
+// and so does a move into it, which locks where it goes FOR NO KEY UPDATE; a write in it, which holds its space FOR KEY
+// SHARE, does not (B-8). It locks from the top down, each level before the next: whatever locks a place and then
+// something in it (an upload a file of the same name, a copy or a move the places beside it) waits for the deletion at
+// the place, before it holds anything the deletion still waits for.
+func holdTree(ctx context.Context, tx pgx.Tx, objectID string) error {
+	return lockRounds(ctx, tx, objectID, `WITH RECURSIVE down AS (
+			SELECT id, 0 AS depth FROM objects WHERE id = $1
+			UNION ALL SELECT c.id, down.depth + 1 FROM objects c JOIN down ON c.parent = down.id WHERE c.deleted_at IS NULL
+		), locked AS (
+			SELECT o.id FROM objects o JOIN down ON down.id = o.id ORDER BY down.depth, o.id FOR NO KEY UPDATE OF o
+		) SELECT coalesce(array_agg(id ORDER BY id), '{}') FROM locked`)
+}
+
+// lockRounds runs a query that locks an object and what lies below it and answers the IDs it locked, sorted, again and
+// again until a round finds nothing new: what came in before the lock was granted shows in the next round, which locks
+// it too.
+func lockRounds(ctx context.Context, tx pgx.Tx, objectID, query string) error {
 	var held []string
 	for {
 		var ids []string
-		if err := tx.QueryRow(ctx, `WITH locked AS (
-				SELECT id FROM objects WHERE id IN (
-					WITH RECURSIVE down AS (
-						SELECT id FROM objects WHERE id = $1
-						UNION ALL SELECT c.id FROM objects c JOIN down ON c.parent = down.id
-					) SELECT id FROM down)
-				ORDER BY id FOR UPDATE
-			) SELECT coalesce(array_agg(id ORDER BY id), '{}') FROM locked`, objectID).Scan(&ids); err != nil {
+		if err := tx.QueryRow(ctx, query, objectID).Scan(&ids); err != nil {
 			return err
 		}
 		if slices.Equal(ids, held) {
