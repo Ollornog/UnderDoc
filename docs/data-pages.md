@@ -24,6 +24,7 @@ columns: Name, Standort Name
 | `title` | the caption of the table |
 | `filter` | which rows show, in one line (below); all without it |
 | `columns` | the columns, apart by commas, in their order; all columns of the file without it |
+| `key` | the column whose cells are the keys of the records of an outside system that a column `<system>:<field>` reads; the first column without it |
 | `sources` | instead of `source`: several files joined into one table (below) |
 
 Other keys are kept as they are and written back, so a later version or an importer can add its own.
@@ -47,8 +48,13 @@ spaces and umlauts work as they are.
 around a cell do not count. A value with `|`, `&`, `=` or `~` stands in double quotes, `""` is a quote inside them.
 
 **Columns** are names of columns of the file, a fixed text in double quotes (`"Office"`, the same in every row), or a
-field of an outside system as `<system>:<field>` (connectors, T-31; until then the column is empty and the table says
-so).
+field of an outside system as `<system>:<field>`: the field of the record whose key stands in the column `key` of the
+row, read from the source of that name for the reader of the page ([connectors.md](connectors.md), T-31). A reader sees
+only the values of records the outside system names them for; a source they may not use, and one that is not there,
+leave the column empty with the same sentence; one that does not answer in its time says so. Only the rows that show
+are asked for, once per column. With the module Sources off, the column stays empty and the table says that the system
+is not connected. A filter takes the columns of the file only, so it cannot name such a column; the table says the file
+has no column of that name.
 
 **Joined files:** `columns` names the columns of the table, and each entry of `sources` names its file, its filter and
 its columns in the same order, so files with other names for the same thing make one table:

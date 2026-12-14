@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -21,6 +22,7 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/db/pgtest"
 	"github.com/Ollornog/UnderDoc/internal/module"
+	"github.com/Ollornog/UnderDoc/internal/sheet"
 	"github.com/Ollornog/UnderDoc/internal/vault"
 )
 
@@ -351,5 +353,61 @@ func TestSourceActions(t *testing.T) {
 	}
 	if n != 2 {
 		t.Errorf("%d runs of desk.note logged, want 2", n)
+	}
+}
+
+// A data page reads the fields of an outside system, <system>:<field>, for its reader (T-30, T-31): keyed by a column
+// of its file, each reader sees only the values of the records the system names them for; a reader the source is not
+// for gets the same sentence as for a system that is not there; with the module off the table says it is not connected.
+func TestDataPageFieldsOfASource(t *testing.T) {
+	f := withFiles(t)
+	key := make([]byte, 32)
+	_, _ = rand.Read(key)
+	v, err := vault.New(base64.StdEncoding.EncodeToString(key))
+	if err != nil {
+		t.Fatal(err)
+	}
+	site := func(modules string) {
+		policy, err := module.ParsePolicy(modules)
+		if err != nil {
+			t.Fatal(err)
+		}
+		options := Options{DB: f.db, Store: f.store, Vault: v, Modules: policy}
+		options.Sheets = sheet.NewCache(f.store, slog.New(slog.DiscardHandler))
+		f.db.SetSheets(options.Sheets)
+		f.site = newSite(t, options, sample)
+	}
+	site("documents,files,sources")
+	f.send(http.MethodGet, "/api/state", "", plain)
+	f.send(http.MethodGet, "/api/state", "", carlOf)
+	if r := f.send(http.MethodPut, "/api/sources/crm", strings.Replace(crmSetup, `"groups": ["editors"]`, `"everyone": true`, 1), sameSite); r.Code != http.StatusNoContent {
+		t.Fatalf("set up: %d %s", r.Code, r.Body)
+	}
+	team := f.sharedCollection(`{"title":"Team"}`, sameSite)
+	files := f.root(nil, "tenant")
+	csv := decode[finished](t, f.put(nil, `"parent":"`+files.ID+`"`, "offers.csv", []byte("Offer,Number\nPump,4711\nSalary,4712\n"), 1<<16)).ID
+	page := dataPage(t, f, team.ID, "Offers", "```data\nsource: underdoc:"+csv+"\nkey: Number\ncolumns: Offer, crm:status, crm:title\n```",
+		"```data\nsource: underdoc:"+csv+"\nkey: Number\ncolumns: Offer, nowhere:status\n```")
+	table := func(headers map[string]string, block int) string {
+		return decode[apiDocument](t, f.getWith("/api/doc/"+page, headers)).Blocks[block].HTML
+	}
+	if got := table(gateHeaders, 0); !strings.Contains(got, "<td>Pump</td><td>open</td><td></td>") || !strings.Contains(got, "<td>Salary</td><td></td><td></td>") {
+		t.Errorf("anna's table:\n%s", got)
+	}
+	if got := table(carlOf, 0); !strings.Contains(got, "<td>Pump</td><td>open</td>") {
+		t.Errorf("carl's table:\n%s", got)
+	}
+	// Bob may not use crm: the same sentence as for a system that is not there.
+	if r := f.send(http.MethodPut, "/api/sources/crm", strings.Replace(crmSetup, `"groups": ["editors"]`, `"groups": ["ops"]`, 1), sameSite); r.Code != http.StatusNoContent {
+		t.Fatal(r.Code)
+	}
+	bobs, missing := table(plain, 0), table(plain, 1)
+	if strings.Contains(bobs, "<td>open</td>") || !strings.Contains(bobs, "crm is no source you may use") || !strings.Contains(missing, "nowhere is no source you may use") {
+		t.Errorf("bob's tables:\n%s\n%s", bobs, missing)
+	}
+	// Off: not connected, nothing asked.
+	site("documents,files,sources:off")
+	if got := table(gateHeaders, 0); strings.Contains(got, "<td>open</td>") || !strings.Contains(got, "not connected yet") {
+		t.Errorf("with the module off:\n%s", got)
 	}
 }

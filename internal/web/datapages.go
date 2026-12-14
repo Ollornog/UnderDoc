@@ -113,7 +113,7 @@ func (h *handler) dataTable(r *http.Request, body string) string {
 	if err != nil {
 		return `<div class="alert" data-datatable><section>` + html.EscapeString(err.Error()) + `</section></div>`
 	}
-	t := datapage.Build(spec, h.dataReader(r), dataRows)
+	t := datapage.BuildWith(spec, h.dataReader(r), h.sourceFields(r), dataRows)
 	var b strings.Builder
 	b.WriteString(`<figure data-datatable>`)
 	if t.Title != "" {
@@ -158,7 +158,7 @@ func (h *handler) dataMarkdown(r *http.Request, body string) string {
 	if err != nil {
 		return err.Error() + "\n"
 	}
-	t := datapage.Build(spec, h.dataReader(r), mcpMaxRows)
+	t := datapage.BuildWith(spec, h.dataReader(r), h.sourceFields(r), mcpMaxRows)
 	var b strings.Builder
 	if t.Title != "" {
 		b.WriteString(t.Title + "\n\n")

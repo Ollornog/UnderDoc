@@ -133,3 +133,58 @@ func TestBuild(t *testing.T) {
 		t.Errorf("a source with too few columns: %+v", got)
 	}
 }
+
+// TestFieldsOfAnOutsideSystem: a column <system>:<field> takes its values from the outside system (T-31), keyed by the
+// column named by key (the first column without it), asked once per column for the rows that show only, in their order;
+// an error of the system is a note and leaves the column empty; a key column the file does not have is said.
+func TestFieldsOfAnOutsideSystem(t *testing.T) {
+	read := func(string) (Rows, error) {
+		return Rows{Name: "devices.csv", Head: []string{"Name", "Asset", "Type"}, Rows: [][]string{
+			{"sw1", "A-1", "Switch"}, {"r1", "A-2", "Router"}, {"sw2", "A-3", "Switch"}, {"sw3", "A-4", "Switch"}}}, nil
+	}
+	var asked []string
+	fields := func(system, field string, keys []string) ([]string, error) {
+		asked = append(asked, system+"."+field+"("+strings.Join(keys, ",")+")")
+		if system == "down" {
+			return nil, errors.New("down: did not answer within 10s")
+		}
+		out := make([]string, len(keys))
+		for i, k := range keys {
+			out[i] = field + "-" + k
+		}
+		return out, nil
+	}
+	spec, err := Parse("```data\nsource: underdoc:x\nkey: Asset\nfilter: Type=Switch\ncolumns: Name, crm:status, down:owner\n```")
+	if err != nil {
+		t.Fatal(err)
+	}
+	table := BuildWith(spec, read, fields, 2)
+	if want := [][]string{{"sw1", "status-A-1", ""}, {"sw2", "status-A-3", ""}}; !reflect.DeepEqual(table.Rows, want) || table.Total != 3 {
+		t.Errorf("rows %q of %d", table.Rows, table.Total)
+	}
+	if strings.Join(asked, " ") != "crm.status(A-1,A-3) down.owner(A-1,A-3)" {
+		t.Errorf("asked %q: once per column, for the rows that show", asked)
+	}
+	if !slices.Contains(table.Notes, "down: did not answer within 10s") || slices.ContainsFunc(table.Notes, func(n string) bool { return strings.Contains(n, "not connected") }) {
+		t.Errorf("notes %q", table.Notes)
+	}
+
+	// Without key: the first column; joined: the second source shows no row beyond the limit and is not asked.
+	asked = nil
+	spec, _ = Parse("```data\ncolumns: Device, Status\nsources:\n  - source: underdoc:x\n    columns: Name, crm:status\n  - source: underdoc:y\n    columns: Name, crm:status\n```")
+	table = BuildWith(spec, read, fields, 4)
+	if strings.Join(asked, " ") != "crm.status(sw1,r1,sw2,sw3)" || len(table.Rows) != 4 || table.Rows[3][1] != "status-sw3" {
+		t.Errorf("joined: asked %q, rows %q", asked, table.Rows)
+	}
+
+	// A key column the file does not have.
+	spec, _ = Parse("```data\nsource: underdoc:x\nkey: Inventory\ncolumns: Name, crm:status\n```")
+	if table := BuildWith(spec, read, fields, 0); !slices.Contains(table.Notes, `devices.csv has no column "Inventory" for the keys of the outside system.`) {
+		t.Errorf("notes %q", table.Notes)
+	}
+	// Not connected: the note of before, and nothing asked.
+	asked = nil
+	if table := BuildWith(spec, read, nil, 0); len(asked) != 0 || !slices.ContainsFunc(table.Notes, func(n string) bool { return strings.Contains(n, "not connected yet") }) {
+		t.Errorf("without fields: %q", table.Notes)
+	}
+}
