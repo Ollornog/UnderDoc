@@ -102,3 +102,20 @@ adds them, inside the border, as they hold what people wrote, at most 20 rows or
 rows of a data table read so count as read for the next write (T-38).
 
 An import drops the automatic sections a wiki wrote into its pages, and an export never writes them (T-28).
+
+## Finding the way (T-29)
+
+The workspace is the base: the tree of collections, folders and pages in the second and third column, and the document
+in its window. Around it:
+
+- **The path** above the title links each place above a page, from its collection down; a click opens that place.
+- **A folder or collection shows its overview on top**: the page of the kind `overview` inside it, read only, with its
+  description and a link to open it, then what lies inside. Without one, it says that a page of the kind overview would
+  show there (the check of a folder with two pages and none warns, `OVERVIEW`, [page-kinds.md](page-kinds.md)).
+- **The description** of a page shows below its title as its summary; front matter and IDs stay out of the page (the
+  source view shows the file as it is).
+- **The contents** beside a page (*Contents: side* in its settings) indent sub sections and mark the section the reader
+  is in: the last whose heading passed a line a little below the top of the window, as C22's table of contents does; the
+  menu of sections marks it too.
+- **Used in:** a page lists where it is embedded and who links to it in its automatic sections; a file lists below its
+  versions the pages that embed its tables, link to it or read it as a data table, among those the reader reads.

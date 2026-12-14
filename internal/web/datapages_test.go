@@ -193,3 +193,42 @@ func TestAnExportReplacesTheFileInPlace(t *testing.T) {
 		}
 	}
 }
+
+// TestNavigationData (T-29): the tree names the kind of a page, so a folder finds its overview, and a file names the
+// pages that link to it or read it as a data table, among those the viewer reads.
+func TestNavigationData(t *testing.T) {
+	s := withSheets(t)
+	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
+	folder := decode[apiNode](t, s.send(http.MethodPost, "/api/folders", `{"title":"Projekte","parent":"`+team.ID+`"}`, sameSite))
+	overview := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Alle","parent":"`+folder.ID+`","kind":"overview"}`, sameSite))
+	var kind string
+	for _, c := range decode[apiState](t, s.get("/api/state")).Collections {
+		if c.ID != team.ID {
+			continue
+		}
+		for _, f := range c.Kids {
+			for _, p := range f.Kids {
+				if p.ID == overview.ID {
+					kind = p.PageKind
+				}
+			}
+		}
+	}
+	if kind != "overview" {
+		t.Errorf("the tree names the kind of the overview: %q", kind)
+	}
+	files := s.root(nil, "tenant")
+	csv := decode[finished](t, s.put(nil, `"parent":"`+files.ID+`"`, "liste.csv", []byte("A\n1\n"), 1<<16)).ID
+	dataPage(t, s, team.ID, "Liste", "```data\nsource: underdoc:"+csv+"\n```")
+	dataPage(t, s, team.ID, "Verweis", "Die [Liste](/o/"+csv+").")
+	notes := decode[apiState](t, s.get("/api/state")).Collections[0]
+	dataPage(t, s, notes.ID, "Privat", "Meine [Liste](/o/"+csv+").")
+	got := decode[apiFile](t, s.get("/api/files/"+csv)).UsedIn
+	if fmt.Sprint(got) != "[Liste (link) Privat (link) Verweis (link)]" {
+		t.Errorf("anna's pages that use the file: %v", got)
+	}
+	s.send(http.MethodGet, "/api/state", "", plain)
+	if got := decode[apiFile](t, s.getWith("/api/files/"+csv, merged(plain))).UsedIn; fmt.Sprint(got) != "[Liste (link) Verweis (link)]" {
+		t.Errorf("bob's: %v", got)
+	}
+}

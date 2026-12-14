@@ -93,7 +93,7 @@ type apiFile struct {
 	PDF     string `json:"pdf,omitempty"`
 	// Sheets is where the tables of a spreadsheet are listed (ADR-31), for a type internal/sheet reads.
 	Sheets string `json:"sheets,omitempty"`
-	// UsedIn names the pages that embed tables of the file, among those the viewer sees (M-3).
+	// UsedIn names the pages that embed tables of the file (M-3) or link to it (T-29), among those the viewer sees.
 	UsedIn  []string         `json:"usedIn,omitempty"`
 	History []apiFileVersion `json:"history"`
 }
@@ -302,6 +302,14 @@ func (h *handler) apiFile(w http.ResponseWriter, r *http.Request) {
 		where := u.Title + " (table #" + u.TargetBlock + ")"
 		if !slices.Contains(out.UsedIn, where) {
 			out.UsedIn = append(out.UsedIn, where)
+		}
+	}
+	// The pages that link to the file or read it as a data table (T-29, T-30), among those the viewer sees.
+	if links, err := h.options.DB.LinksHere(ctx, f.ID, user.ID); err == nil {
+		for _, p := range links {
+			if where := p.Title + " (link)"; !slices.Contains(out.UsedIn, where) {
+				out.UsedIn = append(out.UsedIn, where)
+			}
 		}
 	}
 	if h.options.Share != nil {

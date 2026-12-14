@@ -46,4 +46,9 @@ func TestDataPageAndAutomaticSections(t *testing.T) {
 	b.shot("data-page")
 	b.clickOn(`article.typeset [data-auto="links"] a`, 1)
 	b.ready("Fall 7")
+	// The file names the page that reads it as a data table (T-29).
+	b.open(base + "/o/" + file)
+	if !b.waitFor(`document.querySelector('[data-file-used]')?.textContent.includes('Geräte')`) {
+		t.Errorf("the file does not name the page that uses it: %s", b.eval(`document.querySelector('[data-file-used]')?.outerHTML`))
+	}
 }
