@@ -7,8 +7,9 @@
 //
 //	go test -tags browser ./internal/browsertest/
 //
-// BROWSER_SHOTS=<folder> also saves a picture of every page. A failed test logs a trail (address, text and markup of the
-// workspace, console errors, requests on their way); BROWSER_FAILURES=<folder> adds a picture of the page at that moment.
+// BROWSER_SHOTS=<folder> also saves a picture of every page. A failed test logs a trail (both sides of every request that
+// failed, took long or is open: what Chrome reported and what the server did, netlog_test.go; then address, text and markup
+// of the workspace, console errors, requests on their way); BROWSER_FAILURES=<folder> adds a picture of the page.
 package browsertest
 
 import (
@@ -78,6 +79,10 @@ type browser struct {
 	stderr  *tail
 	// marked is the last probe: the workspace redraws its lists and drops the mark, so it is put back when it is asked for.
 	marked struct{ selector, text string }
+	// started is when Chrome was started; net and served keep both sides of every request for the trail (netlog_test.go).
+	started time.Time
+	net     netLog
+	served  *servedLog
 }
 
 // tail keeps the last bytes written to it.
@@ -131,7 +136,8 @@ func start(t *testing.T) *browser {
 	exited := make(chan struct{})
 	_ = toChrome.Close()
 	_ = chromeWrites.Close()
-	b := &browser{t: t, out: weWrite, waiting: map[int]chan message{}, events: make(chan message, 4096), exited: exited, stderr: stderr}
+	b := &browser{t: t, out: weWrite, waiting: map[int]chan message{}, events: make(chan message, 4096), exited: exited, stderr: stderr,
+		started: time.Now()}
 	go func() {
 		b.exitErr = cmd.Wait()
 		close(exited)
@@ -158,6 +164,7 @@ func start(t *testing.T) *browser {
 				}
 				continue
 			}
+			b.net.note(m)
 			select {
 			case b.events <- m:
 			default:
@@ -199,6 +206,7 @@ func (b *browser) request(method string, params, result any, patience time.Durat
 		m.SessionID = ""
 	}
 	encoded, _ := json.Marshal(m)
+	sent := time.Now()
 	if _, err := b.out.Write(append(encoded, 0)); err != nil {
 		return fmt.Errorf("%s: %v; %s", method, err, b.why())
 	}
@@ -213,7 +221,7 @@ func (b *browser) request(method string, params, result any, patience time.Durat
 			}
 		}
 	case <-time.After(patience):
-		return fmt.Errorf("%s: no answer; %s", method, b.why())
+		return fmt.Errorf("%s: no answer within %v (sent %s); %s", method, patience, at(sent, b.started), b.why())
 	}
 	return nil
 }
@@ -232,6 +240,11 @@ const trailScript = `(() => { const keep = (line) => { const t = window.trail ||
 func (b *browser) trail() {
 	if !b.t.Failed() {
 		return
+	}
+	// Both sides of the requests first: they need no answer from the page, which may be the one that hangs.
+	b.t.Logf("trail of the requests (%s now):\n%s", at(time.Now(), b.started), b.net.report(b.started))
+	if b.served != nil {
+		b.t.Logf("trail of the server:\n%s", b.served.report(b.started))
 	}
 	var result struct {
 		Result struct{ Value string }
@@ -483,10 +496,12 @@ func setupWith(t *testing.T, options web.Options, extra map[string]string) (*bro
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(handler)
+	served := &servedLog{}
+	server := httptest.NewServer(served.wrap(handler))
 	t.Cleanup(server.Close)
 
 	b := start(t)
+	b.served = served
 	var target struct{ TargetID string }
 	b.call("Target.createTarget", map[string]any{"url": "about:blank"}, &target)
 	var session struct{ SessionID string }
