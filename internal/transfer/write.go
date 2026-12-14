@@ -7,6 +7,7 @@ package transfer
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"github.com/Ollornog/UnderDoc/internal/markdown"
 	"path"
@@ -25,16 +26,24 @@ const MetaFile = ".underdoc.yaml"
 // PrivateDir is the directory at the root of a full export that holds the private notes, one directory per login.
 const PrivateDir = "private"
 
+// SourcesFile lies at the root of each collection of a full export and holds where its objects came from (T-56): the
+// records of import_sources by the ID of their object, as the database keeps them, so a wiki comes back as it was
+// after a backup. It starts with a dot, so the folder source and most file browsers leave it out.
+const SourcesFile = ".underdoc-sources.json"
+
 // Format is the version of the layout, written at the root of an export.
 const Format = 1
 
 // Put writes one file at a slash-separated path. Directories come with their files.
 type Put func(name string, data []byte) error
 
-// Tree is what an export writes: shared collections, and private ones with the login of their account.
+// Tree is what an export writes: shared collections, and private ones with the login of their account. Sources says
+// that the records of where objects came from go along (SourcesFile): for a full export on the server, never for the
+// zip of the web, as they hold what the viewer may not see (the people of a wiki, its kept files).
 type Tree struct {
 	Shared  []*db.Node
 	Private []db.Owned
+	Sources bool
 }
 
 type dirMeta struct {
@@ -151,6 +160,11 @@ func Write(t Tree, put Put) ([]string, error) {
 			return nil, err
 		}
 		root.Order = append(root.Order, e)
+		if t.Sources {
+			if err := w.sources(e.Name, n); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if err := w.meta("", root); err != nil {
 		return nil, err
@@ -174,11 +188,42 @@ func Write(t Tree, put Put) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
+		for i, n := range byLogin[login] {
+			if t.Sources {
+				if err := w.sources(path.Join(dir, order[i].Name), n); err != nil {
+					return nil, err
+				}
+			}
+		}
 		if err := w.meta(dir, dirMeta{Order: order}); err != nil {
 			return nil, err
 		}
 	}
 	return w.warnings, nil
+}
+
+// sources writes the SourcesFile of a collection: the record of every object in it that has one, by its ID; nothing where
+// none has.
+func (w *writer) sources(dir string, top *db.Node) error {
+	records := map[string]json.RawMessage{}
+	var walk func(n *db.Node)
+	walk = func(n *db.Node) {
+		if len(n.Source) > 0 && json.Valid(n.Source) {
+			records[n.ID] = n.Source
+		}
+		for _, k := range n.Kids {
+			walk(k)
+		}
+	}
+	walk(top)
+	if len(records) == 0 {
+		return nil
+	}
+	data, err := json.Marshal(records)
+	if err != nil {
+		return err
+	}
+	return w.put(path.Join(dir, SourcesFile), data)
 }
 
 func (w *writer) meta(dir string, m dirMeta) error {

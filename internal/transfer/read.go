@@ -5,9 +5,12 @@ package transfer
 import (
 	"bytes"
 	"cmp"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/url"
 	"path"
 	"regexp"
@@ -372,8 +375,62 @@ func Read(fsys fs.FS) (*db.Node, []string, error) {
 		return nil, nil, err
 	}
 	root.Kind = db.KindCollection
+	if err := r.sources(root); err != nil {
+		return nil, nil, err
+	}
 	r.relink()
 	return root, r.warnings, nil
+}
+
+// maxSources bounds the SourcesFile of a collection.
+const maxSources = 256 << 20
+
+// sources gives the objects read the records of where they came from that the SourcesFile of the collection holds (T-56),
+// by the ID they were written with; a record that is no JSON, too large or of no object read is named and left out.
+func (r *reader) sources(root *db.Node) error {
+	f, err := r.fsys.Open(SourcesFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f, maxSources+1))
+	if err != nil {
+		return err
+	}
+	if len(data) > maxSources {
+		r.warn(SourcesFile, fmt.Sprintf("larger than %d MiB, where the objects came from was left out", maxSources>>20))
+		return nil
+	}
+	var records map[string]json.RawMessage
+	if err := json.Unmarshal(data, &records); err != nil {
+		r.warn(SourcesFile, "not valid JSON, where the objects came from was left out")
+		return nil
+	}
+	byID := map[string]*db.Node{}
+	var walk func(n *db.Node)
+	walk = func(n *db.Node) {
+		if n.ID != "" {
+			byID[n.ID] = n
+		}
+		for _, k := range n.Kids {
+			walk(k)
+		}
+	}
+	walk(root)
+	for _, id := range slices.Sorted(maps.Keys(records)) {
+		record := records[id]
+		switch n := byID[id]; {
+		case n == nil:
+			r.warn(SourcesFile, fmt.Sprintf("%s is no object of the collection, where it came from was left out", id))
+		case len(record) > db.MaxSource || string(record) == "null":
+			r.warn(SourcesFile, fmt.Sprintf("%s: the record of where it came from is empty or larger than %d MiB, it was left out", id, db.MaxSource>>20))
+		default:
+			n.Source = []byte(record)
+		}
+	}
+	return nil
 }
 
 var (

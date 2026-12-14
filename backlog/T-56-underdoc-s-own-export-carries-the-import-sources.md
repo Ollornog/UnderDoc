@@ -1,7 +1,7 @@
 ---
 type: Task
 title: UnderDoc's own export carries the import sources
-status: offen
+status: erledigt
 sprint: S2
 id: T-56
 milestone: M-31

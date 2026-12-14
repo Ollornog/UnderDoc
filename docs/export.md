@@ -22,6 +22,7 @@ backup/
   .underdoc.yaml                format, and the order of the collections at the top
   Team/                         a collection
     .underdoc.yaml              id, kind, title, description, access, and the order of what lies in it
+    .underdoc-sources.json      where its objects came from, only where an import kept it (T-56)
     Network plan.md             a page
     Network plan/               the children of that page, beside it under the same name
       .underdoc.yaml            only the order
@@ -220,8 +221,11 @@ underdoc export --wiki ./out                                      # every space 
   children gets a directory of its name for them.
 - **The import checks itself:** it writes every page back as the export would and names each that would not come back
   byte for byte. Mixed line ends are named too; they come back as LF.
-- What a page came from is kept in the table `import_sources` with its object. The export of UnderDoc's own format above
-  does not carry it yet, so a wiki that went through such a backup comes back in UnderDoc's own form.
+- What a page came from is kept in the table `import_sources` with its object. The export of UnderDoc's own format
+  carries it (T-56): each collection gets a file `.underdoc-sources.json` with the record of every object in it by its
+  ID, `.underdoc-files.yaml` has `source:` per file and `space:` per root, so a wiki that went through a backup and a
+  restore (the collections in the order of the root `.underdoc.yaml`, each for its owner, then the files) comes back out
+  byte for byte. The zip of the web never holds these records: they name the people of a wiki and keep its files.
 - The export writes the rights back into `underdoc-rights.yaml` ([below](#the-rights-on-the-way-out)).
 
 ### The file store of a wiki

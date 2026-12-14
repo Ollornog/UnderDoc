@@ -5,6 +5,7 @@ package transfer
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -53,9 +54,15 @@ type fileNode struct {
 	Path        string        `yaml:"path,omitempty"`
 	Versions    []versionMeta `yaml:"versions,omitempty"`
 	Tables      []tableMeta   `yaml:"tables,omitempty"`
-	// Rights are the entries beyond the role of the tenant (T-15).
-	Rights []rightsEntry `yaml:"rights,omitempty"`
-	Kids   []fileNode    `yaml:"kids,omitempty"`
+	// Rights are the entries beyond the role of the tenant (T-15); Inherit is false where the object breaks the
+	// inheritance of roles.
+	Rights  []rightsEntry `yaml:"rights,omitempty"`
+	Inherit *bool         `yaml:"inherit,omitempty"`
+	// Space is, on a root, the collection of the documents whose files it is ("files of this space").
+	Space string `yaml:"space,omitempty"`
+	// Source is where the object came from (T-28, T-56), the record of import_sources as the database keeps it.
+	Source string     `yaml:"source,omitempty"`
+	Kids   []fileNode `yaml:"kids,omitempty"`
 }
 
 // tableMeta is a table of a spreadsheet with its ID (ADR-31); where it was last found is looked for anew after import.
@@ -115,7 +122,8 @@ func WriteFiles(dir *os.Root, roots []*db.FileNode, attachments []db.AttachmentR
 	var walk func(n *db.FileNode, at string, names *namer) (fileNode, error)
 	walk = func(n *db.FileNode, at string, names *namer) (fileNode, error) {
 		out := fileNode{ID: n.ID, Kind: n.Kind, Title: n.Title, Description: n.Description, Owner: n.OwnerLogin, Access: n.Access, Private: n.Private,
-			Tags: n.Tags, Role: n.Role, Login: n.Login, Writers: n.Writers, Rights: rightsOut(n.Entries)}
+			Tags: n.Tags, Role: n.Role, Login: n.Login, Writers: n.Writers, Rights: rightsOut(n.Entries), Inherit: inheritOf(n.Object),
+			Space: n.Space, Source: string(n.Source)}
 		if n.Role != "" && n.Quota >= 0 {
 			quota := n.Quota
 			out.Quota = &quota
@@ -255,6 +263,14 @@ func ReadFiles(dir *os.Root) (FilesToImport, error) {
 		var problems []string
 		if n.Entries, problems = rightsIn(f.Rights); len(problems) > 0 {
 			return nil, fmt.Errorf("%s: %s", f.ID, problems[0])
+		}
+		n.Breaks = f.Inherit != nil && !*f.Inherit
+		n.Space = f.Space
+		if f.Source != "" {
+			if len(f.Source) > db.MaxSource || !json.Valid([]byte(f.Source)) {
+				return nil, fmt.Errorf("%s: the record of where it came from is no JSON or larger than %d MiB", f.ID, db.MaxSource>>20)
+			}
+			n.Source = []byte(f.Source)
 		}
 		for i, v := range f.Versions {
 			if !store.ValidHash(v.SHA256) {

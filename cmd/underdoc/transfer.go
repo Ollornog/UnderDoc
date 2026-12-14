@@ -63,7 +63,8 @@ func export(ctx context.Context, dir string, stdout, stderr io.Writer) error {
 	}
 	defer func() { _ = root.Close() }()
 	files := 0
-	warnings, err := transfer.Write(transfer.Tree{Shared: shared, Private: private}, func(name string, data []byte) error {
+	// A backup keeps where objects came from, so a wiki comes back as it was after it (T-56).
+	warnings, err := transfer.Write(transfer.Tree{Shared: shared, Private: private, Sources: true}, func(name string, data []byte) error {
 		if parent := path.Dir(name); parent != "." {
 			if err := root.MkdirAll(parent, 0o755); err != nil {
 				return err
