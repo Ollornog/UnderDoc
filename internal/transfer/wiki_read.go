@@ -79,6 +79,8 @@ type wikiPage struct {
 	// text is the page as the wiki holds it after its automatic sections were left out: what the export must give back.
 	text  string
 	title string
+	// values are the values of its front matter.
+	values map[string]string
 }
 
 type wikiReader struct {
@@ -192,6 +194,10 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 	r.areas = areas
 	if len(r.areas) == 0 {
 		return out, errors.New("no space to import")
+	}
+	// The tables of the front matter, once the stores are read, so they find their files.
+	for _, p := range r.pages {
+		r.dataBlocks(p, p.values)
 	}
 	r.indexIDs()
 	for _, p := range r.pages {
@@ -411,7 +417,7 @@ func (r *wikiReader) page(a *wikiArea, full, rel string) (*db.Node, error) {
 		}
 	}
 	body = r.dropAuto(full, body)
-	p := &wikiPage{area: a, path: rel, node: n, src: src}
+	p := &wikiPage{area: a, path: rel, node: n, src: src, values: values}
 	p.text = src.Front + body
 	if t := values["title"]; t != "" && cleanTitle(t) == t {
 		src.FrontTitle, n.Title = true, t

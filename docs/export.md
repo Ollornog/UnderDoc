@@ -195,8 +195,16 @@ underdoc export --wiki ./out                                      # every space 
   `Tags: #a #b`, which gives its tags where UnderDoc can keep them as they are, the blank lines between the blocks, line ends
   (CRLF where all were), a byte order mark, and Latin-1 where the file was not UTF-8. `type` and `art` give the kind
   (`pagekind.FromTeamWiki`, [page-kinds.md](page-kinds.md)), `description` the description, `geprüft: <code> <date>`
-  marks every block checked. `id`, the fields of data pages, network plans, ideas and projects stay in the front matter
-  as they were: UnderDoc does not show them yet.
+  marks every block checked. `id`, network plans, ideas and projects stay in the front matter as they were: UnderDoc
+  does not show them yet.
+- **Tables** (`daten`, `daten2` to `daten9` with `_titel`, `_filter` and `_spalten`, `daten_zusammen` with
+  `daten_zusammen_titel`) become data blocks at the end of the page ([data-pages.md](data-pages.md)), one per table or
+  one for the tables joined, each value as written; a `datei:` before the name goes. A file of the store of the space is
+  named by its ID (`underdoc:<id>`), else it stays `file:<name>`, which shows as not found. The front matter keeps its
+  lines, and the export never writes those blocks into the text: unchanged, the front matter goes back as it came;
+  changed or deleted, its keys of tables are written anew from the blocks, each value as it is, a file by its name. A
+  data block made in UnderDoc, and one that now holds what the front matter cannot (such as `key` of an outside system,
+  T-31), stays a block in the text.
 - **Sections the wiki computes** (a heading of level 2 that ends on ` (automatisch)`, up to the next heading of level 1 or
   2) are left out on import, named in the warnings, and never written.
 - **Links and embeddings:** a relative link to a page, a link to a folder, a link with the name of a space in front and a
@@ -213,7 +221,7 @@ underdoc export --wiki ./out                                      # every space 
   byte for byte. Mixed line ends are named too; they come back as LF.
 - What a page came from is kept in the table `import_sources` with its object. The export of UnderDoc's own format above
   does not carry it yet, so a wiki that went through such a backup comes back in UnderDoc's own form.
-- Still to come (T-28): the data pages as blocks of UnderDoc. The export does not write the rights back yet.
+- The export does not write the rights back yet.
 
 ### The file store of a wiki
 

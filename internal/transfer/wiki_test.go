@@ -18,6 +18,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/Ollornog/UnderDoc/internal/datapage"
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/pagekind"
 	"github.com/Ollornog/UnderDoc/internal/tenant"
@@ -230,7 +231,12 @@ func repoCorpus() map[string]string {
 		"team/Wiki/leading.md": "\n\n# Leading\n\nText.\n",
 		"team/Wiki/empty.md":   "---\n---\n# Empty front\n",
 		"team/log.md":          "# Log\n\n## 2026-12-01\n\n- started\n",
-		"dept-xy/Wiki/plan.md": "---\ntype: Plan\n---\n# Plan of XY\n\nSee [notes](team:Wiki/notes.md) and [start](firma:start.md).\n",
+		// Two tables joined into one, values with | and & in the filter, columns with umlauts, spaces, fixed text and a
+		// field of a connector.
+		"team/Wiki/daten/joined.md": "---\ntype: Register\ndaten: datei:a.csv\ndaten_filter: Status=offen|Status=neu&!Erledigt\n" +
+			"daten_spalten: Name, Größe in cm\ndaten2: b.csv\ndaten2_spalten: Titel, \"fest\"\n" +
+			"daten_zusammen: Name, Größe\ndaten_zusammen_titel: Both lists\n---\n# Joined\n\nTwo lists in one.\n",
+		"dept-xy/Wiki/plan.md":                           "---\ntype: Plan\n---\n# Plan of XY\n\nSee [notes](team:Wiki/notes.md) and [start](firma:start.md).\n",
 		"dept-xy/Wiki/vorgänge/2026/wo-1-a-b/bericht.md": "---\ntype: Thema\n---\n# Report\n\nText.\n",
 	}
 }
@@ -257,7 +263,8 @@ func mapFS(files map[string]string) fstest.MapFS {
 func expectedWarning(w string) bool {
 	for _, want := range []string{"(automatisch)\" was left out", "link [[nothing here]] finds no page", "link to Wiki/none.md finds no page",
 		"20261130-090000a-manual.pdf: an archived version without its sidecar", "gone.pdf: an archived version of a file that is not there",
-		"dateien/unlisted.txt: a file the list of the store does not name", "dateien/missing.pdf: the list of the store names a file that is not there"} {
+		"dateien/unlisted.txt: a file the list of the store does not name", "dateien/missing.pdf: the list of the store names a file that is not there",
+		`the table of "other.csv" finds no file`, `the table of "b.csv" finds no file`, `the table of "a.csv" finds no file`} {
 		if strings.Contains(w, want) {
 			return true
 		}
@@ -461,6 +468,24 @@ func TestWikiAfterChanges(t *testing.T) {
 	if _, err := database.SetTags(ctx, lid.ID, anna.ID, []string{"neu"}); err != nil {
 		t.Fatal(err)
 	}
+	// A description changed in UnderDoc changes its line only, in double quotes where it needs them.
+	if _, err := database.SetDescription(ctx, printer.ID, anna.ID, "Now: in the hall"); err != nil {
+		t.Fatal(err)
+	}
+	// Tables changed in UnderDoc: a filter of the overview, the joined tables deleted, a new table on the log, which the
+	// wiki has no front matter for and keeps as a block.
+	tables := overview.Blocks[len(overview.Blocks)-2]
+	if _, err := database.EditBlock(ctx, overview.ID, tables.ID, anna.ID, strings.Replace(tables.Body, "filter: Typ=Laser|Typ~Ink&!Raum", "filter: Typ=Laser", 1)); err != nil {
+		t.Fatal(err)
+	}
+	joined := at["team/Wiki/daten/joined.md"]
+	if err := database.DeleteBlock(ctx, joined.ID, joined.Blocks[len(joined.Blocks)-1].ID, anna.ID); err != nil {
+		t.Fatal(err)
+	}
+	log := at["team/log.md"]
+	if _, err := database.AddBlock(ctx, log.ID, anna.ID, log.Blocks[len(log.Blocks)-1].ID, "```data\nsource: file:new.csv\n```"); err != nil {
+		t.Fatal(err)
+	}
 	made, err := database.CreatePage(ctx, anna, "New page", wiki)
 	if err != nil {
 		t.Fatal(err)
@@ -474,7 +499,8 @@ func TestWikiAfterChanges(t *testing.T) {
 	}
 	want := wikiExpected()
 	delete(want, "company/Wiki/geräte/drucker.md")
-	want["company/Wiki/drucker.md"] = strings.Replace(wikiCorpus()["company/Wiki/geräte/drucker.md"], "# Printer\n", "# Printer and copier\n", 1)
+	want["company/Wiki/drucker.md"] = strings.Replace(strings.Replace(wikiCorpus()["company/Wiki/geräte/drucker.md"], "# Printer\n", "# Printer and copier\n", 1),
+		"description: 'Quoted: single'\n", "description: \"Now: in the hall\"\n", 1)
 	// The links of the moved page were relative to where it lay; they follow it, the anchor stays.
 	want["company/Wiki/drucker.md"] = strings.Replace(want["company/Wiki/drucker.md"], "](übersicht.md#abc", "](geräte/übersicht.md#abc", 1)
 	want["company/.umzuege"] += "Wiki/geräte/drucker.md\tWiki/drucker.md\n"
@@ -484,6 +510,14 @@ func TestWikiAfterChanges(t *testing.T) {
 	want["team/Wiki/notes.md"] = strings.Replace(want["team/Wiki/notes.md"], "(firma:Wiki/geräte/drucker.md).\n\n", "(firma:Wiki/drucker.md).\n\nAdded.\n", 1)
 	want["company/Wiki/new-page.md"] = "# New page\n\nSee [devices](geräte/übersicht.md) and [the team](team:Wiki/notes.md).\n"
 	want["store:company/meta.json"] = storeMetaText(",\n  \"tags\": [\n   \"neu\"\n  ]")
+	// The changed table writes the keys of the tables anew at the end of the front matter, the file of the store by its
+	// name; the deleted one takes them out; the new one stays a block.
+	want["company/Wiki/geräte/übersicht.md"] = strings.Replace(strings.Replace(want["company/Wiki/geräte/übersicht.md"],
+		"daten: datei:list.csv\r\ndaten_titel: All devices\r\ndaten_filter: Typ=Laser|Typ~Ink&!Raum\r\ndaten_spalten: Name, Größe in cm, Raum\r\ndaten2: other.csv\r\ndaten2_spalten: \"fixed\", src:field\r\n---",
+		"---", 1), "plus: 3\r\n---", "plus: 3\r\ndaten: list.csv\r\ndaten_titel: All devices\r\ndaten_filter: Typ=Laser\r\ndaten_spalten: Name, Größe in cm, Raum\r\n"+
+		"daten2: other.csv\r\ndaten2_spalten: \"fixed\", src:field\r\n---", 1)
+	want["team/Wiki/daten/joined.md"] = "---\ntype: Register\n---\n# Joined\n\nTwo lists in one.\n"
+	want["team/log.md"] += "\n```data\nsource: file:new.csv\n```\n"
 	compareFiles(t, got, want)
 }
 
@@ -711,6 +745,28 @@ func TestWikiInUnderDoc(t *testing.T) {
 			t.Errorf("bob reads %s of the store: %v %v", f.Title, got, err)
 		}
 	}
+	// The tables of the front matter are data blocks at the end of the page (T-30): the file of the store by its ID, one
+	// not found by its name; the values as written; a join is one block.
+	list := stored["list.csv"]
+	if list == nil {
+		t.Fatal("no list.csv in the store")
+	}
+	wantData := "```data\nsource: underdoc:" + list.ID + "\ntitle: All devices\nfilter: Typ=Laser|Typ~Ink&!Raum\ncolumns: Name, Größe in cm, Raum\n```\n" +
+		"```data\nsource: file:other.csv\ncolumns: \"fixed\", src:field\n```\n"
+	if got := text(overview); !strings.HasSuffix(got, wantData) {
+		t.Errorf("the tables of the overview:\n%s\nwant it to end with\n%s", got, wantData)
+	}
+	joined := pages["Wiki/daten/joined.md"]
+	wantJoined := "```data\ntitle: Both lists\ncolumns: Name, Größe\nsources:\n  - source: file:a.csv\n    filter: Status=offen|Status=neu&!Erledigt\n" +
+		"    columns: Name, Größe in cm\n  - source: file:b.csv\n    columns: Titel, \"fest\"\n```\n"
+	if joined == nil || !strings.HasSuffix(text(joined), wantJoined) {
+		t.Errorf("the joined tables:\n%s", text(joined))
+	}
+	for _, b := range overview.Blocks[len(overview.Blocks)-2:] {
+		if spec, err := datapage.Parse(b.Body); err != nil || spec.Get(datapage.KeySource) == "" {
+			t.Errorf("block %s is no data table: %v", b.ID, err)
+		}
+	}
 	// Across spaces: the team links the printer of the company.
 	if notes := pages["Wiki/notes.md"]; notes == nil || !strings.Contains(text(notes), "[the printer](/o/"+printer.ID+")") {
 		t.Errorf("the notes of the team do not link the printer")
@@ -820,5 +876,28 @@ func TestWikiStoreNewVersion(t *testing.T) {
 		if got[name] != text {
 			t.Errorf("%s = %q, want %q (all: %v)", name, got[name], text, slices.Sorted(maps.Keys(got)))
 		}
+	}
+}
+
+// TestWikiDataKept: a table changed in UnderDoc to hold what the front matter of the wiki cannot (the key of an outside
+// system, T-31) stays a block in the text, and its keys leave the front matter; an unchanged one goes back as it came.
+func TestWikiDataKept(t *testing.T) {
+	spec := "```data\nsource: file:a.csv\n```"
+	src := &pageSource{Front: "---\ndaten: a.csv\nowner: AB\n---\n", Data: []dataSource{{ID: "b2", Markdown: spec}},
+		Blocks: map[string]blockSource{"b1": {Gap: 1, Next: ""}}}
+	self := &wikiTarget{ID: "p", Path: "x.md"}
+	render := func(blocks ...db.Block) string {
+		return string((&renderer{index: newWikiIndex()}).page(&db.Node{Object: db.Object{Title: "x"}, Blocks: blocks}, src, self, "x"))
+	}
+	text := db.Block{ID: "b1", Body: "Text"}
+	if got := render(text, db.Block{ID: "b2", Body: spec}); got != src.Front+"Text\n" {
+		t.Errorf("unchanged:\n%q", got)
+	}
+	withKey := "```data\nsource: file:a.csv\nkey: Nr\ncolumns: Nr, erp:name\n```"
+	if got, want := render(text, db.Block{ID: "b2", Body: withKey}), "---\nowner: AB\n---\nText\n\n"+withKey+"\n"; got != want {
+		t.Errorf("with a key:\n%q\nwant\n%q", got, want)
+	}
+	if got, want := render(text, db.Block{ID: "b2", Body: "```data\nsource: file:b.csv\n```"}), "---\nowner: AB\ndaten: b.csv\n---\nText\n"; got != want {
+		t.Errorf("changed:\n%q\nwant\n%q", got, want)
 	}
 }
