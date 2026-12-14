@@ -3,7 +3,7 @@
 UnderDoc reaches outside systems, such as a CRM, a ticket system or a mailbox, as **sources** (module **Sources**,
 [T-31](../backlog/T-31-connectors-to-outside-systems-through-an-extension.md), [ADR-34](../backlog/ADR-34-underdoc-as-an-mcp-server-for-its-documents-and-ot.md)).
 Searching and reading go one way for every source, with one check of rights; a kind of connector may bring actions that
-change something in its system. Agents use the same through MCP ([mcp.md](mcp.md)).
+change something in its system, and the columns `<system>:<field>` of data pages read its fields ([data-pages.md](data-pages.md)). Agents use the same through MCP ([mcp.md](mcp.md)).
 
 The module is off by default; whoever runs the instance allows it (`UNDERDOC_MODULES=…,sources`) and the administrators
 of a tenant switch it on ([modules.md](modules.md)). Switched off, it leaves no route and no tool, and the sources set up

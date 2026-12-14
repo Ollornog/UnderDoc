@@ -13,6 +13,7 @@ import (
 
 	"github.com/Ollornog/UnderDoc/internal/account"
 	"github.com/Ollornog/UnderDoc/internal/connector"
+	"github.com/Ollornog/UnderDoc/internal/datapage"
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/module"
 	"github.com/Ollornog/UnderDoc/internal/vault"
@@ -376,4 +377,31 @@ func (h *handler) apiSourceAct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"text": out})
+}
+
+// sourceFields gives a data page (T-30) the fields of outside systems for the reader of a request (datapage.Fields), or
+// nil where the module Sources is off, so the table says that the system is not connected. A system that is not there
+// and one the reader may not use answer the same sentence.
+func (h *handler) sourceFields(r *http.Request) datapage.Fields {
+	if h.options.DB == nil || !h.options.Vault.Ready() || !h.moduleOn(r.Context(), module.Sources) {
+		return nil
+	}
+	var person *connector.Person
+	return func(system, field string, keys []string) ([]string, error) {
+		if person == nil {
+			p, err := h.sourcePerson(r)
+			if err != nil {
+				return nil, errors.New(system + ": cannot be read now")
+			}
+			person = &p
+		}
+		values, err := h.sources(r).Field(r.Context(), *person, system, field, keys)
+		switch {
+		case errors.Is(err, connector.ErrNoSource):
+			return nil, errors.New(system + " is no source you may use, so " + system + ":" + field + " stays empty.")
+		case errors.Is(err, connector.ErrNoCredential):
+			return nil, errors.New(system + ": " + err.Error())
+		}
+		return values, err
+	}
 }
