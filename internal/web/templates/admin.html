@@ -18,6 +18,7 @@
           {{end}}
           <button class="btn" type="submit">Save</button>
         </form>
+        {{range .Modules}}{{if and (eq .ID "search-learning") .On}}<p class="text-sm"><a class="underline" href="/admin/search" data-learned-link>What search learned</a></p>{{end}}{{end}}
         <p class="text-sm"><a class="underline" href="/profile">Back to the workspace</a></p>
       </section>
     </div>
@@ -173,4 +174,69 @@
      label as well, never in the colour alone. */}}
 {{define "meter" -}}
 {{with .M}}<progress class="progress mt-1" value="{{.Value}}" max="{{.Max}}"{{if .Variant}} data-variant="{{.Variant}}"{{end}} aria-label="{{$.Label}}{{if eq .Variant "destructive"}}: full{{else if eq .Variant "warning"}}: nearly full{{end}}" data-test="meter"></progress>{{if eq .Variant "destructive"}}<span class="block text-xs">✗ full</span>{{else if eq .Variant "warning"}}<span class="block text-xs">⚠ nearly full</span>{{end}}{{end}}
+{{- end}}
+
+{{define "admin-search" -}}
+{{template "auth-head" .}}
+<body>
+  <main class="grid min-h-svh place-items-center p-4">
+    <div class="card w-full max-w-3xl">
+      <header>
+        <h1 class="card-title">What search learned in {{.Tenant}}</h1>
+        <p class="card-description">Learned only from what at least {{.People}} different people searched, without names. A
+          learned synonym is in effect at once, as learned, not checked; confirm or discard it here. A suggestion only ever
+          shows to someone it finds something for.</p>
+      </header>
+      <section class="grid gap-6">
+        {{template "auth-alerts" .}}
+        <div class="grid gap-2" data-learned="synonym">
+          <h2 class="font-semibold">Synonyms</h2>
+          <p class="text-sm text-muted-foreground">Someone searched the first, found nothing to open, and right after
+            searched the second and opened a hit. Searching the first now searches the second too.</p>
+          {{if .Synonyms}}{{template "learned-table" .Synonyms}}{{else}}<p class="text-sm">Nothing learned yet.</p>{{end}}
+        </div>
+        <div class="grid gap-2" data-learned="related">
+          <h2 class="font-semibold">Searched together</h2>
+          <p class="text-sm text-muted-foreground">Searched in one session; offered as "Others also searched".</p>
+          {{if .Related}}{{template "learned-table" .Related}}{{else}}<p class="text-sm">Nothing learned yet.</p>{{end}}
+        </div>
+        <div class="grid gap-2" data-learned="nohits">
+          <h2 class="font-semibold">Searches without hits</h2>
+          <p class="text-sm text-muted-foreground">Missing documentation, or a missing synonym.</p>
+          {{if .NoHits}}{{template "learned-table" .NoHits}}{{else}}<p class="text-sm">Nothing learned yet.</p>{{end}}
+        </div>
+        <form method="post" action="/admin/search">
+          <input type="hidden" name="action" value="forget">
+          <button class="btn" data-variant="destructive" type="submit">Forget everything search learned</button>
+        </form>
+        <p class="text-sm">Search learning is a module: <a class="underline" href="/admin/modules">switch it off</a>, and
+          nothing more is learned or offered. <a class="underline" href="/profile">Back to the workspace</a></p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
+{{- end}}
+
+{{define "learned-table" -}}
+<table class="table">
+  <thead><tr><th>Search</th><th>State</th><th class="text-right">Times</th><th></th></tr></thead>
+  <tbody>
+    {{range .}}
+    <tr>
+      <td>{{.A}}{{if .B}} → {{.B}}{{end}}</td>
+      <td>{{if eq .State "learned"}}learned, not checked{{else}}{{.State}}{{end}}</td>
+      <td class="text-right">{{.Times}}</td>
+      <td>
+        <form class="flex gap-1" method="post" action="/admin/search">
+          <input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="a" value="{{.A}}"><input type="hidden" name="b" value="{{.B}}">
+          {{if ne .State "confirmed"}}<button class="btn" data-variant="outline" data-size="sm" name="action" value="confirm">Confirm</button>{{end}}
+          {{if ne .State "discarded"}}<button class="btn" data-variant="outline" data-size="sm" name="action" value="discard">Discard</button>{{end}}
+          <button class="btn" data-variant="ghost" data-size="sm" name="action" value="delete">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {{end}}
+  </tbody>
+</table>
 {{- end}}

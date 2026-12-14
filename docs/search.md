@@ -127,6 +127,50 @@ errors. **Similar meaning** comes with AI (M-13) as a hybrid search of the same 
   they come from the hits checked once more in the database, since the index could count what such a reader may not
   find (B-4). That check is one query for all hits.
 
+## Learning from use
+
+The module **Search learning** (`search-learning`, [modules.md](modules.md), T-25) lets the search get better by itself.
+It is **off by default**: search logs are personal data, and where people work, logging what they search needs the say of
+a works council or a notice first. Whoever runs the instance allows it with `UNDERDOC_MODULES`, the administrator of a
+tenant switches it on, and each person can hide it for themselves, which also keeps their own searches out.
+
+What it learns:
+
+- **Synonyms from reformulations.** Someone searches "Kasse", opens nothing, and within three minutes searches "Kassa"
+  and opens a hit: the pair is a proposed synonym. Once three different people did the same, searching "Kasse" also
+  searches "Kassa", at once and with the note "learned, not checked". It also holds for a word of a longer query
+  ("Kasse öffnen" also searches "Kassa öffnen"); at most two synonyms per search, their hits after the query's own.
+  Typing on ("Druck", "Drucker") or adding a word is not a reformulation. The strategy exact words uses none.
+- **Searched together.** Queries one person made within ten minutes are related once three people did the same; the
+  results page offers them as "Others also searched".
+- **Searches without hits** form a list for the administrators: missing documentation, or a missing synonym.
+- **Codes stay exact** (ADR-24): a query with a code never becomes a synonym, gets one, or is related.
+
+Rights come first, so nothing learned is an oracle:
+
+- A synonym is searched with the readers and filters of the person searching, and its hits are checked once more in the
+  database like every hit. The answer names a synonym (`also` of `/api/search`) only when one of its hits is shown.
+- A related search is offered (`/api/search/related`) only when searching it finds something the person may read.
+- Only what several people did is learned, and nothing seen by fewer than three is shown to anyone, administrators
+  included.
+
+Privacy:
+
+- The browser reports a search once it stood for two seconds, and that a hit of it was opened; **never which hit**
+  (`POST /api/search/seen`). Agents and service accounts are never learned from.
+- A search is kept without a name, under a keyed hash of the account whose key belongs to the tenant, for **15
+  minutes**; then it is deleted. The key lives 90 days; with it go every hash and everything seen but not learned. Once
+  something is learned, the hashes of who did it are deleted at once: what is learned holds no person.
+- Deleting what has expired runs every five minutes, whether the module is on or not.
+- Everything stays in the tenant (row-level security as every table of a tenant).
+
+Administrators review it under **Profile › Modules › Switch modules › What search learned** (`/admin/search`): confirm or discard a
+synonym (a discarded one is not learned again), delete an entry (it can be learned again), or forget everything with all
+searches kept. The page shows what was learned and how often, never who.
+
+Not yet: proposals of an AI model for searches without hits (M-13), and an agent adding spellings and abbreviations as
+search terms when it writes a page (ADR-33, ADR-34).
+
 ## Tests
 
 The search is tested against real engines in throwaway containers, started by `scripts/search-engines.sh` with names and

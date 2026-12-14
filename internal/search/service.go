@@ -31,6 +31,9 @@ type Request struct {
 	// Exact finds the words only as written and in this order, without typing errors (the strategy "exact words" of
 	// ADR-16).
 	Exact bool
+	// Also are other queries searched after this one, the learned synonyms of it (T-25, search.Also): their hits come
+	// after its own, each with Via set, through the same readers and filters.
+	Also []string
 }
 
 // Hit is one result: an object and the section in it where the match is.
@@ -50,6 +53,8 @@ type Hit struct {
 	Snippet        []Fragment
 	// Code is true when the hit came through a code of the query.
 	Code bool
+	// Via is the learned synonym (Request.Also) that found the hit, empty when the query itself did.
+	Via string
 }
 
 // Result is the answer to a request.
@@ -274,6 +279,29 @@ func (s *Service) searchEngine(ctx context.Context, tenantID string, r Request, 
 			f.Snippet = Snippet(f.Doc.Body, nil, words)
 		}
 		add(f, false)
+	}
+	// The learned synonyms: what they find that the query did not, after it, counted in the filters as the code tiers are.
+	for _, alt := range r.Also {
+		if len(result.Hits) >= limit {
+			break
+		}
+		answer, err := s.engine.Search(ctx, tenantID, Query{Text: alt, Readers: readers, Agent: r.Agent, Filters: r.Filters,
+			Limit: limit, OnePerObject: true, Phrase: r.Exact})
+		if err != nil {
+			return Result{}, err
+		}
+		altWords := Parse(alt).Words
+		for _, f := range answer.Found {
+			if seen[f.Doc.Object] || len(result.Hits) >= limit {
+				continue
+			}
+			if len(f.Snippet) == 0 {
+				f.Snippet = Snippet(f.Doc.Body, nil, altWords)
+			}
+			count(result.Facets, f.Doc)
+			add(f, false)
+			result.Hits[len(result.Hits)-1].Via = alt
+		}
 	}
 	return result, nil
 }

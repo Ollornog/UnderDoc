@@ -28,6 +28,8 @@ type apiSearchResult struct {
 	Notice string                `json:"notice,omitempty"`
 	Hits   []apiHit              `json:"hits"`
 	Facets map[string][]apiFacet `json:"facets"`
+	// Also are the learned synonyms the search also searched and that found something shown (T-25).
+	Also []apiAlso `json:"also,omitempty"`
 }
 
 // apiHit is one hit: the object to open, the block or heading to open at, and a snippet with the matches marked.
@@ -88,11 +90,17 @@ func (h *handler) apiSearch(w http.ResponseWriter, r *http.Request) {
 		}
 		request.Filters.Objects = pages
 	}
+	// The learned synonyms (T-25), for the full text only: exact words are found as written.
+	var checked map[string]bool
+	if !request.Exact && h.learningFor(r) {
+		request.Also, checked = h.alsoFor(r.Context(), request.Text)
+	}
 	result, err := h.searchAs(r.Context(), request, query.Get("archive") == "1")
 	if h.failed(w, err, "search") {
 		return
 	}
-	answer := apiSearchResult{Engine: result.Engine, Notice: result.Notice, Hits: []apiHit{}, Facets: h.facets(r.Context(), result.Facets, user.ID)}
+	answer := apiSearchResult{Engine: result.Engine, Notice: result.Notice, Hits: []apiHit{}, Facets: h.facets(r.Context(), result.Facets, user.ID),
+		Also: alsoShown(request.Also, checked, result.Hits)}
 	for _, hit := range result.Hits {
 		answer.Hits = append(answer.Hits, apiHit{ID: hit.Object, Anchor: hit.Anchor, Title: hit.Title, Kind: hit.Type,
 			Heading: hit.Heading, Place: placeOf(hit), Snippet: markHTML(hit.Snippet), By: hit.AuthorName,

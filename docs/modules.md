@@ -3,8 +3,10 @@
 Every module of UnderDoc can be switched on and off ([ADR-25](../backlog/ADR-25-modules-and-profiles.md)). Today there
 are four: **Documents** (collections, folders and pages with comments, embeddings, tags, attachments, the trash and the
 folder source), **Files** (the view Files of [docs/files.md](files.md): its roots, files with versions, uploads),
-**Time tracking** (EightPerDay below `/time/`, [docs/time-tracking.md](time-tracking.md)) and **Sources** (outside
-systems searched and read through connectors, [docs/connectors.md](connectors.md)), the last two off by default. The modules of the later milestones join them.
+**Time tracking** (EightPerDay below `/time/`, [docs/time-tracking.md](time-tracking.md)), **Sources** (outside
+systems searched and read through connectors, [docs/connectors.md](connectors.md)) and **Search learning**
+(`search-learning`, synonyms and related searches learned from use, [docs/search.md](search.md#learning-from-use)). The
+last three are off by default. The modules of the later milestones join them.
 
 ## Who switches what
 
@@ -34,6 +36,8 @@ UNDERDOC_MODULES=documents,files,time:off # all three allowed, Time tracking off
   versions are thinned, no blobs collected, no uploads expire).
 - **Hidden is not off:** what a user hides is gone from their workspace only; addresses and embeddings of it still
   answer, and the others see it.
+- **Search learning hidden** keeps the searches of whoever hid it out of what is learned, and offers them nothing it
+  learned. Deleting what it keeps when it expires runs even while it is off: nothing personal outlives its time.
 
 `/api/state` lists every module with `allowed`, `on` and `hidden`.
 

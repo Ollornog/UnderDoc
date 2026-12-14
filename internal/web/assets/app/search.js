@@ -23,6 +23,24 @@ const udSearch=(()=>{
     if(!r.ok)throw new Error(String(r.status));return r.json();
   }
   const filtered=()=>F.type||F.collection||F.author||F.from||F.to||F.tags.length||F.check;
+
+  /* --- Search learns from use (T-25), while its module is on and the user has not hidden it: a search that stood for a
+     moment, and a search whose hit was opened (never which), go to the server without a name. It offers what others
+     also searched, and says which learned synonyms found something. */
+  const learning=()=>real()&&(S.modules||[]).some(m=>m.id==='search-learning'&&m.on&&!m.hidden);
+  const SETTLE=2000,told=new Map();
+  function tell(q,opened){
+    q=String(q||'').trim();if(!q||!learning())return;
+    const k=(opened?'1':'0')+q.toLowerCase(),now=Date.now();if(!opened&&told.has(k)&&now-told.get(k)<60000)return;told.set(k,now);
+    fetch('/api/search/seen',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({q,opened})}).catch(()=>{});
+  }
+  let settleTimer=null;
+  function settled(q,k){
+    clearTimeout(settleTimer);if(!q||!learning())return;
+    settleTimer=setTimeout(async()=>{if(asked!==k||S.sq.trim()!==q)return;tell(q,false);
+      try{const r=await fetch('/api/search/related?q='+encodeURIComponent(q),{credentials:'same-origin',headers:{Accept:'application/json'}});
+        if(!r.ok)return;const a=await r.json();if(asked!==k||!result)return;result.related=a.related||[];refreshHits();}catch(e){}},SETTLE);
+  }
   const key=()=>JSON.stringify([S.sq.trim(),S.strat,F]);
 
   /* The results page runs its query a moment after the last key, and only the newest answer counts. */
@@ -31,7 +49,7 @@ const udSearch=(()=>{
     if(!q&&!filtered()){result=null;asked=k;refreshHits();return;}
     if(k===asked&&result)return;
     const n=++seq;timer=setTimeout(async()=>{
-      try{const a=await ask(q,50,F);if(n!==seq)return;result=a;asked=k;}catch(e){if(n!==seq)return;result={engine:'',notice:'The search did not answer.',hits:[],facets:{}};asked=k;}
+      try{const a=await ask(q,50,F);if(n!==seq)return;result=a;asked=k;settled(q,k);}catch(e){if(n!==seq)return;result={engine:'',notice:'The search did not answer.',hits:[],facets:{}};asked=k;}
       refreshHits();},150);
   }
 
@@ -52,7 +70,10 @@ const udSearch=(()=>{
     const said=result.notice?note(esc(result.notice),' role="status"'):'';
     const strat=S.strat==='meaning'?hint('Similar meaning comes with AI (M-13). Until then this is the full text.'):'';
     const n=result.hits.length;
-    return `${said}${strat}${colLabel(`${n} ${n===1?'hit':'hits'}${n===50?' (the first 50)':''}`)}${n?hitList(result.hits.map(h=>hitHtml(h,'go')).join('')):hint('Nothing found. Fewer words, or another filter, may help.')}`;
+    /* A learned synonym shows only when it found something here; a related search only when it does (the server checks). */
+    const also=(result.also||[]).length?hint(`Also searched for ${result.also.map(a=>`“${esc(a.q)}”`).join(', ')}${result.also.some(a=>!a.checked)?' (learned, not checked)':''}.`):'';
+    const rel=(result.related||[]).length?`<div class="flex flex-wrap items-center gap-1" data-related><span class="text-muted-foreground text-xs">Others also searched</span>${result.related.map(x=>`<button type="button" class="btn" data-variant="outline" data-size="xs" data-sact="rel" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:'';
+    return `${said}${strat}${also}${rel}${colLabel(`${n} ${n===1?'hit':'hits'}${n===50?' (the first 50)':''}`)}${n?hitList(result.hits.map(h=>hitHtml(h,'go')).join('')):hint('Nothing found. Fewer words, or another filter, may help.')}`;
   }
 
   /* The filters of the results page, as in Confluence: type, collection, author, the time of the last change, and tags
@@ -113,7 +134,8 @@ const udSearch=(()=>{
   let palTimer=null,palSeq=0;
   function palType(q){
     pal.q=q;pal.k=0;refreshPalette();clearTimeout(palTimer);const t=q.trim();if(!t)return;const n=++palSeq;
-    palTimer=setTimeout(async()=>{try{const a=await ask(t,8,null);if(!pal||n!==palSeq)return;pal.res={q:t,hits:a.hits,notice:a.notice};refreshPalette();}catch(e){}},120);
+    palTimer=setTimeout(async()=>{try{const a=await ask(t,8,null);if(!pal||n!==palSeq)return;pal.res={q:t,hits:a.hits,notice:a.notice};refreshPalette();
+      setTimeout(()=>{if(pal&&n===palSeq&&pal.q.trim()===t)tell(t,false);},SETTLE);}catch(e){}},120);
   }
   function palStep(dir){
     const items=[...document.querySelectorAll('.udpal [role="menuitem"]')];if(!items.length)return;
@@ -127,6 +149,7 @@ const udSearch=(()=>{
   function terms(html,q){const box=document.createElement('div');box.innerHTML=html||'';
     return [...new Set([...[...box.querySelectorAll('mark')].map(m=>m.textContent.trim()),...String(q||'').split(/\s+/)].filter(t=>t.length>1))];}
   function openHit(sid,anchor,heading,snippet,q){
+    tell(q,true);
     const k=SID[sid];
     if(!k||!D[k]){location.href='/o/'+sid.split('/').map(encodeURIComponent).join('/')+(anchor?'#'+encodeURIComponent(anchor):'');return;}
     /* A hit in a page of a PDF opens the file at that page (T-37). */
@@ -182,11 +205,12 @@ const udSearch=(()=>{
     if(!a)return;e.preventDefault();e.stopImmediatePropagation();
     switch(a.dataset.sact){
       case 'go':openHit(a.dataset.sid,a.dataset.anchor,a.dataset.heading,(a.querySelector('[data-snip]')||{}).innerHTML,pal?pal.q:S.sq);return;
-      case 'open':pal=null;openDoc(a.dataset.key);render();return;
+      case 'open':if(pal)tell(pal.q,true);pal=null;openDoc(a.dataset.key);render();return;
       case 'all':{const q=pal?pal.q.trim():'';pal=null;if(S.view!=='search')S.prev=S.view;S.view='search';S.rail=true;S.sq=q;results();render();const f=document.getElementById('search');if(f){f.focus();f.setSelectionRange(f.value.length,f.value.length);}return;}
       case 'tag':{const t=a.dataset.tag;F.tags=F.tags.includes(t)?F.tags.filter(x=>x!==t):[...F.tags,t];results();render();return;}
       case 'aicheck':F.check=!F.check;results();render();return;
       case 'archive':F.archive=!F.archive;results();render();return;
+      case 'rel':S.sq=a.dataset.q;results();render();return;
     }
   },true);
 
