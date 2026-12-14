@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Show the mark of a re-uploaded attachment in the interface
-status: offen
+status: erledigt
 sprint: S1
 id: T-47
 milestone: M-30
