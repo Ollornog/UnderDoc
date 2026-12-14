@@ -22,7 +22,7 @@ func refTitles(pages []PageRef) []string {
 	return out
 }
 
-// TestAutomaticSections: who links here, kept by a trigger for every way a block is written (and migration 046 for the
+// TestAutomaticSections: who links here, kept by a trigger for every way a block is written (and migration 049 for the
 // blocks there were); the pages of a folder its overview does not lead to; the pages with tags below it. Attack: bob
 // never learns of anna's private page that links to a shared one, nor of a page in the trash, nor of a page he may not
 // read in the folder; a link to a page bob may not read tells him nothing.
@@ -110,7 +110,7 @@ func TestAutomaticSections(t *testing.T) {
 	}
 }
 
-// TestLinksOfTheBlocksThereWere: migration 046 finds the links of the blocks written before it, in every tenant, so
+// TestLinksOfTheBlocksThereWere: migration 049 finds the links of the blocks written before it, in every tenant, so
 // "links here" is complete from the first start; a page linking to itself is no link here.
 func TestLinksOfTheBlocksThereWere(t *testing.T) {
 	ctx := context.Background()
@@ -119,7 +119,7 @@ func TestLinksOfTheBlocksThereWere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := migrate(ctx, conn, 45); err != nil {
+	if err := migrate(ctx, conn, 48); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.Exec(ctx, `SELECT set_config('underdoc.tenant', 'main', false);

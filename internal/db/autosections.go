@@ -32,7 +32,7 @@ func scanPageRefs(rows pgx.Rows) ([]PageRef, error) {
 	})
 }
 
-// LinksHere returns the pages the viewer reads that link to an object the viewer reads (page_links, migration 046),
+// LinksHere returns the pages the viewer reads that link to an object the viewer reads (page_links, migration 049),
 // by title.
 func (db *DB) LinksHere(ctx context.Context, objectID, viewer string) ([]PageRef, error) {
 	if _, err := db.Object(ctx, objectID, viewer); err != nil {

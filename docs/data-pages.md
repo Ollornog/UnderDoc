@@ -93,7 +93,7 @@ when empty:
 | Pages per tag | on a page of the kind overview: the pages with tags below its folder, by tag |
 
 A link is `/o/<id>` or `underdoc:<id>` in the text of a block, after a bracket, an angle bracket, a space or the start of
-a line, also with the scheme and host before `/o/` (`page_links`, migration 046). A trigger of the database keeps them for
+a line, also with the scheme and host before `/o/` (`page_links`, migration 049). A trigger of the database keeps them for
 every way a block is written, and the migration found those of the blocks there were. A page that links to itself is
 not listed.
 
