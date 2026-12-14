@@ -27,6 +27,39 @@
 </html>
 {{- end}}
 
+{{define "admin-trash" -}}
+{{template "auth-head" .}}
+<body>
+  <main class="grid min-h-svh place-items-center p-4">
+    <div class="card w-full max-w-3xl">
+      <header>
+        <h1 class="card-title">Alive in the trash of {{.Tenant}}</h1>
+        <p class="card-description">Pages and folders alive inside something in the trash, as a deletion at the same moment as
+          making or moving them could leave them before. No tree shows them, and what they lie in cannot go for good.</p>
+      </header>
+      <section class="grid gap-6">
+        {{template "auth-alerts" .}}
+        {{if .Orphans}}
+        <div class="table-container"><table class="table">
+          <thead><tr><th>Name</th><th>Lies in</th><th>Deleted by</th></tr></thead>
+          <tbody>{{range .Orphans}}
+            <tr data-orphan="{{.ID}}"><td>{{.Title}}</td><td>{{.ParentTitle}}</td><td>{{.DeletedByName}}</td></tr>
+          {{end}}</tbody>
+        </table></div>
+        <form method="post" action="/admin/trash">
+          <button class="btn" type="submit">Put them into the trash</button>
+        </form>
+        <p class="text-sm text-muted-foreground">Each goes into the trash as deleted now by whoever deleted what it lies in, with
+          everything alive inside it, so its owner has the full 30 days to restore it. The log keeps each.</p>
+        {{else}}<p class="text-sm" data-orphans-none>Nothing alive lies in the trash.</p>{{end}}
+        <p class="text-sm"><a class="underline" href="/profile">Back to the workspace</a></p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
+{{- end}}
+
 {{define "my-modules" -}}
 {{template "auth-head" .}}
 <body>

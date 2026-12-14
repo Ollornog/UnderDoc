@@ -825,6 +825,8 @@ function adminHtml(sec){
   if(sec==='audit'&&S.real&&window.UDRights) return UDRights.nav3('log',S.user);
   if(sec==='signin') return panel(`${ptitle('Sign-in')}${hint('Everyone signs in through the sign-in gate in front of UnderDoc. Who may come in, the ways in and the accounts are managed there; administrators hold the role of the app there.')}`);
   if(sec==='mods'&&!document.getElementById('root').hasAttribute('data-demo')) return panel(`${ptitle('Modules')}<div class="item-group" role="list">${(S.modules||[]).map(m=>pitem('article','',esc(m.name),esc(m.description),m.on?onOff(true):'<span class="badge" data-variant="outline">✗ Off</span>')).join('')}</div>${hint('Off means gone for everyone, and no data is touched.')}<div class="flex flex-wrap gap-1.5">${S.user.admin?plink('/admin/modules','Switch modules'):''}${plink('/account/modules','Hide modules for me')}</div>`);
+  /* What a deletion at the same moment as making something below it left alive in the trash (T-52): a page of the server. */
+  if(sec==='store'&&S.real&&S.user.admin) return panel(`${ptitle(ADMINTXT[sec][0])}${hint(ADMINTXT[sec][1])}<div class="flex flex-wrap gap-1.5">${plink('/admin/trash','Alive in the trash')}</div>`);
   if(sec!=='mods') return panel(`${ptitle(ADMINTXT[sec][0])}${hint(ADMINTXT[sec][1])}`);
   return panel(`${ptitle('Modules')}<div class="item-group" role="list">${MODS.map(m=>pitem('button',`type="button" data-act="mod" data-id="${m[0]}" aria-pressed="${S.mods[m[0]]}"`,m[1],m[2],onOff(S.mods[m[0]]))).join('')}</div>${hint('Off means gone for everyone, and no data is touched. Only administrators see this part of the profile.')}`);
 }
