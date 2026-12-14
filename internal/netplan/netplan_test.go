@@ -249,8 +249,12 @@ func TestTheDiagramMarksTheChangesInWords(t *testing.T) {
 	if !ok {
 		t.Fatal("no diagram")
 	}
+	// A removed network hangs on its box by a dotted line, a new one by a thick line.
+	if !regexp.MustCompile(`n\d+ -\.- n\d+\n`).MatchString(src) || !regexp.MustCompile(`n\d+ === n\d+\n`).MatchString(src) {
+		t.Errorf("the lines of removed and new networks:\n%s", src)
+	}
 	for _, want := range []string{"flowchart LR", `"Lab (lab) (new)"`, `"Old store (old) (removed)"`, `"guests 198.51.100.0/24 VLAN 20 (removed)"`,
-		"-.-", "===", `<-.->|"hq-old (removed)"|`, `<==>|"hq-lab (new)"|`, `|"lan1 #lt;#gt; 24"|`} {
+		`<-.->|"hq-old (removed)"|`, `<==>|"hq-lab (new)"|`, `|"lan1 #lt;#gt; 24"|`} {
 		if !strings.Contains(src, want) {
 			t.Errorf("the diagram lacks %q:\n%s", want, src)
 		}
