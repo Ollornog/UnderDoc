@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: MIT
+
+package plain
+
+import (
+	"slices"
+	"testing"
+)
+
+// The cases of the editor's own tests (web/editor/test/plain.test.mjs), one for one: the API and MCP ask where the editor
+// asks, and leave alone what it leaves alone.
+
+func TestALabelAColonOrAnEqualsSignAndOneWord(t *testing.T) {
+	for md, want := range map[string]string{
+		"Router password: hunter2":     "hunter2",
+		"**Password:** hunter2!":       "hunter2!",
+		"- WLAN-Passwort = Sommer2026": "Sommer2026",
+		"> Kennwort: Tür#42a":          "Tür#42a",
+		"PIN: 4711":                    "4711",
+		"API key: sk_live_abcdef":      "sk_live_abcdef",
+		"Adminpasswort: x9!kLm":        "x9!kLm",
+		"Password: `Q8z!r2`":           "Q8z!r2",
+		"Token = **abcd1234**":         "abcd1234",
+		"Password: _ab12_":             "ab12",
+		"**Password: hunter2**":        "hunter2",
+		"**Password:** **hunter2**":    "hunter2",
+	} {
+		if got := Values(md); !slices.Equal(got, []string{want}) {
+			t.Errorf("%q: %q, want %q", md, got, want)
+		}
+	}
+}
+
+func TestAMarkAtTheEdgeOfAValueIsPartOfIt(t *testing.T) {
+	for md, want := range map[string]string{
+		"Router password: pw-Xy7_": "pw-Xy7_",
+		"Password: hunt2__":        "hunt2__",
+		"Password: hunt2*":         "hunt2*",
+		"Password: _abc12":         "_abc12",
+		"**Password:** hunter2_":   "hunter2_",
+		"| Password | hunter2_ |":  "hunter2_",
+	} {
+		if got := Values(md); !slices.Equal(got, []string{want}) {
+			t.Errorf("%q: %q, want %q", md, got, want)
+		}
+	}
+}
+
+func TestThePositionsNameTheValue(t *testing.T) {
+	md := "Intro\n\nRouter password: hunter2\nend"
+	found := Find(md)
+	if len(found) != 1 || string([]rune(md)[found[0].From:found[0].To]) != "hunter2" {
+		t.Errorf("found %+v", found)
+	}
+	md = "Ä\nKennwort: Tür#42a"
+	if found := Find(md); len(found) != 1 || string([]rune(md)[found[0].From:found[0].To]) != "Tür#42a" {
+		t.Errorf("found after an umlaut %+v", found)
+	}
+}
+
+func TestARowOfATable(t *testing.T) {
+	md := "| Device | Password |\n|---|---|\n| Router | x |\n\n| Password | hunter2 |\n| User | anna |"
+	if got := Values(md); !slices.Equal(got, []string{"hunter2"}) {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestNothingInCodeOrComments(t *testing.T) {
+	for _, md := range []string{
+		"```ini\npassword = hunter2\n```",
+		"~~~\nPassword: hunter2\n~~~",
+		"    password: hunter2",
+		"\tpassword: hunter2",
+		"Run `mysql --password=hunter2` once.",
+		"`password: hunter2`",
+		"<!-- password: hunter2 -->",
+		"<!--\npassword: hunter2\n-->",
+		"```\n```not closed\npassword: hunter2\n```",
+	} {
+		if got := Values(md); len(got) != 0 {
+			t.Errorf("%q: %q", md, got)
+		}
+	}
+}
+
+func TestCommentsOverSeveralLines(t *testing.T) {
+	for _, md := range []string{
+		"<!--\nline one\npassword: hunter2\nline three\n-->",
+		"text <!-- open\npassword: hunter2\n-->",
+		"<!-- a --> <!-- b\npassword: hunter2\n--> <!-- c -->",
+		"<!--\n\tpassword: hunter2\n-->",
+		// An unclosed comment hides everything after it, as in a renderer.
+		"<!--\npassword: hunter2",
+	} {
+		if got := Values(md); len(got) != 0 {
+			t.Errorf("%q: %q", md, got)
+		}
+	}
+	for _, md := range []string{"<!--\nnote\n--> password: hunter2", "<!-- a\nb -->\npassword: hunter2", "<!-- a --> password: hunter2 <!-- b -->"} {
+		if got := Values(md); !slices.Equal(got, []string{"hunter2"}) {
+			t.Errorf("%q: %q", md, got)
+		}
+	}
+}
+
+func TestPlaceholdersSentencesReferencesAndLinksAreNoValues(t *testing.T) {
+	for _, md := range []string{
+		"Password: ***", "Password: …", "Password: xxxx", "Password: <password>", "Password: {{password}}", "Password: n/a",
+		"Password: none", "Password: ask Bob", "Password: siehe unten", `Password: ::secret{id="7k2m9q4x1c"}`,
+		"Password: https://vault.example.org/item", "Password: [the vault](https://example.org)", "Password: abc",
+		"Boarding pass: A1234", "Time: 12:30", "The password: of the router is long", "Passwords are kept in the vault: never here",
+	} {
+		if got := Values(md); len(got) != 0 {
+			t.Errorf("%q: %q", md, got)
+		}
+	}
+}
+
+func TestAValueOfOneToThreeCharactersMayStillBeTyped(t *testing.T) {
+	if got := Find("Router password: hu"); len(got) != 1 || got[0].Value != "hu" || !got[0].Partial {
+		t.Errorf("%+v", got)
+	}
+	if got := Find("Router password: ***"); len(got) != 0 {
+		t.Errorf("%+v", got)
+	}
+	if got := Find("Router password: hunter2"); len(got) != 1 || got[0].Partial {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestLabels(t *testing.T) {
+	for key, want := range map[string]bool{"Router password": true, "**Secret**": true, "1. pwd": true, "Topping": false,
+		"The long name of the password of the router": false} {
+		if IsLabel(key) != want {
+			t.Errorf("IsLabel(%q) = %v", key, !want)
+		}
+	}
+}
+
+// What the stored block already holds is not asked about again; what is new is.
+func TestOnlyNewValues(t *testing.T) {
+	stored := "Router password: hunter2"
+	if got := New(stored, stored+"\n\nMore text."); len(got) != 0 {
+		t.Errorf("a value already there: %q", got)
+	}
+	if got := New(stored, stored+"\nPIN: 4711"); !slices.Equal(got, []string{"4711"}) {
+		t.Errorf("a new value: %q", got)
+	}
+	if got := New("", "Router password: hu"); len(got) != 0 {
+		t.Errorf("a partial value: %q", got)
+	}
+}
+
+// Cases beyond the editor's tests, with what plain.js answers for them (node, 2026-12-14): a separator inside inline
+// code before the label, an umlaut before the value, an escaped bar in a cell.
+func TestTheSameAsTheEditor(t *testing.T) {
+	for md, want := range map[string]Value{
+		"`a:b` token: abcd1234":     {From: 13, To: 21, Value: "abcd1234"},
+		"Kennwort: Tür#42a":         {From: 10, To: 17, Value: "Tür#42a"},
+		`| a | Password | x\|y12 |`: {From: 17, To: 23, Value: `x\|y12`},
+	} {
+		if got := Find(md); len(got) != 1 || got[0] != want {
+			t.Errorf("%q: %+v, plain.js %+v", md, got, want)
+		}
+	}
+}

@@ -25,10 +25,11 @@ import (
 const mcpMaxDiff = 80
 
 type writeIn struct {
-	Page     string `json:"page" jsonschema:"the page, or underdoc:<id>#b3 to write only the section that block opens (or the block)"`
-	Base     *int64 `json:"base" jsonschema:"the version you read; the write fails if the page changed since"`
-	Markdown string `json:"markdown" jsonschema:"the new Markdown, with the block markers you read; a block without a marker is new, a block left out is deleted"`
-	DryRun   bool   `json:"dry_run,omitempty" jsonschema:"check and show the diff without saving"`
+	Page     string   `json:"page" jsonschema:"the page, or underdoc:<id>#b3 to write only the section that block opens (or the block)"`
+	Base     *int64   `json:"base" jsonschema:"the version you read; the write fails if the page changed since"`
+	Markdown string   `json:"markdown" jsonschema:"the new Markdown, with the block markers you read; a block without a marker is new, a block left out is deleted"`
+	DryRun   bool     `json:"dry_run,omitempty" jsonschema:"check and show the diff without saving"`
+	Plain    flexList `json:"plain,omitempty" jsonschema:"values that look like passwords typed as text and are none, as the check named them; saved as typed"`
 }
 
 // write writes a page or one section of it against its version.
@@ -54,6 +55,9 @@ func (t *mcpTools) write(_ context.Context, _ *mcp.CallToolRequest, in writeIn) 
 		}
 		note = "The front matter was not written: title, tags and kind are set with set_front_matter.\n"
 	}
+	if refused := t.plainMCP(a.Object, blocks, in.Plain); refused != nil {
+		return refused, nil, nil
+	}
 	ctx, readers := t.beforeWrite(a.Object)
 	written, err := t.h.options.DB.WriteBlocks(ctx, a.Object, t.user().ID, *in.Base, a.Block, blocks, in.DryRun)
 	if err != nil {
@@ -63,11 +67,12 @@ func (t *mcpTools) write(_ context.Context, _ *mcp.CallToolRequest, in writeIn) 
 }
 
 type replaceIn struct {
-	Page   string `json:"page" jsonschema:"the page"`
-	Base   *int64 `json:"base" jsonschema:"the version you read"`
-	Old    string `json:"old" jsonschema:"the passage as it stands, once in the page and inside one block"`
-	New    string `json:"new" jsonschema:"what it becomes; empty removes it"`
-	DryRun bool   `json:"dry_run,omitempty" jsonschema:"check and show the diff without saving"`
+	Page   string   `json:"page" jsonschema:"the page"`
+	Base   *int64   `json:"base" jsonschema:"the version you read"`
+	Old    string   `json:"old" jsonschema:"the passage as it stands, once in the page and inside one block"`
+	New    string   `json:"new" jsonschema:"what it becomes; empty removes it"`
+	DryRun bool     `json:"dry_run,omitempty" jsonschema:"check and show the diff without saving"`
+	Plain  flexList `json:"plain,omitempty" jsonschema:"values that look like passwords typed as text and are none, as the check named them; saved as typed"`
 }
 
 // replace replaces one passage of a page, which must stand there once.
@@ -101,6 +106,9 @@ func (t *mcpTools) replace(_ context.Context, _ *mcp.CallToolRequest, in replace
 		return refusal(fmt.Sprintf("old: the passage stands %d times; take more of the text around it, so it is found once.", count)), nil, nil
 	}
 	blocks[at].Body = strings.Replace(blocks[at].Body, in.Old, in.New, 1)
+	if refused := t.plainMCP(a.Object, blocks[at:at+1], in.Plain); refused != nil {
+		return refused, nil, nil
+	}
 	ctx, readers := t.beforeWrite(a.Object)
 	written, err := database.WriteBlocks(ctx, a.Object, user.ID, *in.Base, "", blocks, in.DryRun)
 	if err != nil {
@@ -173,10 +181,11 @@ func (t *mcpTools) setFrontMatter(_ context.Context, _ *mcp.CallToolRequest, in 
 }
 
 type createIn struct {
-	Parent   string `json:"parent" jsonschema:"the collection, folder or page to make it in"`
-	Title    string `json:"title" jsonschema:"its title, 1 to 200 characters"`
-	Kind     string `json:"kind,omitempty" jsonschema:"its kind (see set_front_matter); choose one for prose"`
-	Markdown string `json:"markdown,omitempty" jsonschema:"its text; headings split it into blocks"`
+	Parent   string   `json:"parent" jsonschema:"the collection, folder or page to make it in"`
+	Title    string   `json:"title" jsonschema:"its title, 1 to 200 characters"`
+	Kind     string   `json:"kind,omitempty" jsonschema:"its kind (see set_front_matter); choose one for prose"`
+	Markdown string   `json:"markdown,omitempty" jsonschema:"its text; headings split it into blocks"`
+	Plain    flexList `json:"plain,omitempty" jsonschema:"values that look like passwords typed as text and are none, as the check named them; saved as typed"`
 }
 
 // createPage makes a page, empty or with text. A space at the top is never made through MCP (B-4).
@@ -191,6 +200,9 @@ func (t *mcpTools) createPage(_ context.Context, _ *mcp.CallToolRequest, in crea
 	if strings.TrimSpace(in.Markdown) != "" {
 		_, blocks = transfer.ParseBlocks([]byte(unescapeMeta(in.Markdown)))
 	}
+	if refused := t.plainMCP("", blocks, in.Plain); refused != nil {
+		return refused, nil, nil
+	}
 	// The new page has the readers of its parent.
 	ctx, readers := t.beforeWrite(ref.Address.Object)
 	made, written, err := database.CreatePageWithBlocks(ctx, user, in.Title, ref.Address.Object, in.Kind, blocks)
@@ -200,6 +212,24 @@ func (t *mcpTools) createPage(_ context.Context, _ *mcp.CallToolRequest, in crea
 	t.h.noteChange(t.r, made.ID, "made through mcp")
 	return text(fmt.Sprintf("Made %s %q in %s.\n", uri(db.Address{Object: made.ID}), made.Title, uri(db.Address{Object: ref.Address.Object})) +
 		withReaders(t.writtenText(made.ID, written), readers)), nil, nil
+}
+
+// plainMCP refuses a write of an agent that holds a new value looking like a password typed as text (T-49), as the
+// editor asks a person: agents keep no passwords in pages. pageID is the page written ("" for a new one), whose stored
+// blocks are not asked about again.
+func (t *mcpTools) plainMCP(pageID string, blocks []db.Block, ok []string) *mcp.CallToolResult {
+	stored := map[string]string{}
+	if pageID != "" {
+		var err error
+		if stored, err = t.h.storedBlocks(t.ctx(), pageID, t.user().ID); err != nil {
+			return t.failure(err, "write")
+		}
+	}
+	hits := plainNew(stored, blocks, ok)
+	if len(hits) == 0 {
+		return nil
+	}
+	return refusal(capital(plainWords(hits, "Agents keep no passwords in pages: leave the value out and tell the person, who keeps it as a password of the page in the browser. If it is no password, write again with plain: the values that are none.")))
 }
 
 // bareBlock is a block named without its page, such as b3.
