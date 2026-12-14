@@ -8,6 +8,10 @@ import (
 	"errors"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Ollornog/UnderDoc/internal/pagekind"
 )
 
 // Fields are the fields of a page (T-65, T-66, migration 066): short facts it holds besides its text, as a team wiki
@@ -142,4 +146,52 @@ func (db *DB) fillFields(ctx context.Context, byID map[string]*Node) error {
 		}
 	}
 	return rows.Err()
+}
+
+// FieldPage is a page with fields that an overview lists (T-66): its folder, by which the tables group it, with the
+// folder's title where the viewer reads the folder.
+type FieldPage struct {
+	ID, Title, Description string
+	Fields                 Fields
+	Folder, FolderTitle    string
+}
+
+// FieldPages returns the pages with fields of the tables (category, by, plus or status) below the folder of an overview,
+// the overview's own folder included, that the viewer reads and that are not in the trash: the ideas and projects a start
+// page or the overview of a folder lists, folder by folder in their order. Only a page of the kind overview or register
+// has them. At most maxAuto pages.
+func (db *DB) FieldPages(ctx context.Context, overviewID, viewer string) ([]FieldPage, error) {
+	o, err := db.Object(ctx, overviewID, viewer)
+	if err != nil {
+		return nil, err
+	}
+	if o.Kind != KindPage || (o.PageKind != pagekind.Overview && o.PageKind != pagekind.Register) || o.Parent == "" {
+		return nil, nil
+	}
+	// The title of each folder is decided once per folder, not per page (B-14).
+	rows, err := db.pool.Query(ctx, `WITH RECURSIVE below AS (
+			SELECT id, 1 AS depth FROM objects WHERE parent = $2
+			UNION ALL SELECT c.id, b.depth + 1 FROM objects c JOIN below b ON c.parent = b.id WHERE b.depth < 20
+		), hits AS MATERIALIZED (
+			SELECT o.id, o.title, o.description, o.fields, o.parent, p.position AS folder_position FROM objects o JOIN objects p ON p.id = o.parent
+			WHERE o.id IN (SELECT id FROM below) AND o.kind = 'page' AND o.id <> $3
+			  AND (o.fields ?| array['category', 'by', 'plus', 'status']) AND `+alive+` AND `+visible+`
+			ORDER BY p.position, o.parent, lower(o.title), o.id LIMIT $4
+		), folders AS MATERIALIZED (
+			SELECT f.id, f.title FROM objects f WHERE f.id IN (SELECT DISTINCT parent FROM hits) AND object_may(f.id, $1, 'read')
+		)
+		SELECT h.id, h.title, h.description, h.fields, h.parent, coalesce(f.title, '') FROM hits h LEFT JOIN folders f ON f.id = h.parent
+		ORDER BY h.folder_position, h.parent, lower(h.title), h.id`, viewer, o.Parent, o.ID, maxAuto)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (FieldPage, error) {
+		var p FieldPage
+		var raw []byte
+		if err := row.Scan(&p.ID, &p.Title, &p.Description, &raw, &p.Folder, &p.FolderTitle); err != nil {
+			return p, err
+		}
+		p.Fields, err = decodeFields(raw)
+		return p, err
+	})
 }
