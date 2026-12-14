@@ -214,8 +214,9 @@ window.UDRights = (() => {
     `<form class="flex flex-wrap items-center gap-2" data-rform="invite" data-g="${esc(g.id)}"><input class="input" name="login" maxlength="200" required placeholder="Login" aria-label="Login of the colleague to invite"><input class="input" name="name" maxlength="200" placeholder="Name" aria-label="Name of the colleague"><input class="input" type="email" name="email" maxlength="320" placeholder="Mail (optional)" aria-label="Mail of the colleague">${submit("Invite")}</form>${signinFor("group:" + g.id)}`;
 
   // groupHistory asks whoever adds to a group whether the old versions of what it reads go along to the new readers
-  // (T-48), as the rights dialog does; default no, and only taken where they manage what the group reads.
-  const groupHistory = `<label class="label"><input class="input" type="checkbox" name="history" data-group-history> Give the old versions along</label>`;
+  // (T-48), as the rights dialog does; default no, and only taken where they manage what the group reads, which it says
+  // (N18).
+  const groupHistory = `<label class="label" title="Only where you manage what the group reads"><input class="input" type="checkbox" name="history" data-group-history> Give the old versions along, where you manage them</label>`;
 
   // groupsHtml lists the groups (ADR-36): local ones contain persons, groups and groups from the sign-in; whoever manages a
   // group (administrators, its group admins and those of a group above it) changes its members, groups and admins and
