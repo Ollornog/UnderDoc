@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Web tools as an object kind
-status: offen
+status: erledigt
 sprint: S4
 id: T-60
 milestone: M-31
