@@ -26,8 +26,13 @@ func TestAReorderFromAStaleViewThroughTheAPIAndMCP(t *testing.T) {
 	if got := move(`{"parent":"` + q.ID + `","from":"` + p.ID + `"}`); got != http.StatusOK {
 		t.Fatalf("a move from where it lies = %d", got)
 	}
-	if got := move(`{"parent":"` + p.ID + `","after":"` + other.ID + `","from":"` + p.ID + `"}`); got != http.StatusConflict {
-		t.Errorf("a reordering from a stale view = %d", got)
+	stale := s.send(http.MethodPost, "/api/objects/"+plan.ID+"/move", `{"parent":"`+p.ID+`","after":"`+other.ID+`","from":"`+p.ID+`"}`, sameSite)
+	if stale.Code != http.StatusConflict {
+		t.Errorf("a reordering from a stale view = %d", stale.Code)
+	}
+	// The browser tells it by its code (review of B-15 by the team server).
+	if answer := decode[map[string]string](t, stale); answer["code"] != "moved_elsewhere" || answer["error"] == "" {
+		t.Errorf("the answer to a reordering from a stale view: %v", answer)
 	}
 	anna, err := database.AccountByRemoteID(inMain(), gateHeaders["Remote-Id"])
 	if err != nil {
