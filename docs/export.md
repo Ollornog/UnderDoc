@@ -156,26 +156,36 @@ underdoc import --wiki --ref team --owner anna ./team "Team"      # one reposito
 underdoc export --wiki ./out                                      # every space that came from a wiki, as it was
 ```
 
-- **Several spaces** come from a directory with `underdoc-wiki.yaml`, which the export writes the same way:
+- **Several spaces** come from a directory with `underdoc-wiki.yaml`, which the export writes the same way, each space
+  in `spaces/<dir>/repo/` (a checkout of its repository; its history comes with T-22) beside its file store in
+  `spaces/<dir>/store/`, which is not imported yet:
 
   ```yaml
   format: 1
-  areas:
-      - dir: company
+  spaces:
+      - dir: firma
         ref: firma
         title: Company
-      - dir: dept-xy
+        description: One sentence.
+        tab: ""
+        created: "2025-01-01"
+      - dir: abt-XY
         ref: abt:XY
         title: 'Department: XY'
-        archived: true
+        archived: "2026-10-01"
+      - dir: ich-AB
+        ref: ich:AB
+        title: Notes of AB
+        private: true
   ```
 
-  `dir` holds the repository of a space, `ref` is the name the other spaces link it by, and `archived` brings the space
-  into the archive ([rights.md](rights.md#archived-spaces)). One repository without that file is one space, with the title,
-  `--ref` and `--archived` given on the command line. All spaces come in one transaction, so links between them find
-  their pages.
-- **Nothing is wider to read than before:** the new spaces are visible to their owner only, until rights are given. The
-  command line has no session, so no agent ever imports.
+  `ref` is the name the other spaces link it by, `title` and `description` those of the space, `archived` the day it
+  went into the archive ([rights.md](rights.md#archived-spaces)), `private` a space of its owner alone. `tab` and
+  `created` are kept and written back; UnderDoc shows neither yet. One repository without that file is one space, with
+  the title, `--ref` and `--archived` given on the command line. All spaces come in one transaction, so links between
+  them find their pages.
+- **Nothing is wider to read than before:** without rights the new spaces are visible to their owner only. The command
+  line has no session, and the database refuses an import in the request of an agent.
 - **Folders and pages:** directories become folders, `.md` files pages; a directory and a file of the same name stand
   side by side. A link to a folder means its `übersicht.md`. The directory `.git` is left out; every other file of the
   repository (`.umzuege`, `.gitignore`, `.github/…`) is kept as it is and written back, up to 4 MiB each and 11 MiB per
@@ -203,5 +213,55 @@ underdoc export --wiki ./out                                      # every space 
   byte for byte. Mixed line ends are named too; they come back as LF.
 - What a page came from is kept in the table `import_sources` with its object. The export of UnderDoc's own format above
   does not carry it yet, so a wiki that went through such a backup comes back in UnderDoc's own form.
-- Still to come (T-28): the rights of the wiki and its groups, the files of its store with their descriptions, tags,
-  notes and summaries, and the data pages as blocks of UnderDoc.
+- Still to come (T-28): the files of the store with their descriptions, tags, notes and summaries, and the data pages
+  as blocks of UnderDoc. The export does not write the rights back yet.
+
+### Rights of a wiki
+
+The repositories hold no rights, so they come in `underdoc-rights.yaml` beside the manifest, read on import and never
+written. Each space comes in with what this file gives it and nothing more.
+
+```yaml
+format: 1
+people:
+    AB: {id: "1001", name: A B, invited: "2026-11-02 CD"}
+    CD: {id: "1002", locked: true}
+groups:
+    - {id: sales, name: Sales, parent: all, leaders: [AB], members: [CD]}
+    - {id: all, name: All}
+    - {id: old, name: Old, archived: "2026-01-01"}
+spaces:
+    firma:                                  # the ref of the space
+        owner: AB
+        moderators: [CD]
+        write: [EF]
+        read: [GH]
+        groups: [{group: sales, role: manage, subteams: true}]   # manage, write or read
+        everyone: read                      # read or write
+        paths:
+            - {path: Wiki/personal, only: [AB, CD]}
+            - {path: Wiki/feedback, write: ["*"]}
+            - {path: Wiki/plan.md, readonly: [EF]}
+```
+
+- **People** are named by their code and bound by `id`, the lasting ID of the gate (Remote-Id), alone; a name never
+  stands in for one. Their accounts are made before, with `underdoc account add <id> <login> <name>` (T-33), and the
+  binding holds only for the same gate: another gate needs a list that maps the IDs, a decision for the move itself. A
+  code without an account gets nothing and is named. `locked` locks the account. `admin` makes nobody an
+  administrator: the import names the line `underdoc admin grant <id>` for a person to run, since an administrator
+  passes every rule. `invited` is read only.
+- **Roles:** `owner` owns the space (where it has no account, or the space names none, whoever imports owns it, and
+  the warnings say so); `moderators` and groups that `manage` get the preset Members, `write` Edit, `read` Read,
+  `everyone` the whole tenant with Read or Edit ([rights.md](rights.md)). A group holds for the groups inside it only
+  with `subteams: true`. Whoever is in several lists has the strongest, as UnderDoc unites what is allowed.
+- **Groups** become local groups with their leaders as admins and members; `parent` puts one inside another, `archived`
+  archives it, and an archived group goes inside nothing. A local group of the same name is kept as it is.
+- **A rule on a path** (a folder or page relative to the repository) holds for it and everything below it; the longest
+  rule holds alone. UnderDoc breaks the inheritance there and writes the rights in full, worked out from the roles of
+  the space, never from a rule further out. In a rule `only` comes first: only these persons see it, each with the role
+  the space gives them (directly, through a group or as everyone), nobody without one; then `readonly` takes create,
+  write and delete from whom it names; then `write` lifts whom it names from Read to Edit, never giving access. `"*"`
+  means everyone there in each list, and `readonly` beats `write`.
+- **A private space** (`private: true`) belongs to the owner the file names, with no other rights; without an owner it
+  stays out, since it would show someone's notes to whoever imports. **An archived space** keeps its owner only: in the
+  wiki nobody sees it. Rights of either are named as left out.

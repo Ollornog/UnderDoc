@@ -293,35 +293,55 @@ func importWiki(ctx context.Context, owner, dir, title, ref string, archived boo
 	case statErr != nil && title == "":
 		return fmt.Errorf("%s has no %s, so it is one space and needs a title", dir, transfer.WikiManifest)
 	}
-	tops, warnings, err := transfer.ReadWiki(root.FS(), transfer.WikiOptions{Title: title, Ref: ref, Archived: archived})
-	if err != nil {
-		return err
-	}
 	database, err := openDatabase(ctx)
 	if err != nil {
 		return err
 	}
 	defer database.Close()
-	done, err := database.ImportMany(ctx, owner, tops)
+	// People of the wiki are bound by the lasting ID of the gate alone, as accounts made with `underdoc account add`.
+	person := func(remoteID string) (string, string, bool) {
+		a, err := database.AccountByRemoteID(ctx, remoteID)
+		if err != nil {
+			return "", "", false
+		}
+		return a.Login, a.ID, true
+	}
+	read, err := transfer.ReadWiki(root.FS(), transfer.WikiOptions{Title: title, Ref: ref, Archived: archived, Person: person})
 	if err != nil {
 		return err
 	}
-	for _, w := range warnings {
+	done, err := database.ImportAll(ctx, owner, read.Set)
+	if err != nil {
+		return err
+	}
+	for _, w := range read.Warnings {
 		fmt.Fprintln(stderr, "warning:", w)
+	}
+	for _, skipped := range done.Skipped {
+		fmt.Fprintf(stderr, "rights: %s\n", skipped)
+	}
+	// Administrators pass every rule of a wiki; here only a person makes someone one, never an import.
+	for _, remoteID := range read.Admins {
+		fmt.Fprintf(stderr, "administrator in the wiki, not here: underdoc admin grant %s\n", remoteID)
 	}
 	for _, top := range done.Tops {
 		state := ""
 		if top.Archived {
 			state = ", archived"
 		}
+		if top.Private {
+			state += ", private"
+		}
 		fmt.Fprintf(stdout, "imported the space %q (%s%s)\n", top.Title, top.ID, state)
 	}
-	fmt.Fprintf(stdout, "imported %d objects in %d spaces, visible to their owner only until rights are given\n", done.Objects, len(done.Tops))
+	fmt.Fprintf(stdout, "imported %d objects in %d spaces and %d groups, locked %d accounts; nothing is wider to read than in the wiki\n",
+		done.Objects, len(done.Tops), len(read.Set.Groups), len(read.Locked))
 	return nil
 }
 
 // exportWiki writes the spaces that came from a Git Markdown wiki back as that wiki into dir, which must not exist yet or
-// be empty (T-28). Whoever runs it runs the server and reads every shared space; private notes never go.
+// be empty (T-28). Whoever runs it runs the server and reads every space; a private space goes only where it came from a
+// wiki, other private notes never.
 func exportWiki(ctx context.Context, dir string, stdout, stderr io.Writer) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -335,9 +355,16 @@ func exportWiki(ctx context.Context, dir string, stdout, stderr io.Writer) error
 		return err
 	}
 	defer database.Close()
-	shared, _, err := database.Everything(ctx)
+	shared, private, err := database.Everything(ctx)
 	if err != nil {
 		return err
+	}
+	// A private space that came from the wiki goes back into it; other private notes never leave.
+	spaces := shared
+	for _, p := range private {
+		if len(p.Node.Source) > 0 {
+			spaces = append(spaces, p.Node)
+		}
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -347,7 +374,7 @@ func exportWiki(ctx context.Context, dir string, stdout, stderr io.Writer) error
 		return err
 	}
 	defer func() { _ = root.Close() }()
-	done, err := transfer.WriteWiki(shared, func(name string, data []byte) error {
+	done, err := transfer.WriteWiki(spaces, func(name string, data []byte) error {
 		if parent := path.Dir(name); parent != "." {
 			if err := root.MkdirAll(parent, 0o755); err != nil {
 				return err

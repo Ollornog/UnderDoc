@@ -8,6 +8,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v4"
 
@@ -34,8 +35,17 @@ type wikiNode struct {
 type wikiOut struct {
 	space *db.Node
 	src   areaSource
-	dir   string
-	nodes []*wikiNode
+	// dir is the directory of the space below SpacesDir, root where its repository goes ("" for a wiki of one space).
+	dir, root string
+	nodes     []*wikiNode
+}
+
+// berlin is the zone the day of an archive is told in; without zone data it is UTC.
+func berlin() *time.Location {
+	if loc, err := time.LoadLocation("Europe/Berlin"); err == nil {
+		return loc
+	}
+	return time.UTC
 }
 
 // WriteWiki writes the spaces among spaces that came from a Git Markdown wiki back as that wiki (T-28): each space as
@@ -70,7 +80,7 @@ func WriteWiki(spaces []*db.Node, put Put) (WikiWritten, error) {
 			} else {
 				dirs.keep(dir)
 			}
-			a.dir = dir
+			a.dir, a.root = dir, path.Join(SpacesDir, dir, spaceRepo)
 		}
 		if err := a.place(a.space.Kids, "", index); err != nil {
 			return done, err
@@ -79,7 +89,15 @@ func WriteWiki(spaces []*db.Node, put Put) (WikiWritten, error) {
 	if !single && len(areas) > 0 {
 		m := wikiManifest{Format: 1}
 		for _, a := range areas {
-			m.Areas = append(m.Areas, wikiAreaMeta{Dir: a.dir, Ref: a.src.Ref, Title: a.space.Title, Archived: a.space.Archived})
+			archived := ""
+			if a.space.Archived {
+				// The day it was archived in the wiki, else today: archived in UnderDoc since.
+				if archived = a.src.Archived; archived == "" {
+					archived = time.Now().In(berlin()).Format(time.DateOnly)
+				}
+			}
+			m.Spaces = append(m.Spaces, wikiSpaceMeta{Dir: a.dir, Ref: a.src.Ref, Title: a.space.Title, Description: a.space.Description,
+				Tab: a.src.Tab, Created: a.src.Created, Archived: archived, Private: a.space.Private})
 		}
 		data, err := yaml.Marshal(m)
 		if err != nil {
@@ -101,7 +119,7 @@ func WriteWiki(spaces []*db.Node, put Put) (WikiWritten, error) {
 			if w.src.Path != "" && w.src.Path != w.path {
 				moves = append(moves, w.src.Path+"\t"+w.path)
 			}
-			if err := put(path.Join(a.dir, w.path), rd.page(w.n, w.src.Page, w.target, w.src.Title)); err != nil {
+			if err := put(path.Join(a.root, w.path), rd.page(w.n, w.src.Page, w.target, w.src.Title)); err != nil {
 				return done, err
 			}
 			done.Pages++
@@ -122,7 +140,7 @@ func WriteWiki(spaces []*db.Node, put Put) (WikiWritten, error) {
 				rd.warnings = append(rd.warnings, name+": a file kept from the wiki is left out, a page lies there now or its name is not safe")
 				continue
 			}
-			if err := put(path.Join(a.dir, name), files[name]); err != nil {
+			if err := put(path.Join(a.root, name), files[name]); err != nil {
 				return done, err
 			}
 			done.Files++

@@ -21,18 +21,41 @@ import (
 // its content. Three spaces that link each other, the third archived. The German words are the format of such a wiki.
 
 const wikiManifestText = `format: 1
-areas:
+spaces:
     - dir: company
       ref: firma
       title: Company
+      description: 'Everything: for everyone'
+      created: "2025-01-01"
     - dir: team
       ref: team
       title: Team
+      tab: Teams
     - dir: dept-xy
       ref: abt:XY
       title: 'Department: XY'
-      archived: true
+      archived: "2026-10-01"
 `
+
+// The tests name the files of a space as <dir>/<path>; on disk they lie in spaces/<dir>/repo/<path>.
+var wikiDirs = []string{"company", "team", "dept-xy", "ich-ab"}
+
+func onDisk(name string) string {
+	dir, rest, ok := strings.Cut(name, "/")
+	if ok && slices.Contains(wikiDirs, dir) {
+		return SpacesDir + "/" + dir + "/repo/" + rest
+	}
+	return name
+}
+
+func fromDisk(name string) string {
+	if rest, ok := strings.CutPrefix(name, SpacesDir+"/"); ok {
+		if dir, file, ok := strings.Cut(rest, "/repo/"); ok {
+			return dir + "/" + file
+		}
+	}
+	return name
+}
 
 // wikiCorpus is the wiki as it lies in Git, automatic sections included.
 func wikiCorpus() map[string]string {
@@ -106,42 +129,57 @@ func wikiExpected() map[string]string {
 func mapFS(files map[string]string) fstest.MapFS {
 	out := fstest.MapFS{}
 	for name, text := range files {
-		out[name] = &fstest.MapFile{Data: []byte(text)}
+		out[onDisk(name)] = &fstest.MapFile{Data: []byte(text)}
 	}
 	return out
+}
+
+// expectedWarning tells the warnings the corpus brings on purpose.
+func expectedWarning(w string) bool {
+	return strings.Contains(w, "(automatisch)\" was left out") || strings.Contains(w, "link [[nothing here]] finds no page") ||
+		strings.Contains(w, "link to Wiki/none.md finds no page")
 }
 
 // importWiki reads the corpus and imports it as anna; only the expected warnings may come.
 func importWiki(t *testing.T, database *db.DB, files map[string]string) db.Imported {
 	t.Helper()
-	tops, warnings, err := ReadWiki(mapFS(files), WikiOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, w := range warnings {
-		switch {
-		case strings.Contains(w, "(automatisch)\" was left out"),
-			strings.Contains(w, "link [[nothing here]] finds no page"),
-			strings.Contains(w, "link to Wiki/none.md finds no page"):
-		default:
+	done, read := importWikiWith(t, database, files, nil)
+	for _, w := range read.Warnings {
+		if !expectedWarning(w) {
 			t.Errorf("unexpected warning: %s", w)
 		}
-	}
-	done, err := database.ImportMany(tenant.With(context.Background(), tenant.Main), "anna", tops)
-	if err != nil {
-		t.Fatal(err)
 	}
 	return done
 }
 
-func exportWiki(t *testing.T, database *db.DB) (map[string]string, WikiWritten) {
+// importWikiWith reads the corpus with accounts bound by their lasting IDs and imports it as anna.
+func importWikiWith(t *testing.T, database *db.DB, files map[string]string, person Person) (db.Imported, WikiImport) {
 	t.Helper()
-	shared, _, err := database.Everything(tenant.With(context.Background(), tenant.Main))
+	ctx := tenant.With(context.Background(), tenant.Main)
+	read, err := ReadWiki(mapFS(files), WikiOptions{Person: person})
 	if err != nil {
 		t.Fatal(err)
 	}
+	done, err := database.ImportAll(ctx, "anna", read.Set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return done, read
+}
+
+func exportWiki(t *testing.T, database *db.DB) (map[string]string, WikiWritten) {
+	t.Helper()
+	shared, private, err := database.Everything(tenant.With(context.Background(), tenant.Main))
+	if err != nil {
+		t.Fatal(err)
+	}
+	spaces := shared
+	for _, p := range private {
+		spaces = append(spaces, p.Node)
+	}
 	files := map[string]string{}
-	done, err := WriteWiki(shared, func(name string, data []byte) error {
+	done, err := WriteWiki(spaces, func(name string, data []byte) error {
+		name = fromDisk(name)
 		if _, twice := files[name]; twice {
 			t.Errorf("%s written twice", name)
 		}
@@ -188,9 +226,12 @@ func TestWikiRoundTrip(t *testing.T) {
 // wikiPages reads the pages and folders of the database by the path they came from in their space.
 func wikiPages(t *testing.T, database *db.DB) map[string]*db.Node {
 	t.Helper()
-	shared, _, err := database.Everything(tenant.With(context.Background(), tenant.Main))
+	shared, private, err := database.Everything(tenant.With(context.Background(), tenant.Main))
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, p := range private {
+		shared = append(shared, p.Node)
 	}
 	out := map[string]*db.Node{}
 	var walk func(n *db.Node, area string)

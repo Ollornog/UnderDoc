@@ -42,16 +42,33 @@ const (
 )
 
 type wikiManifest struct {
-	Format int            `yaml:"format"`
-	Areas  []wikiAreaMeta `yaml:"areas"`
+	Format int             `yaml:"format"`
+	Spaces []wikiSpaceMeta `yaml:"spaces"`
 }
 
-type wikiAreaMeta struct {
-	Dir      string `yaml:"dir"`
-	Ref      string `yaml:"ref,omitempty"`
-	Title    string `yaml:"title"`
-	Archived bool   `yaml:"archived,omitempty"`
+// wikiSpaceMeta is a space of the manifest: its directory below SpacesDir, the name the others link it by, and what the
+// wiki shows of it. Archived is the day it was archived; tab and created are kept as they came, UnderDoc shows neither
+// yet. A private space belongs to its owner alone, as the rights name them.
+type wikiSpaceMeta struct {
+	Dir         string `yaml:"dir"`
+	Ref         string `yaml:"ref,omitempty"`
+	Title       string `yaml:"title"`
+	Description string `yaml:"description,omitempty"`
+	Tab         string `yaml:"tab,omitempty"`
+	Created     string `yaml:"created,omitempty"`
+	Archived    string `yaml:"archived,omitempty"`
+	Private     bool   `yaml:"private,omitempty"`
 }
+
+const (
+	// SpacesDir holds the spaces of a wiki with a manifest, each in a directory of its own.
+	SpacesDir = "spaces"
+	// spaceRepo is the working tree of the repository of a space, spaceStore its file store.
+	spaceRepo  = "repo"
+	spaceStore = "store"
+	// WikiRights is the file of the rights of a wiki beside its manifest: read on import, never written.
+	WikiRights = "underdoc-rights.yaml"
+)
 
 // wikiSource is the record of where an object came from.
 type wikiSource struct {
@@ -65,9 +82,12 @@ type wikiSource struct {
 }
 
 type areaSource struct {
-	Ref    string `json:"ref,omitempty"`
-	Dir    string `json:"dir,omitempty"`
-	Single bool   `json:"single,omitempty"`
+	Ref      string `json:"ref,omitempty"`
+	Dir      string `json:"dir,omitempty"`
+	Single   bool   `json:"single,omitempty"`
+	Tab      string `json:"tab,omitempty"`
+	Created  string `json:"created,omitempty"`
+	Archived string `json:"archived,omitempty"`
 	// Files are the files of the space that are not pages, by their path, as they were.
 	Files map[string][]byte `json:"files,omitempty"`
 }

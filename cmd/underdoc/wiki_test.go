@@ -47,7 +47,7 @@ func TestWikiCommands(t *testing.T) {
 	writeFiles(t, in, map[string]string{"Wiki/b.md": "# B\r\n\r\nText.\r\n\r\n## Verweise hierher (automatisch)\r\n\r\n- x\r\n"})
 	code, stdout, errOut := runCommand(t, "import", "--wiki", "--ref", "team", "--archived", "--owner", "anna", in, "Team")
 	if code != 0 || !strings.Contains(stdout, `imported the space "Team"`) || !strings.Contains(stdout, ", archived)") ||
-		!strings.Contains(stdout, "visible to their owner only") || !strings.Contains(errOut, "automatic section") {
+		!strings.Contains(stdout, "nothing is wider to read than in the wiki") || !strings.Contains(errOut, "automatic section") {
 		t.Fatalf("import: exit %d, %q %q", code, stdout, errOut)
 	}
 	wiki["Wiki/b.md"] = "# B\r\n\r\nText.\r\n\r\n"
@@ -69,8 +69,35 @@ func TestWikiCommands(t *testing.T) {
 		t.Errorf("a second export into the same folder: exit %d, %q", code, errOut)
 	}
 	// A wiki with a manifest names its spaces itself.
-	writeFiles(t, in, map[string]string{"underdoc-wiki.yaml": "format: 1\nareas:\n    - dir: Wiki\n      title: X\n"})
+	writeFiles(t, in, map[string]string{"underdoc-wiki.yaml": "format: 1\nspaces:\n    - dir: x\n      title: X\n"})
 	if code, _, errOut := runCommand(t, "import", "--wiki", "--owner", "anna", in, "Title"); code != 1 || !strings.Contains(errOut, "give no title") {
 		t.Errorf("a manifest and a title: exit %d, %q", code, errOut)
+	}
+	// Its rights lie beside it: an administrator of the wiki is named, never made; a locked person is locked.
+	second, secondURL := database(t)
+	for _, a := range [][3]string{{"201", "ab", "AB"}, {"202", "cd", "CD"}} {
+		if _, _, err := second.AddAccount(inMain(), a[0], a[1], a[2], ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	many := t.TempDir()
+	writeFiles(t, many, map[string]string{
+		"underdoc-wiki.yaml":          "format: 1\nspaces:\n    - dir: team\n      ref: team\n      title: Team\n",
+		"underdoc-rights.yaml":        "format: 1\npeople:\n    AB: {id: \"201\", admin: true}\n    CD: {id: \"202\", locked: true}\nspaces:\n    team:\n        owner: AB\n        read: [CD]\n",
+		"spaces/team/repo/Wiki/x.md":  "# X\n",
+		"spaces/team/store/meta.json": "[]\n",
+		"spaces/team/repo/.gitignore": "*.tmp\n",
+	})
+	t.Setenv("UNDERDOC_DATABASE_URL", secondURL)
+	code, stdout, errOut = runCommand(t, "import", "--wiki", "--owner", "anna", many)
+	if code != 0 || !strings.Contains(stdout, "locked 1 accounts") || !strings.Contains(errOut, "underdoc admin grant 201") ||
+		!strings.Contains(errOut, "file store of a space is not imported yet") {
+		t.Fatalf("import with rights: exit %d, %q %q", code, stdout, errOut)
+	}
+	if a, err := second.AccountByRemoteID(inMain(), "202"); err != nil || !a.Locked {
+		t.Errorf("CD is not locked: %+v %v", a, err)
+	}
+	if a, err := second.AccountByRemoteID(inMain(), "201"); err != nil || a.Admin {
+		t.Errorf("AB is an administrator: %+v %v", a, err)
 	}
 }
