@@ -1,7 +1,7 @@
 ---
 type: Bug
 title: A redraw in the background can swallow a click
-status: offen
+status: erledigt
 sprint: S6
 points: 5
 id: B-9
