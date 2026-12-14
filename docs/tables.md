@@ -5,6 +5,12 @@ and Excel tables on them, and any range, in the reader's language. Nothing is co
 shows is what Excel or LibreOffice stored. This page says what is read, how it shows, and the limits that keep a file
 from harming the server.
 
+The reader is its own Go library, gridport ([gridport/README.md](../gridport/README.md), T-13): a module of its own in
+the folder `gridport/`, with nothing but the standard library, which `go.mod` replaces with that folder until it has a
+repository of its own (the steps are in its README). Reading, the model of a workbook, number formats, the grid and CSV
+are gridport's; the cache of what was read, the HTML of a grid, the anchors of a range and the text for the search stay
+in UnderDoc (`internal/sheet`). `scripts/check-gridport.sh` gives the module the Go part of the gate.
+
 ## What is read
 
 | Type | Read | Notes |
@@ -44,7 +50,7 @@ answers why it cannot be read.
 
 The number formats are held against LibreOffice: `scripts/sheets-libreoffice.sh` makes a workbook in LibreOffice in a
 container (formats, dates, formulas, an error, merges, a hidden row, column and sheet, names, a database range), saves
-it as `.xlsx`, `.ods` and `.csv` into `internal/sheet/testdata/libreoffice`, and writes what LibreOffice displays in each
+it as `.xlsx`, `.ods` and `.csv` into `gridport/testdata/libreoffice` (with `gridport/tools/libreoffice/make.py`), and writes what LibreOffice displays in each
 cell; `TestFixturesShowAsLibreOfficeShows` compares every cell. Run it by hand when LibreOffice moves (it uses the image
 of T-1).
 

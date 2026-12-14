@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-package sheet
+package gridport
 
 import (
 	"bytes"
@@ -25,7 +25,7 @@ func readFixture(t *testing.T, name, contentType string) *Workbook {
 	return wb
 }
 
-// oracle is what LibreOffice displays in each cell of the fixtures, by file, sheet and cell (scripts/sheets/make.py).
+// oracle is what LibreOffice displays in each cell of the fixtures, by file, sheet and cell (tools/libreoffice/make.py).
 func oracle(t *testing.T, tag string) map[string]map[string]map[string]string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", "libreoffice", "display-"+tag+".json"))
@@ -58,7 +58,7 @@ func shown(wb *Workbook, l Lang) map[string]map[string]string {
 }
 
 // TestFixturesShowAsLibreOfficeShows: every cell of the workbook saved by LibreOffice, as .xlsx and as .ods, shows the
-// text LibreOffice itself displays, in English and, where its locale reaches the format, in German (ADR-31).
+// text LibreOffice itself displays, in English and, where its locale reaches the format, in German.
 func TestFixturesShowAsLibreOfficeShows(t *testing.T) {
 	for _, tag := range []string{"en", "de"} {
 		l := English

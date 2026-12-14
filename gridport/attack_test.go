@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-package sheet
+package gridport
 
 import (
 	"archive/zip"
@@ -14,7 +14,7 @@ import (
 )
 
 // Files made to exhaust what comes after reading: a workbook small in memory can still be huge once its cells are
-// written out, formatted, laid out in a grid or searched (attack round on ADR-31, 2026-11-21).
+// written out, formatted or laid out in a grid (attack round of 2026-11-21).
 
 // allocated is how many bytes fn allocates.
 func allocated(fn func()) uint64 {
@@ -150,52 +150,6 @@ func TestAGridHoldsAtMostMaxGridText(t *testing.T) {
 	}
 }
 
-// TestFindingAnAnchorIsLinear: looking for the first row of a range in a sheet where every cell looks like its start
-// costs a pass over the cells, not a pass over the row for each of them.
-func TestFindingAnAnchorIsLinear(t *testing.T) {
-	wb := &Workbook{Formats: []string{"General"}}
-	s := &Sheet{Name: "S"}
-	for r := 1; r <= 20; r++ {
-		row := Row{N: r}
-		for c := 1; c <= 500; c++ {
-			row.Cells = append(row.Cells, Cell{Col: c, Kind: Text, Value: "x"})
-		}
-		s.Rows = append(s.Rows, row)
-	}
-	anchor := make([]string, MaxGridCols)
-	for i := range anchor {
-		anchor[i] = "x"
-	}
-	anchor[len(anchor)-1] = "y"
-	var found [][2]int
-	n := allocated(func() { found = wb.FindAnchor(s, anchor) })
-	if len(found) != 0 {
-		t.Errorf("found %v", found)
-	}
-	if n > 8<<20 {
-		t.Errorf("looking for an anchor in 10000 cells allocated %d MiB", n>>20)
-	}
-	s.Rows[7].Cells[499].Value = "y"
-	if found := wb.FindAnchor(s, anchor); len(found) != 1 || found[0] != [2]int{8, 500 - MaxGridCols + 1} {
-		t.Errorf("found %v", found)
-	}
-}
-
-// TestAnchorTextsAreShort: the anchor of a range keeps at most MaxAnchorText characters of each cell, so choosing a range
-// of long texts does not write megabytes for it, and a range is found again all the same.
-func TestAnchorTextsAreShort(t *testing.T) {
-	wb := &Workbook{Formats: []string{"General"}}
-	long := strings.Repeat("z", MaxCellText)
-	s := &Sheet{Name: "S", Rows: []Row{{N: 3, Cells: []Cell{{Col: 2, Kind: Text, Value: long}, {Col: 3, Kind: Text, Value: "b"}}}}}
-	anchor := wb.Anchor(s, 3, 2, 3)
-	if len([]rune(anchor[0])) > MaxAnchorText {
-		t.Errorf("an anchor text of %d characters", len([]rune(anchor[0])))
-	}
-	if found := wb.FindAnchor(s, anchor); len(found) != 1 || found[0] != [2]int{3, 2} {
-		t.Errorf("found %v", found)
-	}
-}
-
 // TestHiddenRowsCostNoMoreThanTheSheet: rows hidden beyond the last row with content (LibreOffice writes them up to the
 // end of the sheet) are not kept, a column hidden again and again is kept once, and more hidden rows and columns than
 // MaxHidden in a workbook are refused.
@@ -266,30 +220,6 @@ func TestWritingAWideRangeIsLinear(t *testing.T) {
 	wide, narrow := took(sheetOf(40, MaxCols)), took(sheetOf(640, 1024))
 	if wide > 4*narrow {
 		t.Errorf("650000 cells in rows of 16384 took %v, in rows of 1024 %v", wide, narrow)
-	}
-}
-
-// TestSearchTextStopsEarly: the text for the search stops at its size while it is built, not after a row of long texts
-// was joined whole.
-func TestSearchTextStopsEarly(t *testing.T) {
-	wb := &Workbook{Formats: []string{"General"}}
-	long := strings.Repeat("w ", MaxCellText/2)
-	row := Row{N: 1}
-	for c := 1; c <= 4000; c++ {
-		row.Cells = append(row.Cells, Cell{Col: c, Kind: Text, Value: long})
-	}
-	wb.Sheets = []Sheet{{Name: "S", Rows: []Row{row, {N: 2, Cells: []Cell{{Col: 1, Kind: Text, Value: "after"}}}}}}
-	var out []TextSection
-	n := allocated(func() { out = wb.SearchText(1500, 1<<20) })
-	if n > 32<<20 {
-		t.Errorf("the search text of a row of 128 MiB allocated %d MiB", n>>20)
-	}
-	total := 0
-	for _, s := range out {
-		total += len(s.Text)
-	}
-	if total > 1<<20 {
-		t.Errorf("search text of %d bytes", total)
 	}
 }
 

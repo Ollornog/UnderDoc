@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Ollornog/UnderDoc/internal/files"
+	"github.com/Ollornog/gridport"
 )
 
 // What was read of a blob is kept beside it (derived, ADR-28) and in a small cache in memory, so a page with embeddings,
@@ -62,7 +62,7 @@ type Cache struct {
 }
 
 type cached struct {
-	wb    *Workbook
+	wb    *gridport.Workbook
 	err   error
 	until time.Time
 	size  int
@@ -92,7 +92,7 @@ func (c *Cache) put(key string, e cached) {
 	defer c.mu.Unlock()
 	c.drop(key)
 	if e.wb != nil {
-		e.size = e.wb.memory()
+		e.size = e.wb.MemoryEstimate()
 	}
 	c.order = append(c.order, key)
 	c.entries[key] = e
@@ -120,7 +120,7 @@ func (c *Cache) drop(key string) {
 //
 // Files with the same bytes share a blob. A CSV and a TSV of the same bytes are read apart, and the one sheet of either
 // is named after the file it is read for, never after another file of the same bytes.
-func (c *Cache) Workbook(ctx context.Context, tenant, sha, contentType, name string) (*Workbook, error) {
+func (c *Cache) Workbook(ctx context.Context, tenant, sha, contentType, name string) (*gridport.Workbook, error) {
 	key := tenant + "/" + sha + variant(contentType)
 	if e, ok := c.get(key); ok {
 		return named(e.wb, contentType, name), e.err
@@ -141,26 +141,26 @@ func (c *Cache) Workbook(ctx context.Context, tenant, sha, contentType, name str
 // variant tells apart what is read of the same bytes by their type: as CSV, as TSV, or as a workbook.
 func variant(contentType string) string {
 	switch contentType {
-	case TypeCSV:
+	case gridport.TypeCSV:
 		return "-csv"
-	case TypeTSV:
+	case gridport.TypeTSV:
 		return "-tsv"
 	}
 	return ""
 }
 
 // named gives the one sheet of a CSV or TSV the name of the file it is read for, on a copy: the workbook kept is shared.
-func named(wb *Workbook, contentType, name string) *Workbook {
+func named(wb *gridport.Workbook, contentType, name string) *gridport.Workbook {
 	if wb == nil || variant(contentType) == "" || len(wb.Sheets) != 1 {
 		return wb
 	}
 	out := *wb
-	out.Sheets = []Sheet{wb.Sheets[0]}
-	out.Sheets[0].Name = csvTitle(name)
+	out.Sheets = []gridport.Sheet{wb.Sheets[0]}
+	out.Sheets[0].Name = gridport.CSVSheetName(name)
 	return &out
 }
 
-func (c *Cache) read(ctx context.Context, tenant, sha, contentType, name string) (*Workbook, error) {
+func (c *Cache) read(ctx context.Context, tenant, sha, contentType, name string) (*gridport.Workbook, error) {
 	done, err := c.blobs.DerivedPath(tenant, sha+variant(contentType)+Derived)
 	if err != nil {
 		return nil, err
@@ -193,7 +193,7 @@ func (c *Cache) read(ctx context.Context, tenant, sha, contentType, name string)
 	// The time of reading runs on its own: a viewer who leaves does not end it, so the next one finds it done.
 	readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ReadTime)
 	defer cancel()
-	wb, err := Read(readCtx, f, info.Size(), contentType, name)
+	wb, err := gridport.Read(readCtx, f, info.Size(), contentType, name)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
 			return nil, err
@@ -216,17 +216,17 @@ func (c *Cache) read(ctx context.Context, tenant, sha, contentType, name string)
 
 // reasonOf is the sentence a person reads when a file cannot be shown as tables.
 func reasonOf(err error) string {
-	var limit *LimitError
+	var limit *gridport.LimitError
 	switch {
 	case errors.As(err, &limit):
 		return limit.Error()
-	case errors.Is(err, files.ErrBomb):
+	case errors.Is(err, gridport.ErrBomb):
 		return "this file cannot be shown as tables: it unpacks to far more than it is"
 	}
-	return ErrUnreadable.Error()
+	return gridport.ErrUnreadable.Error()
 }
 
-func load(path string) (*Workbook, error) {
+func load(path string) (*gridport.Workbook, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -236,7 +236,7 @@ func load(path string) (*Workbook, error) {
 	if err != nil {
 		return nil, err
 	}
-	var wb Workbook
+	var wb gridport.Workbook
 	if err := json.NewDecoder(io.LimitReader(z, 1<<30)).Decode(&wb); err != nil {
 		return nil, err
 	}

@@ -16,6 +16,8 @@ FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee453
 
 WORKDIR /src
 COPY go.mod go.sum ./
+# The spreadsheet reader, a module of its own that go.mod replaces with this folder until it has its repository (T-13).
+COPY gridport ./gridport
 COPY cmd ./cmd
 COPY internal ./internal
 COPY docs/embed.go docs/logo.svg docs/favicon.ico ./docs/

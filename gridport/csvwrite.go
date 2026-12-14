@@ -1,63 +1,15 @@
 // SPDX-License-Identifier: MIT
 
-package sheet
+package gridport
 
 import (
 	"bufio"
-	"html"
 	"io"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 )
-
-// HTML writes a grid as a table of C22: every text escaped, numbers marked data-type="number" (C22 aligns them to the
-// end), with the first row as the head when head is set. caption, if any, is escaped too. C22's container scrolls a wide
-// table sideways.
-func HTML(g Grid, head bool, caption string) string {
-	var b strings.Builder
-	b.WriteString(`<div class="table-container"><table class="table">`)
-	if caption != "" {
-		b.WriteString(`<caption>` + html.EscapeString(caption) + `</caption>`)
-	}
-	rows := g.Rows
-	if head && len(rows) > 0 {
-		b.WriteString("<thead>")
-		writeRow(&b, rows[0], "th")
-		b.WriteString("</thead>")
-		rows = rows[1:]
-	}
-	b.WriteString("<tbody>")
-	for _, r := range rows {
-		writeRow(&b, r, "td")
-	}
-	b.WriteString("</tbody></table></div>")
-	return b.String()
-}
-
-func writeRow(b *strings.Builder, r GridRow, tag string) {
-	b.WriteString("<tr>")
-	for _, c := range r.Cells {
-		b.WriteString("<" + tag)
-		if c.RowSpan > 1 {
-			b.WriteString(` rowspan="` + strconv.Itoa(c.RowSpan) + `"`)
-		}
-		if c.ColSpan > 1 {
-			b.WriteString(` colspan="` + strconv.Itoa(c.ColSpan) + `"`)
-		}
-		switch c.Kind {
-		case Number, ShownNumber:
-			b.WriteString(` data-type="number"`)
-		case Uncomputed:
-			b.WriteString(` title="This formula was never calculated: open and save the file in Excel or LibreOffice"`)
-		}
-		b.WriteString(">")
-		b.WriteString(strings.ReplaceAll(html.EscapeString(c.Text), "\n", "<br>"))
-		b.WriteString("</" + tag + ">")
-	}
-	b.WriteString("</tr>")
-}
 
 // WriteCSV writes a grid as CSV. A text that a spreadsheet program would read as a formula (it starts with =, +, -, @,
 // a tab or a carriage return) gets an apostrophe in front; a number is written as the plain number it holds, which never
@@ -83,7 +35,7 @@ func WriteCSV(w io.Writer, wb *Workbook, s *Sheet, rect Rect) error {
 		return &LimitError{What: "cells in the range written out", Limit: MaxArea}
 	}
 	cells := map[int][]Cell{}
-	for _, r := range s.shownRows() {
+	for _, r := range s.ShownRows() {
 		if r.N >= rect.R1 && r.N <= rect.R2 {
 			cells[r.N] = r.Cells
 		}
@@ -148,7 +100,7 @@ func csvField(wb *Workbook, c Cell) string {
 }
 
 // formulaStart are the characters a spreadsheet program may take as the start of a formula: = + - @ and their full-width
-// forms, which an East Asian input method writes and a program may read as the narrow ones (B-2).
+// forms, which an East Asian input method writes and a program may read as the narrow ones.
 const formulaStart = "=+-@＝＋－＠"
 
 // Defuse puts an apostrophe before a text that a spreadsheet program would read as a formula: one that starts with a

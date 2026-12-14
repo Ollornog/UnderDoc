@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 
-package sheet
+package gridport
 
 import "testing"
 
-// TestNumberFormats holds number formats to what Excel shows, in English and German (ADR-31).
+// TestNumberFormats holds number formats to what Excel shows, in English and German.
 func TestNumberFormats(t *testing.T) {
 	cases := []struct {
 		v      float64

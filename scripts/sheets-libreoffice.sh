@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The spreadsheet fixtures of internal/sheet (ADR-31), made by LibreOffice headless in a container: a workbook with
+# The spreadsheet fixtures of gridport (gridport/testdata/libreoffice, ADR-31), made by LibreOffice headless in a container: a workbook with
 # number formats, dates, formulas with their results, an error, merged cells, a hidden row, column and sheet, names and a
 # database range, saved as .xlsx, .ods and .csv, and what LibreOffice displays in each cell, in English and German, as
 # the oracle of the number formats. Not part of the CI (LibreOffice is large); run by hand when LibreOffice moves:
@@ -25,12 +25,12 @@ trap cleanup EXIT
 docker build --quiet -f scripts/t1/Dockerfile.libreoffice -t "$image" scripts/t1 >/dev/null || fail "the LibreOffice image does not build"
 run() {
     docker run --rm --network none --entrypoint python3 -u "$(id -u):$(id -g)" -e HOME=/tmp -e "LC_ALL=$1" \
-        -v "$PWD/scripts/sheets:/work:ro" -v "$out:/out" "$image" /work/make.py "${@:2}"
+        -v "$PWD/gridport/tools/libreoffice:/work:ro" -v "$out:/out" "$image" /work/make.py "${@:2}"
 }
 run en_US.UTF-8 make /out
 run en_US.UTF-8 show /out en
 run de_DE.UTF-8 show /out de
-dest=internal/sheet/testdata/libreoffice
+dest=gridport/testdata/libreoffice
 mkdir -p "$dest"
 cp "$out"/budget.xlsx "$out"/budget.ods "$out"/budget.csv "$out"/display-en.json "$out"/display-de.json "$dest/"
 docker run --rm --entrypoint soffice "$image" --version 2>/dev/null | head -1 >"$dest/VERSION"

@@ -23,7 +23,7 @@ import (
 
 	"github.com/Ollornog/EightPerDay/core/pgstore"
 
-	"github.com/Ollornog/UnderDoc/internal/sheet"
+	"github.com/Ollornog/gridport"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
 	"github.com/Ollornog/UnderDoc/internal/id"
@@ -57,7 +57,7 @@ type DB struct {
 
 // SheetReader reads the workbook of a blob of a tenant (sheet.Cache).
 type SheetReader interface {
-	Workbook(ctx context.Context, tenant, sha, contentType, name string) (*sheet.Workbook, error)
+	Workbook(ctx context.Context, tenant, sha, contentType, name string) (*gridport.Workbook, error)
 }
 
 // SetSheets lets the search find spreadsheets by their cells (ADR-31); without it they are found by their text, as other

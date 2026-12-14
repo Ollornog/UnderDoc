@@ -22,7 +22,7 @@ func TestTheOfficeModuleConverts(t *testing.T) {
 	if url == "" {
 		t.Fatal("UNDERDOC_TEST_OFFICE_URL is not set: run scripts/check-services.sh")
 	}
-	in, err := os.ReadFile(filepath.Join("..", "sheet", "testdata", "libreoffice", "budget.xlsx"))
+	in, err := os.ReadFile(filepath.Join("..", "..", "gridport", "testdata", "libreoffice", "budget.xlsx"))
 	if err != nil {
 		t.Fatal(err)
 	}

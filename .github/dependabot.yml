@@ -28,6 +28,20 @@ updates:
       minor:
         patterns: ["*"]
         update-types: ["patch", "minor"]
+  # gridport (T-13), a module of its own; it requires nothing today, so this entry only keeps a future dependency from
+  # aging silently. It goes with the folder when gridport gets its repository.
+  - package-ecosystem: gomod
+    directory: /gridport
+    cooldown:
+      default-days: 3
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "deps"
+    groups:
+      minor:
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
   # The check tools (staticcheck, govulncheck). Without this entry the pin would age silently.
   - package-ecosystem: gomod
     directory: /audit

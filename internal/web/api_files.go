@@ -22,9 +22,9 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/files"
 	"github.com/Ollornog/UnderDoc/internal/share"
-	"github.com/Ollornog/UnderDoc/internal/sheet"
 	"github.com/Ollornog/UnderDoc/internal/store"
 	"github.com/Ollornog/UnderDoc/internal/tenant"
+	"github.com/Ollornog/gridport"
 )
 
 // The view Files (ADR-28): roots, folders and files, uploads in chunks that can resume, versions and attachments of
@@ -293,7 +293,7 @@ func (h *handler) apiFile(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(f.ContentType, "video/") && out.Inline:
 		out.Preview = "video"
 	}
-	if sheet.Readable(f.ContentType) {
+	if gridport.Readable(f.ContentType) {
 		out.Sheets = "/api/files/" + f.ID + "/sheets"
 	}
 	used, err := h.options.DB.UsedIn(ctx, f.ID, user.ID)

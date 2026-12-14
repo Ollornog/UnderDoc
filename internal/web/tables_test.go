@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"github.com/Ollornog/UnderDoc/internal/db"
-	"github.com/Ollornog/UnderDoc/internal/sheet"
+	"github.com/Ollornog/gridport"
 )
 
 // workbookSpec describes a hand-made workbook of one sheet: cells by address (a number or a text), a table, defined names, the
@@ -55,7 +55,7 @@ func (b workbookSpec) xlsx(t *testing.T) []byte {
 	write("xl/_rels/workbook.xml.rels", `<Relationships><Relationship Id="rId1" Type="x/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="x/worksheet" Target="worksheets/sheet2.xml"/></Relationships>`)
 	rows := map[int][]string{}
 	for ref, v := range b.cells {
-		r, _, _ := sheet.ParseCell(ref)
+		r, _, _ := gridport.ParseCell(ref)
 		cell := fmt.Sprintf(`<c r="%s" t="inlineStr"><is><t>%s</t></is></c>`, ref, html.EscapeString(v))
 		if _, err := fmt.Sscanf(v, "%g", new(float64)); err == nil && !strings.ContainsAny(v, " ") {
 			cell = fmt.Sprintf(`<c r="%s"><v>%s</v></c>`, ref, v)
@@ -349,9 +349,9 @@ func TestTablesInReadLinks(t *testing.T) {
 // TestAnAnchorKeptLongIsComparedShort: an anchor kept before anchors were cut to sheet.MaxAnchorText characters still
 // finds its range, rather than turning every range of long texts into one whose first row changed.
 func TestAnAnchorKeptLongIsComparedShort(t *testing.T) {
-	long := strings.Repeat("q", sheet.MaxCellText)
-	wb := &sheet.Workbook{Formats: []string{"General"}, Sheets: []sheet.Sheet{{Name: "S", Rows: []sheet.Row{{N: 2, Cells: []sheet.Cell{
-		{Col: 1, Kind: sheet.Text, Value: long}, {Col: 2, Kind: sheet.Text, Value: "b"}}}}}}}
+	long := strings.Repeat("q", gridport.MaxCellText)
+	wb := &gridport.Workbook{Formats: []string{"General"}, Sheets: []gridport.Sheet{{Name: "S", Rows: []gridport.Row{{N: 2, Cells: []gridport.Cell{
+		{Col: 1, Kind: gridport.Text, Value: long}, {Col: 2, Kind: gridport.Text, Value: "b"}}}}}}}
 	rec := db.FileTable{Kind: db.TableRange, Sheet: "S", Range: "A2:B3", Anchor: []string{long, "b"}, FoundBlob: "old"}
 	next := locate(rec, wb, "new")
 	if next.Changed || next.Lost != "" || next.Range != "A2:B3" || next.MovedFrom != "" {

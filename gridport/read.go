@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-package sheet
+package gridport
 
 import (
 	"archive/zip"
@@ -11,11 +11,22 @@ import (
 	"io"
 	"path"
 	"strings"
-
-	"github.com/Ollornog/UnderDoc/internal/files"
 )
 
-// Types the reader knows (ADR-31).
+// Limits of a zip package (.xlsx, .xlsm, .ods), against zip bombs.
+const (
+	// MaxUnpacked is the most the parts of a package may unpack to together, and the largest CSV read.
+	MaxUnpacked = 100 << 20
+	// MaxRatio is how much larger than packed a part may be: a zip bomb is far beyond it.
+	MaxRatio = 200
+	// MaxParts is the most parts a package may have; the directory is counted before it is read (ZipParts).
+	MaxParts = 2000
+)
+
+// ErrBomb is a package that would unpack to far more than it is.
+var ErrBomb = errors.New("the archive unpacks to too much")
+
+// Types the reader knows, as media types.
 const (
 	TypeXLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 	TypeXLSM = "application/vnd.ms-excel.sheet.macroEnabled.12"
@@ -52,8 +63,8 @@ func Read(ctx context.Context, r io.ReaderAt, size int64, contentType, name stri
 	return nil, fmt.Errorf("%w: not a spreadsheet", ErrUnreadable)
 }
 
-// pkg is a zip package read with the limits of internal/files: a part is checked against its packed size before a byte of
-// it is unpacked, and all parts read together stay below files.MaxUnpacked.
+// pkg is a zip package read within MaxParts, MaxRatio and MaxUnpacked: a part is checked against its packed size before a byte of
+// it is unpacked, and all parts read together stay below MaxUnpacked.
 type pkg struct {
 	ctx      context.Context
 	parts    map[string]*zip.File // by lower-case name
@@ -63,15 +74,15 @@ type pkg struct {
 
 func openPkg(ctx context.Context, r io.ReaderAt, size int64) (*pkg, error) {
 	// The directory is counted before Go's reader reads all of it into memory.
-	if files.ZipParts(r, size, files.MaxParts) > files.MaxParts {
-		return nil, &LimitError{What: "parts in the archive", Limit: files.MaxParts}
+	if ZipParts(r, size, MaxParts) > MaxParts {
+		return nil, &LimitError{What: "parts in the archive", Limit: MaxParts}
 	}
 	archive, err := zip.NewReader(r, size)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUnreadable, err)
 	}
-	if len(archive.File) > files.MaxParts {
-		return nil, &LimitError{What: "parts in the archive", Limit: files.MaxParts}
+	if len(archive.File) > MaxParts {
+		return nil, &LimitError{What: "parts in the archive", Limit: MaxParts}
 	}
 	p := &pkg{ctx: ctx, parts: map[string]*zip.File{}}
 	for _, f := range archive.File {
@@ -88,12 +99,12 @@ func (p *pkg) open(name string) (io.ReadCloser, error) {
 	if !ok {
 		return nil, fmt.Errorf("%w: %s is missing", ErrUnreadable, name)
 	}
-	if f.UncompressedSize64 > files.MaxUnpacked || f.UncompressedSize64 > files.MaxRatio*max(f.CompressedSize64, 1024) {
-		return nil, fmt.Errorf("%w: %s", files.ErrBomb, name)
+	if f.UncompressedSize64 > MaxUnpacked || f.UncompressedSize64 > MaxRatio*max(f.CompressedSize64, 1024) {
+		return nil, fmt.Errorf("%w: %s", ErrBomb, name)
 	}
 	p.unpacked += f.UncompressedSize64
-	if p.unpacked > files.MaxUnpacked {
-		return nil, files.ErrBomb
+	if p.unpacked > MaxUnpacked {
+		return nil, ErrBomb
 	}
 	rc, err := f.Open()
 	if err != nil {
@@ -140,7 +151,7 @@ func (p *pkg) walkReader(r io.Reader, name string, fn func(d *xml.Decoder, se xm
 
 func wrapXML(name string, err error) error {
 	var limit *LimitError
-	if errors.As(err, &limit) || errors.Is(err, files.ErrBomb) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
+	if errors.As(err, &limit) || errors.Is(err, ErrBomb) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
 		errors.Is(err, ErrUnreadable) {
 		return err
 	}

@@ -1,0 +1,118 @@
+# gridport
+
+[Deutsch](README.de.md)
+
+gridport reads spreadsheets into tables, in Go, with nothing but the standard library: SpreadsheetML (`.xlsx`, `.xlsm`),
+OpenDocument (`.ods`), and CSV or TSV. It is written for servers that read files people upload, so every file is
+treated as an attack: the reader stops at limits of size, count and time and says why, instead of running out of
+memory.
+
+- **Read only, as saved.** Cells hold the values their program stored; no formula is computed (a formula saved without
+  its result is a cell of kind `Uncomputed`). OpenDocument keeps the text its program displayed beside each value, and
+  gridport keeps that text.
+- **Number formats rendered.** The format codes of SpreadsheetML (ECMA-376, Part 1, 18.8.30 and 18.8.31) are rendered
+  in a language (`English`, `German`, or `LangOf` an `Accept-Language` header), held against what LibreOffice
+  displays (`testdata/libreoffice`).
+- **Hidden stays hidden.** Hidden sheets keep their name and never their cells; hidden rows and columns are listed and
+  left out of every grid and CSV. Hiding is no protection: whoever has the file can read it.
+- **Macros are never opened**, and a file that declares an XML document type is refused.
+- **A grid to show and a CSV to hand out.** `Workbook.Grid` lays a rectangle out as it shows (visible rows and
+  columns, merged cells spanning, pages of rows); `WriteCSV` writes a rectangle as CSV with every field quoted and
+  every text that a spreadsheet program would take for a formula defused (`Defuse`).
+
+Status: version 0, inside the repository of [UnderDoc](https://github.com/Ollornog/UnderDoc), which uses it; not
+published as a module of its own yet. Writing new `.xlsx` and `.ods` files is planned (below).
+
+## Use
+
+```go
+f, _ := os.Open("budget.xlsx")
+info, _ := f.Stat()
+ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+defer cancel()
+wb, err := gridport.Read(ctx, f, info.Size(), gridport.TypeXLSX, "budget.xlsx")
+var limit *gridport.LimitError
+switch {
+case errors.As(err, &limit), errors.Is(err, gridport.ErrBomb):
+	// too large: limit.Error() is a sentence for a person
+case err != nil:
+	// gridport.ErrUnreadable: no spreadsheet gridport knows, or a broken one
+}
+s, visible := wb.Sheet("Budget")
+if visible {
+	grid := wb.Grid(s, s.Used(), gridport.German, 0, 500) // the first 500 visible rows, in German
+	_ = grid
+	_ = gridport.WriteCSV(os.Stdout, wb, s, s.Used())
+}
+```
+
+The API in short (`go doc github.com/Ollornog/gridport`):
+
+| What | Names |
+|---|---|
+| Read | `Read`, `Readable`, `TypeXLSX`, `TypeXLSM`, `TypeODS`, `TypeCSV`, `TypeTSV`, `CSVSheetName` |
+| Model | `Workbook` (`Sheets`, `Names`, `Tables`, `Formats`, `Date1904`, `App`), `Sheet`, `Row`, `Cell` and its kinds, `Name`, `Table`, `Rect` |
+| Show | `Workbook.Display`, `Workbook.Format`, `Workbook.Grid`, `Sheet.Used`, `Sheet.ShownRows`, `Sheet.RowHidden`, `Sheet.ColHidden` |
+| Formats | `Lang`, `English`, `German`, `LangOf`, `BuiltInCode`, `FormatNumber`, `FormatText` |
+| Addresses | `ColName`, `CellName`, `ParseCell`, `ParseRect`, `SplitRef` |
+| Write | `WriteCSV`, `Defuse` |
+| Limits | the constants `Max…`, `LimitError`, `ErrBomb`, `ErrUnreadable`, `ZipParts`, `Workbook.MemoryEstimate` |
+
+The JSON form of a `Workbook` is part of the API: a program may keep what was read and load it again without reading
+the file. Its field names stay within a major version.
+
+## Limits
+
+A workbook may have at most 256 sheets, a million cells with content, a million shared strings, 100,000 merged areas,
+10,000 names and tables, 65,536 styles and 1,000 custom formats, 100 MiB of text in its cells (a text counted as often
+as it stands, so a shared string in a million cells counts a million times), and twice Excel's rows of hidden rows and
+columns. A package may have at most 2,000 parts, none more than 200 times larger unpacked than packed, and 100 MiB
+unpacked in all; its directory is counted before Go's zip reader reads it (`ZipParts`). A cell holds at most 32,767
+characters, a format code 255. A page of a grid holds at most 256 columns and 8 MiB of text; a CSV covers at most a
+million cells. Reading stops when its context ends; give it a deadline. A panic of the reader becomes `ErrUnreadable`.
+
+The tests hold each limit against a file made to break it: zip bombs, too many parts, a directory that lies about its
+count, entities, a shared string in every cell, a format of 255 `@`, a merge as large as the sheet, a lone cell at
+`XFD1048576`, every row hidden, a column hidden 500 times (`defence_test.go`, `attack_test.go`, `leftovers_test.go`,
+`zip_test.go`).
+
+## Fixtures
+
+`testdata/libreoffice` holds a workbook made by LibreOffice (number formats, dates, formulas with their results, an
+error, merged cells, a hidden row, column and sheet, names and a database range) as `.xlsx`, `.ods` and `.csv`, and what
+LibreOffice displays in each cell, in English and German. `tools/libreoffice/make.py` makes them in a container with
+LibreOffice and `python3-uno`; `VERSION` names the LibreOffice that did. In UnderDoc the container is
+`scripts/sheets-libreoffice.sh`.
+
+## Planned: writing
+
+Writing new files, for the data exchange of UnderDoc (its task T-14), will come to this module before it is published,
+so the API does not change twice: `WriteXLSX` and `WriteODS` of a workbook or a rectangle, with the same defusing as
+`WriteCSV`. Editing existing files is not a goal.
+
+## Moving to its own repository
+
+gridport is built so that moving it is a move, nothing else: its module path is already `github.com/Ollornog/gridport`,
+it imports only the standard library (`TestOnlyTheStandardLibrary`), and UnderDoc imports it by that path, with
+`replace github.com/Ollornog/gridport => ./gridport` in its `go.mod`. Whether and when it moves is the maintainer's
+decision. The steps:
+
+1. Create the repository `Ollornog/gridport` (MIT) with the usual files of the maintainer's public repositories (CI on
+   `ubuntu-latest` with `go vet`, staticcheck, govulncheck and `go test -race`, Dependabot for GitHub Actions and Go,
+   `SECURITY.md`, branch protection).
+2. Carry the history over: `git subtree split --prefix=gridport -b gridport-split` in UnderDoc, then push that branch
+   as `main` of the new repository. (The history before the extraction lives under `internal/sheet` of UnderDoc; take
+   it along with `git filter-repo` only if it is wanted.)
+3. Tag the first version there (`v0.1.0`).
+4. In UnderDoc: remove `gridport/`, the `replace` line, `COPY gridport` in the `Dockerfile` and the `!gridport` lines of
+   `.dockerignore`, the Dependabot entry for `/gridport`, `scripts/check-gridport.sh` and its step in
+   `scripts/check.sh`; then
+   `go get github.com/Ollornog/gridport@v0.1.0` and `go mod tidy`. No import changes. `cmd/golicenses` then lists
+   gridport with its version, as any other module.
+5. `scripts/sheets-libreoffice.sh` of UnderDoc points at `tools/libreoffice` of a checkout of gridport, or moves there
+   with a pinned LibreOffice image of its own.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). gridport uses nothing but the Go standard library (BSD-3-Clause, the licence of Go itself),
+which every Go program carries; it adds no third-party code and no notice beyond its own.
