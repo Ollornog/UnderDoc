@@ -25,3 +25,5 @@ Embeddings in such a wiki follow UnderDoc's notation without blocks (agreed 2026
 - `id:` in the front matter is the object ID, readable, lowercase, with hyphens.
 - The importer gives every page an object ID and its blocks, and rewrites `<page id>#t2` to `<object id>#bN.t2` for the block the part lives in, and `<page id>` alone to `<object id>`. Embeddings in UnderDoc always point at the generated object ID (internal/db/refs.go); the wiki's own ID is only the key of the mapping.
 - The wiki's own ID stays as the readable ID of the page (front matter `id:`). Such IDs may hold lowercase letters with umlauts and ß (UTF-8 everywhere). Today UnderDoc allows only ASCII there (`stableID` in internal/document/document.go): widen it to lowercase Unicode letters, digits and hyphens, and keep `/`, `#` and spaces out.
+
+**Note from the team server review of T-40 (2026-12-14):** an export with the Git history must apply the horizon of each object, or it becomes a way around it when people who do not manage may export.
