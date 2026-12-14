@@ -45,13 +45,15 @@ EXPOSE 445
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --start-interval=1s --retries=3 CMD ["/usr/local/bin/underdoc-samba", "probe"]
 ENTRYPOINT ["/usr/local/bin/underdoc-samba"]
 
-# For the tests only: the same companion with smbclient, so a test can talk SMB to it from inside.
+# For the tests only: the same companion with smbclient, so a test can talk SMB to it from inside, and impacket, whose
+# client holds several sessions on one connection, as a terminal server does (B-10).
 FROM samba AS test
 ARG SAMBA_VERSION=2:4.25.3+dfsg-1~bpo13+1
 RUN echo 'deb http://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/backports.list && \
     apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -t trixie-backports \
       "smbclient=${SAMBA_VERSION}" && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-impacket && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # For the tests only: a domain controller of Samba with made-up accounts (scripts/check-samba.sh, T-42). Never shipped.

@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -203,37 +202,28 @@ func (h *helper) writeState(s samba.State) error {
 	shares.WriteString("# Written by underdoc-samba from the state UnderDoc applied (ADR-30).\n")
 	list := append([]samba.Share(nil), s.Shares...)
 	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
-	// The folders a user only passes through are hidden from that user in the share above them (T-43): each user of a
-	// share reads a file of their own, named after them (%U), with the veto list of the share.
-	// A new directory each time, and the one before kept, so smbd never reads an include that is gone (a missing one
-	// would hide nothing).
-	veto := filepath.Join(h.cfg.run, "veto."+strconv.FormatInt(time.Now().UnixNano(), 10))
-	for i, sh := range list {
+	// The folders a user only passes through are hidden from that user in the share above them (T-43), with a list of
+	// veto files per user (veto files : <user> = …), which smbd decides for each session when it connects to the share.
+	// The user is named by the SID of their UID (Unix User, S-1-22-1-<uid>), which every token of smbd holds: no lookup
+	// of a name at a connect, which would fail the connect of everyone if it failed. Not %U in an include: smbd reads
+	// that once per sign-in for the whole connection, so where several sessions share a connection (a terminal server),
+	// the one signed in last decided what another saw (B-10).
+	uids := map[string]int{}
+	for _, u := range s.Users {
+		uids[u.Name] = u.UID
+	}
+	for _, sh := range list {
 		if len(sh.Users) == 0 {
 			continue
 		}
 		fmt.Fprintf(&shares, "\n[%s]\n\tpath = %s\n\tread only = no\n\tbrowseable = yes\n\tvalid users = %s\n",
 			sh.Name, sh.Path, strings.Join(sh.Users, " "))
-		// Until the file of the user is read, the share hides every folder it hides from anyone: a user whose file
-		// smbd does not find sees less, never more.
-		var all []string
-		for _, names := range sh.Veto {
-			all = append(all, names...)
-		}
-		sort.Strings(all)
-		fmt.Fprintf(&shares, "\t%s", vetoLine(slices.Compact(all)))
-		dir := filepath.Join(veto, strconv.Itoa(i))
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
-		}
+		fmt.Fprintf(&shares, "\tveto files = %s\n", baseVeto)
 		for _, u := range sh.Users {
-			if err := os.WriteFile(filepath.Join(dir, u+".conf"), []byte(vetoLine(sh.Veto[u])), 0o644); err != nil {
-				return err
+			if line := vetoList(sh.Veto[u]); line != "" {
+				fmt.Fprintf(&shares, "\tveto files : %s = %s\n", unixUserSID(uids[u]), line)
 			}
 		}
-		// %U is the account the session signed in as (smbd sets it after the sign-in; %u is not known yet when the
-		// include is read).
-		fmt.Fprintf(&shares, "\tinclude = %s\n", filepath.Join(veto, strconv.Itoa(i), "%U.conf"))
 		if sh.Comment != "" {
 			fmt.Fprintf(&shares, "\tcomment = %s\n", strings.Map(func(r rune) rune {
 				if r < ' ' || r == '\\' || r == '%' {
@@ -243,38 +233,30 @@ func (h *helper) writeState(s samba.State) error {
 			}, sh.Comment))
 		}
 	}
-	if err := writeFile(filepath.Join(h.cfg.run, "shares.conf"), []byte(shares.String()), 0o644); err != nil {
-		return err
-	}
-	old, err := filepath.Glob(filepath.Join(h.cfg.run, "veto.*"))
-	if err != nil {
-		return err
-	}
-	sort.Strings(old)
-	for len(old) > 2 {
-		if err := os.RemoveAll(old[0]); err != nil {
-			return err
-		}
-		old = old[1:]
-	}
-	return nil
+	return writeFile(filepath.Join(h.cfg.run, "shares.conf"), []byte(shares.String()), 0o644)
 }
 
-// baseVeto is the veto list of every share: the temporary files of a save (global section of smb.conf). A share that
-// sets its own list replaces it, so each list starts with it.
+// baseVeto is the veto list of every share: the temporary files of a save (global section of smb.conf, and again in
+// each share, to which the lists per user add).
 const baseVeto = "/.~underdoc-*/"
 
-// vetoLine is the line of a user's file for a share: the base list and the folders hidden from them there (T-43).
-func vetoLine(names []string) string {
+// vetoList is the list of the folders hidden from one user in a share (T-43), in the form of veto files, or "" for
+// none. It adds to the list of the share, which keeps the temporary files of a save hidden.
+func vetoList(names []string) string {
 	var b strings.Builder
-	b.WriteString("veto files = " + baseVeto)
 	for _, n := range names {
 		if samba.ValidVeto(n) {
-			b.WriteString(n + "/")
+			b.WriteString("/" + n)
 		}
 	}
-	return b.String() + "\n"
+	if b.Len() == 0 {
+		return ""
+	}
+	return b.String() + "/"
 }
+
+// unixUserSID is the SID smbd gives a UID in every token of a session of it (Unix User).
+func unixUserSID(uid int) string { return "S-1-22-1-" + strconv.Itoa(uid) }
 
 // apply makes the companion hold the state: it writes users, passwords and shares, closes the sessions of users that are
 // gone or whose password changed, and has smbd read its configuration again.

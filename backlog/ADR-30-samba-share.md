@@ -274,6 +274,17 @@ hidden, so nothing readable is taken away; that one name keeps telling a guess, 
 `TestSambaPassageTellsNoGuessedNames` (the guess closed, the own share reachable, a reader of the folder still sees it)
 and `TestSambaPassageNameLikeAReadableOne`, with the lists written by the helper in `TestPassageIsHiddenPerUser`; 8 mutations, all red.
 
+**Changed on 2026-12-14 (B-10): a list per session, not per connection.** smbd reads an `include` with `%U` once per
+sign-in for the whole connection, and decides the veto list of a session when it connects to a share. Where several
+sessions share one connection, as on a terminal server, the user signed in last decided what another saw: Bob, signed in
+before Anna, told HR's names apart again, and Anna lost HR. The helper now writes the list of each user into the share
+as `veto files : S-1-22-1-<uid> = …`, a form smbd decides per session from its token; the SID of the UID (Unix User)
+stands in every token, of a local user and of a domain account, and needs no lookup of a name, which would refuse the
+connect of everyone if it failed. Other spellings do not pass the list: smbd matches it without regard to case and
+against the 8.3 name, and a decomposed umlaut does not reach the folder at all (the review asked; tested, no gap).
+Tests: `TestSambaPassageHoldsForEverySessionOfAConnection` (red with the include), `TestSambaPassageHoldsForEverySpelling`,
+`TestSambaDomainPassageTellsNoGuessedNames`.
+
 ## Settled on 2026-11-26: Samba joins a domain, optionally (T-42)
 
 The companion of a tenant can be a member of an Active Directory domain instead of keeping app passwords

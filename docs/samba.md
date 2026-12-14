@@ -227,10 +227,11 @@ password of the domain.
 
 - ~~**Guessed names above a share of one's own.**~~ Closed on 2026-11-24 (T-43): the folders someone only passes
   through (`--x`) on the way to a share of their own are hidden from them in the share of the library (`veto files`, a
-  list per user and share, `include = …/%U.conf` in the share; until a user's file is read, the share hides every such
-  folder of anyone, so a missing file hides more, never less). A guessed name there answers
-  `NT_STATUS_OBJECT_PATH_NOT_FOUND` whether it exists or not; the share of their own stays reachable as before
-  (`TestSambaPassageTellsNoGuessedNames`).
+  list per user and share, `veto files : S-1-22-1-<uid> = …` in the share, which smbd decides for each session; until
+  2026-12-14 an `include = …/%U.conf`, which one sign-in set for every session of a connection, B-10). A guessed name
+  there answers `NT_STATUS_OBJECT_PATH_NOT_FOUND` whether it exists or not, in any case and by its 8.3 name too; the
+  share of their own stays reachable as before (`TestSambaPassageTellsNoGuessedNames`,
+  `TestSambaPassageHoldsForEverySpelling`, `TestSambaPassageHoldsForEverySessionOfAConnection`).
 - **A name like a readable one.** Samba hides by name, not by path: where the user reads a file or folder of the same
   name (in any case) in the library, the folder passed through is not hidden, as hiding it would take the readable one
   away too; that one name still tells a guess, as before T-43, and the log says so ("keeps telling a guessed name"). So
@@ -242,7 +243,8 @@ password of the domain.
   builds the companion, starts one for the tenant main and one for acme, and runs the tests with the tag `samba`
   against them with `smbclient`: a save becomes a version, the save of Office through a rename keeps the ID, deleting
   goes to the trash, rights per folder hold, a user without a role sees nothing, a wrong app password is turned away, a
-  removed app password stops at once, and a user of one tenant never reaches the other. The attack round of 2026-11-20
+  removed app password stops at once, and a user of one tenant never reaches the other. The image of the tests also
+  holds impacket, whose client signs in twice on one connection, as a terminal server does (B-10). The attack round of 2026-11-20
   (`attack_samba_test.go`) runs there too: a flood of listings, a hard link, a move with an old ACL, files that break the
   inheritance.
   For the domain (T-42) it starts a domain controller of Samba with made-up accounts and a password made for the run
