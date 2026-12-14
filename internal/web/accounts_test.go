@@ -219,7 +219,11 @@ func TestANewSignInLink(t *testing.T) {
 	}
 	a, _ := s.db.AccountByID(tenant.With(context.Background(), tenant.Main), lena)
 	s.gate.SignIn(a.RemoteID)
-	if got := s.send(http.MethodPost, "/api/accounts/"+lena+"/signin-link", "", carlHeaders); got.Code != http.StatusConflict || !strings.Contains(got.Body.String(), "signed in already") {
+	// After it, whoever invited her gets nothing (B-8, review by the team server), and the gate refuses anyone else.
+	if got := s.send(http.MethodPost, "/api/accounts/"+lena+"/signin-link", "", carlHeaders); got.Code != http.StatusForbidden {
+		t.Errorf("carl's link after the first sign-in = %d %s", got.Code, got.Body.String())
+	}
+	if got := s.send(http.MethodPost, "/api/accounts/"+lena+"/signin-link", "", sameSite); got.Code != http.StatusConflict || !strings.Contains(got.Body.String(), "signed in already") {
 		t.Errorf("a link after the first sign-in = %d %s", got.Code, got.Body.String())
 	}
 	info := decode[apiAccountView](t, s.send(http.MethodGet, "/api/accounts/"+lena, "", carlHeaders))

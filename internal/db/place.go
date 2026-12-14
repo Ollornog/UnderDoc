@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
 )
@@ -110,7 +111,35 @@ var ErrForeignBelow = fmt.Errorf("%w: something in it belongs to someone else, a
 // the top, private notes stay there, and nothing goes into itself or below itself. Only its owner takes an object into
 // something private, and only when everything below it is theirs too; its grants and links end then, and the log keeps
 // that.
+//
+// Everything is decided on the place the object lies in when its row is locked (B-8): a move that finds it moved
+// meanwhile by someone else decides again from there, so a reordering in the old place never becomes an unchecked move
+// back. A deadlock with someone writing below is ErrTryAgain.
 func (db *DB) Move(ctx context.Context, objectID, viewer, parent, after string) (Object, error) {
+	for attempt := 0; ; attempt++ {
+		moved, err := db.moveOnce(ctx, objectID, viewer, parent, after)
+		if errors.Is(err, errMovedMeanwhile) {
+			if attempt < 3 {
+				continue
+			}
+			return Object{}, ErrTryAgain
+		}
+		var pg *pgconn.PgError
+		if errors.As(err, &pg) && pg.Code == "40P01" {
+			return Object{}, ErrTryAgain
+		}
+		return moved, err
+	}
+}
+
+// ErrTryAgain is a change that met another one at the same moment and gave way (B-8): nothing of it was kept, and doing
+// it again works.
+var ErrTryAgain = errors.New("someone changed the same at the same moment: nothing was changed, try again")
+
+// errMovedMeanwhile is a move that found its object in another place than the one it decided on.
+var errMovedMeanwhile = errors.New("moved meanwhile")
+
+func (db *DB) moveOnce(ctx context.Context, objectID, viewer, parent, after string) (Object, error) {
 	o, err := db.Object(ctx, objectID, viewer)
 	if err != nil {
 		return Object{}, err
@@ -221,6 +250,15 @@ func (db *DB) Move(ctx context.Context, objectID, viewer, parent, after string) 
 			[]string{objectID, parent}); err != nil {
 			return err
 		}
+		// Everything above was decided on the place it lay in when it was read; with its row locked now, that place
+		// holds until the end, or the move decides again (B-8).
+		var now string
+		if err := tx.QueryRow(ctx, "SELECT coalesce(parent, '') FROM objects WHERE id = $1", objectID).Scan(&now); err != nil {
+			return err
+		}
+		if now != o.Parent {
+			return errMovedMeanwhile
+		}
 		if parent != "" && parent != o.Parent {
 			var below bool
 			if err := tx.QueryRow(ctx, `WITH RECURSIVE up AS (
@@ -320,7 +358,7 @@ func lockMoves(ctx context.Context, tx pgx.Tx) error {
 // It stays FOR UPDATE (B-8): FOR NO KEY UPDATE would let a page made below at that moment in (its row holds its parent
 // FOR KEY SHARE), and it would land in private notes (TestGoingPrivateWaitsForWhatComesInBelow). The price: moving a
 // whole space into private notes while someone writes in it can end in a deadlock, which the database breaks by refusing
-// one of the two; nothing is lost, the move is tried again.
+// one of the two; nothing is lost, the move answers ErrTryAgain (409) and is done again by whoever asked for it.
 func lockTree(ctx context.Context, tx pgx.Tx, objectID string) error {
 	var held []string
 	for {

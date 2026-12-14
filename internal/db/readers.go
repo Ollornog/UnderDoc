@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Who reads what an agent writes (T-38). An agent cannot be kept from writing what it read where more people read it; it
@@ -189,36 +190,44 @@ const everyonePersons = `(SELECT count(*) > 0 AND count(*) = count(x.id) FROM ac
 
 // noteReadSQL keeps reads of objects ($2) by agents of an account ($1), as NoteAgentRead runs it.
 // The readers of each object are
-// decided once (MATERIALIZED): inlined, every use of r.ids would decide them again, for every account.
+// decided once (MATERIALIZED): inlined, every use of r.ids would decide them again, for every account. The list is kept
+// where not every person reads it, and also where every person does and a service account reads it too (B-8, review by
+// the team server): every person says nothing about service accounts, so a write is compared with those by the list.
 const noteReadSQL = `WITH r AS MATERIALIZED (
 				SELECT o.id, object_readers(o.id) AS ids, object_public(o.id) AS links FROM objects o WHERE o.id = ANY ($2::text[])
 			), h AS (
-				SELECT r.id, r.ids, r.links, ` + everyonePersons + ` AS everyone, reader_hash(r.ids) AS hash FROM r
+				SELECT r.id, r.ids, r.links, ` + everyonePersons + ` AS everyone, reader_hash(r.ids) AS hash,
+					EXISTS (SELECT 1 FROM accounts a WHERE a.service AND a.id = ANY (r.ids)) AS service FROM r
 			), sets AS (
-				INSERT INTO reader_sets (hash, readers) SELECT DISTINCT ON (hash) hash, ids FROM h WHERE NOT everyone
+				INSERT INTO reader_sets (hash, readers) SELECT DISTINCT ON (hash) hash, ids FROM h WHERE NOT everyone OR service
 				ON CONFLICT (tenant, hash) DO UPDATE SET hash = EXCLUDED.hash
 				RETURNING hash
 			) INSERT INTO agent_reads (account, object, everyone, readers_count, readers_hash, links)
-			SELECT $1, h.id, h.everyone, cardinality(h.ids), (SELECT s.hash FROM sets s WHERE s.hash = h.hash AND NOT h.everyone), h.links FROM h
+			SELECT $1, h.id, h.everyone, cardinality(h.ids), (SELECT s.hash FROM sets s WHERE s.hash = h.hash AND (NOT h.everyone OR h.service)), h.links FROM h
 			ON CONFLICT (tenant, account, object) DO UPDATE SET at = now(), everyone = EXCLUDED.everyone,
 				readers_count = EXCLUDED.readers_count, readers_hash = EXCLUDED.readers_hash, links = EXCLUDED.links`
 
 // readsAgainstSQL compares the reads of the window of an account ($1, default hours $4) with a target: its readers ($2),
-// whether a link shows it ($3), whether every person reads it ($5).
+// whether a link shows it ($3), whether every person reads it ($5). A read every person read is compared by the service
+// accounts of the target only: with its list where it kept one, else no service account read it (B-8).
 const readsAgainstSQL = `WITH r AS (
 			SELECT everyone, readers_hash, links, at FROM agent_reads WHERE account = $1
 			  AND at >= now() - make_interval(hours => coalesce((SELECT agent_read_hours FROM accounts WHERE id = $1), $4))
 		), lists AS (
-			SELECT readers_hash AS hash, max(at) AS at FROM r WHERE NOT everyone GROUP BY readers_hash
+			SELECT readers_hash AS hash, everyone, max(at) AS at FROM r WHERE readers_hash IS NOT NULL GROUP BY readers_hash, everyone
+		), bare AS (
+			SELECT max(at) AS at FROM r WHERE readers_hash IS NULL
 		), t AS (
-			SELECT a.id, a.first_seen, a.unlocked FROM unnest($2::text[]) x(id) JOIN accounts a ON a.id = x.id
+			SELECT a.id, a.first_seen, a.unlocked, a.service FROM unnest($2::text[]) x(id) JOIN accounts a ON a.id = x.id
 		) SELECT EXISTS (SELECT 1 FROM r),
-			EXISTS (SELECT 1 FROM r WHERE links <> $3 OR everyone <> $5 OR NOT everyone AND readers_hash <> reader_hash($2::text[])),
+			EXISTS (SELECT 1 FROM r WHERE links <> $3 OR everyone <> $5 OR readers_hash <> reader_hash($2::text[])
+				OR readers_hash IS NULL AND EXISTS (SELECT 1 FROM t WHERE t.service)),
 			EXISTS (SELECT 1 FROM r WHERE $3 AND NOT links)
 			OR EXISTS (SELECT 1 FROM lists l JOIN reader_sets s ON s.hash = l.hash
 				CROSS JOIN LATERAL (SELECT 1 FROM (
-					SELECT t.id FROM t WHERE t.first_seen <= l.at AND coalesce(t.unlocked, '-infinity') <= l.at
-					EXCEPT SELECT unnest(s.readers)) out LIMIT 1) wider)`
+					SELECT t.id FROM t WHERE (t.service OR NOT l.everyone) AND t.first_seen <= l.at AND coalesce(t.unlocked, '-infinity') <= l.at
+					EXCEPT SELECT unnest(s.readers)) out LIMIT 1) wider)
+			OR EXISTS (SELECT 1 FROM bare b JOIN t ON t.service AND t.first_seen <= b.at AND coalesce(t.unlocked, '-infinity') <= b.at)`
 
 // NoteAgentRead keeps that an agent of the account read objects through MCP, now, with who may read each of them at this
 // moment (T-38, B-7): a later write is compared with that, also once the object went to the trash or is gone. A read
@@ -259,10 +268,17 @@ func (db *DB) ExpireAgentReads(ctx context.Context) error {
 		WHERE a.id = r.account AND r.at < now() - make_interval(hours => a.agent_read_hours)`); err != nil {
 		return err
 	}
-	// A list a read is being kept with at this moment is locked by it and stays.
+	// A list a read is being kept with at this moment is locked by it and stays. One kept by a read that committed after
+	// this statement began (and before it came to the list) makes the deletion fail on the read's reference (23503): the
+	// list is needed again, so this round leaves the lists alone and the next one takes the others (B-8, review by the
+	// team server).
 	_, err := db.pool.Exec(ctx, `DELETE FROM reader_sets WHERE hash IN (
 		SELECT s.hash FROM reader_sets s WHERE NOT EXISTS (SELECT 1 FROM agent_reads r WHERE r.readers_hash = s.hash)
 		FOR UPDATE SKIP LOCKED)`)
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23503" {
+		return nil
+	}
 	return err
 }
 

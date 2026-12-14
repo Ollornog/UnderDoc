@@ -4,13 +4,16 @@ package web
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/Ollornog/UnderDoc/internal/db"
+	"github.com/Ollornog/UnderDoc/internal/gateapi"
 	"github.com/Ollornog/UnderDoc/internal/gateapi/gatetest"
 	"github.com/Ollornog/UnderDoc/internal/tenant"
 )
@@ -47,31 +50,88 @@ func TestAResetIsNoBackDoorForGroupAdmins(t *testing.T) {
 			t.Errorf("a refused reset reached the gate: %+v", c)
 		}
 	}
-	// Whom carl invited is his: he resets her access once she signed in.
+	// A reset asked before (when an inviter still reset) gives carl nothing: picking the link up checks again that he
+	// may reset, and a group admin never does (B-8, review by the team server).
 	_, out := s.invite(s.branch, `{"login":"lena"}`, carl)
 	lena := out["account"].(string)
 	a, _ := s.db.AccountByID(ctx, lena)
 	s.gate.SignIn(a.RemoteID)
-	asked := decode[map[string]any](t, s.send(http.MethodPost, "/api/accounts/"+lena+"/reset", "", carl))
-	id, _ := asked["approval"].(string)
-	if id == "" {
-		t.Fatalf("carl resets lena, whom he invited: %v", asked)
-	}
-	// Meanwhile lena is no longer his invitation: the link of the reset does not go out to carl.
-	conn, err := pgx.Connect(inMain(), s.url)
+	client, err := gateapi.New(gateapi.Config{URL: s.gate.URL, KeyFile: s.gate.KeyFile()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = conn.Close(inMain()) }()
-	if _, err := conn.Exec(inMain(), "SELECT set_config('underdoc.tenant', 'main', false)"); err != nil {
+	fields := map[string]any{"account": a.RemoteID}
+	asked, err := client.Ask(ctx, gateapi.Ask{Type: gateapi.ResetAccess, Subject: "1003", Fields: fields})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if tag, err := conn.Exec(inMain(), "UPDATE accounts SET invited_by = '' WHERE id = $1", lena); err != nil || tag.RowsAffected() != 1 {
-		t.Fatalf("lena no longer invited by carl: %v", err)
+	carlsAccount, err := s.db.AccountByRemoteID(ctx, "1003")
+	if err != nil {
+		t.Fatal(err)
 	}
-	s.gate.Confirm(id, "1003")
-	if got := s.send(http.MethodPost, "/api/approvals/"+id+"/wait", "", carl); got.Code != http.StatusForbidden {
-		t.Errorf("carl picks up the link of lena, who is no longer his invitation = %d %s", got.Code, got.Body.String())
+	if err := s.db.PutApproval(ctx, db.PendingApproval{ID: asked.ID, Account: carlsAccount.ID, Kind: db.ApprovalReset, Object: lena, Fields: fields}); err != nil {
+		t.Fatal(err)
+	}
+	s.gate.Confirm(asked.ID, "1003")
+	if got := s.send(http.MethodPost, "/api/approvals/"+asked.ID+"/wait", "", carl); got.Code != http.StatusForbidden {
+		t.Errorf("carl picks up the link of a reset of lena, whom he invited = %d %s", got.Code, got.Body.String())
+	}
+}
+
+// Finding M2 of the team server: who invited a person stayed their manager for good, and since B-8 could reset their
+// access: a reset ends in a sign-in link, with which they sign in as the person, also after others gave the person
+// rights. Now the inviter never resets; they give a new link only before the person signed in for the first time, and
+// only while the person belongs nowhere but in the inviter's groups.
+func TestAnInviterGivesALinkOnlyBeforeTheFirstSignIn(t *testing.T) {
+	s := withAccountsApprover(t, false, "underdoc-approver")
+	ctx := tenant.With(context.Background(), tenant.Main)
+	carl := maps.Clone(carlHeaders)
+	carl["Remote-Groups"] = "underdoc-approver"
+	_, out := s.invite(s.branch, `{"login":"lena"}`, carl)
+	lena := out["account"].(string)
+	a, _ := s.db.AccountByID(ctx, lena)
+	// Before her first sign-in: carl gives lena a new link.
+	if info := decode[apiAccountView](t, s.send(http.MethodGet, "/api/accounts/"+lena, "", carl)); !info.Link || info.Reset {
+		t.Errorf("before lena signed in, carl is offered: %+v", info)
+	}
+	if got := s.send(http.MethodPost, "/api/accounts/"+lena+"/signin-link", "", carl); got.Code != http.StatusOK {
+		t.Errorf("carl gives lena, whom he invited, a new link before she signed in = %d %s", got.Code, got.Body.String())
+	}
+	// After it: neither a link nor a reset, and neither reaches the gate.
+	s.gate.SignIn(a.RemoteID)
+	if info := decode[apiAccountView](t, s.send(http.MethodGet, "/api/accounts/"+lena, "", carl)); info.Link || info.Reset {
+		t.Errorf("after lena signed in, carl is offered: %+v", info)
+	}
+	before := s.gateCalls()
+	if got := s.send(http.MethodPost, "/api/accounts/"+lena+"/signin-link", "", carl); got.Code != http.StatusForbidden {
+		t.Errorf("carl gives lena a new link after she signed in = %d %s", got.Code, got.Body.String())
+	}
+	if got := s.send(http.MethodPost, "/api/accounts/"+lena+"/reset", "", carl); got.Code != http.StatusForbidden {
+		t.Errorf("carl resets lena's access after she signed in = %d %s", got.Code, got.Body.String())
+	}
+	for _, c := range s.gate.Calls()[before:] {
+		if c.Method != http.MethodGet {
+			t.Errorf("a refused link or reset reached the gate: %+v", c)
+		}
+	}
+
+	// mia, invited too, has not signed in; once someone else gives her an entry of her own, carl no longer manages her.
+	_, out = s.invite(s.branch, `{"login":"mia"}`, carl)
+	mia := out["account"].(string)
+	anna, err := s.db.AccountByRemoteID(ctx, "1007")
+	if err != nil {
+		t.Fatal(err)
+	}
+	space, _ := s.db.CreateCollection(ctx, anna.User, "Plans", "")
+	page, err := s.db.CreatePage(ctx, anna.User, "Plan", space.ID)
+	if err == nil {
+		err = s.db.SetGrant(ctx, page.ID, db.Actor{ID: anna.ID, Admin: true}, db.ToPerson, mia, db.RoleRead)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.send(http.MethodPost, "/api/accounts/"+mia+"/signin-link", "", carl); got.Code != http.StatusForbidden {
+		t.Errorf("carl gives mia, who holds an entry someone else gave her, a new link = %d %s", got.Code, got.Body.String())
 	}
 }
 
@@ -196,5 +256,15 @@ func TestARefusedKeyIsToldWhenDeletingForGood(t *testing.T) {
 	s.gate.Refuse(0, "")
 	if !s.inTrash(page) {
 		t.Error("the page left the trash")
+	}
+}
+
+// Finding N6 of the team server: a move the database refused in a deadlock answered 500. It is 409, "try again".
+func TestATryAgainIsAConflict(t *testing.T) {
+	h := &handler{log: slog.New(slog.DiscardHandler)}
+	rec := httptest.NewRecorder()
+	if !h.failed(rec, fmt.Errorf("move: %w", db.ErrTryAgain), "move") || rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "try again") {
+		t.Errorf("a move that gave way = %d %s", rec.Code, rec.Body.String())
 	}
 }

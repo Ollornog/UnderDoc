@@ -201,14 +201,17 @@ func (db *DB) review(ctx context.Context, pageID, blockID, viewer string, head i
 
 // CheckChange marks the open change of agents of a block as checked by the viewer: the hint goes, and the block keeps
 // who checked it and when. Checking a change marked as written after reading narrower content ends the window of the
-// reads of the viewer's agents (B-7), where the viewer is whom the agent wrote it for (B-8): what their agents read before
-// no longer counts for their next write. Checking the change of someone else's agent ends nobody's window: the reads
-// are of the person behind that agent, not of whoever checks.
+// reads of the viewer's agents (B-7), where the viewer is whom an agent wrote it for (B-8): what their agents read before
+// no longer counts for their next write. That is any version of agents within the open change, not only its latest:
+// another person's agent may have changed the block after it (review by the team server); a person's own change ends
+// the open change. Checking the change of someone else's agent ends nobody's window: the reads are of the person behind
+// that agent, not of whoever checks.
 func (db *DB) CheckChange(ctx context.Context, pageID, blockID, viewer string, head int64) error {
 	return db.review(ctx, pageID, blockID, viewer, head, func(tx pgx.Tx, c AIChange, _ *string) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM agent_reads WHERE account = $1
 			AND EXISTS (SELECT 1 FROM ai_changes WHERE page = $2 AND block = $3 AND wider)
-			AND EXISTS (SELECT 1 FROM block_versions WHERE version = $4 AND author = $1)`, viewer, pageID, blockID, c.Head); err != nil {
+			AND EXISTS (SELECT 1 FROM block_versions WHERE page = $2 AND block = $3 AND agent AND author = $1
+				AND version > $5 AND version <= $4)`, viewer, pageID, blockID, c.Head, c.Base); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, "DELETE FROM ai_changes WHERE page = $1 AND block = $2", pageID, blockID); err != nil {

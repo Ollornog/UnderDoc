@@ -260,13 +260,17 @@ copied: they hold as a ceiling anyway.
 What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
 
 - **Moves to another place go one after the other** in a tenant (B-8, a lock of the database), so two moves cannot close
-  a loop between them. Moving a whole space into private notes while someone writes in it can end in a deadlock, which
-  the database breaks by refusing one of the two; the tree stays locked `FOR UPDATE` so that nothing made below it at that
-  moment lands in private notes.
+  a loop between them. A move decides on the place its object lies in when its row is locked: one that finds it moved
+  meanwhile by someone else decides again from there, so a reordering in the old place never turns into a move back
+  without the checks of a move. Moving a whole space into private notes while someone writes in it can end in a
+  deadlock, which the database breaks by refusing one of the two: the move then answers 409 *try again* and changed
+  nothing. The tree stays locked `FOR UPDATE` so that nothing made below it at that moment lands in private notes.
 - **A link is a link:** "agents never publish" and the mark compare whether a live link shows an object, not which link.
   A copy under another link reaches the holders of that link too (B-8, a note of the review).
-- **Who invited a person** keeps managing them as a group admin as long as they administer any group, not only the one
-  they invited into (B-8, a note of the review); invitations made before migration 042 have no inviter.
+- **Who invited a person** manages them as a group admin only while the person belongs nowhere else, as long as they
+  administer any group, not only the one they invited into (B-8); they give a new sign-in link only before the person's
+  first sign-in and never reset their access ([accounts.md](accounts.md#group-admins)). Invitations made before migration
+  042 have no inviter.
 
 - **Changes of rights go one after the other** in a tenant (T-15): entries, breaking or restoring the inheritance and
   transferring the ownership wait for each other (a lock of the database, and within one instance before they take a

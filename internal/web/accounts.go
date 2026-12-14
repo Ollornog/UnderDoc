@@ -82,6 +82,7 @@ var (
 	errRoleAllowlist = errors.New("a role that UnderDoc may not give")
 	errAccountLocked = errors.New("this account is locked: unlock it first")
 	errAccountLink   = errors.New("a new sign-in link signs in as the person: only who invited them, an administrator or a delegated administrator gives one")
+	errAccountReset  = errors.New("a reset ends in a sign-in link as the person: only an administrator or a delegated administrator resets an account; who invited a person gives a new link only before they signed in for the first time")
 	errAccountUnlock = errors.New("a group admin locks nobody, they take the person out of their groups: put them into the group again instead")
 )
 
@@ -152,7 +153,8 @@ const (
 	asDelegate
 	// asGroupAdmin: a person in none but the actor's groups. Locking takes them out of those groups, nothing more.
 	asGroupAdmin
-	// asInviter: a group admin who invited the person, who also gives them a new sign-in link.
+	// asInviter: a group admin who invited the person, who belongs nowhere else: they also give them a new sign-in link
+	// before the person signed in for the first time, and never reset their access (B-8).
 	asInviter
 )
 
@@ -226,7 +228,7 @@ func (h *handler) accountFailed(w http.ResponseWriter, err error, what string) b
 	case err == nil:
 		return false
 	case errors.Is(err, errAccountSelf), errors.Is(err, errAccountOther), errors.Is(err, errAccountAdmin), errors.Is(err, errAccountSvc),
-		errors.Is(err, errAccountsAgent), errors.Is(err, errAccountLink), errors.Is(err, errAccountUnlock):
+		errors.Is(err, errAccountsAgent), errors.Is(err, errAccountLink), errors.Is(err, errAccountReset), errors.Is(err, errAccountUnlock):
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
 	case errors.Is(err, errNotBound), errors.Is(err, errAccountLocked):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
@@ -294,7 +296,7 @@ func (h *handler) apiAccountInfo(w http.ResponseWriter, r *http.Request) {
 		case err == nil:
 			out.Gate, out.SignedIn = a.State, a.SignedIn()
 			out.Link = !a.SignedIn() && a.State == gateapi.StateActive && !target.Locked && how != asGroupAdmin
-			out.Reset = a.SignedIn() && a.State == gateapi.StateActive && !target.Locked && h.mayReset(user) && how != asGroupAdmin
+			out.Reset = a.SignedIn() && a.State == gateapi.StateActive && !target.Locked && h.mayReset(user) && !group
 		case errors.Is(err, gateapi.ErrNotFound):
 			out.Gate = "unmanaged"
 		case errors.Is(err, gateapi.ErrKey):
@@ -409,6 +411,18 @@ func (h *handler) apiSigninLink(w http.ResponseWriter, r *http.Request) {
 		h.accountFailed(w, errAccountLocked, "sign-in link")
 		return
 	}
+	// Who invited the person gives a link only before the person signed in for the first time (B-8). The gate refuses one
+	// after it anyway; UnderDoc does not leave that to the gate alone.
+	if how == asInviter {
+		a, err := h.options.Gate.Client.Get(r.Context(), target.RemoteID)
+		if h.accountFailed(w, err, "sign-in link") {
+			return
+		}
+		if a.SignedIn() {
+			h.accountFailed(w, errAccountReset, "sign-in link")
+			return
+		}
+	}
 	link, err := h.options.Gate.Client.SigninLink(r.Context(), user.RemoteID, target.RemoteID)
 	if h.accountFailed(w, err, "sign-in link") {
 		return
@@ -520,10 +534,10 @@ func (h *handler) apiReset(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case h.accountFailed(w, err, "reset"):
 		return
-	case how == asGroupAdmin:
-		// A reset ends in a new sign-in link, which signs in as the person: only who invited them, an administrator or a
-		// delegate asks for one, as for the link itself (B-8).
-		h.accountFailed(w, errAccountLink, "reset")
+	case how == asGroupAdmin, how == asInviter:
+		// A reset ends in a new sign-in link, which signs in as the person after they signed in themselves: only an
+		// administrator or a delegate asks for one (B-8). Who invited them gives a link only before that.
+		h.accountFailed(w, errAccountReset, "reset")
 		return
 	case target.RemoteID == "":
 		h.accountFailed(w, errNotBound, "reset")
@@ -559,14 +573,14 @@ func (h *handler) apiWaitApproval(w http.ResponseWriter, r *http.Request) {
 	if h.failed(w, err, "approval") {
 		return
 	}
-	// The link goes out only to whom the person is still theirs to give a link: a group admin who lost the inviter's
-	// place or was one all along gets nothing out of an approval asked before (B-8).
+	// The link goes out only to whom the person is still theirs to reset: an administrator or a delegate. A group admin
+	// gets nothing out of an approval asked before, whether or not they invited the person (B-8).
 	if target, err := h.options.DB.AccountByID(r.Context(), p.Object); h.failed(w, err, "approval") {
 		return
 	} else if how, err := h.mayManageAccount(r.Context(), user, target, false); h.accountFailed(w, err, "approval") {
 		return
-	} else if how == asGroupAdmin {
-		h.accountFailed(w, errAccountLink, "approval")
+	} else if how == asGroupAdmin || how == asInviter {
+		h.accountFailed(w, errAccountReset, "approval")
 		return
 	}
 	a, err := h.options.Gate.Client.Approval(r.Context(), id, 25)

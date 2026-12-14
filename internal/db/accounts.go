@@ -192,18 +192,21 @@ func (db *DB) SetLocked(ctx context.Context, accountID string, locked bool, by s
 
 // Managed is how a group admin may manage the account of a person (B-7).
 type Managed struct {
-	// Manages tells that they may manage it at all: the person is in a group they administer and in no other local
-	// group, or they invited the person.
+	// Manages tells that they may manage it at all: the person belongs nowhere but in their groups, and is in one of
+	// them or was invited by them.
 	Manages bool
-	// Invited tells that they invited the person: only then do they give them a new sign-in link.
+	// Invited tells that they invited the person and the person belongs nowhere else: only then do they give them a new
+	// sign-in link, and only before the person signed in for the first time (the gate refuses one after it).
 	Invited bool
 }
 
-// MayManagePerson tells how an account manages the account of a person as a group admin (T-33, B-7): the person is in a
-// local group the actor administers (directly, or in a group inside one, none on the way archived) and belongs nowhere
-// else (no other local group, no group they administer, no group of the gate that gives something, no entry of their own
-// on a space or a collection), or the actor invited them. A group admin can put any account into their group, so being
-// in it alone gives them nothing over the person.
+// MayManagePerson tells how an account manages the account of a person as a group admin (T-33, B-7): the person belongs
+// nowhere but in the actor's groups (no other local group, no group they administer, no group of the gate that gives
+// something, no entry of their own on any object, no link they took) and is in a local group the actor administers
+// (directly, or in a group inside one, none on the way archived), or the actor invited them. A group admin can put any
+// account into their group, so being in it alone gives them nothing over the person. Who invited a person manages them
+// only as long as they belong nowhere else either (B-8, review by the team server): once someone else gave them
+// something, only an administrator or a delegate does.
 func (db *DB) MayManagePerson(ctx context.Context, actorID, personID string) (Managed, error) {
 	mine, err := db.AdministeredGroups(ctx, actorID)
 	if err != nil || len(mine) == 0 {
@@ -211,8 +214,9 @@ func (db *DB) MayManagePerson(ctx context.Context, actorID, personID string) (Ma
 	}
 	// Besides the person's other local groups, the person belongs elsewhere (B-8) when they administer a group that is
 	// not the actor's, are in a group of the gate that gives something in UnderDoc (an entry on an object, or a place
-	// inside a local group; a role that only lets them sign in gives nothing), or hold an entry of their own on a space or
-	// a collection: someone else gave them that, and a group admin who put them into a group took none of it.
+	// inside a local group; a role that only lets them sign in gives nothing), hold an entry of their own on any object,
+	// or took a share link: someone else gave them that, or may have, and a group admin who put them into a group took
+	// none of it.
 	var inMine, onlyMine, invited bool
 	err = db.pool.QueryRow(ctx, `SELECT
 			EXISTS (SELECT 1 FROM group_members m JOIN groups g ON g.id = m.grp
@@ -222,14 +226,14 @@ func (db *DB) MayManagePerson(ctx context.Context, actorID, personID string) (Ma
 			AND NOT EXISTS (SELECT 1 FROM groups g JOIN accounts p ON p.id = $1 AND g.name = ANY (p.groups)
 				WHERE g.source = 'synced' AND (EXISTS (SELECT 1 FROM grants e WHERE e.kind = 'group' AND e.who = g.id)
 					OR EXISTS (SELECT 1 FROM group_groups gg WHERE gg.member = g.id)))
-			AND NOT EXISTS (SELECT 1 FROM grants e JOIN objects o ON o.id = e.object
-				WHERE e.kind = 'person' AND e.who = $1 AND o.kind = 'collection'),
+			AND NOT EXISTS (SELECT 1 FROM grants e WHERE e.kind = 'person' AND e.who = $1)
+			AND NOT EXISTS (SELECT 1 FROM share_link_users u WHERE u.account = $1),
 			coalesce((SELECT invited_by = $3 AND $3 <> '' FROM accounts WHERE id = $1), false)`,
 		personID, mine, actorID).Scan(&inMine, &onlyMine, &invited)
 	if err != nil {
 		return Managed{}, err
 	}
-	return Managed{Manages: invited || inMine && onlyMine, Invited: invited}, nil
+	return Managed{Manages: onlyMine && (invited || inMine), Invited: onlyMine && invited}, nil
 }
 
 // MarkInvited keeps who invited an account, once: the account made for an invitation (B-7).

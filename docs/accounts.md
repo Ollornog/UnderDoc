@@ -30,7 +30,7 @@ what, before it calls the gate:
 |---|---|---|---|
 | An **administrator** (`UNDERDOC_ADMIN_ROLE`) | into every local group | every account but their own | every account, as the gate's approver |
 | A **delegated administrator** (`UNDERDOC_DELEGATE_ROLE`) | into every local group | every account but an administrator's, another delegate's or their own | no |
-| A **group admin** | into the groups they manage | the persons in none but their groups, or whom they invited ([below](#group-admins)) | no |
+| A **group admin** | into the groups they manage | the persons in none but their groups ([below](#group-admins)); a new link only for whom they invited, before the first sign-in | no |
 | Anyone else | no | no | no |
 
 - **Only a person in the browser**, signed in as a session (`Remote-Auth: session`): never an agent, a key, an app
@@ -54,14 +54,22 @@ A group admin can put any account into their group, so being in it gives them no
 
 - the persons who **belong nowhere else** (B-8): in no local group but theirs, admin of no other group, in no group of
   the gate that gives something in UnderDoc (an entry on an object, or a place inside a local group; a role that only
-  lets them sign in does not count), and without an entry of their own on a space or a collection, and
-- the persons **they invited**: UnderDoc keeps who invited an account (`accounts.invited_by`, migration 042).
+  lets them sign in does not count), without an entry of their own on any object and without a share link they took,
+  and who are in one of their groups or **were invited by them**: UnderDoc keeps who invited an account
+  (`accounts.invited_by`, migration 042).
 
-Of these, a **new sign-in link** is only for whom they invited; an administrator and a delegated administrator give it to
-anyone they manage. And a group admin **locks nobody**: **Remove from my groups** (the lock of a group admin) takes the
-person out of every group they administer, and neither the account in UnderDoc nor the one in the gate is locked; there
-is nothing to unlock, they put the person into the group again. Resetting access is, like the link, for whom they
-invited only (B-8), and only with the gate's approver role.
+Inviting someone gives no lasting hold on them (B-8, review by the team server): once the person belongs elsewhere (an
+administrator puts them into another group, someone gives them an entry), whoever invited them manages them no more,
+like any other group admin.
+
+Of the persons they manage, a group admin gives a **new sign-in link** only to whom they invited, and only **before the
+person signed in for the first time**; after it, nothing: a new link signs in as the person, so then only an
+administrator or a delegate helps them back in. A group admin **never resets access**, not even of whom they invited and
+not with the gate's approver role: a reset ends in a sign-in link as the person, after they signed in themselves. An
+administrator and a delegated administrator give a link to anyone they manage. And a group admin **locks nobody**:
+**Remove from my groups** (the lock of a group admin) takes the person out of every group they administer, and neither
+the account in UnderDoc nor the one in the gate is locked; there is nothing to unlock, they put the person into the
+group again.
 
 ## Inviting
 
@@ -89,8 +97,9 @@ UnderDoc and in the gate, with what the viewer may do:
 - **Reset access** (new phone, forgotten password), after the first sign-in: UnderDoc asks the gate for its approval
   `tinysesam.account.reset_access`, and the person who asked **confirms it in the gate** with the code shown and a step-up
   of their own. The gate lets only a holder of its approver role confirm it, which ADR-35 sets to UnderDoc's administrator
-  role, so only its holders are offered it; that role is never on the allowlist. It ends in a new sign-in link, so it is,
-  like the link, for administrators, delegates and whoever invited the person, never for another group admin (B-8).
+  role, so only its holders are offered it; that role is never on the allowlist. It ends in a new sign-in link as the
+  person, so it is for administrators and delegates only, never for a group admin, not even for whom they invited
+  (B-8).
   Then the password, the factors, the keys and the sessions of the account go, and UnderDoc picks the new sign-in link
   up **once** and shows it to whoever asked, after checking once more that it is still theirs to get.
 

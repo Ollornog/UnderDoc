@@ -74,10 +74,13 @@ sichtbar:
   wird darum in einer Abfrage mit jedem Lesevorgang des Fensters verglichen, ohne Obergrenze, und ein Lesevorgang bleibt,
   wenn sein Objekt in den Papierkorb geht oder endgültig gelöscht wird, bis sein Fenster endet (dann nimmt ihn die
   stündliche Pflege). Ein Lesevorgang behält, ob **jede Person** ihn lesen durfte (jedes Konto, das kein Dienstkonto und
-  nicht gesperrt ist), und wie viele; nur sonst seine Liste, einmal je Liste in `reader_sets`, mit einem Ziel per
+  nicht gesperrt ist), und wie viele; sonst seine Liste, einmal je Liste in `reader_sets`, mit einem Ziel per
   Mengendifferenz verglichen (B-8; bei 2000 Konten 1,3 ms statt 0,9 s). Jede Person auf beiden Seiten ist gleich, und ein
-  Konto, das nach einem Lesevorgang dazukam oder entsperrt wurde, zählt nicht gegen ihn. **Abhaken** einer markierten
-  Änderung im Browser beendet das Fenster der Person, deren Agent sie schrieb, wenn diese Person abhakt (B-8; wer die
+  Konto, das nach einem Lesevorgang dazukam oder entsperrt wurde, zählt nicht gegen ihn. Jede Person sagt nichts über
+  Dienstkonten: Ein Lesevorgang, den jede Person lesen durfte, behält seine Liste auch, wo ein Dienstkonto ihn lesen durfte,
+  und ein Ziel, das ein Dienstkonto liest, das den Lesevorgang nicht lesen durfte, ist breiter (Review des Team-Servers).
+  **Abhaken** einer markierten Änderung im Browser beendet das Fenster einer Person, deren Agent eine Fassung davon
+  schrieb, wenn diese Person abhakt (B-8; auch wenn danach der Agent einer anderen Person den Block änderte; wer die
   Änderung eines anderen abhakt, beendet kein Fenster); Abhaken und Zurücknehmen brauchen die eigene Browser-Sitzung.
   Den Token-Kontext eines Agenten sieht UnderDoc nicht; der Arbeitstag steht dafür.
 - **Die Markierung:** Ein Schreiben dorthin, wo mehr lesen als das, was ein Agent in dieser Zeit las, trägt neben dem

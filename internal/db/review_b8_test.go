@@ -300,7 +300,8 @@ func TestTheReadsKeptBeforeMoveOver(t *testing.T) {
 			('u-anna', 'ccccccccc1', '{u-anna,u-bob,u-carl}', false),
 			('u-anna', 'ccccccccc2', '{u-anna,u-bob}', true),
 			('u-bob', 'ccccccccc3', '{u-anna,u-bob}', false),
-			('u-bob', 'ccccccccc4', '{u-anna}', false)`); err != nil {
+			('u-bob', 'ccccccccc4', '{u-anna}', false),
+			('u-bob', 'ccccccccc5', '{u-anna,u-bob,u-bot,u-carl}', false)`); err != nil {
 		t.Fatal(err)
 	}
 	_ = conn.Close(ctx)
@@ -330,12 +331,13 @@ func TestTheReadsKeptBeforeMoveOver(t *testing.T) {
 		"ccccccccc2 false 2 true u-anna,u-bob",
 		"ccccccccc3 false 2 false u-anna,u-bob",
 		"ccccccccc4 false 1 false u-anna",
+		"ccccccccc5 true 4 false u-anna,u-bob,u-bot,u-carl",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("the reads after the migration:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	var sets int
-	if err := db.pool.QueryRow(main, "SELECT count(*) FROM reader_sets").Scan(&sets); err != nil || sets != 2 {
+	if err := db.pool.QueryRow(main, "SELECT count(*) FROM reader_sets").Scan(&sets); err != nil || sets != 3 {
 		t.Errorf("%d lists kept: %v", sets, err)
 	}
 }

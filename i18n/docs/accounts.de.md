@@ -23,7 +23,7 @@ selbst**, wer was darf, bevor es die Schranke ruft:
 |---|---|---|---|
 | **Administrator** (`UNDERDOC_ADMIN_ROLE`) | in jede lokale Gruppe | jedes Konto außer dem eigenen | jedes Konto, als Freigeber der Schranke |
 | **Delegierter Administrator** (`UNDERDOC_DELEGATE_ROLE`) | in jede lokale Gruppe | jedes Konto außer dem eines Administrators, eines anderen Delegierten oder dem eigenen | nein |
-| **Gruppen-Admin** | in die Gruppen, die er verwaltet | die Personen, die nur in seinen Gruppen sind oder die er eingeladen hat ([unten](#gruppen-admins)) | nein |
+| **Gruppen-Admin** | in die Gruppen, die er verwaltet | die Personen, die nur in seinen Gruppen sind ([unten](#gruppen-admins)); einen neuen Link nur für die, die er eingeladen hat, vor der ersten Anmeldung | nein |
 | Alle anderen | nein | nein | nein |
 
 - **Nur eine Person im Browser**, angemeldet als Sitzung (`Remote-Auth: session`): nie ein Agent, ein Schlüssel, ein
@@ -48,16 +48,22 @@ Ein Gruppen-Admin kann jedes Konto in seine Gruppe aufnehmen; das allein gibt ih
 
 - die Personen, die **nirgends sonst dazugehören** (B-8): in keiner lokalen Gruppe außer seinen, Admin keiner anderen
   Gruppe, in keiner Gruppe aus der Schranke, die in UnderDoc etwas gibt (einen Eintrag an einem Objekt oder einen Platz
-  in einer lokalen Gruppe; eine Rolle, die nur die Anmeldung erlaubt, zählt nicht), und ohne eigenen Eintrag an einem
-  Bereich oder einer Sammlung, und
-- die Personen, **die er eingeladen hat**: UnderDoc merkt sich, wer ein Konto eingeladen hat (`accounts.invited_by`,
-  Migration 042).
+  in einer lokalen Gruppe; eine Rolle, die nur die Anmeldung erlaubt, zählt nicht), ohne eigenen Eintrag an irgendeinem
+  Objekt und ohne einen Freigabelink, den sie angenommen haben, und die in einer seiner Gruppen sind oder **die er
+  eingeladen hat**: UnderDoc merkt sich, wer ein Konto eingeladen hat (`accounts.invited_by`, Migration 042).
 
-Davon bekommt einen **neuen Anmeldelink** nur, wen er eingeladen hat; Administrator und delegierter Administrator geben ihn
-jedem, den sie verwalten. Und ein Gruppen-Admin **sperrt niemanden**: **Remove from my groups** (die Sperre eines
+Einladen gibt keinen dauerhaften Zugriff auf die Person (B-8, Review des Team-Servers): Sobald sie woanders dazugehört (ein
+Administrator nimmt sie in eine andere Gruppe auf, jemand gibt ihr einen Eintrag), verwaltet sie auch der Einladende nicht
+mehr, wie jeder andere Gruppen-Admin.
+
+Von den Personen, die er verwaltet, gibt ein Gruppen-Admin einen **neuen Anmeldelink** nur denen, die er eingeladen hat,
+und nur **vor ihrer ersten Anmeldung**; danach nichts mehr: Ein neuer Link meldet als die Person an, dann helfen ihr nur
+ein Administrator oder ein Delegierter wieder hinein. Ein Gruppen-Admin **setzt nie einen Zugang zurück**, auch nicht bei
+denen, die er eingeladen hat, und auch nicht mit der Freigeber-Rolle der Schranke: Ein Zurücksetzen endet in einem
+Anmeldelink als die Person, nachdem sie sich selbst angemeldet hat. Administrator und delegierter Administrator geben einen
+Link jedem, den sie verwalten. Und ein Gruppen-Admin **sperrt niemanden**: **Remove from my groups** (die Sperre eines
 Gruppen-Admins) nimmt die Person aus jeder Gruppe, die er verwaltet, und sperrt weder das Konto in UnderDoc noch das in der
-Schranke; zu entsperren gibt es nichts, er nimmt die Person wieder in die Gruppe auf. Zugang zurücksetzen gibt es, wie den
-Link, nur für die, die er eingeladen hat (B-8), und nur mit der Freigeber-Rolle der Schranke.
+Schranke; zu entsperren gibt es nichts, er nimmt die Person wieder in die Gruppe auf.
 
 ## Einladen
 
@@ -85,8 +91,8 @@ in UnderDoc und in der Schranke, mit dem, was der Betrachter darf:
   Freigabe `tinysesam.account.reset_access`, und wer gefragt hat, **bestätigt sie in der Schranke** mit dem angezeigten
   Code und einem eigenen Step-up. Die Schranke lässt nur einen Inhaber ihrer Freigeber-Rolle bestätigen, die ADR-35 auf die
   Administratorrolle von UnderDoc setzt; deshalb wird es nur ihren Inhabern angeboten, und diese Rolle steht nie in der
-  Allowlist. Es endet in einem neuen Anmeldelink, gilt also wie der Link für Administratoren, Delegierte und wer die
-  Person eingeladen hat, nie für einen anderen Gruppen-Admin (B-8). Danach sind Passwort, Faktoren, Schlüssel und
+  Allowlist. Es endet in einem neuen Anmeldelink als die Person, gilt also nur für Administratoren und Delegierte, nie
+  für einen Gruppen-Admin, auch nicht für den, der die Person eingeladen hat (B-8). Danach sind Passwort, Faktoren, Schlüssel und
   Sitzungen des Kontos weg, und UnderDoc holt den neuen Anmeldelink **einmal** ab und zeigt ihn dem, der gefragt hat,
   nachdem es noch einmal geprüft hat, dass er ihm weiter zusteht.
 
