@@ -80,23 +80,51 @@ const D = {
 };
 for (let i=0;i<11;i++) D['log'+i]={t:'page',n:'Log week '+(30+i),w:'slim',kids:[],path:`operations/site-logs/week-${30+i}.md`,by:'J. Roth',ch:'Oct',vis:'Group ops, inherited',uses:{ext:[],int:[],data:[],vals:[],db:[]},usedIn:[],doc:P('Weekly site log.',['Work','<p>Routine checks.</p>'],['Notes','<p>Nothing unusual.</p>'])};
 const C = [{id:'ops',n:'Operations',top:['net','logs','hand']},{id:'pro',n:'Projects',top:['tower','inv']},{id:'me',n:'My notes',top:['n1']}];
+/* The reading mark (T-29): the contents of a window mark the section the reader is in, the last whose heading passed a
+   line a little below the top of the window's scrolling section, as C22's toc does. One listener for every window; a
+   redraw keeps the mark, the field at of the tab. */
+function readingMark(sc){
+  const i=+sc.dataset.sc,t=at(i);if(!t||!t.d)return;
+  const marks=[...document.querySelectorAll(`.toc[data-reading="${i}"] a[data-id], [data-win="${i}"] [role="menuitem"][data-act="jump"]`)];
+  if(!marks.length)return;
+  const r=sc.getBoundingClientRect(),line=r.top+Math.min(160,sc.clientHeight*0.28);
+  let cur=null;
+  for(const id of [...new Set(marks.map(a=>a.dataset.id))]){const el=document.getElementById(id);if(el&&el.getBoundingClientRect().top<=line)cur=id;}
+  cur=cur||marks[0].dataset.id;
+  if(t.at===cur)return;
+  t.at=cur;
+  marks.forEach(a=>{if(a.dataset.id===cur)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current');});
+}
+let readingPlanned=false;
+document.addEventListener('scroll',e=>{const sc=e.target&&e.target.closest&&e.target.closest('section[data-sc]');if(!sc||readingPlanned)return;
+  readingPlanned=true;requestAnimationFrame(()=>{readingPlanned=false;readingMark(sc);});},{capture:true,passive:true});
 /* The automatic sections of a page (T-30): who links here, where it is embedded and what it embeds, on an overview the
    pages of its folder it does not lead to and the pages per tag. The server computes them for the reader when the page
    loads; they are never part of its text. */
 function autoHtml(d){
   if(!d.auto||!d.auto.length)return '';
-  return d.auto.map(s=>`<section data-auto="${s.key}"><h2>${s.name} <small class="text-muted-foreground text-xs">(automatic)</small></h2><ul class="text-sm">${s.items.map(x=>`<li><a href="${x.url}">${x.n}</a>${x.note?` <small class="text-muted-foreground">${x.note}</small>`:''}</li>`).join('')}</ul></section>`).join('');
+  return d.auto.map(s=>`<section data-auto="${s.key}" class="mt-6"><h2>${s.name} <small class="text-muted-foreground text-xs">(automatic)</small></h2><ul class="text-sm list-disc pl-5">${s.items.map(x=>`<li><a class="font-medium underline underline-offset-4" href="${x.url}">${x.n}</a>${x.note?` <small class="text-muted-foreground">${x.note}</small>`:''}</li>`).join('')}</ul></section>`).join('');
+}
+/* A folder or collection shows its overview on top (T-29): the page of the kind overview inside it, read only, with a
+   link to open it; what lies inside follows. Without one, it says how to make one. */
+function overviewHtml(d){
+  const ov=d.kids.find(k=>D[k]&&D[k].kind==='overview');
+  if(!ov)return d.kids.length?hint('No overview yet: a page of the kind overview in here shows on top.'):'';
+  const o=D[ov];
+  if(!o.blocks){if(!o.loading)loadDoc(ov).then(render);return `<section data-overview="${ov}"><p class="text-muted-foreground text-sm">Loading the overview…</p></section>`;}
+  return `<section data-overview="${ov}">${o.desc?`<p class="text-muted-foreground">${o.desc}</p>`:''}${o.blocks.map(b=>b.html).join('')}<p class="text-sm"><a class="font-medium underline underline-offset-4" href="${addressOf(ov)}" data-act="open" data-id="${ov}">Open the overview, ${o.n}</a></p></section><hr class="my-4">`;
 }
 function bodyHtml(w,i){
   if(D[w.d].t==='epd') return {h:`<div data-timeframe="${D[w.d].src}" data-win="${i}"></div>`,hs:[],to:null};
   const d=D[w.d]; let hs=d.doc?d.doc.secs.map(s=>s[0]):[],to=null;
   let h='';
   /* The contents of a page of the database are its blocks that begin with a heading (M-8), each a jump to its block. */
-  if(d.blocks){h+=blocksHtml(d,w,i)+autoHtml(d);const heads=d.blocks.filter(b=>/^#{1,3} \S/.test(b.raw||''));hs=heads.map(b=>esc((b.raw||'').split('\n')[0].replace(/^#+ /,'')));to=heads.map(b=>`w${i}${b.id}`);}
+  if(d.blocks){h+=blocksHtml(d,w,i)+autoHtml(d);const heads=d.blocks.filter(b=>/^#{1,3} \S/.test(b.raw||''));hs=heads.map(b=>esc((b.raw||'').split('\n')[0].replace(/^#+ /,'')));to=heads.map(b=>`w${i}${b.id}`);d.levels=heads.map(b=>(b.raw||'').match(/^#+/)[0].length);}
   else if(d.doc) h+=(d.real?d.doc.intro:`<p>${d.doc.intro}</p>`)+d.doc.secs.map((s,j)=>`<h2 id="w${i}h${j}">${s[0]}</h2>${s[1]}`).join('');
   if(d.tab) h+=note(d.tab.note)+tableHtml(d.tab.head,d.tab.rows);
   if(d.t==='images'){const tones=[['oklch(45% .06 240)','Base, north'],['oklch(50% .05 150)','Foundation'],['oklch(42% .04 40)','Segment 2'],['oklch(38% .05 280)','Crane'],['oklch(48% .03 200)','Antenna'],['oklch(36% .02 100)','Gatehouse']];h+=`<div class="alert"><section>These images lie in a folder on the disk. This collection only shows them.</section></div><div class="grid grid-cols-2 gap-2 md:grid-cols-3">${tones.map(t=>`<figure class="card aspect-video items-center justify-center text-sm" data-style="background:${t[0]};color:#fff">${t[1]}</figure>`).join('')}</div>`;}
-  if(d.t==='folder') h+=`<p>${d.why}</p>`;
+  if(d.t==='folder'&&d.why) h+=`<p>${d.why}</p>`;
+  if((d.t==='folder'||d.t==='coll')&&d.real) h+=overviewHtml(d);
   if(d.kids.length) h+=`${d.t==='folder'||d.t==='coll'?'':'<h2>Below this document</h2>'}<div class="item-group" role="list" data-kids>${d.kids.filter(shown).map(k=>`<a href="#" class="item" data-variant="outline" data-size="sm" role="listitem" data-act="open" data-id="${k}"><figure>${icon(D[k].i||TYPE[D[k].t][0])}</figure><section><h4>${D[k].n}</h4><p class="text-muted-foreground text-xs">${TYPE[D[k].t][1]}</p></section></a>`).join('')}</div>`;
   if(d.html) h=d.t==='coll'?d.html+h:h+d.html;
   return {h,hs,to};
@@ -198,6 +226,10 @@ function pruneAliases(){for(let i=C.length-1;i>=0;i--){const c=C[i];if(c.alias&&
 function rebuildPlaces(){for(const k in PARENT)delete PARENT[k];for(const k in COLL)delete COLL[k];pruneAliases();
   C.forEach(c=>{if(c.alias)return;const walk=(id,p)=>{PARENT[id]=p;COLL[id]=c;D[id].kids.forEach(k=>walk(k,id));};c.top.forEach(id=>walk(id,null));});}
 rebuildPlaces();
+/* The places above a document of the workspace, from its collection down, as keys; null where its place is only text
+   (a file, a page of the folder source) or it has none. */
+const crumbIds=id=>{const d=D[id];if(!d||!d.real)return null;const a=[];for(let x=PARENT[id];x;x=PARENT[x])a.unshift(x);
+  const c=COLL[id];if(c&&c.id!==id&&D[c.id])a.unshift(c.id);return a.length&&a.every(x=>D[x])?a:null;};
 const placeOf=id=>{if(D[id].place)return D[id].place;if(C.some(c=>c.id===id))return 'Workspace';const a=[];for(let x=PARENT[id];x;x=PARENT[x])a.unshift(D[x].n);return (COLL[id]?[COLL[id].n,...a]:a).join(' › ');};
 const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
 const unesc=s=>String(s).replace(/&(amp|lt|gt|quot);/g,(m,k)=>({amp:'&',lt:'<',gt:'>',quot:'"'}[k]));
@@ -611,13 +643,17 @@ function winHtml(w,i){
      keeps one row of tools and the page its height. */
   const ph=phone(),toolBtn=(attrs,ico)=>`<button type="button" class="btn" data-variant="ghost" data-size="${ph?'icon-xs':'icon-sm'}" ${attrs}>${icon(ico)}</button>`;
   /* The sections of the document: a menu under a small button in the tools, or a contents column beside the document. */
-  const marker=hs.length&&mode==='marker'&&!t.src?`<div class="dropdown-menu"><button type="button" class="btn" data-variant="${ph?'ghost" data-size="icon-xs" aria-label="'+hs.length+' sections':'outline" data-size="xs'}" data-act="fly" data-w="${i}" aria-haspopup="menu" aria-expanded="${t.fly}" title="In this document">${icon('list')}${ph?'':`<span>${hs.length} sections</span>`}</button><div data-popover data-align="end" aria-hidden="${!t.fly}"><div role="menu" aria-label="In this document"><div role="group"><div role="heading">In this document</div>${hs.map((x,j)=>`<button type="button" role="menuitem" data-act="jump" data-w="${i}" data-id="${ids[j]}">${x}</button>`).join('')}</div></div></div></div>`:'';
-  const toc=hs.length&&mode==='side'&&!t.src?`<nav class="toc" data-variant="compact" data-marker="bar" aria-label="Contents">${hs.map((x,j)=>`<a href="#${ids[j]}" data-act="jump" data-w="${i}" data-id="${ids[j]}">${x}</a>`).join('')}</nav>`:'';
+  const marker=hs.length&&mode==='marker'&&!t.src?`<div class="dropdown-menu"><button type="button" class="btn" data-variant="${ph?'ghost" data-size="icon-xs" aria-label="'+hs.length+' sections':'outline" data-size="xs'}" data-act="fly" data-w="${i}" aria-haspopup="menu" aria-expanded="${t.fly}" title="In this document">${icon('list')}${ph?'':`<span>${hs.length} sections</span>`}</button><div data-popover data-align="end" aria-hidden="${!t.fly}"><div role="menu" aria-label="In this document"><div role="group"><div role="heading">In this document</div>${hs.map((x,j)=>`<button type="button" role="menuitem" data-act="jump" data-w="${i}" data-id="${ids[j]}"${t.at===ids[j]?' aria-current="true"':''}>${x}</button>`).join('')}</div></div></div></div>`:'';
+  const lv=j=>d.blocks&&d.levels&&d.levels[j]>1?` data-level="${d.levels[j]}"`:'';
+  /* Until the reader scrolls, the first section is the one they are in. */
+  if(hs.length&&!ids.includes(t.at))t.at=ids[0];
+  const toc=hs.length&&mode==='side'&&!t.src?`<nav class="toc" data-variant="compact" data-marker="bar" aria-label="Contents" data-reading="${i}">${hs.map((x,j)=>`<a href="#${ids[j]}" data-act="jump" data-w="${i}" data-id="${ids[j]}"${lv(j)}${t.at===ids[j]?' aria-current="true"':''}>${x}</a>`).join('')}</nav>`:'';
   const find=t.find?`<div class="input-group"><span data-align="inline-start" aria-hidden="true">${icon('search')}</span><input class="input" data-findq="${i}" type="search" value="${esc(t.q)}" placeholder="Find on this page" aria-label="Find on this page"><span data-align="inline-end" data-findc="${i}"></span><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-align="inline-end" data-act="findnav" data-w="${i}" data-id="-1" aria-label="Previous hit" title="Previous hit">${icon('up')}</button><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-align="inline-end" data-act="findnav" data-w="${i}" data-id="1" aria-label="Next hit" title="Next hit">${icon('down')}</button></div>`:'';
   /* The heading is not content. The path sits above the title in the head, the tags and what others may do to its right,
      the tools at the end. Created, changed and the rest are metadata. */
-  const crumbs=placeOf(t.d),parts=String(crumbs).split(' › ');
-  const place=`<nav class="breadcrumb" aria-label="Path" title="${crumbs}"><ol>${parts.map((x,k)=>(k?`<li aria-hidden="true">${icon('chev')}</li>`:'')+`<li><span>${x}</span></li>`).join('')}</ol></nav>`;
+  const crumbs=placeOf(t.d),parts=String(crumbs).split(' › '),chain=crumbIds(t.d);
+  /* Each place above a document of the workspace is a link that opens it (T-29); a place told as text stays text. */
+  const place=`<nav class="breadcrumb" aria-label="Path" title="${crumbs}"><ol>${chain?chain.map((x,k)=>(k?`<li aria-hidden="true">${icon('chev')}</li>`:'')+`<li><a href="${addressOf(x)}" data-act="open" data-id="${x}" data-crumb>${D[x].n}</a></li>`).join(''):parts.map((x,k)=>(k?`<li aria-hidden="true">${icon('chev')}</li>`:'')+`<li><span>${x}</span></li>`).join('')}</ol></nav>`;
   const ac=othersOf(t.d),badge=ac==='edit'?'':`<span class="badge" data-variant="secondary" title="What others may do here">${icon(ac==='read'?'lock':'quote')}${ACC[ac]}</span>`;
   /* Reading or editing, as a large button left of the title: the state in words and icon, a click turns it (2026-11-09). */
   const ed=editing(t)&&d.blocks&&d.canEdit,mode2=a=>`<button type="button" class="btn" data-mode data-variant="outline" data-act="edit" data-w="${i}" ${a}>`;
@@ -1241,7 +1277,7 @@ document.addEventListener('click',e=>{
     case 'find':t.find=!t.find;if(t.find){render();const f=document.querySelector(`[data-findq="${i}"]`);if(f)f.focus();return;}break;
     case 'findnav':t.cur+=+a.id;render();{const c=document.querySelector(`[data-sc="${i}"] mark[aria-current]`);if(c)c.scrollIntoView({block:'center'});}return;
     case 'fly':t.fly=!t.fly;break;
-    case 'jump':t.fly=false;render();{const x=document.getElementById(a.id);if(x)x.scrollIntoView({block:'start'});}return;
+    case 'jump':t.fly=false;t.at=a.id;render();{const x=document.getElementById(a.id);if(x)x.scrollIntoView({block:'start'});}return;
     case 'settoc':saveView(t.d,'toc','contents',a.id);break;
     case 'setw':saveView(t.d,'w','width',a.id);break;
     case 'slide':D[t.d].cur=+a.id;break;
@@ -1601,7 +1637,7 @@ function addNode(node){
   if(node.t==='line'||node.t==='space'){decoDoc(id,node.t);D[id].real=true;D[id].sid=node.id;D[id].db=true;return id;}
   if(node.t==='collection'||node.t==='coll'){collDoc(id,n,kids,node.private?'lock':node.owner?'grid':'folder');D[id].real=true;D[id].owner=esc(node.owner||'—');D[id].private=node.private;}
   else D[id]=fill({t:node.t==='folder'?'folder':node.t==='notes'?'notes':'page',n,w:node.t==='notes'?'full':'wide',kids,path:esc(node.path||''),by:'—',ch:'',vis:'Everyone signed in',real:true,why:node.t==='folder'&&!node.owner?'A folder of the folder source.':''});
-  D[id].sid=node.id;D[id].tags=node.tags?node.tags.map(esc):D[id].tags||[];D[id].db=!!node.owner;D[id].mine=!!node.mine;if(node.role)D[id].role=node.role;
+  D[id].sid=node.id;D[id].kind=node.kind||'';D[id].tags=node.tags?node.tags.map(esc):D[id].tags||[];D[id].db=!!node.owner;D[id].mine=!!node.mine;if(node.role)D[id].role=node.role;
   if(node.owner)D[id].owner=esc(node.owner);if(node.access)D[id].acc=node.access;
   if(node.width)D[id].w=node.width;if(node.contents)D[id].toc=node.contents;D[id].tpl=!!node.template;
   /* The archive (T-34): an archived space is read only; archive tells that the viewer may archive or restore it. */
@@ -2452,7 +2488,8 @@ async function showFile(sid){
   const vrows=f.history.map((v,k)=>[`${v.n}`,when(v.at),esc(v.who),fsize(v.size),`<a class="btn" data-variant="link" data-size="sm" href="${url}?v=${v.n}&amp;download=1">Download</a>`+(k&&f.canEdit?`<button type="button" class="btn" data-variant="link" data-size="sm" data-act="frestore" data-id="${sid}" data-n="${v.n}">Restore</button>`:'')]);
   Object.assign(D[key],{usedIn:(f.usedIn||[]).map(esc),n:esc(f.n),path:esc(f.place)+' › '+esc(f.n),place:esc(f.place),by:esc(f.by||f.owner),ch:when(f.ch),created:when(f.created,false),vis:'As its folder',share:f.share||null,tags:(f.tags||[]).map(esc),stat:`${fsize(f.size)} · ${f.versions} version${f.versions===1?"":"s"}`,fparent:f.parent,
     html:`${preview}${f.share&&(f.share.open_by||[]).length?note(`Open over Samba by ${esc(f.share.open_by.join(', '))}: the web changes nothing of it until it is closed.`,' data-open-note'):''}<div class="flex flex-wrap gap-1.5" data-file-actions><a class="btn" data-variant="outline" data-size="xs" href="${dl}">${icon('down')}Download</a>${f.canEdit?`${pbtn(`data-act="fup" data-file="${sid}"`,'Upload a new version','plus')}${pbtn(`data-act="ftrash" data-id="${sid}"`,'Move to the trash','trash')}<input type="file" hidden data-fpick-file="${sid}" aria-label="New version">`:''}</div>
-      <h2>Versions</h2>${f.canEdit?tableHtml(['Version','When','Who','Size',''],vrows):'<p class="text-muted-foreground text-sm">Versions are for whoever may edit this file.</p>'}`});
+      <h2>Versions</h2>${f.canEdit?tableHtml(['Version','When','Who','Size',''],vrows):'<p class="text-muted-foreground text-sm">Versions are for whoever may edit this file.</p>'}
+      <h2>Used in</h2>${(f.usedIn||[]).length?`<ul class="text-sm" data-file-used>${f.usedIn.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="text-muted-foreground text-sm" data-file-used>No page shows or links to this file yet.</p>'}`});
   render();
 }
 /* PDF, and Office files through the optional Office module, show in pdf.js, served by UnderDoc itself

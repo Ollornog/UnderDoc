@@ -69,8 +69,10 @@ type apiNode struct {
 	Template bool `json:"template,omitempty"`
 	// Archived tells that a space is archived, read only until it is restored; Archive that the viewer may archive or
 	// restore it: its owner or an administrator, in the browser (T-34).
-	Archived bool      `json:"archived,omitempty"`
-	Archive  bool      `json:"archive,omitempty"`
+	Archived bool `json:"archived,omitempty"`
+	Archive  bool `json:"archive,omitempty"`
+	// PageKind is the kind of a page (ADR-33): a folder shows its overview on top (T-29).
+	PageKind string    `json:"kind,omitempty"`
 	Kids     []apiNode `json:"kids"`
 }
 
@@ -240,7 +242,7 @@ func (h *handler) databaseNode(r *http.Request, o db.Object, depth int) apiNode 
 	user, _ := account.From(r.Context())
 	node := apiNode{ID: o.ID, Title: o.Title, Kind: o.Kind, Private: o.Private, Owner: h.options.DB.AccountName(r.Context(), o.Owner),
 		Access: o.Access, Breaks: o.Breaks, Mine: o.Owner == user.ID, Tags: o.Tags, Width: o.Width, Contents: o.Contents, Template: o.Template,
-		Archived: o.Archived, Kids: []apiNode{}}
+		Archived: o.Archived, PageKind: o.PageKind, Kids: []apiNode{}}
 	if depth == 0 {
 		node.Archive = h.mayArchive(r, o)
 	}
