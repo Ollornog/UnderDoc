@@ -601,6 +601,9 @@ func (r *reader) page(file, name string) (*db.Node, error) {
 	}
 	n := &db.Node{Object: db.Object{ID: p.Meta.ID, Kind: db.KindPage, Title: p.Title, Description: strings.TrimSpace(p.Meta.Description), Tags: r.tags(file, p.Meta.Tags)}, Blocks: p.Blocks, NextBlock: p.Next}
 	r.pages = append(r.pages, readPage{file: file, node: n})
+	if p.Meta.Fields != nil {
+		n.Fields = *p.Meta.Fields
+	}
 	if access, ok := cleanAccess(p.Meta.Access); ok {
 		n.Access = access
 	} else {

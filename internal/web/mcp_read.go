@@ -323,7 +323,7 @@ func (t *mcpTools) computed(o db.Object, blocks []db.Block, automatic bool) (str
 		counts = append(counts, fmt.Sprintf("data tables (%d)", len(tables)))
 	}
 	for _, s := range sections {
-		counts = append(counts, fmt.Sprintf("%s (%d)", strings.ToLower(s.Name[:1])+s.Name[1:], len(s.Items)))
+		counts = append(counts, fmt.Sprintf("%s (%d)", strings.ToLower(s.Name[:1])+s.Name[1:], len(s.Items)+s.Count))
 	}
 	line := "computed, not in the text: " + strings.Join(counts, ", ")
 	if !automatic {
@@ -337,6 +337,11 @@ func (t *mcpTools) computed(o db.Object, blocks []db.Block, automatic bool) (str
 	}
 	for _, s := range sections {
 		fmt.Fprintf(&c, "### %s (automatic)\n", s.Name)
+		if s.Markdown != "" {
+			c.WriteString(s.Markdown)
+			// The files of the section count as read for the next write, as a data table's do (T-38).
+			t.noteRead(s.Files...)
+		}
 		for i, item := range s.Items {
 			if i == mcpMaxRows {
 				fmt.Fprintf(&c, "… %d in all.\n", len(s.Items))

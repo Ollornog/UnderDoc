@@ -1,0 +1,124 @@
+# Network plans and the fields of a page
+
+<p><b>English</b> · <a href="../i18n/docs/network-plans.de.md">Deutsch</a></p>
+
+A page can hold **fields**: short facts besides its text, each one line (T-65, T-66, migration 066). Two of them name
+the YAML files of a **network plan**, the actual one and the target; the page then shows the plan as an automatic
+section, tables and a diagram, with the target compared against the actual plan.
+
+## Fields
+
+| Field | Holds | Limit |
+|---|---|---|
+| `category` | the category of an idea or a project | 80 characters |
+| `by` | who it is from, such as a code of a person | 80 characters |
+| `plus` | how many back an idea | a count from 0 to 1,000,000 |
+| `status` | where it stands | 80 characters |
+| `netplan` | the file of the actual network plan, by its address (`underdoc:<id>`) | 300 characters |
+| `netplan_target` | the file of the target network plan | 300 characters |
+
+Whoever may change a page sets its fields in its settings (the gear), all at once; an empty one goes. Category, by, plus
+and status show under the title. Agents set them with `set_front_matter` and `fields` ([mcp.md](mcp.md)); the API is
+`PUT /api/pages/<id>/fields` with the fields as a JSON object. A file is named as people write it (`underdoc:<id>`,
+`/o/<id>` or the ID); `file:<name>` is a file an import has not found. The export writes them as `fields:` in the front
+matter of the page ([export.md](export.md)); a team wiki keeps them in its own keys (below).
+
+## The network plan
+
+A page with `netplan`, `netplan_target` or both shows the section **Network plan (automatic)** below its text, computed
+when it shows, for its reader, never stored:
+
+- what the plan says: the base of the target, how many rows the target adds, removes and changes, and what cannot be read;
+- a **diagram** (Mermaid, drawn in the sandboxed frame of the diagrams, [parts.md](parts.md#diagrams)): each site a
+  box with its routers, firewalls, switches and networks, a network joined to the box it hangs on, the cables with their
+  ports, and the VPN tunnels between sites;
+- **tables**: sites, networks (VLAN, address, gateway, DNS), devices in the networks, boxes, cables, VPN tunnels, WAN
+  uplinks, port forwardings and accesses.
+
+With both files, each row of the target says in words how it compares: `+ added`, `− removed` (it stays where it stood),
+`~ changed` (the changed cells show the old value struck through, then the new one). The diagram marks the same in its
+labels, `(new)` and `(removed)`, and by the line: a thick one for new, a dotted one for removed. Colour never carries
+it alone. A plan of more than 300 boxes and networks shows its tables only.
+
+**Rights:** a file the reader may not read is the same as one that is not there: the section says only that the file
+of that plan is not to be found or may not be read, and shows nothing of it. Through MCP, `read` counts the section and
+shows its tables with `automatic: true`, at most 20 rows each; the files read count as read for the next write (T-38).
+
+## The YAML form
+
+The form is the one of the team wiki whose plans UnderDoc reads, so they move without a change; its keys are German.
+UnderDoc reads it **strictly**: a key the form does not know is an error with its line (`line 4: the key "farbe" is not
+part of the form`), and the section shows that sentence instead of a plan. A file holds one plan, at most 1 MiB.
+
+```yaml
+titel: Network of the example company
+fmg: [export.json]          # sites from FortiManager exports: read, listed, not followed
+basis: actual.yaml          # only in a target plan: the actual plan its changes go on
+vpn:
+  typ: ipsec
+  tunnel:
+    - {name: hq-shop, a: hq, b: shop, netze: ["office <> shop"]}   # a and b are site ids
+standorte:
+  - id: hq
+    name: Head office
+    rolle: main
+    hinweis: rack in room 1
+    extern: false
+    vpn_dns: vpn.example.org      # a name that follows the active line
+    internet: {leitung: fibre, wan: wan1}
+    router: {name: rt-hq, modell: M1, ports: 4, portforwarding: keine}
+    firewall: {name: fw-hq, ports: [lan1, lan2, dmz], portforwarding: [443 to web], dns: [192.0.2.53]}
+    wan:
+      - {name: wan1, leitung: fibre, ip: fix 203.0.113.10, gw: 203.0.113.1, dyndns: hq.example.net,
+         rolle: main, netz: transfer, bridge: true, router: {name: rt-hq}, ueber: [{name: ont-1}]}
+    netze:
+      - name: office
+        an: router                # the box it hangs on: "router", or empty for the firewall
+        vlan: 10
+        ip: 192.0.2.0/25
+        gw: 192.0.2.1
+        dns: [192.0.2.53]
+        kunde: false
+        zweite_ip_auf: fw-hq
+        geraete: [printer-1, {name: nas-1, ip: 192.0.2.20}]
+    weiterleitungen: [{name: web, wan: wan1, router: rt-hq, ziel: 192.0.2.30, port: 443}]
+    zugriffe: [{name: support, von: vendor, ziel: nas-1, port: 22, weg: nat, aussen: yes}]
+    physisch:
+      geraete: [{name: sw-hq, rolle: switch, ports: 24}]
+      kabel: [{a: fw-hq, b: sw-hq, ports: lan1 <> 24, netze: [office], untagged: office, geraete: [printer-1], hinweis: blue}]
+```
+
+| Part | Keys |
+|---|---|
+| plan | `titel`, `fmg` (list), `basis`, `vpn` (`typ`, `tunnel`), `standorte` (list) |
+| tunnel | `name`, `a`, `b`, `netze` (list of `X` or `X <> Y`), `entfaellt` |
+| site | `id`, `name`, `rolle`, `hinweis`, `extern`, `vpn_dns`, `internet` (`leitung`, `wan`), `router`, `firewall`, `wan`, `netze`, `weiterleitungen`, `zugriffe`, `physisch` (`geraete`, `kabel`), `entfaellt` |
+| WAN | `name` (the port, such as `wan1`), `leitung`, `ip` (`fix <address>` or `dynamisch`), `gw`, `dyndns`, `rolle`, `netz`, `bridge`, `hinweis`, `router` (a box), `ueber` (boxes), `entfaellt` |
+| network | `name`, `an`, `vlan` (a number), `ip`, `gw`, `dns` (list), `kunde`, `zweite_ip_auf`, `hinweis`, `geraete`, `entfaellt` |
+| device in a network | its name alone, or `name`, `ip`, `entfaellt` |
+| box | `name`, `rolle`, `modell`, `hinweis`, `kunde`, `dns` (list), `ports`, `portforwarding` |
+| cable | `a`, `b`, `ports`, `netze` (list), `untagged`, `geraete` (list of names), `hinweis` |
+| forwarding | `name`, `wan`, `router`, `ziel`, `port` |
+| access | `name`, `von`, `ziel`, `port`, `weg` (`route` or `nat`), `aussen` |
+
+**Short forms:** a device is its name alone or a mapping; `ports` is a number (`8` = ports 1 to 8), a list of names or
+one name; `portforwarding` is `keine`, one forwarding or a list; `port` and `aussen` take any single value as written.
+Addresses belong to the network (`ip`, `gw`, `dns`); a port names only the network, an uplink its gateway (`wan.gw`).
+Site ids, and the names of WANs, networks, devices in a network and tunnels, are each there once where they are matched.
+
+**A target plan holds only the changes** on its base (`basis`, the file of the actual plan of the page by its name):
+sites match by `id`, WANs and networks by `name` within their site, the devices of a network by `name`, tunnels by
+`name`. A value the change sets replaces the base's; one it leaves out keeps it; `entfaellt: true` takes the entry out;
+what it names anew comes after the rest. Lists without a key (forwardings, accesses, boxes and cables of a site, DNS
+servers, the networks of a tunnel) are replaced as a whole where the change has them. A target whose base is not the
+actual plan of the page shows as written, and says so. Without `basis` the target is a whole plan.
+
+**Not here yet:** sites from FortiManager exports (`fmg`) are named, not read.
+
+## A team wiki
+
+The import of a team wiki ([export.md](export.md#a-git-markdown-wiki)) makes the keys of its front matter the fields:
+`kategorie` → category, `von` → by, `plus` → plus, `status` → status, `netzplan` → netplan, `netzplan_soll` →
+netplan_target, a plan by the file of the store of its space (`datei:` before the name goes), else `file:<name>`. A value
+a field cannot hold stays in the front matter only, with a warning. The front matter keeps its lines; the export writes
+back only the keys whose field changed, in quotes where the line had them, a file by its name, plus as a number.

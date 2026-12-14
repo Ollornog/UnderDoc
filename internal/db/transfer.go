@@ -42,6 +42,8 @@ type Node struct {
 	// keeps its check (T-28, db.MarkPageChecked); empty for none.
 	CheckedName string
 	CheckedAt   time.Time
+	// Fields are the fields of a page (T-65, T-66), kept with it through an export and an import.
+	Fields Fields
 }
 
 // MaxSource is the largest record of a source an object keeps (T-28).
@@ -98,6 +100,9 @@ func (db *DB) Everything(ctx context.Context) (shared []*Node, private []Owned, 
 		return nil, nil, err
 	}
 	if err := db.fillSources(ctx, byID); err != nil {
+		return nil, nil, err
+	}
+	if err := db.fillFields(ctx, byID); err != nil {
 		return nil, nil, err
 	}
 	logins, err := db.logins(ctx)
@@ -594,6 +599,19 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 				return fmt.Errorf("%s: the record of its source is larger than %d MiB", a.n.Title, MaxSource>>20)
 			}
 			if _, err := tx.Exec(ctx, "INSERT INTO import_sources (object, source) VALUES ($1, $2)", a.id, a.n.Source); err != nil {
+				return err
+			}
+		}
+		// The fields of the pages (T-65, T-66), checked as when they are set.
+		for _, a := range all {
+			if a.n.Fields.Empty() || a.n.Kind != KindPage {
+				continue
+			}
+			raw, err := a.n.Fields.stored()
+			if err != nil {
+				return fmt.Errorf("%s: %w", a.n.Title, err)
+			}
+			if _, err := tx.Exec(ctx, "UPDATE objects SET fields = $2 WHERE id = $1", a.id, raw); err != nil {
 				return err
 			}
 		}

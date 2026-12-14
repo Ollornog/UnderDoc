@@ -142,6 +142,8 @@ type apiDocument struct {
 	RulesFromTag bool `json:"rulesFromTag,omitempty"`
 	// Auto are the automatic sections of a page of the database, computed for the reader and never stored (T-30).
 	Auto []apiAuto `json:"auto,omitempty"`
+	// Fields are the fields of a page of the database (T-65, T-66), where it has some.
+	Fields *db.Fields `json:"fields,omitempty"`
 }
 
 // apiEmbed is one thing a page embeds: a value (a part with a name), a part, a section, a block or a whole page.
@@ -446,6 +448,43 @@ func (h *handler) apiDescription(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"description": o.Description})
+}
+
+// apiFields sets the fields of a page (T-65, T-66): category, by, plus and status, and the files of its network plan by
+// their address; who may change the page sets them, all at once, an empty one removes it.
+func (h *handler) apiFields(w http.ResponseWriter, r *http.Request) {
+	var in db.Fields
+	user, ok := h.change(w, r, 4<<10, &in)
+	if !ok {
+		return
+	}
+	for _, f := range []*string{&in.NetPlan, &in.NetPlanTarget} {
+		v, err := planAddress(*f)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		*f = v
+	}
+	f, err := h.options.DB.SetPageFields(r.Context(), r.PathValue("id"), user.ID, in)
+	if h.failed(w, err, "fields") {
+		return
+	}
+	writeJSON(w, http.StatusOK, f)
+}
+
+// planAddress reads the address of the file of a network plan as people write it (`underdoc:<id>`, `/o/<id>`, the ID
+// alone, `file:<name>`) and gives it as the fields keep it: `underdoc:<id>`, or `file:<name>` as it is.
+func planAddress(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" || strings.HasPrefix(s, "file:") {
+		return s, nil
+	}
+	ref, err := parseRef(s)
+	if err != nil || ref.Folder != "" || ref.FilePage != 0 || ref.Address.Block != "" || ref.Address.Object == "" {
+		return "", errors.New("the file of a network plan is named by its address, such as underdoc:<id>")
+	}
+	return uriScheme + ref.Address.Object, nil
 }
 
 // apiView keeps how a document of the database is shown: its width, where its contents show, or both (ADR-16).

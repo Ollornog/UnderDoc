@@ -1,0 +1,81 @@
+# Netzpläne und die Felder einer Seite
+
+<p><a href="../../docs/network-plans.md">English</a> · <b>Deutsch</b></p>
+
+Eine Seite kann **Felder** haben: kurze Angaben neben ihrem Text, jede eine Zeile (T-65, T-66, Migration 066). Zwei davon
+nennen die YAML-Dateien eines **Netzplans**, den Ist- und den Soll-Plan. Die Seite zeigt den Plan dann als automatischen
+Abschnitt, mit Tabellen und einem Diagramm, den Soll-Plan verglichen mit dem Ist-Plan.
+
+## Felder
+
+| Feld | Inhalt | Grenze |
+|---|---|---|
+| `category` | die Kategorie einer Idee oder eines Projekts | 80 Zeichen |
+| `by` | von wem sie stammt, etwa das Kürzel einer Person | 80 Zeichen |
+| `plus` | wie viele eine Idee unterstützen | eine Zahl von 0 bis 1.000.000 |
+| `status` | wo sie steht | 80 Zeichen |
+| `netplan` | die Datei des Ist-Netzplans, über ihre Adresse (`underdoc:<id>`) | 300 Zeichen |
+| `netplan_target` | die Datei des Soll-Netzplans | 300 Zeichen |
+
+Wer eine Seite ändern darf, setzt ihre Felder in den Einstellungen (Zahnrad), alle auf einmal; ein leeres Feld entfällt.
+Kategorie, von, Plus und Status stehen unter dem Titel. Agenten setzen sie mit `set_front_matter` und `fields`
+([mcp.de.md](mcp.de.md)), die API ist `PUT /api/pages/<id>/fields` mit den Feldern als JSON-Objekt. Eine Datei wird so
+genannt, wie Menschen sie schreiben (`underdoc:<id>`, `/o/<id>` oder die ID); `file:<name>` ist eine Datei, die ein Import
+nicht gefunden hat. Der Export schreibt die Felder als `fields:` ins Front Matter der Seite
+([export.md](../../docs/export.md)); ein Teamwiki hält sie in eigenen Schlüsseln (unten).
+
+## Der Netzplan
+
+Eine Seite mit `netplan`, `netplan_target` oder beidem zeigt unter ihrem Text den Abschnitt **Network plan (automatic)**.
+Er wird beim Anzeigen für den Leser berechnet und nie gespeichert:
+
+- was der Plan sagt: die Basis des Soll-Plans, wie viele Zeilen er hinzufügt, entfernt und ändert, und was sich nicht lesen
+  lässt;
+- ein **Diagramm** (Mermaid, gezeichnet im abgeschotteten Rahmen der Diagramme, [parts.md](../../docs/parts.md#diagrams)):
+  jeder Standort ein Kasten mit seinen Routern, Firewalls, Switches und Netzen, ein Netz verbunden mit dem Gerät, an dem es
+  hängt, die Kabel mit ihren Ports und die VPN-Tunnel zwischen den Standorten;
+- **Tabellen**: Standorte, Netze (VLAN, Adresse, Gateway, DNS), Geräte in den Netzen, Geräte mit Ports, Kabel,
+  VPN-Tunnel, WAN-Anschlüsse, Portweiterleitungen und Zugriffe.
+
+Mit beiden Dateien sagt jede Zeile des Soll-Plans in Worten, wie sie sich zum Ist-Plan verhält: `+ added`, `− removed`
+(sie bleibt, wo sie stand), `~ changed` (geänderte Zellen zeigen den alten Wert durchgestrichen, dann den neuen). Das
+Diagramm zeigt dasselbe in den Beschriftungen, `(new)` und `(removed)`, und über die Linie: dick für neu, gepunktet für
+entfernt. Die Farbe trägt das nie allein. Ein Plan mit mehr als 300 Geräten und Netzen zeigt nur seine Tabellen.
+
+**Rechte:** Eine Datei, die der Leser nicht lesen darf, ist dasselbe wie eine, die es nicht gibt. Der Abschnitt sagt dann
+nur, dass die Datei dieses Plans nicht zu finden ist oder nicht gelesen werden darf, und zeigt nichts von ihr. Über MCP
+zählt `read` den Abschnitt und zeigt mit `automatic: true` seine Tabellen, höchstens 20 Zeilen je Tabelle. Die gelesenen
+Dateien gelten beim nächsten Schreiben als gelesen (T-38).
+
+## Die YAML-Form
+
+Die Form ist die des Teamwikis, dessen Pläne UnderDoc liest, damit sie ohne Änderung umziehen. Ihre Schlüssel sind
+deutsch. UnderDoc liest sie **streng**: Ein Schlüssel, den die Form nicht kennt, ist ein Fehler mit seiner Zeile (`line 4:
+the key "farbe" is not part of the form`). Der Abschnitt zeigt dann diesen Satz statt eines Plans. Eine Datei enthält einen
+Plan, höchstens 1 MiB. Das vollständige Beispiel und die Tabelle aller Schlüssel stehen in der
+[englischen Fassung](../../docs/network-plans.md#the-yaml-form).
+
+**Kurzformen:** Ein Gerät ist nur sein Name oder ein Objekt. `ports` ist eine Zahl (`8` = Ports 1 bis 8), eine Liste von
+Namen oder ein Name. `portforwarding` ist `keine`, eine Weiterleitung oder eine Liste. `port` und `aussen` nehmen jeden
+einzelnen Wert so, wie er geschrieben ist. Adressen gehören zum Netz (`ip`, `gw`, `dns`). Ein Port nennt nur das Netz, ein
+Uplink sein Gateway (`wan.gw`). Standort-IDs und die Namen von WANs, Netzen, Geräten in einem Netz und Tunneln gibt es
+jeweils nur einmal dort, wo über sie abgeglichen wird.
+
+**Ein Soll-Plan enthält nur die Änderungen** an seiner Basis (`basis`, die Datei des Ist-Plans der Seite, über ihren
+Namen). Standorte werden über `id` abgeglichen, WANs und Netze über `name` innerhalb ihres Standorts, die Geräte eines
+Netzes über `name`, Tunnel über `name`. Ein Wert, den die Änderung setzt, ersetzt den der Basis. Einer, den sie weglässt,
+bleibt. `entfaellt: true` nimmt den Eintrag heraus. Was sie neu nennt, kommt nach dem Rest. Listen ohne Schlüssel
+(Weiterleitungen, Zugriffe, Geräte und Kabel eines Standorts, DNS-Server, die Netze eines Tunnels) werden als Ganzes
+ersetzt, wo die Änderung sie hat. Ein Soll-Plan, dessen Basis nicht der Ist-Plan der Seite ist, erscheint so, wie er
+geschrieben ist, und sagt das. Ohne `basis` ist der Soll-Plan ein ganzer Plan.
+
+**Noch nicht hier:** Standorte aus FortiManager-Exporten (`fmg`) werden genannt, nicht gelesen.
+
+## Ein Teamwiki
+
+Der Import eines Teamwikis ([export.md](../../docs/export.md#a-git-markdown-wiki)) macht die Schlüssel seines Front
+Matters zu Feldern: `kategorie` → category, `von` → by, `plus` → plus, `status` → status, `netzplan` → netplan,
+`netzplan_soll` → netplan_target. Ein Plan wird über die Datei in der Ablage seines Bereichs gefunden (ein `datei:` vor dem
+Namen entfällt), sonst bleibt er `file:<name>`. Ein Wert, den ein Feld nicht fassen kann, bleibt nur im Front Matter, mit
+einer Warnung. Das Front Matter behält seine Zeilen. Der Export schreibt nur die Schlüssel zurück, deren Feld sich geändert
+hat: in Anführungszeichen, wo die Zeile sie hatte, eine Datei über ihren Namen, Plus als Zahl.

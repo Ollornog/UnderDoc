@@ -197,6 +197,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	doc("PATCH /api/objects/{id}", h.apiRename)
 	doc("PUT /api/objects/{id}/tags", h.apiTags)
 	doc("PUT /api/objects/{id}/description", h.apiDescription)
+	doc("PUT /api/pages/{id}/fields", h.apiFields)
 	doc("PUT /api/objects/{id}/view", h.apiView)
 	doc("PUT /api/objects/{id}/template", h.apiTemplate)
 	doc("GET /api/templates", h.apiTemplates)

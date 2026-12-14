@@ -103,7 +103,8 @@ document.addEventListener('scroll',e=>{const sc=e.target&&e.target.closest&&e.ta
    loads; they are never part of its text. */
 function autoHtml(d){
   if(!d.auto||!d.auto.length)return '';
-  return d.auto.map(s=>`<section data-auto="${s.key}" class="mt-6"><h2>${s.name} <small class="text-muted-foreground text-xs">(automatic)</small></h2><ul class="text-sm list-disc pl-5">${s.items.map(x=>`<li><a class="font-medium underline underline-offset-4" href="${x.url}">${x.n}</a>${x.note?` <small class="text-muted-foreground">${x.note}</small>`:''}</li>`).join('')}</ul></section>`).join('');
+  /* A section the server lays out itself (a network plan, T-65) comes as HTML with every text escaped there. */
+  return d.auto.map(s=>`<section data-auto="${s.key}" class="mt-6"><h2>${s.name} <small class="text-muted-foreground text-xs">(automatic)</small></h2>${s.html?s.html:`<ul class="text-sm list-disc pl-5">${s.items.map(x=>`<li><a class="font-medium underline underline-offset-4" href="${x.url}">${x.n}</a>${x.note?` <small class="text-muted-foreground">${x.note}</small>`:''}</li>`).join('')}</ul>`}</section>`).join('');
 }
 /* A folder or collection shows its overview on top (T-29): the page of the kind overview inside it, read only, with a
    link to open it; what lies inside follows. Without one, it says how to make one. */
@@ -551,6 +552,7 @@ function gearHtml(t,i,hasSecs){
     ${window.UDKinds?UDKinds.kindRow(t.d,d,mayTag(t.d)):''}
     ${tagsHtml(t.d,i)}
     ${descHtml(t.d,i)}
+    ${window.UDFields?UDFields.editor(t.d,d,mayTag(t.d)):''}
     ${factsHtml(d)}`,'gear',i);
 }
 /* Tags of an object of the database are kept in it: whoever may change it adds them here and takes them off with the x of
@@ -672,7 +674,7 @@ function winHtml(w,i){
   /* The document column is C22's article.typeset with its width; the blocks of a page are its div[data-block] wrappers,
      and C22 keeps room for their handles beside it. A view (a list of to-dos, the month, a board, a saved search) stands
      straight in the window's section, as C22's views do. */
-  const whead=`<header>${status}<div>${place}${marks}<span data-fill></span>${tools}</div><h1>${d.n}</h1>${d.desc?`<p>${d.desc}</p>`:''}${window.UDKinds?UDKinds.head(d):''}</header>`;
+  const whead=`<header>${status}<div>${place}${marks}<span data-fill></span>${tools}</div><h1>${d.n}</h1>${d.desc?`<p>${d.desc}</p>`:''}${window.UDKinds?UDKinds.head(d):''}${window.UDFields?UDFields.head(d):''}</header>`;
   const inner=t.src?`<pre class="code-block" data-line-numbers data-art="${i}"><code>${sourceOf(d).map(l=>`<span>${esc(l)}</span>`).join('')}</code></pre>`:d.view?h:`<article class="typeset" data-width="${d.w}" data-art="${i}">${window.UDKinds&&!ed?UDKinds.findingsHtml(d):''}${h}</article>`;
   return `${open}${head}${pop}<main class="workspace-main">${whead}<div data-drop-zone="start" hidden></div><div data-drop-zone="end" hidden></div><div data-drop-zone="here" hidden></div>${ed&&!t.src?edBarHtml(t.d,i):''}
     <section data-sc="${i}">${toc}${inner}</section>${t.gear?gearHtml(t,i,hs.length>0):''}${t.cmt&&cmtShown(t.d)?cmtHtml(t,i):''}${ai}${statusHtml(d)}</main></section>`;
@@ -1632,7 +1634,7 @@ async function loadDoc(id){
     const a=await r.json();
     delete d.html;
     /* Names and texts from the server are escaped once, here; the rendered HTML of a page comes clean from the server. */
-    d.doc={intro:a.intro,secs:a.secs.map(x=>[esc(x[0]),x[1]])};d.desc=esc(a.desc);d.auto=(a.auto||[]).map(s=>({key:esc(s.key),name:esc(s.name),items:s.items.map(x=>({n:esc(x.n),url:esc(x.url),note:esc(x.note||'')}))}));d.tags=a.tags.map(esc);d.path=esc(a.path);d.ch=when(a.ch);d.by=d.by||'—';d.vis=a.seenBy?a.seenBy.map(esc).join(', '):'Everyone signed in';
+    d.doc={intro:a.intro,secs:a.secs.map(x=>[esc(x[0]),x[1]])};d.desc=esc(a.desc);d.auto=(a.auto||[]).map(s=>({key:esc(s.key),name:esc(s.name),html:s.html||'',items:s.items.map(x=>({n:esc(x.n),url:esc(x.url),note:esc(x.note||'')}))}));d.fields=a.fields||null;d.tags=a.tags.map(esc);d.path=esc(a.path);d.ch=when(a.ch);d.by=d.by||'—';d.vis=a.seenBy?a.seenBy.map(esc).join(', '):'Everyone signed in';
     d.usedIn=a.usedIn.map(esc);d.uses={ext:[],int:a.links.map(esc),data:[],vals:[],db:[],emb:[]};d.loaded=true;
     /* What a page of the database embeds (M-3): a value by its name, everything else by its kind and where it lives. */
     (a.embeds||[]).forEach(e=>{const at=esc(e.title)+(e.ref.includes('#')?' #'+esc(e.ref.split('#')[1]):'');

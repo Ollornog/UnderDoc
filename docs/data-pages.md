@@ -91,6 +91,7 @@ when empty:
 
 | Section | Lists |
 |---|---|
+| Network plan | on a page whose fields name the files of a network plan: tables and a diagram, the target against the actual plan ([network-plans.md](network-plans.md)) |
 | Records that link here | pages of the kind record that link to this page: the cases of a customer or a person |
 | Links here | the other pages that link to this page |
 | Embedded in | the pages that embed this page or a part of it |
