@@ -244,9 +244,9 @@ halten jede einzelne fest.
   lehnen eine Zeile wie `Router password: hunter2` ab, deren Wert in ihrem Block neu ist, und nennen Block und Zeile, nicht
   den Wert; Agenten legen keine Passwörter in Seiten ab. `plain` nennt Werte, die keine sind; sie werden wie getippt
   gespeichert.
-- `move` eines Objekts nimmt `from`, die Sammlung, den Ordner oder die Seite, worin der Agent es gesehen hat (B-15): Hat es
-  jemand inzwischen woandershin verschoben, bewegt sich nichts, und die Antwort sagt es; ohne `from` wird es verschoben,
-  wo immer es liegt.
+- `move` eines Objekts nimmt `from`, die Sammlung, den Ordner oder die Seite, worin der Agent es gesehen hat, oder `top`
+  für die oberste Ebene des Arbeitsbereichs (B-15): Hat es jemand inzwischen woandershin verschoben, bewegt sich nichts,
+  und die Antwort sagt es, aber nur dem, der es umsortieren darf; ohne `from` wird es verschoben, wo immer es liegt.
 - Ein **ganzer Abschnitt** wandert mit `#b3.section`: der Überschriftsblock und jeder Block darunter bis zur nächsten
   Überschrift gleicher oder höherer Ebene, in einer Transaktion, in ihrer Reihenfolge, jeder mit seiner Weiterleitung
   (T-37). So teilt ein Agent eine Seite, die `PAGE-SIZE` zu groß findet. Innerhalb seiner Seite verschiebt man einen

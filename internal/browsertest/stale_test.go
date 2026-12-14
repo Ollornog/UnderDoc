@@ -42,7 +42,7 @@ func TestAReorderFromAStaleViewIsNoMoveBack(t *testing.T) {
 	b.rightClickOn(`[aria-label=Nav3] section > header[data-cdrop="` + team + `"] > a`)
 	b.clickOn(probe(b, `[data-cm-panel] button`, "Sort its children Z to A"), 1)
 	b.settled()
-	if !b.waitFor(`[...document.querySelectorAll('.toast, [role=status]')].some(n => /moved or changed it meanwhile/.test(n.textContent))`) {
+	if !b.waitFor(`[...document.querySelectorAll('.toast, [role=status]')].some(n => /Someone moved it meanwhile/.test(n.textContent))`) {
 		t.Error("the view does not say that C was moved meanwhile")
 	}
 	// The database keeps C in Q.
@@ -80,5 +80,15 @@ func TestAReorderFromAStaleViewIsNoMoveBack(t *testing.T) {
 	}
 	if got := b.eval(`window.whereB`); !strings.HasSuffix(got, "Q") {
 		t.Errorf("B lies in %q after a drop in the stale view, not in Q", got)
+	}
+	// N16: another 409 (a file open over Samba, try again) is not told as a move meanwhile: the view says what the server
+	// says. The server is stood in for here, for every move.
+	b.open(base + "/o/" + team)
+	b.ready("Team")
+	b.eval(`window.fetch = ((f) => function (u, o) { if (/\/move$/.test(String(u))) return Promise.resolve(new Response(JSON.stringify({error: 'someone changed the same at the same moment: nothing was changed, try again'}), {status: 409, headers: {'Content-Type': 'application/json'}})); return f.apply(this, arguments); })(window.fetch)`)
+	b.rightClickOn(`[aria-label=Nav3] section > header[data-cdrop="` + team + `"] > a`)
+	b.clickOn(probe(b, `[data-cm-panel] button`, "Sort its children A to Z"), 1)
+	if !b.waitFor(`[...document.querySelectorAll('.toast, [role=status]')].some(n => /try again/.test(n.textContent))`) {
+		t.Errorf("a 409 that is no move meanwhile is not told as the server says: %s", b.eval(`[...document.querySelectorAll('.toast')].map(n => n.textContent).join(' | ')`))
 	}
 }

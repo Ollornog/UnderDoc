@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/Ollornog/UnderDoc/internal/db"
 )
 
 // A reordering from a stale view (B-15): the browser saw Plan in P, someone moved it into Q, and the browser reorders it
@@ -62,5 +64,47 @@ func TestAReorderFromAStaleViewThroughTheAPIAndMCP(t *testing.T) {
 	}
 	if got := parentOf(); got != q.ID {
 		t.Errorf("without from Plan lies %s, not in Q", got)
+	}
+}
+
+// N15 and N17 of the team server's look at B-15: a reader of the page who reads nothing of P is refused whatever from
+// names, through the API and MCP, so the answer does not tell where the page lies; MCP takes from "top" for the top of
+// the workspace.
+func TestFromTellsAReaderNothing(t *testing.T) {
+	s, database := adminSite(t)
+	// A space of anna's that nobody else reads.
+	team := decode[apiNode](t, s.send(http.MethodPost, "/api/collections", `{"title":"Team"}`, sameSite))
+	p := decode[apiNode](t, s.send(http.MethodPost, "/api/folders", `{"title":"P","parent":"`+team.ID+`"}`, sameSite))
+	q := decode[apiNode](t, s.send(http.MethodPost, "/api/folders", `{"title":"Q","parent":"`+team.ID+`"}`, sameSite))
+	plan := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Plan","parent":"`+p.ID+`"}`, sameSite))
+	bobs := merged2(bobOnly, sameSite)
+	s.send(http.MethodGet, "/api/state", "", bobs)
+	b, err := database.AccountByRemoteID(inMain(), bob["Remote-Id"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	anna, err := database.AccountByRemoteID(inMain(), gateHeaders["Remote-Id"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SetGrant(inMain(), plan.ID, db.Actor{ID: anna.ID, Admin: true}, db.ToPerson, b.ID, db.RoleRead); err != nil {
+		t.Fatal(err)
+	}
+	for _, seen := range []string{p.ID, q.ID} {
+		r := s.send(http.MethodPost, "/api/objects/"+plan.ID+"/move", `{"parent":"`+p.ID+`","from":"`+seen+`"}`, bobs)
+		if r.Code == http.StatusConflict || r.Code == http.StatusOK {
+			t.Errorf("bob's move from %s = %d", seen, r.Code)
+		}
+	}
+	session := mcpSession(t, s.http, merged2(bobOnly, map[string]string{"Remote-Auth": "oauth", "Remote-Kind": "user"}))
+	for _, seen := range []string{p.ID, q.ID, "top"} {
+		if got, failed := call(t, session, "move", map[string]any{"object": plan.ID, "to": p.ID, "from": seen}); !failed || strings.Contains(got, "meanwhile") {
+			t.Errorf("bob's agent's move from %s: %s", seen, got)
+		}
+	}
+	// "top" is the top of the workspace: for a page in P it lies elsewhere.
+	annas := mcpSession(t, s.http, annasAgent)
+	if got, failed := call(t, annas, "move", map[string]any{"object": plan.ID, "to": q.ID, "from": "top"}); !failed || !strings.Contains(got, "moved it to another place meanwhile") {
+		t.Errorf("a move from the top: %s", got)
 	}
 }
