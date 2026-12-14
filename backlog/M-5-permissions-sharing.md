@@ -3,7 +3,7 @@ id: M-5
 type: Milestone
 title: Permissions and sharing
 status: in-arbeit
-sprint: S1
+sprint: SA
 rest_points: 0
 rank: 4
 tags: [permissions, security]
