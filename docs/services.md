@@ -36,7 +36,7 @@ it again by hand.
   (`networks: {underdoc-services: {external: true}}`) and reaches the services by their names, for example
   `http://meilisearch:7700`; `127.0.0.1` inside a container is the container itself.
 - The search engines are pinned here only: the tests start exactly these images (`scripts/search-engines.sh`) and
-  Dependabot moves them in one pull request. `scripts/check-services.sh` (in the CI) starts the services from this
+  Dependabot moves them in one pull request. `scripts/check-services.sh` (in the CI and in `scripts/check.sh`) starts the services from this
   file: Meilisearch has to take over a database of the version before, Gotenberg has to turn a spreadsheet into a PDF,
   Mailpit has to hand a mail sent over SMTP out of its API with subject, recipient and text (`internal/mailpit`, tag
   `mailpit`). So a green check accepts an update of any of the three, and Dependabot's updates of this file merge by

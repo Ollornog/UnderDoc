@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The gate before every push and merge: repository hygiene, the JavaScript part (the web editor built from its lockfile
 # and compared with the bundle, its tests), then the Go part (gofmt, tidy, vet, staticcheck, govulncheck, tests with the
-# race detector) and the browser test.
+# race detector), the browser test and the services with a real gate (scripts/check-services.sh, needs Docker).
 #
 #   scripts/check.sh            everything
 #   scripts/check.sh --fast     without govulncheck and the race detector (short loop while building)
@@ -90,6 +90,15 @@ else
     scripts/_go_check.sh
     step "Browser test"
     go test -count=1 -tags browser ./internal/browsertest/ || fail "browser test"
+    # The services of deploy/compose.yml and a real gate (TinySesam) against the clients of UnderDoc, as the CI runs them
+    # (T-55): a contract error of the gate's client showed only in the CI before (B-8). The CI runs the same script as
+    # its own step Services (ci.yml), so it runs here outside the CI only.
+    if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+        step "Services: the step Services of ci.yml runs scripts/check-services.sh"
+    else
+        step "Services and a real gate (scripts/check-services.sh, as the CI)"
+        scripts/check-services.sh || fail "services (scripts/check-services.sh)"
+    fi
 fi
 
 step "Residue check"
