@@ -37,7 +37,8 @@ services:
   # The search service as a choice (ADR-24): UNDERDOC_SEARCH_ENGINE=opensearch, UNDERDOC_SEARCH_URL=http://127.0.0.1:9200.
   # Without its security plugin, as in the tests: it listens only on loopback and in the network of these services, and has
   # no user. Beyond a test, switch the plugin on with a certificate the system trusts and a user (docs/search.md). It needs
-  # about a gigabyte of memory more than Meilisearch.
+  # about a gigabyte of memory more than Meilisearch. Its memory is not locked: on a small host the kernel may swap a part
+  # of it out rather than take it from PostgreSQL and UnderDoc (docs/services.md#memory-of-opensearch).
   opensearch:
     profiles: [opensearch]
     image: opensearchproject/opensearch:3.10.1@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464
@@ -48,7 +49,6 @@ services:
       DISABLE_INSTALL_DEMO_CONFIG: "true"
       OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
     ulimits:
-      memlock: {soft: -1, hard: -1}
       nofile: {soft: 65536, hard: 65536}
     ports:
       - "127.0.0.1:9200:9200"

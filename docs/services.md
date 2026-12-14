@@ -42,6 +42,33 @@ it again by hand.
   `mailpit`). So a green check accepts an update of any of the three, and Dependabot's updates of this file merge by
   themselves. UnderDoc sends no mail yet; once M-22 does, this test becomes the test of the real dispatch.
 
+## Memory of OpenSearch
+
+`deploy/compose.yml` gives OpenSearch half a gigabyte of heap and does not lock its memory (T-74, 2026-12-14). It used to
+set `ulimits: memlock: -1`, which only allows a lock: OpenSearch locks its memory only with `bootstrap.memory_lock=true`,
+so that line locked nothing and looked as if it did. It is gone, for these reasons:
+
+- **Little memory is the case this file is for.** Locked, the process kept about 4 GB of mappings locked (`VmLck` of
+  the container's Java process, measured on 2026-12-14), and no part of it can give way when PostgreSQL, UnderDoc or the
+  office module need memory; the kernel takes it from them or ends one of them instead.
+- **It was not faster.** On a host under load and memory pressure the suite tests of OpenSearch took 4.6 to 25.5 s
+  (median 7.8 s) unlocked, with 200 to 500 MB swapped out after a few minutes of rest, and 10.7 to 34.9 s (median 17.5 s)
+  locked: the pressure moved to everything else on the host.
+- **The usual advice is for a host of its own.** OpenSearch advises locking, or turning swap off, on machines that run
+  only OpenSearch. On such a host, add both lines to the service and give the container the memory:
+
+  ```yaml
+      environment:
+        bootstrap.memory_lock: "true"
+      ulimits:
+        memlock: {soft: -1, hard: -1}
+  ```
+
+  `GET /_nodes?filter_path=**.mlockall` then answers `true`. Without the ulimit OpenSearch logs that it could not lock
+  and runs on unlocked.
+
+Meilisearch keeps its index in memory-mapped files, which the kernel pages in and out by itself; it has no such setting.
+
 ## Updating Meilisearch
 
 A Meilisearch database belongs to the version that wrote it: a newer image refuses to start on it ("Your database
