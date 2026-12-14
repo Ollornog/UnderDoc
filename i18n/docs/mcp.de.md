@@ -205,7 +205,9 @@ Version als `base`:
 - **Konflikt:** Eine Seite, die sich seit dem Lesen ihrer Version geändert hat, wird abgelehnt, „page changed since you
   read it“, mit beiden Versionen und dem Diff der Blöcke zwischen gelesener Version und jetzt, innerhalb der Grenze,
   damit der Agent seine Änderung in die Seite schreibt, wie sie ist, ohne sie neu zu lesen (T-37). Nur wer die Seite
-  ändern darf, bekommt ihn, denn alte Versionen halten fest, was herausgenommen wurde. Ein Schreiben ohne `base` wird
+  ändern darf, bekommt ihn, denn alte Versionen halten fest, was herausgenommen wurde, und ein Block, dessen Fassung
+  damals älter als der Horizont der Seite ist, fehlt darin, außer die Person hinter dem Agenten verwaltet die Seite
+  (T-40). Ein Schreiben ohne `base` wird
   ebenfalls abgelehnt. Einen Block innerhalb einer Seite
   zu verschieben macht keine Version und ist kein Konflikt.
 - **Probelauf:** Das ganze Schreiben läuft in einer Transaktion, die danach zurückgenommen wird; die Antwort ist

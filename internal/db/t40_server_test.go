@@ -301,3 +301,41 @@ func TestARestoreDoesNotWaitForAWriteInItsPlace(t *testing.T) {
 		<-done
 	}
 }
+
+// BlocksAt (T-37, #266) shows a page as it stood at a version, for the diff of a conflict: from before the horizon, only to
+// its owner and its managers, as Versions (agreed with T-37: whoever merges second filters it).
+func TestBlocksAtKeepsToTheHorizon(t *testing.T) {
+	db, ctx := setup(t)
+	own, _ := db.CreateCollection(ctx, anna, "Own", "")
+	page, _ := db.CreatePage(ctx, anna, "Offer", own.ID)
+	b, _ := db.AddBlock(ctx, page.ID, anna.ID, "", "Our lowest price is 7000.")
+	then, err := db.PageVersion(ctx, page.ID, anna.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond)
+	if err := db.SetGrant(ctx, page.ID, admin, ToPerson, carl.ID, RoleEdit); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.EditBlock(ctx, page.ID, b.ID, anna.ID, "Price on request."); err != nil {
+		t.Fatal(err)
+	}
+	text := func(who string) string {
+		t.Helper()
+		blocks, err := db.BlocksAt(ctx, page.ID, who, then)
+		if err != nil {
+			t.Fatalf("blocks at %d for %s: %v", then, who, err)
+		}
+		var out []string
+		for _, x := range blocks {
+			out = append(out, x.Body)
+		}
+		return strings.Join(out, " | ")
+	}
+	if got := text(carl.ID); strings.Contains(got, "7000") {
+		t.Errorf("carl, given edit after the price was taken out, reads the page as it stood then: %q", got)
+	}
+	if got := text(anna.ID); !strings.Contains(got, "7000") {
+		t.Errorf("anna reads the page as it stood then: %q", got)
+	}
+}

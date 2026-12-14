@@ -201,7 +201,8 @@ the page, the newest change of its blocks. A write sends it back in the same for
 - **Conflict:** a page changed since its version was read is refused, "page changed since you read it", with both
   versions and the diff of the blocks between the version read and now, inside the border, so the agent writes its change
   into the page as it is without reading it again (T-37). Only whoever may change the page gets it, as old versions hold
-  what was taken out. A write without `base` is refused too. Moving a block inside a page makes no version and is no conflict.
+  what was taken out, and a block whose version then is older than the horizon of the page is left out of it unless
+  the person behind the agent manages the page (T-40). A write without `base` is refused too. Moving a block inside a page makes no version and is no conflict.
 - **Dry run:** the whole write runs in a transaction that is then undone; the answer is the same, with nothing saved. The
   check finds the blocks the write would make, so a link to one of them is no `LINK` (B-5).
 - **Unchanged is unchanged:** line ends become LF and blank lines at the start and end of a block go, so a page read and

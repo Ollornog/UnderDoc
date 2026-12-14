@@ -19,7 +19,8 @@ import (
 
 // BlocksAt returns the blocks of a page as they stood at version (PageVersion), in the order of the page today, blocks
 // deleted since after them. A conflict answers with the diff between that and now (T-37), so the agent does not read
-// again. Old versions hold what was taken out, so only whoever may change the page reads them, as Versions (ADR-29).
+// again. Old versions hold what was taken out, so only whoever may change the page reads them, as Versions (ADR-29), and
+// those from before the horizon only its owner and its managers (T-40): a block whose version then is older is left out.
 func (db *DB) BlocksAt(ctx context.Context, pageID, viewer string, version int64) ([]Block, error) {
 	p, err := db.page(ctx, pageID, viewer)
 	if err != nil {
@@ -28,11 +29,15 @@ func (db *DB) BlocksAt(ctx context.Context, pageID, viewer string, version int64
 	if err := db.mayDo(ctx, p, viewer, ActWrite); err != nil {
 		return nil, err
 	}
+	horizon, err := db.Horizon(ctx, pageID, viewer)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := db.pool.Query(ctx, `SELECT v.block, v.body FROM (
-			SELECT DISTINCT ON (block) block, body, version FROM block_versions
+			SELECT DISTINCT ON (block) block, body, version, at FROM block_versions
 			WHERE page = $1 AND version <= $2 ORDER BY block, version DESC) v
 		LEFT JOIN blocks b ON b.page = $1 AND b.id = v.block
-		WHERE v.body IS NOT NULL ORDER BY b.position NULLS LAST, v.version`, pageID, version)
+		WHERE v.body IS NOT NULL AND v.at >= $3 ORDER BY b.position NULLS LAST, v.version`, pageID, version, horizon)
 	if err != nil {
 		return nil, err
 	}
