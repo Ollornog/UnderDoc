@@ -119,11 +119,23 @@ type fake struct {
 	docs    map[string]Doc
 	fail    error
 	queries []Query
+	// mark is the mark of the index, kept apart from the records so that tests count only those; marks counts SetMark.
+	mark  string
+	marks int
 }
 
 func (f *fake) Name() string                                  { return "fake" }
 func (f *fake) Prepare(context.Context, string) (bool, error) { return len(f.docs) == 0, f.fail }
-func (f *fake) Drop(context.Context, string) error            { f.docs = nil; return nil }
+func (f *fake) Drop(context.Context, string) error            { f.docs, f.mark = nil, ""; return nil }
+func (f *fake) SetMark(_ context.Context, _, mark string) error {
+	if f.fail != nil {
+		return f.fail
+	}
+	f.mark = mark
+	f.marks++
+	return nil
+}
+func (f *fake) Mark(context.Context, string) (string, error) { return f.mark, f.fail }
 func (f *fake) Replace(_ context.Context, _ string, keys []Key, docs []Doc) error {
 	if f.fail != nil {
 		return f.fail
@@ -390,5 +402,92 @@ func TestTextParts(t *testing.T) {
 	}
 	if sections := Sections(parts); len(sections) != 1 || sections[0].Text != "Erste Zeile noch erste Zweite" {
 		t.Errorf("plain text makes one section while it is short: %+v", sections)
+	}
+}
+
+// An index lost or reset while UnderDoc runs is noticed by its mark and filled again, without a restart (T-23).
+func TestCheckNoticesALostIndex(t *testing.T) {
+	ctx := context.Background()
+	engine, queue := &fake{}, &memoryQueue{}
+	source := mapSource{"a": "Erste Seite", "b": "Zweite Seite"}
+	var logged strings.Builder
+	ix := NewIndexer(engine, queue, "t", slog.New(slog.NewTextHandler(&logged, nil)), source)
+	if err := ix.Prepare(ctx); err != nil || ix.Drain(ctx) != nil || len(engine.docs) != 2 {
+		t.Fatalf("the index is built: %v %v", engine.docs, err)
+	}
+	if engine.mark == "" || queue.versions["fake/t/mark"] != engine.mark {
+		t.Fatalf("a built index has the mark the queue keeps: %q %v", engine.mark, queue.versions)
+	}
+	marks := engine.marks
+	if err := ix.Check(ctx); err != nil || len(queue.keys) != 0 || engine.marks != marks {
+		t.Fatalf("an index with its mark is left as it is: %v %d %v", queue.keys, engine.marks, err)
+	}
+	// Dropped under the running indexer.
+	_ = engine.Drop(ctx, "t")
+	if err := ix.Check(ctx); err != nil || len(queue.keys) != 2 {
+		t.Fatalf("a dropped index queues every key again: %v %v", queue.keys, err)
+	}
+	if err := ix.Drain(ctx); err != nil || len(engine.docs) != 2 {
+		t.Errorf("the index is full again: %v %v", engine.docs, err)
+	}
+	if !strings.Contains(logged.String(), "search index lost or reset") {
+		t.Errorf("the rebuild is told in the log: %s", logged.String())
+	}
+	// Restored from an older state: the records of a page are missing and the mark is an older one. The engine's own
+	// Prepare sees nothing wrong, since the index is there and not empty.
+	mark := engine.mark
+	_ = engine.Replace(ctx, "t", []Key{{"object", "b"}}, nil)
+	engine.mark = "older"
+	if err := ix.Check(ctx); err != nil || ix.Drain(ctx) != nil || len(engine.docs) != 2 {
+		t.Errorf("an index of an older state is filled again: %v %v", engine.docs, err)
+	}
+	if engine.mark == mark || engine.mark != queue.versions["fake/t/mark"] {
+		t.Errorf("after the rebuild the index has a new mark, the queue keeps it: %q %q", engine.mark, queue.versions["fake/t/mark"])
+	}
+	// The search service fails: the check fails with it, and nothing is queued.
+	engine.fail = errors.New("down")
+	if err := ix.Check(ctx); err == nil || len(queue.keys) != 0 {
+		t.Errorf("a service that does not answer is an error, not a lost index: %v %v", queue.keys, err)
+	}
+}
+
+// An index built before marks came gets one without being built again.
+func TestAnIndexWithoutMarkIsNotBuiltAgain(t *testing.T) {
+	ctx := context.Background()
+	engine, queue := &fake{}, &memoryQueue{}
+	ix := NewIndexer(engine, queue, "t", quiet(), mapSource{"a": "Erste Seite"})
+	if err := ix.Prepare(ctx); err != nil || ix.Drain(ctx) != nil {
+		t.Fatal(err)
+	}
+	delete(queue.versions, "fake/t/mark")
+	engine.mark = ""
+	if err := ix.Prepare(ctx); err != nil || len(queue.keys) != 0 || engine.mark == "" || queue.versions["fake/t/mark"] != engine.mark {
+		t.Errorf("the index is marked, not built again: %v %q %v %v", queue.keys, engine.mark, queue.versions, err)
+	}
+}
+
+// Two instances of UnderDoc that find the same index lost give it the same mark, so neither takes it for lost again.
+func TestTwoInstancesAgreeOnTheMark(t *testing.T) {
+	ctx := context.Background()
+	engine, queue := &fake{}, &memoryQueue{}
+	source := mapSource{"a": "Erste Seite"}
+	one, two := NewIndexer(engine, queue, "t", quiet(), source), NewIndexer(engine, queue, "t", quiet(), source)
+	if err := one.Prepare(ctx); err != nil || one.Drain(ctx) != nil {
+		t.Fatal(err)
+	}
+	before := queue.versions["fake/t/mark"]
+	_ = engine.Drop(ctx, "t")
+	if err := one.Check(ctx); err != nil {
+		t.Fatal(err)
+	}
+	first := engine.mark
+	// two found the index lost too, before one marked it again: it acts on the state both read.
+	queue.versions["fake/t/mark"], engine.mark = before, ""
+	if err := two.Check(ctx); err != nil || engine.mark != first {
+		t.Errorf("the second instance gives the index the same mark: %q, want %q (%v)", engine.mark, first, err)
+	}
+	queue.keys = nil
+	if err := one.Check(ctx); err != nil || len(queue.keys) != 0 {
+		t.Errorf("then neither takes it for lost again: %v %v", queue.keys, err)
 	}
 }

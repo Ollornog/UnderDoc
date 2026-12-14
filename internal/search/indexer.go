@@ -4,6 +4,7 @@ package search
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -55,13 +56,15 @@ type Indexer struct {
 	log     *slog.Logger
 	// Poll is how often the queue is looked at when it was empty.
 	Poll time.Duration
+	// Watch is how often Run looks whether the index still holds its mark (Check).
+	Watch time.Duration
 	// Batch is how many keys are handled at once.
 	Batch int
 }
 
 // NewIndexer returns an indexer for one tenant.
 func NewIndexer(engine Engine, queue Queue, tenant string, log *slog.Logger, sources ...Source) *Indexer {
-	ix := &Indexer{engine: engine, queue: queue, sources: map[string]Source{}, tenant: tenant, log: log, Poll: time.Second, Batch: 100}
+	ix := &Indexer{engine: engine, queue: queue, sources: map[string]Source{}, tenant: tenant, log: log, Poll: time.Second, Watch: 10 * time.Second, Batch: 100}
 	for _, s := range sources {
 		ix.sources[s.Name()] = s
 		ix.order = append(ix.order, s.Name())
@@ -85,8 +88,24 @@ func (ix *Indexer) version() string {
 	return version
 }
 
-// Prepare readies the index. When it is new, or was built by another version of the settings, every key of every source
-// is queued.
+// markKey is where the queue keeps the mark the index was last given.
+func (ix *Indexer) markKey() string { return ix.versionKey() + "/mark" }
+
+// nextMark is the mark after this one. It follows from the one before, so several instances of UnderDoc that find the
+// same index lost at once give it the same mark and do not take turns building it again.
+func nextMark(mark string) string {
+	if mark == "" {
+		b := make([]byte, 12)
+		_, _ = rand.Read(b)
+		return hex.EncodeToString(b)
+	}
+	sum := sha256.Sum256([]byte("underdoc-mark\x00" + mark))
+	return hex.EncodeToString(sum[:12])
+}
+
+// Prepare readies the index. When it is new, was built by another version of the settings, or no longer holds the mark
+// it was given when it was built last (lost or reset while UnderDoc ran, T-23), every key of every source is queued, and
+// the index gets a new mark.
 func (ix *Indexer) Prepare(ctx context.Context) error {
 	rebuild, err := ix.engine.Prepare(ctx, ix.tenant)
 	if err != nil {
@@ -96,13 +115,52 @@ func (ix *Indexer) Prepare(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !rebuild && built == ix.version() {
-		return nil
-	}
-	if err := ix.Rebuild(ctx); err != nil {
+	want, err := ix.queue.Version(ctx, ix.markKey())
+	if err != nil {
 		return err
 	}
-	return ix.queue.SetVersion(ctx, ix.versionKey(), ix.version())
+	got, err := ix.engine.Mark(ctx, ix.tenant)
+	if err != nil {
+		return fmt.Errorf("read the mark of the index: %w", err)
+	}
+	// An index built before marks came has none yet: it gets one without being built again.
+	lost := want != "" && got != want
+	if lost {
+		ix.log.Warn("search index lost or reset, building it again", slog.String("engine", ix.engine.Name()), slog.String("tenant", ix.tenant))
+	}
+	if rebuild || lost || built != ix.version() {
+		if err := ix.Rebuild(ctx); err != nil {
+			return err
+		}
+		if err := ix.queue.SetVersion(ctx, ix.versionKey(), ix.version()); err != nil {
+			return err
+		}
+	}
+	if want != "" && got == want {
+		return nil
+	}
+	mark := nextMark(want)
+	if err := ix.engine.SetMark(ctx, ix.tenant, mark); err != nil {
+		return fmt.Errorf("mark the index: %w", err)
+	}
+	return ix.queue.SetVersion(ctx, ix.markKey(), mark)
+}
+
+// Check looks whether the index still holds the mark it was given, and prepares it again when it does not: the search
+// service lost its data, was restored from an older state, or the index was emptied or dropped while UnderDoc ran.
+func (ix *Indexer) Check(ctx context.Context) error {
+	want, err := ix.queue.Version(ctx, ix.markKey())
+	if err != nil {
+		return err
+	}
+	got, err := ix.engine.Mark(ctx, ix.tenant)
+	if err != nil {
+		return fmt.Errorf("read the mark of the index: %w", err)
+	}
+	if want != "" && got == want {
+		return nil
+	}
+	return ix.Prepare(ctx)
 }
 
 // Rebuild queues every key of every source.
@@ -124,20 +182,28 @@ func (ix *Indexer) Rebuild(ctx context.Context) error {
 	return nil
 }
 
-// Run prepares the index and then works the queue until the context ends. While the search service is down it waits
-// longer each time, up to a minute, and logs only when that starts and ends.
+// Run prepares the index and then works the queue until the context ends. Every Watch, and before each try while the
+// search service fails, it checks that the index is still there (Check), so an index lost while UnderDoc runs is filled
+// again without a restart. While the search service is down it waits longer each time, up to a minute, and logs only
+// when that starts and ends.
 func (ix *Indexer) Run(ctx context.Context) {
 	wait := ix.Poll
 	failing := false
 	prepared := false
+	var checked time.Time
 	for {
 		var err error
 		worked := false
-		if !prepared {
+		switch {
+		case !prepared:
 			err = ix.Prepare(ctx)
 			prepared = err == nil
+			checked = time.Now()
+		case failing || time.Since(checked) >= ix.Watch:
+			err = ix.Check(ctx)
+			checked = time.Now()
 		}
-		if prepared {
+		if prepared && err == nil {
 			worked, err = ix.Step(ctx)
 		}
 		switch {

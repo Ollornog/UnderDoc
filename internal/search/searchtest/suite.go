@@ -35,6 +35,8 @@ func Run(t *testing.T, newEngine NewEngine) {
 		{"marks", testMarks},
 		{"exact words", testExact},
 		{"prepare again", testPrepareAgain},
+		{"mark", testMark},
+		{"lost while running", testLostWhileRunning},
 	}
 	for i, tt := range tests {
 		tenant := "suite" + string(rune('a'+i))
