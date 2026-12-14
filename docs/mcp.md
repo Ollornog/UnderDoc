@@ -118,7 +118,7 @@ address is only ever looked up by its ID: nothing in it reaches a path on a disk
 | Tool | Does |
 |---|---|
 | `context` | Start here: who the agent acts for and what it may, the rules page, open hints, the tree to a depth (2 unless asked, at most 4, at most 50 entries, then it points to `under` for a part of it, B-5); archived spaces only with `archived` |
-| `read` | One to five pages as Markdown with front matter, the marker before each block and the version to write against; or one block or section (`#b3`); a page of the folder source as its outline |
+| `read` | One to five pages as Markdown with front matter, the marker before each block and the version to write against; or one block or section (`#b3`); a page of the folder source as its outline; the data tables and automatic sections counted, with `automatic` also shown ([data-pages.md](data-pages.md), T-30) |
 | `used_in` | The pages that embed a page, block, section or part |
 | `search` | One search over the sections of pages and the pages of PDFs, other files and attachments: `Search for: <words>` first, one line per hit with its address and section and an excerpt, at most 20 hits, the total at the end ("100 or more" when the search reached its limit, also where the check left hits out, B-5), `offset` for the next 20, then what the filters could narrow it by; filters `kind`, `author`, `changed_days`, `tags`, `types`, `in` (T-37); error codes exactly; archived spaces only with `archived` or named with `in` |
 | `write` | A page, or the section a block opens (`#b3`), as Markdown with the markers read gave, against the version read (`base`); `dry_run` answers the check and the diff without saving |
@@ -273,6 +273,5 @@ Agents never archive or restore a space.
 - History and older versions, folders, collections and groups are not tools: people do them in the browser (ADR-34).
 - Moving a block inside a page makes no version, so it carries no hint of AI (T-20).
 - Other sources (`source_search`, `source_read`) and the tools of connectors come with T-31.
-- Automatic sections (T-30) do not exist yet, so `read` has nothing to count.
 - **No rate limit** of its own on `/mcp`: the gate limits requests per token in front of UnderDoc (B-5); an operator
   without such a gate puts a limit into the proxy.

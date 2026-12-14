@@ -120,7 +120,7 @@ Host). Eine Adresse wird immer nur über ihre ID nachgeschlagen: Nichts davon er
 | Werkzeug | Tut |
 |---|---|
 | `context` | Hier anfangen: für wen der Agent handelt und was er darf, die Regelseite, offene Hinweise, der Baum bis zu einer Tiefe (2, wenn nicht anders verlangt, höchstens 4, höchstens 50 Einträge, danach verweist er auf `under` für einen Teil davon, B-5); archivierte Bereiche nur mit `archived` |
-| `read` | Eine bis fünf Seiten als Markdown mit Front Matter, der Markierung vor jedem Block und der Version, gegen die geschrieben wird; oder ein Block oder Abschnitt (`#b3`); eine Seite der Ordnerquelle als Gliederung |
+| `read` | Eine bis fünf Seiten als Markdown mit Front Matter, der Markierung vor jedem Block und der Version, gegen die geschrieben wird; oder ein Block oder Abschnitt (`#b3`); eine Seite der Ordnerquelle als Gliederung; Datentabellen und automatische Abschnitte gezählt, mit `automatic` auch gezeigt ([data-pages.md](../../docs/data-pages.md), T-30) |
 | `used_in` | Die Seiten, die eine Seite, einen Block, Abschnitt oder Teil einbetten |
 | `search` | Eine Suche über die Abschnitte von Seiten und die Seiten von PDF, anderen Dateien und Anhängen: zuerst `Search for: <Wörter>`, eine Zeile je Treffer mit Adresse, Abschnitt und Auszug, höchstens 20 Treffer, die Gesamtzahl am Ende („100 or more“, wenn die Suche an ihre Grenze kam, auch wo die Prüfung Treffer herausnahm, B-5), `offset` für die nächsten 20, danach, wonach die Filter sie eingrenzen könnten; Filter `kind`, `author`, `changed_days`, `tags`, `types`, `in` (T-37); Fehlercodes exakt; archivierte Bereiche nur mit `archived` oder über `in` benannt |
 | `write` | Eine Seite oder den Abschnitt, den ein Block eröffnet (`#b3`), als Markdown mit den Markierungen, die read geliefert hat, gegen die gelesene Version (`base`); `dry_run` liefert Prüfung und Diff ohne zu speichern |
@@ -288,6 +288,5 @@ werden dort abgelehnt („this space is archived“). Agenten archivieren und st
   (ADR-34).
 - Einen Block innerhalb einer Seite zu verschieben macht keine Version, also trägt es keinen KI-Hinweis (T-20).
 - Andere Quellen (`source_search`, `source_read`) und die Werkzeuge von Konnektoren kommen mit T-31.
-- Automatische Abschnitte (T-30) gibt es noch nicht, also hat `read` nichts zu zählen.
 - **Keine eigene Ratenbegrenzung** auf `/mcp`: Die Anmeldeschranke begrenzt Anfragen je Token vor UnderDoc (B-5); wer
   ohne eine solche Schranke betreibt, setzt eine Grenze in den Proxy.

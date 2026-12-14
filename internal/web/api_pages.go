@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
+	"github.com/Ollornog/UnderDoc/internal/datapage"
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/markdown"
 	"github.com/Ollornog/UnderDoc/internal/pagekind"
@@ -183,6 +184,10 @@ const maxEmbed = 5
 // paragraph with :embed{ref="…"} (ADR-22). What cannot be shown says so, visibly: a missing source is an error to see,
 // never a silent gap. trail holds what is being rendered, to stop at a loop.
 func (h *handler) render(r *http.Request, body string, trail []string) string {
+	// A data table is computed from its files for the reader, never stored (T-30).
+	if datapage.IsBlock(body) {
+		return h.dataTable(r, body)
+	}
 	// Passwords show only in a block of their own page (ADR-7); the trail ends with that block.
 	page := pageOf(trail)
 	var out strings.Builder
@@ -404,6 +409,7 @@ func (h *handler) pageDocument(w http.ResponseWriter, r *http.Request, o db.Obje
 	answer.CanEdit = h.options.DB.MayEdit(ctx, o, user.ID)
 	answer.CanComment = h.options.DB.MayComment(ctx, o, user.ID)
 	if o.Kind == db.KindPage {
+		answer.Auto = h.autoSections(r, o)
 		answer.PageKind, answer.Audience = o.PageKind, pagekind.Audience(o.PageKind)
 		if answer.CanEdit {
 			answer.Findings = h.findings(r, o.ID)

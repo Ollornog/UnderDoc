@@ -75,7 +75,9 @@ Sammlung ein. Aufbau und Regeln stehen (englisch) in [docs/export.md](../docs/ex
 **Dateien** brauchen die Datenbank und `UNDERDOC_STORE_DIR`: die Ansicht Dateien hat den Ordner der Firma, einen Ordner
 je Nutzer und Sammlungen, mit Uploads, die nach einem Abbruch weiterlaufen, Versionen, Kontingenten und einem Papierkorb.
 Jede Version liegt einmal in einem Inhaltsspeicher, benannt nach ihrem Hash, und ein Export nimmt die Dateien mit. Wie
-das arbeitet, steht (englisch) in [docs/files.md](../docs/files.md).
+das arbeitet, steht (englisch) in [docs/files.md](../docs/files.md). Eine Datenseite zeigt die Zeilen von CSV-Dateien,
+gefiltert und zusammengeführt, und jede Seite nennt, wer auf sie verweist und wo sie eingebettet ist, berechnet für ihre
+Leser: [docs/data-pages.md](../docs/data-pages.md).
 
 **Seitenarten** sagen, für wen eine Seite ist: Struktur und Datensätze, Doku und Referenz für Agenten oder Doku für
 Menschen (Anleitung, Erklärung, Tutorial). Jedes Schreiben wird gegen die Regeln der Art geprüft; Fehler blockieren,

@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: MIT
+
+package web
+
+import (
+	"errors"
+	"fmt"
+	"html"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/Ollornog/UnderDoc/internal/account"
+	"github.com/Ollornog/UnderDoc/internal/datapage"
+	"github.com/Ollornog/UnderDoc/internal/db"
+	"github.com/Ollornog/UnderDoc/internal/pagekind"
+	"github.com/Ollornog/UnderDoc/internal/route"
+	"github.com/Ollornog/UnderDoc/internal/sheet"
+)
+
+// Data pages and automatic sections (T-30, ADR-27). A block that is a data table (internal/datapage) names CSV files or
+// other spreadsheets of the files; the table is computed from them when the page shows, for its reader, and never
+// stored. Automatic sections are computed the same way: who links here, the records among them, where the page is
+// embedded and what it embeds, and on an overview the pages of its folder it does not lead to and the pages per tag.
+// They hold only what the reader may read.
+
+// dataRows is how many rows a data table shows in a page; MCP shows mcpMaxRows.
+const dataRows = 500
+
+// errSource is the one answer for a source that cannot be read: it never tells whether a file exists that the reader
+// may not read.
+var errSource = errors.New("A source of this table is not to be found, or you may not read it.")
+
+// dataReader reads the sources of data tables for the reader of the request: a file of the database the reader reads,
+// by its address, its first visible sheet with its first row as the head. file:<name> is a file an import has not
+// found yet (T-28).
+func (h *handler) dataReader(r *http.Request) datapage.Reader {
+	return func(source string) (datapage.Rows, error) {
+		if name, ok := strings.CutPrefix(source, "file:"); ok {
+			return datapage.Rows{}, fmt.Errorf("The file %q was not found when this page was imported; choose the file in the table's source.", name)
+		}
+		ref, err := parseRef(source)
+		if err != nil || ref.Folder != "" || ref.FilePage != 0 || ref.Address.Block != "" || h.options.DB == nil || h.options.Sheets == nil {
+			return datapage.Rows{}, errSource
+		}
+		ctx := r.Context()
+		user, _ := account.From(ctx)
+		f, err := h.options.DB.File(ctx, ref.Address.Object, user.ID)
+		if err != nil {
+			return datapage.Rows{}, errSource
+		}
+		if !sheet.Readable(f.ContentType) {
+			return datapage.Rows{}, fmt.Errorf("%s is no CSV file or spreadsheet.", f.Title)
+		}
+		wb, err := h.options.Sheets.Workbook(ctx, h.tenant(r), f.Blob, f.ContentType, f.Title)
+		var reason *sheet.Reason
+		switch {
+		case errors.As(err, &reason):
+			return datapage.Rows{}, fmt.Errorf("%s: %s", f.Title, reason.Text)
+		case err != nil:
+			return datapage.Rows{}, fmt.Errorf("%s cannot be read now.", f.Title)
+		}
+		visible := wb.Visible()
+		if len(visible) == 0 {
+			return datapage.Rows{Name: f.Title}, nil
+		}
+		s, _ := wb.Sheet(visible[0])
+		grid := wb.Grid(s, s.Used(), sheet.LangOf(r.Header.Get("Accept-Language")), 0, sheet.MaxRows)
+		out := datapage.Rows{Name: f.Title}
+		for i, row := range grid.Rows {
+			cells := make([]string, len(grid.Cols))
+			for _, c := range row.Cells {
+				for k, col := range grid.Cols {
+					if col == c.Col {
+						cells[k] = c.Text
+					}
+				}
+			}
+			if i == 0 {
+				out.Head = cells
+				continue
+			}
+			out.Rows = append(out.Rows, cells)
+		}
+		return out, nil
+	}
+}
+
+// dataSources are the files a data block reads, by their IDs.
+func dataSources(body string) []string {
+	spec, err := datapage.Parse(body)
+	if err != nil {
+		return nil
+	}
+	var ids []string
+	for _, src := range append([]datapage.Source{spec.Source}, spec.Sources...) {
+		if ref, err := parseRef(src.Get(datapage.KeySource)); err == nil && ref.Folder == "" && ref.Address.Object != "" {
+			ids = append(ids, ref.Address.Object)
+		}
+	}
+	return ids
+}
+
+// dataTable renders a data block for the reader: its title, the table, how many rows pass, and what is missing.
+func (h *handler) dataTable(r *http.Request, body string) string {
+	spec, err := datapage.Parse(body)
+	if err != nil {
+		return `<div class="alert" data-datatable><section>` + html.EscapeString(err.Error()) + `</section></div>`
+	}
+	t := datapage.Build(spec, h.dataReader(r), dataRows)
+	var b strings.Builder
+	b.WriteString(`<figure data-datatable>`)
+	if t.Title != "" {
+		b.WriteString(`<figcaption class="font-semibold">` + html.EscapeString(t.Title) + `</figcaption>`)
+	}
+	for _, note := range t.Notes {
+		b.WriteString(`<p class="text-sm text-muted-foreground" data-datanote>` + html.EscapeString(note) + `</p>`)
+	}
+	if len(t.Head) > 0 {
+		b.WriteString(`<div class="table-container"><table class="table"><thead><tr>`)
+		for _, h := range t.Head {
+			b.WriteString(`<th>` + html.EscapeString(h) + `</th>`)
+		}
+		b.WriteString(`</tr></thead><tbody>`)
+		for _, row := range t.Rows {
+			b.WriteString(`<tr>`)
+			for _, c := range row {
+				b.WriteString(`<td>` + html.EscapeString(c) + `</td>`)
+			}
+			b.WriteString(`</tr>`)
+		}
+		b.WriteString(`</tbody></table></div>`)
+	}
+	fmt.Fprintf(&b, `<p class="text-sm text-muted-foreground" data-datacount>%s</p></figure>`, rowsText(t))
+	return b.String()
+}
+
+// rowsText says how many rows a table shows of how many.
+func rowsText(t datapage.Table) string {
+	switch {
+	case t.Total == 1:
+		return "1 row."
+	case len(t.Rows) < t.Total:
+		return strconv.Itoa(len(t.Rows)) + " of " + strconv.Itoa(t.Total) + " rows; narrow them with the filter."
+	}
+	return strconv.Itoa(t.Total) + " rows."
+}
+
+// dataMarkdown writes a data table for an agent as a Markdown table of at most mcpMaxRows rows, with the total.
+func (h *handler) dataMarkdown(r *http.Request, body string) string {
+	spec, err := datapage.Parse(body)
+	if err != nil {
+		return err.Error() + "\n"
+	}
+	t := datapage.Build(spec, h.dataReader(r), mcpMaxRows)
+	var b strings.Builder
+	if t.Title != "" {
+		b.WriteString(t.Title + "\n\n")
+	}
+	for _, note := range t.Notes {
+		b.WriteString("Note: " + note + "\n")
+	}
+	cell := func(s string) string {
+		return strings.ReplaceAll(strings.ReplaceAll(oneLine(s, 200), "|", `\|`), "\n", " ")
+	}
+	if len(t.Head) > 0 {
+		var head, rule []string
+		for _, c := range t.Head {
+			head, rule = append(head, cell(c)), append(rule, "---")
+		}
+		b.WriteString("| " + strings.Join(head, " | ") + " |\n| " + strings.Join(rule, " | ") + " |\n")
+		for _, row := range t.Rows {
+			var cells []string
+			for _, c := range row {
+				cells = append(cells, cell(c))
+			}
+			b.WriteString("| " + strings.Join(cells, " | ") + " |\n")
+		}
+	}
+	b.WriteString(rowsText(t) + "\n")
+	return b.String()
+}
+
+// apiAuto is an automatic section of a page: its name and what it lists, for the reader, computed when it shows.
+type apiAuto struct {
+	Key   string        `json:"key"`
+	Name  string        `json:"name"`
+	Items []apiAutoItem `json:"items"`
+}
+
+type apiAutoItem struct {
+	Title string `json:"n"`
+	URL   string `json:"url"`
+	Note  string `json:"note,omitempty"`
+}
+
+// The automatic sections, in the order they show.
+const (
+	autoRecords   = "records"
+	autoLinks     = "links"
+	autoUsedIn    = "usedIn"
+	autoEmbeds    = "embeds"
+	autoNotLinked = "notLinked"
+	autoTags      = "tags"
+)
+
+// autoSections computes the automatic sections of a page for the reader of the request; empty sections are left out.
+func (h *handler) autoSections(r *http.Request, o db.Object) []apiAuto {
+	ctx := r.Context()
+	user, _ := account.From(ctx)
+	database := h.options.DB
+	var out []apiAuto
+	add := func(key, name string, items []apiAutoItem) {
+		if len(items) > 0 {
+			out = append(out, apiAuto{Key: key, Name: name, Items: items})
+		}
+	}
+	pages := func(list []db.PageRef, note func(db.PageRef) string) []apiAutoItem {
+		var items []apiAutoItem
+		for _, p := range list {
+			item := apiAutoItem{Title: p.Title, URL: route.Object(p.ID)}
+			if note != nil {
+				item.Note = note(p)
+			}
+			items = append(items, item)
+		}
+		return items
+	}
+	if links, err := database.LinksHere(ctx, o.ID, user.ID); err == nil {
+		var records, others []db.PageRef
+		for _, p := range links {
+			if p.Kind == pagekind.Record {
+				records = append(records, p)
+			} else {
+				others = append(others, p)
+			}
+		}
+		add(autoRecords, "Records that link here", pages(records, nil))
+		add(autoLinks, "Links here", pages(others, nil))
+	}
+	if used, err := database.UsedIn(ctx, o.ID, user.ID); err == nil {
+		var items []apiAutoItem
+		seen := map[string]bool{}
+		for _, u := range used {
+			if seen[u.Page] {
+				continue
+			}
+			seen[u.Page] = true
+			items = append(items, apiAutoItem{Title: u.Title, URL: route.Object(u.Page) + "#" + u.Block})
+		}
+		add(autoUsedIn, "Embedded in", items)
+	}
+	if embeds, err := database.Embeds(ctx, o.ID, user.ID); err == nil {
+		var items []apiAutoItem
+		for _, e := range embeds {
+			items = append(items, apiAutoItem{Title: e.Title, URL: route.Object(e.Address.Object) + anchorOf(e.Address), Note: e.Name})
+		}
+		add(autoEmbeds, "Embedded content", items)
+	}
+	if loose, err := database.NotLinkedFrom(ctx, o.ID, user.ID); err == nil {
+		add(autoNotLinked, "More pages in this folder", pages(loose, nil))
+	}
+	if tagged, err := database.TaggedBelow(ctx, o.ID, user.ID); err == nil && len(tagged) > 0 {
+		byTag := map[string][]db.PageRef{}
+		var tags []string
+		for _, p := range tagged {
+			for _, tag := range p.Tags {
+				if _, ok := byTag[tag]; !ok {
+					tags = append(tags, tag)
+				}
+				byTag[tag] = append(byTag[tag], p)
+			}
+		}
+		var items []apiAutoItem
+		slices.Sort(tags)
+		for _, tag := range tags {
+			items = append(items, pages(byTag[tag], func(db.PageRef) string { return "#" + tag })...)
+		}
+		add(autoTags, "Pages per tag", items)
+	}
+	return out
+}

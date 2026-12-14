@@ -138,6 +138,8 @@ type apiDocument struct {
 	// the one taken over from the tag rules, not confirmed yet (B-6).
 	RulesPage    bool `json:"rulesPage,omitempty"`
 	RulesFromTag bool `json:"rulesFromTag,omitempty"`
+	// Auto are the automatic sections of a page of the database, computed for the reader and never stored (T-30).
+	Auto []apiAuto `json:"auto,omitempty"`
 }
 
 // apiEmbed is one thing a page embeds: a value (a part with a name), a part, a section, a block or a whole page.
