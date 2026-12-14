@@ -74,7 +74,7 @@ func TestMeasureReadSince(t *testing.T) {
 			if p%2 == 0 {
 				owner = carl
 			}
-			if err := db.SetEntries(ctx, folder.ID, admin, ToPerson, owner.ID, entries(ActCreate, Allow), true); err != nil {
+			if err := db.SetEntries(ctx, folder.ID, admin, ToPerson, owner.ID, entries(ActRead, Allow, ActCreate, Allow), true); err != nil {
 				t.Fatal(err)
 			}
 			page, err := db.CreatePage(ctx, owner, fmt.Sprintf("Page %d", p), folder.ID)

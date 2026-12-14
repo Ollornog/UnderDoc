@@ -365,7 +365,11 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   before an open change of an agent is a version too: older than the horizon of the account, its diff says so instead
   of showing it, and only the owner or a manager takes the change back. **Managers** are not held by the horizon:
   whoever is given Manage later sees the whole history, as a new owner does (a known limit). Measured with 10,000
-  accounts: see the pull request of T-67 and `TestMeasureReadSince` (build tag `measure`).
+  accounts on a loaded desktop (`TestMeasureReadSince`, build tag `measure`): the tenant given reading on a space of 220
+  objects 3.2 s (10,003 rows, one per new reader), a page moved from that space into one a quarter reads 0.28 s (2,501
+  rows: the moments the quarter keeps) and back 0.74 s (7,502 new readers), a page moved between two folders of the
+  space 0.46 s (2 rows), a person put into a group 0.18 s, the first sign-in of a new person in a group of the sign-in
+  0.17 s (7 rows), a sign-in with the same groups 0.6 ms, the horizon of 20 pages for one reader 29 ms.
 - **Restoring from the trash** brings an object back only where it lay (T-40). What was deleted on its own before its
   place went into the trash comes back to its owner narrow, into their private notes, with its entries and links ended,
   if all of it is theirs; what went with its place, something in the view Files, or something with another's below it
