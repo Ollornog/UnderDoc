@@ -239,7 +239,12 @@ const MyNotes = "My notes"
 // SeeAccount records a user under the ID it carries, as the gate did before ADR-32: new with a private collection, and
 // up to date after. Imports and tests make accounts with it; a sign-in goes through BindGate.
 func (db *DB) SeeAccount(ctx context.Context, user account.User) error {
-	return db.seeExternal(ctx, user, SourceGate)
+	for deadlocked := 0; ; deadlocked++ {
+		err := db.seeExternal(ctx, user, SourceGate)
+		if !isDeadlock(err) || deadlocked == 3 {
+			return err
+		}
+	}
 }
 
 // BindGate returns the account bound to the lasting ID the gate gave a person (ADR-32, ADR-35), and records what the
@@ -252,13 +257,27 @@ func (db *DB) BindGate(ctx context.Context, user account.User) (Account, error) 
 	}
 	var a Account
 	var err error
-	// Two first requests of a person at the same moment both find no account; the second one finds the first's.
-	for range 2 {
-		if a, err = db.bindGate(ctx, user); !isUnique(err, "accounts_pkey") && !isUnique(err, "accounts_remote_id") {
-			break
+	// Two first requests of a person at the same moment both find no account; the second one finds the first's. A
+	// sign-in that widens for new groups updates objects and may lose a deadlock to a deletion or a move at the same
+	// moment (review by the team server, N19): it is made again, up to three times, so a sign-in does not fail on it.
+	for unique, deadlocked := 0, 0; ; {
+		a, err = db.bindGate(ctx, user)
+		switch {
+		case (isUnique(err, "accounts_pkey") || isUnique(err, "accounts_remote_id")) && unique < 1:
+			unique++
+		case isDeadlock(err) && deadlocked < 3:
+			deadlocked++
+		default:
+			return a, err
 		}
 	}
-	return a, err
+}
+
+// isDeadlock tells whether an error is a transaction PostgreSQL chose as the victim of a deadlock (40P01): nothing of it
+// was kept, and making it again works.
+func isDeadlock(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && pg.Code == "40P01"
 }
 
 func (db *DB) bindGate(ctx context.Context, user account.User) (Account, error) {

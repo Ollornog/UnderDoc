@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
+	"github.com/Ollornog/UnderDoc/internal/db/pgtest"
 )
 
 // groupNamedForTest takes a group of the sign-in over by its name, as a sign-in does, and returns it.
@@ -505,5 +506,80 @@ func TestASignInWidensWhileTheRightsAreLocked(t *testing.T) {
 	}
 	if horizonOf(t, db, ctx, sales.ID) == nil {
 		t.Error("the sign-in into Sales while the rights were locked moved no horizon")
+	}
+}
+
+// Review of T-48 by the team server, N19: a sign-in that widens for new groups updates objects and may lose a deadlock to
+// a deletion or a move at the same moment. It is made again, up to three times, so the sign-in does not fail on it; a
+// fourth lost deadlock is told. The deadlocks are made by a trigger that fails the update of objects as PostgreSQL does.
+func TestASignInLosingADeadlockIsMadeAgain(t *testing.T) {
+	url := pgtest.URL(t)
+	ctx := inMain()
+	db, err := Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	if err := db.SeeAccount(ctx, anna); err != nil {
+		t.Fatal(err)
+	}
+	// The trigger is made as the owner of the tables; the application's role may not.
+	owner, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = owner.Close(context.Background()) })
+	readers, err := db.groupNamedForTest(ctx, "Sales")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sales, _ := db.CreateCollection(ctx, anna, "Sales", "")
+	if err := db.SetEntries(ctx, sales.ID, admin, ToGroup, readers, entries(ActRead, Allow), true); err != nil {
+		t.Fatal(err)
+	}
+	deadlocks := func(n int) {
+		t.Helper()
+		if _, err := owner.Exec(ctx, "DROP TRIGGER IF EXISTS t48_deadlock ON objects"); err != nil {
+			t.Fatal(err)
+		}
+		clearHorizon(t, db, ctx, sales.ID)
+		for _, sql := range []string{
+			"DROP TRIGGER IF EXISTS t48_deadlock ON objects",
+			"DROP SEQUENCE IF EXISTS t48_deadlocks",
+			"CREATE SEQUENCE t48_deadlocks",
+			fmt.Sprintf(`CREATE OR REPLACE FUNCTION t48_deadlock() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+				IF nextval('t48_deadlocks') <= %d THEN RAISE EXCEPTION 'deadlock detected' USING ERRCODE = '40P01'; END IF;
+				RETURN NULL; END $$`, n),
+			"CREATE TRIGGER t48_deadlock BEFORE UPDATE OF horizon ON objects FOR EACH STATEMENT EXECUTE FUNCTION t48_deadlock()",
+			"GRANT USAGE ON SEQUENCE t48_deadlocks TO " + AppRole,
+		} {
+			if _, err := owner.Exec(ctx, sql); err != nil {
+				t.Fatalf("%s: %v", sql, err)
+			}
+		}
+	}
+	deadlocks(3)
+	if _, err := db.BindGate(ctx, account.User{RemoteID: "4821", Login: "lena", Name: "Lena", Kind: account.KindPerson,
+		AuthKind: account.AuthSession, Groups: []string{"Sales"}}); err != nil {
+		t.Fatalf("a sign-in that lost three deadlocks: %v", err)
+	}
+	if horizonOf(t, db, ctx, sales.ID) == nil {
+		t.Error("the sign-in made again moved no horizon")
+	}
+	deadlocks(3)
+	if err := db.SeeAccount(ctx, account.User{ID: "4822", Login: "mia", Name: "Mia", Groups: []string{"Sales"}}); err != nil {
+		t.Fatalf("SeeAccount after three lost deadlocks: %v", err)
+	}
+	if horizonOf(t, db, ctx, sales.ID) == nil {
+		t.Error("SeeAccount made again moved no horizon")
+	}
+	deadlocks(4)
+	if _, err := db.BindGate(ctx, account.User{RemoteID: "4823", Login: "noa", Name: "Noa", Kind: account.KindPerson,
+		AuthKind: account.AuthSession, Groups: []string{"Sales"}}); !isDeadlock(err) {
+		t.Errorf("a fourth lost deadlock is told: %v", err)
+	}
+	deadlocks(4)
+	if err := db.SeeAccount(ctx, account.User{ID: "4824", Login: "ole", Name: "Ole", Groups: []string{"Sales"}}); !isDeadlock(err) {
+		t.Errorf("a fourth lost deadlock of SeeAccount is told: %v", err)
 	}
 }

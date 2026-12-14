@@ -350,7 +350,9 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   what the group allows reading (not for a service account, for which such an allow does not hold), and one that no
   longer names a group widens what it denied; without the history, as nobody is asked. The groups are compared first, so
   a sign-in naming the same groups does nothing more. A sign-in takes the lock of the rights only where it is free and
-  widens all the same: it never waits for a change of rights and never fails as busy. A join or a leave waits for a change of
+  widens all the same: it never waits for a change of rights and never fails as busy. Its widening updates objects,
+  so a sign-in with new groups may wait for a large deletion or a move running at that moment; one that loses a deadlock
+  to them is made again, up to three times (review by the team server, N19). A join or a leave waits for a change of
   rights running at the same moment, so it widens what holds when it is made. Only who
   sees the whole history gives it along (its owner, whoever manages it, or anyone where nothing ever widened it); from
   anyone else the wish is ignored and the horizon moves to the moment of widening (review by the team server), so the
