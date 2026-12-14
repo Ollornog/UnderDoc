@@ -4,8 +4,8 @@
 #   - Meilisearch: a database filled by the version before (UPGRADE_FROM) is taken over by the pinned version, which
 #     has to get healthy with the documents still there. A database belongs to the version that wrote it; without the
 #     upgrade the new version refuses to start, and so would the search of every installation after an update.
-#   - Gotenberg (profile office): a real spreadsheet becomes a PDF through the client of the preview
-#     (internal/files, tag office).
+#   - Gotenberg (profile office): a real spreadsheet becomes a PDF through the client of the preview, and a page saved as
+#     PDF through its Chromium (internal/files, tag office, ADR-37).
 #   - TinySesam: the account API and the approvals of a real gate, against the client of UnderDoc (internal/gateapi,
 #     tag gate, T-33). Not part of deploy/compose.yml: the gate runs in front of UnderDoc.
 #   - Mailpit: a mail sent over SMTP has to come out of its API with subject, recipient and text (internal/mailpit, tag
@@ -85,11 +85,11 @@ tag="${current%@*}"
 [[ "$(documents)" == 3 ]] || fail "after the upgrade the documents are gone: $(documents)"
 echo "  ✓ healthy, the three documents are there"
 
-echo "▸ Gotenberg: a spreadsheet becomes a PDF"
+echo "▸ Gotenberg: a spreadsheet and a page become PDFs"
 compose up -d --wait --wait-timeout 120 gotenberg >/dev/null 2>&1 || { compose logs --no-color --tail 20 gotenberg >&2 || true; fail "Gotenberg does not get healthy"; }
 port="$(compose port gotenberg 3000 | sed 's/.*://')"
-UNDERDOC_TEST_OFFICE_URL="http://127.0.0.1:$port" go test -count=1 -tags office -run '^TestTheOfficeModuleConverts$' -v ./internal/files/ ||
-    fail "the office module does not convert through Gotenberg"
+UNDERDOC_TEST_OFFICE_URL="http://127.0.0.1:$port" go test -count=1 -tags office -run '^TestTheOfficeModule(Converts|PrintsAPage)$' -v ./internal/files/ ||
+    fail "the office module does not convert or print through Gotenberg"
 
 echo "▸ Mailpit: a mail goes in over SMTP and comes out of the API"
 compose up -d --wait --wait-timeout 120 mailpit >/dev/null 2>&1 || { compose logs --no-color --tail 20 mailpit >&2 || true; fail "Mailpit does not start"; }

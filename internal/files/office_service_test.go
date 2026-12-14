@@ -46,3 +46,34 @@ func TestTheOfficeModuleConverts(t *testing.T) {
 		}
 	}
 }
+
+// TestTheOfficeModulePrintsAPage sends one HTML document through Gotenberg's Chromium the way a page is saved as PDF
+// (ADR-37) and reads the text of the PDF. A picture with an address outside is not loaded: the Content Security Policy of
+// the page forbids it, and Gotenberg allows Chromium local files only; the PDF still comes.
+func TestTheOfficeModulePrintsAPage(t *testing.T) {
+	url := os.Getenv("UNDERDOC_TEST_OFFICE_URL")
+	if url == "" {
+		t.Fatal("UNDERDOC_TEST_OFFICE_URL is not set: run scripts/check-services.sh")
+	}
+	page := `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">` +
+		`<style>table{border-collapse:collapse}td{border:1px solid #000}</style></head><body><h1>Network plan</h1>` +
+		`<table><tr><td>Router</td><td>9100</td></tr></table><img src="http://192.0.2.1/x.png" alt=""></body></html>`
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	var out bytes.Buffer
+	if err := (Gotenberg{URL: url}).HTMLToPDF(ctx, []byte(page), &out); err != nil {
+		t.Fatalf("the office module does not print: %v", err)
+	}
+	if !bytes.HasPrefix(out.Bytes(), []byte("%PDF-")) {
+		t.Fatalf("the answer is not a PDF: %.40q", out.String())
+	}
+	text, err := ServerText(ctx, bytes.NewReader(out.Bytes()), int64(out.Len()), "application/pdf")
+	if err != nil {
+		t.Fatalf("the PDF has no text: %v", err)
+	}
+	for _, want := range []string{"Network plan", "Router", "9100"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the PDF does not show %q: %.200q", want, text)
+		}
+	}
+}

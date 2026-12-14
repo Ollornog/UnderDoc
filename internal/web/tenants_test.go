@@ -190,7 +190,8 @@ func TestTenantsSeeNothingOfEachOther(t *testing.T) {
 			}
 			for _, id := range c.other.ids {
 				for _, target := range []string{"/o/" + id, "/api/doc/" + id, "/api/objects/" + id + "/uses", "/api/pages/" + id + "/comments",
-					"/api/pages/" + id + "/versions", "/api/objects/" + id + "/export", "/api/objects/" + id + "/rights"} {
+					"/api/pages/" + id + "/versions", "/api/objects/" + id + "/export", "/api/objects/" + id + "/rights",
+					"/api/pages/" + id + "/blocks/b1/table", "/api/pages/" + id + "/blocks/b1/table?format=xlsx"} {
 					if got := s.getWith(target, h); got.Code != http.StatusNotFound {
 						t.Errorf("GET %s = %d", target, got.Code)
 					}
@@ -203,6 +204,7 @@ func TestTenantsSeeNothingOfEachOther(t *testing.T) {
 					{http.MethodPost, "/api/objects/" + id + "/move", `{"parent":""}`},
 					{http.MethodPost, "/api/objects/" + id + "/copy", `{"parent":""}`},
 					{http.MethodDelete, "/api/objects/" + id, ""},
+					{http.MethodPost, "/api/objects/" + id + "/import-table", ""},
 					{http.MethodPost, "/api/pages", `{"title":"in","parent":"` + id + `"}`},
 					{http.MethodPost, "/api/collections", `{"title":"in","parent":"` + id + `"}`},
 					{http.MethodPost, "/api/pages/" + id + "/blocks", `{"md":"in"}`},

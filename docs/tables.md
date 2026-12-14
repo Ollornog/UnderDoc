@@ -85,6 +85,9 @@ click away below.
 | `GET /api/files/{id}/sheets/grid?sheet=&range=&from=` | a range of a visible sheet (its used range without `range`) as it shows: the visible columns, and up to 500 visible rows from row `from` (counted from 0), or the page that holds row `at`, each cell with its text, its kind and its spans; `more` counts the rows after |
 | `GET /api/files/{id}/sheets/csv?sheet=&range=` | the same range as CSV to download (below) |
 
+`GET /api/files/{id}/sheets/export?sheet=&range=&format=xlsx` (or `ods`, `csv`) downloads the same range as a workbook of
+its visible cells, values and number formats (ADR-37, [export.md](export.md#tables-in-and-out-a-page-as-pdf)).
+
 Each answers only to whoever may read the file (ADR-29), else 404 as for any file. A file that cannot be read answers
 422 with the reason in a sentence, never an error of the server. Opening the sheets of a file is logged as opening it.
 

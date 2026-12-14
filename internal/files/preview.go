@@ -75,6 +75,12 @@ type OfficeConverter interface {
 	ToPDF(ctx context.Context, in io.Reader, contentType string, out io.Writer) error
 }
 
+// HTMLConverter turns one HTML document into a PDF: a page saved as PDF (ADR-37). The Office module (Gotenberg) does it
+// with Chromium; an OfficeConverter that is no HTMLConverter leaves the printing to the browser.
+type HTMLConverter interface {
+	HTMLToPDF(ctx context.Context, page []byte, out io.Writer) error
+}
+
 // IsOffice tells whether a type is one an OfficeConverter takes.
 func IsOffice(contentType string) bool {
 	switch contentType {

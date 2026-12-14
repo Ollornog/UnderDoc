@@ -3,8 +3,8 @@
 // Package gridport reads spreadsheets into tables: SpreadsheetML (.xlsx, .xlsm), OpenDocument (.ods) and CSV or TSV,
 // read only, with the values their program stored (no formula is computed), number formats rendered in the reader's
 // language, and hidden sheets, rows and columns left out. Every file is treated as an attack: the reader stops at limits
-// of size, count and time, and gives a reason instead of failing. It writes a range back out as CSV, defused against
-// formula injection.
+// of size, count and time, and gives a reason instead of failing. It writes values out as new files: CSV defused
+// against formula injection, SpreadsheetML and OpenDocument with every text as text.
 //
 // It depends on the Go standard library only.
 package gridport
