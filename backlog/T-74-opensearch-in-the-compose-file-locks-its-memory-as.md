@@ -1,7 +1,7 @@
 ---
 type: Task
 title: OpenSearch in the Compose file locks its memory as the ulimit intends
-status: offen
+status: erledigt
 sprint: S1
 id: T-74
 milestone: M-30

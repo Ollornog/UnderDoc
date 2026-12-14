@@ -136,6 +136,11 @@ def findings(t):
         if table.get(pkg, set()) != tests.get(pkg, set()):
             found.append(f"scripts/_with_engines.sh starts {sorted(table.get(pkg, set()))} for {pkg}, its tests ask for "
                          f"{sorted(tests.get(pkg, set()))}")
+    # OpenSearch locks its memory only with bootstrap.memory_lock; the ulimit alone looks like a lock and is none (T-74).
+    opensearch = re.search(r"^  opensearch:\n((?:    .*\n|\n)+)", t["compose"], re.M)
+    if opensearch and ("memlock" in opensearch.group(1)) != ("bootstrap.memory_lock" in opensearch.group(1)):
+        found.append("OpenSearch in deploy/compose.yml has a memlock ulimit without bootstrap.memory_lock, or the other way "
+                     "round: one without the other locks nothing (docs/services.md#memory-of-opensearch)")
     if not re.search(r"RUN go run \./cmd/golicenses\n(?:.*\n)*?RUN .*go build", t["dockerfile"]):
         found.append("the Dockerfile does not run cmd/golicenses before `go build`: the binary would ship without notices")
     if not re.search(r"^\s+scripts/check-services\.sh \|\| fail", t["check"], re.M):
@@ -184,6 +189,8 @@ def mutations(t):
     yield "a package with engines left out", with_("with_engines", "internal/search/meili | internal/browsertest)", "internal/browsertest)")
     yield "the wrapper table unreadable", with_("with_engines", ") need=(", ") needs=(")
     yield "a package given an engine it does not ask for", with_("with_engines", "internal/search/opensearch) need=(opensearch)", "internal/search/opensearch) need=(meilisearch opensearch)")
+    yield "OpenSearch with a memlock ulimit that locks nothing", with_(
+        "compose", "      nofile: {soft: 65536, hard: 65536}\n", "      memlock: {soft: -1, hard: -1}\n      nofile: {soft: 65536, hard: 65536}\n")
     yield "Dockerfile builds before the licences", {**t, "dockerfile": t["dockerfile"].replace("RUN go run ./cmd/golicenses\n", "", 1)}
     yield "check.sh does not run the services", with_("check", "scripts/check-services.sh || fail", "true || fail")
     yield "check.sh skips the licences", with_("check", "go run ./cmd/golicenses", "true")
