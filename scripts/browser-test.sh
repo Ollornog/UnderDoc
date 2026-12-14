@@ -10,6 +10,8 @@
 # 40 tests takes about 150 to 170 s; the limit of 10 minutes leaves it three and a half times that for a loaded host.
 # The number of parts grows with the tests, so a part does not; only tests that each get slower could reach the limit.
 # One after the other, not side by side: the parts would load the host as much as the tests they are meant to calm.
+# Each part runs through scripts/_with_engines.sh, which gives it a Meilisearch of its own for its search tests, started
+# right before the part and removed after it (T-72); it starts in a second.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -40,7 +42,7 @@ for ((p = 0; p < parts; p++)); do
     pattern="^($(IFS='|'; printf '%s' "${chunk[*]}"))\$"
     start=$SECONDS
     printf '  part %d of %d: %d tests, %s to %s\n' $((p + 1)) "$parts" "${#chunk[@]}" "${chunk[0]}" "${chunk[-1]}"
-    "$work/browsertest.test" -test.run "$pattern" -test.timeout "$LIMIT" || fail "browser test, part $((p + 1)) of $parts"
+    ../../scripts/_with_engines.sh "$work/browsertest.test" -test.run "$pattern" -test.timeout "$LIMIT" || fail "browser test, part $((p + 1)) of $parts"
     printf '  part %d of %d: %d s\n' $((p + 1)) "$parts" $((SECONDS - start))
     ran=$((ran + ${#chunk[@]}))
 done
