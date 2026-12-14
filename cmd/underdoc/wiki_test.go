@@ -70,6 +70,14 @@ func TestWikiCommands(t *testing.T) {
 	if code, _, errOut := runCommand(t, "export", "--wiki", out); code != 1 || !strings.Contains(errOut, "not empty") {
 		t.Errorf("a second export into the same folder: exit %d, %q", code, errOut)
 	}
+	// A backup keeps where the pages came from (T-56).
+	backup := filepath.Join(t.TempDir(), "backup")
+	if code, _, errOut := runCommand(t, "export", backup); code != 0 {
+		t.Fatalf("backup: exit %d, %q", code, errOut)
+	}
+	if sources := files(t, backup)["Team/.underdoc-sources.json"]; !strings.Contains(sources, `"area":`) {
+		t.Errorf("the backup keeps no sources: %q", sources)
+	}
 	// A wiki with a manifest names its spaces itself.
 	writeFiles(t, in, map[string]string{"underdoc-wiki.yaml": "format: 1\nspaces:\n    - dir: x\n      title: X\n"})
 	if code, _, errOut := runCommand(t, "import", "--wiki", "--owner", "anna", in, "Title"); code != 1 || !strings.Contains(errOut, "give no title") {

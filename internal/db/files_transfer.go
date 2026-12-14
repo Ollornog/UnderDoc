@@ -36,6 +36,9 @@ type FileNode struct {
 	Kids    []*FileNode
 	// Source is where it came from (T-28), as db.Node.Source.
 	Source []byte
+	// Space is, on a root, the collection of the documents whose files it is (space_files); an import links the two
+	// again where that collection is there (T-56).
+	Space string
 }
 
 // AttachmentRecord is an attachment of a page with the login of its author.
@@ -76,6 +79,21 @@ func (db *DB) AllFiles(ctx context.Context) ([]*FileNode, []AttachmentRecord, er
 		if n.Parent == "" && !n.Private && n.Access == "" {
 			n.Access = AccessNone
 		}
+	}
+	// The spaces whose files a root is, so a backup keeps the link (T-56).
+	links, err := db.pool.Query(ctx, "SELECT space, root FROM space_files")
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := forEach(links, func(row pgx.CollectableRow) error {
+		var space, root string
+		err := row.Scan(&space, &root)
+		if n := byID[root]; n != nil {
+			n.Space = space
+		}
+		return err
+	}); err != nil {
+		return nil, nil, err
 	}
 	// Where a file came from (T-28), for the export of a wiki.
 	sources, err := db.pool.Query(ctx, "SELECT object, source FROM import_sources")
@@ -358,6 +376,19 @@ func importFilesIn(ctx context.Context, tx pgx.Tx, accounts map[string]string, o
 			if _, err = tx.Exec(ctx, "INSERT INTO file_roots (object, role, account, quota) VALUES ($1, $2, nullif($3, ''), $4)",
 				made.ID, role, user, quota); err != nil {
 				return err
+			}
+			// The files of a space find their space again, where it is here with the ID it had and has none yet (T-56).
+			if n.Space != "" {
+				tag, err := tx.Exec(ctx, `INSERT INTO space_files (space, root) SELECT id, $2 FROM objects
+					WHERE id = $1 AND parent IS NULL AND kind = 'collection' AND area = 'docs' AND deleted_at IS NULL AND NOT private
+					ON CONFLICT DO NOTHING`, n.Space, made.ID)
+				if err != nil {
+					return err
+				}
+				if tag.RowsAffected() == 0 {
+					result.Warnings = append(result.Warnings, fmt.Sprintf("%q: the files of the space %s, which is not here or has files already; link them in the space",
+						o.Title, n.Space))
+				}
 			}
 			// The writers of a root come back as groups with the role edit (ADR-29).
 			for _, group := range strings.Split(n.Writers, ",") {

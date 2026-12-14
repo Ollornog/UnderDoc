@@ -166,7 +166,8 @@ set, the files below `files/` next to the documents:
 backup/
   files/
     .underdoc-files.yaml        roots, IDs, owners, every version with its hash, the attachments of pages,
-                                the tables of spreadsheets with their IDs
+                                the tables of spreadsheets with their IDs, the space whose files a root is,
+                                a break of the inheritance, where an object came from (import_sources)
     Company/Contracts/plan.pdf  each file in its current version, under its folders
     .blobs/<sha256>             older versions and attachments, each once
 ```
@@ -174,6 +175,7 @@ backup/
 `underdoc import [--tenant <id>] --files --owner <login> <dir>/files` brings them back: every copy of every content is checked against its
 hash first, then everything comes in one transaction. IDs are kept where they are free. Owners and authors are found by
 their login, else the owner given; a user's folder comes back as that user's folder if they have signed in once and have
-none yet, else as a collection. Import the documents first, so attachments find their pages. A collection that grants
+none yet, else as a collection. Import the documents first, so attachments find their pages and a root finds the space
+whose files it is (`space:`, T-56); a root whose space is not here, or has files already, is named and stays unlinked. A collection that grants
 the tenant nothing is written with `access: none` and comes back so (B-11); a root without a level, from an export made
 before ADR-29, means edit, as it did.
