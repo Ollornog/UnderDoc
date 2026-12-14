@@ -22,13 +22,13 @@ func TestNetworkPlanSection(t *testing.T) {
 	b.choose(`[aria-label=Nav3] [data-act="fup"]`, writeTemp(t, "soll.yaml", []byte("basis: ist.yaml\nstandorte:\n  - id: hq\n    netze:\n"+
 		"      - {name: office, gw: 192.0.2.2}\n      - {name: guests, entfaellt: true}\n")))
 	b.filesSettled()
-	ids := func(name string) string {
-		return b.eval(`(D[Object.keys(D).find(k => D[k]?.n === '` + name + `' && D[k].sid)] || {}).sid || ''`)
+	// Each file opened once, as the data page does (T-30): then the workspace holds its ID.
+	id := func(name string) string {
+		b.clickOn(probe(b, `[aria-label=Nav3] [data-act="fopen"]`, name), 1)
+		b.ready(name)
+		return b.eval(`D[Object.keys(D).find(k => D[k]?.n === '` + name + `' && D[k].sid)].sid`)
 	}
-	if !b.waitFor(`!!(D[Object.keys(D).find(k => D[k]?.n === 'soll.yaml' && D[k].sid)])`) {
-		t.Fatal("the files did not come")
-	}
-	actual, target := ids("ist.yaml"), ids("soll.yaml")
+	actual, target := id("ist.yaml"), id("soll.yaml")
 	b.eval(`window.made = null; (async () => {
 		const json = {'Content-Type': 'application/json'}, post = async (u, v) => (await fetch(u, {method: 'POST', headers: json, body: JSON.stringify(v)})).json();
 		const state = await (await fetch('/api/state')).json(), notes = state.collections[0].id;
