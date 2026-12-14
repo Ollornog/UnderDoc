@@ -340,7 +340,7 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   **Joining a group** (T-48) moves the horizon of every object with an entry that allows reading to the group, or to a
   group it is inside where the entry holds for subgroups: a person put into it, a group put inside it (only the entries
   that hold for subgroups), a person invited into it, the group back from the archive. The group dialog asks the same
-  question (*Give the old versions along*, `"history": true` on `PUT /api/groups/<id>/members/<account>` and
+  question (*Give the old versions along, where you manage them*, `"history": true` on `PUT /api/groups/<id>/members/<account>` and
   `/groups/<group>`), taken per object only where the one asking sees its whole history; an invitation and a return from
   the archive give none. **Leaving a group that denies reading** widens as well (review by the team server, M7): a
   person taken out of it, or a group taken out of it, moves the horizon of every object with a deny of reading of the
