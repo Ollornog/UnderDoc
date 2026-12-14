@@ -79,6 +79,11 @@ docker compose -f deploy/samba/compose.yml config -q || fail "deploy/samba/compo
 # The browser test and the tests of the office module and Mailpit (scripts/check-services.sh) sit behind tags, so they also have to
 # pass vet and staticcheck explicitly.
 export GO_PRUEF_TAGS="browser office mailpit"
+# Packages whose tests need the search engines (Meilisearch, OpenSearch via internal/search/searchtest). The pre-push hook of
+# the sprint lane (kit >= 0.98.0) runs before this script has started any engine, so it only compiles these tests there
+# and says they were not run; the full suite (closing PR, main) still runs them against real engines. PostgreSQL is not
+# listed: internal/db/pgtest starts its own server.
+export GO_PRUEF_OHNE_TEST="internal/search/meili internal/search/opensearch internal/web"
 if [[ $FAST -eq 1 ]]; then
     scripts/_go_check.sh --fast
 else
