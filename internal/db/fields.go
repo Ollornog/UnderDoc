@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: MIT
+
+package db
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"unicode/utf8"
+)
+
+// Fields are the fields of a page (T-65, T-66, migration 066): short facts it holds besides its text, as a team wiki
+// keeps them in its front matter. Category, By, Plus and Status make the tables of ideas and projects on overviews;
+// NetPlan and NetPlanTarget name the YAML files of a network plan, the actual one and the target, by their address
+// (`underdoc:<id>`, or `file:<name>` for a file an import has not found). Each is one line.
+type Fields struct {
+	Category      string `json:"category,omitempty" yaml:"category,omitempty"`
+	By            string `json:"by,omitempty" yaml:"by,omitempty"`
+	Plus          *int   `json:"plus,omitempty" yaml:"plus,omitempty"`
+	Status        string `json:"status,omitempty" yaml:"status,omitempty"`
+	NetPlan       string `json:"netplan,omitempty" yaml:"netplan,omitempty"`
+	NetPlanTarget string `json:"netplan_target,omitempty" yaml:"netplan_target,omitempty"`
+}
+
+// Limits of the fields, in characters.
+const (
+	maxFieldText = 80
+	maxFieldFile = 300
+	// MaxPlus is the highest count of plus.
+	MaxPlus = 1_000_000
+)
+
+// ErrFields is a field that is not one line within its limit, or a count of plus out of its range.
+var ErrFields = errors.New("a field is one line: category, by and status of at most 80 characters, a network plan file of at most 300, plus a count from 0 to 1000000")
+
+// Empty tells that a page holds no field.
+func (f Fields) Empty() bool { return f == (Fields{}) }
+
+// Listed tells that a page holds a field the tables of ideas and projects show.
+func (f Fields) Listed() bool {
+	return f.Category != "" || f.By != "" || f.Plus != nil || f.Status != ""
+}
+
+// clean trims the fields and checks their limits.
+func (f Fields) clean() (Fields, error) {
+	for _, s := range []*string{&f.Category, &f.By, &f.Status, &f.NetPlan, &f.NetPlanTarget} {
+		*s = strings.TrimSpace(*s)
+		if strings.ContainsAny(*s, "\r\n") || !utf8.ValidString(*s) {
+			return Fields{}, ErrFields
+		}
+	}
+	for _, s := range []string{f.Category, f.By, f.Status} {
+		if utf8.RuneCountInString(s) > maxFieldText {
+			return Fields{}, ErrFields
+		}
+	}
+	for _, s := range []string{f.NetPlan, f.NetPlanTarget} {
+		if utf8.RuneCountInString(s) > maxFieldFile {
+			return Fields{}, ErrFields
+		}
+	}
+	if f.Plus != nil && (*f.Plus < 0 || *f.Plus > MaxPlus) {
+		return Fields{}, ErrFields
+	}
+	return f, nil
+}
+
+// CheckFields gives the fields as they are kept, trimmed, or ErrFields: what an import checks before it keeps them.
+func CheckFields(f Fields) (Fields, error) { return f.clean() }
+
+// stored is the fields as the database keeps them, checked.
+func (f Fields) stored() ([]byte, error) {
+	f, err := f.clean()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(f)
+}
+
+func decodeFields(raw []byte) (Fields, error) {
+	var f Fields
+	if len(raw) == 0 {
+		return f, nil
+	}
+	err := json.Unmarshal(raw, &f)
+	return f, err
+}
+
+// PageFields returns the fields of a page the viewer reads.
+func (db *DB) PageFields(ctx context.Context, objectID, viewer string) (Fields, error) {
+	if _, err := db.Object(ctx, objectID, viewer); err != nil {
+		return Fields{}, err
+	}
+	var raw []byte
+	if err := db.pool.QueryRow(ctx, `SELECT fields FROM objects WHERE id = $1`, objectID).Scan(&raw); err != nil {
+		return Fields{}, err
+	}
+	return decodeFields(raw)
+}
+
+// SetPageFields sets all fields of a page the viewer may change, in the browser and through MCP alike; empty fields
+// remove them. Only a page has fields.
+func (db *DB) SetPageFields(ctx context.Context, objectID, viewer string, f Fields) (Fields, error) {
+	raw, err := f.stored()
+	if err != nil {
+		return Fields{}, err
+	}
+	o, err := db.Object(ctx, objectID, viewer)
+	if err != nil {
+		return Fields{}, err
+	}
+	if o.Kind != KindPage {
+		return Fields{}, ErrPlace
+	}
+	if err := db.mayDo(ctx, o, viewer, ActWrite); err != nil {
+		return Fields{}, err
+	}
+	if _, err := db.pool.Exec(ctx, `UPDATE objects SET fields = $2, changed = now() WHERE id = $1`, objectID, raw); err != nil {
+		return Fields{}, err
+	}
+	return decodeFields(raw)
+}
+
+// fillFields gives each node the fields it holds, for an export.
+func (db *DB) fillFields(ctx context.Context, byID map[string]*Node) error {
+	rows, err := db.pool.Query(ctx, "SELECT id, fields FROM objects WHERE fields <> '{}'::jsonb")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var raw []byte
+		if err := rows.Scan(&id, &raw); err != nil {
+			return err
+		}
+		if n := byID[id]; n != nil {
+			if n.Fields, err = decodeFields(raw); err != nil {
+				return err
+			}
+		}
+	}
+	return rows.Err()
+}

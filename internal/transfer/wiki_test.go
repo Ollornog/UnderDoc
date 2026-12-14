@@ -264,7 +264,8 @@ func expectedWarning(w string) bool {
 	for _, want := range []string{"(automatisch)\" was left out", "link [[nothing here]] finds no page", "link to Wiki/none.md finds no page",
 		"20261130-090000a-manual.pdf: an archived version without its sidecar", "gone.pdf: an archived version of a file that is not there",
 		"dateien/unlisted.txt: a file the list of the store does not name", "dateien/missing.pdf: the list of the store names a file that is not there",
-		`the table of "other.csv" finds no file`, `the table of "b.csv" finds no file`, `the table of "a.csv" finds no file`} {
+		`the table of "other.csv" finds no file`, `the table of "b.csv" finds no file`, `the table of "a.csv" finds no file`,
+		`the network plan "net.yaml" finds no file`, `the network plan "net-target.yaml" finds no file`} {
 		if strings.Contains(w, want) {
 			return true
 		}

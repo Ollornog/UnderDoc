@@ -193,6 +193,12 @@ type apiAuto struct {
 	Key   string        `json:"key"`
 	Name  string        `json:"name"`
 	Items []apiAutoItem `json:"items"`
+	// HTML is a section the server lays out itself, such as a network plan (T-65), every text in it escaped; it shows in
+	// place of the items. Markdown is the same for an agent, Count how many rows it has, Files the files it read.
+	HTML     string   `json:"html,omitempty"`
+	Markdown string   `json:"-"`
+	Count    int      `json:"-"`
+	Files    []string `json:"-"`
 }
 
 type apiAutoItem struct {
@@ -220,6 +226,14 @@ func (h *handler) autoSections(r *http.Request, o db.Object) []apiAuto {
 	add := func(key, name string, items []apiAutoItem) {
 		if len(items) > 0 {
 			out = append(out, apiAuto{Key: key, Name: name, Items: items})
+		}
+	}
+	if o.Kind == db.KindPage {
+		if fields, err := database.PageFields(ctx, o.ID, user.ID); err == nil {
+			if plan, ok := h.netPlanOf(r, fields); ok {
+				out = append(out, apiAuto{Key: autoNetPlan, Name: netPlanText.Name, Items: []apiAutoItem{}, HTML: netPlanHTML(plan),
+					Markdown: netPlanMarkdown(plan), Count: plan.rows(), Files: plan.files})
+			}
 		}
 	}
 	pages := func(list []db.PageRef, note func(db.PageRef) string) []apiAutoItem {

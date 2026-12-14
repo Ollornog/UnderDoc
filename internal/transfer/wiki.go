@@ -135,6 +135,10 @@ type pageSource struct {
 	Blocks map[string]blockSource `json:"blocks,omitempty"`
 	// Data are the blocks of the tables the import made from the front matter (wiki_data.go).
 	Data []dataSource `json:"data,omitempty"`
+	// Fields are the fields the import read from the front matter, Overview that the kind came from the name of the
+	// file (wiki_fields.go).
+	Fields   *db.Fields `json:"fields,omitempty"`
+	Overview bool       `json:"overview,omitempty"`
 }
 
 type blockSource struct {
@@ -291,10 +295,11 @@ func (r *renderer) page(n *db.Node, src *pageSource, self *wikiTarget, importedT
 	}
 	var b strings.Builder
 	front, blocks := r.dataOut(src.Front, n.Blocks, src.Data, self)
+	front = r.fieldsOut(front, n.Fields, src.Fields, self)
 	if n.Description != src.Description {
 		front = setFront(front, "description", n.Description)
 	}
-	if n.PageKind != pagekind.FromTeamWiki(src.Type, src.Art) {
+	if n.PageKind != importedKind(src) {
 		typ, art := pagekind.ToTeamWiki(n.PageKind, src.Type, src.Art)
 		front = setFront(setFront(front, "type", typ), "art", art)
 	}

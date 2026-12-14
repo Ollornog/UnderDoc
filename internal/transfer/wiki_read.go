@@ -198,6 +198,7 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 	// The tables of the front matter, once the stores are read, so they find their files.
 	for _, p := range r.pages {
 		r.dataBlocks(p, p.values)
+		r.fields(p)
 	}
 	r.indexIDs()
 	for _, p := range r.pages {
@@ -406,7 +407,7 @@ func (r *wikiReader) page(a *wikiArea, full, rel string) (*db.Node, error) {
 	}
 	src.WikiID = values["id"]
 	src.Type, src.Art = values["type"], values["art"]
-	n.PageKind = pagekind.FromTeamWiki(src.Type, src.Art)
+	n.PageKind, src.Overview = kindOf(src.Type, src.Art, rel)
 	if d := values["description"]; len([]rune(d)) <= 1000 && d == strings.TrimSpace(d) && !strings.ContainsAny(d, "\n\r") {
 		src.Description, n.Description = d, d
 	} else {

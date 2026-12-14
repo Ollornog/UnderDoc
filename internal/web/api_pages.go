@@ -130,7 +130,7 @@ func (h *handler) failed(w http.ResponseWriter, err error, what string) bool {
 		return false
 	case errors.As(err, &rule):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "findings": rule.Findings})
-	case errors.Is(err, db.ErrTitle), errors.Is(err, db.ErrKind), errors.Is(err, db.ErrBlock), errors.Is(err, db.ErrPlace), errors.Is(err, db.ErrTooMany), errors.Is(err, db.ErrSettings), errors.Is(err, db.ErrComment), errors.Is(err, db.ErrTag), errors.Is(err, db.ErrDescription), errors.Is(err, db.ErrView), errors.Is(err, db.ErrAlign), errors.Is(err, db.ErrTemplate), errors.Is(err, db.ErrRole), errors.Is(err, db.ErrGroupName),
+	case errors.Is(err, db.ErrTitle), errors.Is(err, db.ErrKind), errors.Is(err, db.ErrBlock), errors.Is(err, db.ErrPlace), errors.Is(err, db.ErrTooMany), errors.Is(err, db.ErrSettings), errors.Is(err, db.ErrComment), errors.Is(err, db.ErrTag), errors.Is(err, db.ErrDescription), errors.Is(err, db.ErrFields), errors.Is(err, db.ErrView), errors.Is(err, db.ErrAlign), errors.Is(err, db.ErrTemplate), errors.Is(err, db.ErrRole), errors.Is(err, db.ErrGroupName),
 		errors.Is(err, db.ErrLogKeep), errors.Is(err, db.ErrFileName), errors.Is(err, db.ErrSambaName), errors.Is(err, db.ErrNoSamba),
 		errors.Is(err, db.ErrConfirmName), errors.Is(err, db.ErrArchivePlace), errors.Is(err, db.ErrRulesPage):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -417,6 +417,9 @@ func (h *handler) pageDocument(w http.ResponseWriter, r *http.Request, o db.Obje
 	answer.CanComment = h.options.DB.MayComment(ctx, o, user.ID)
 	if o.Kind == db.KindPage {
 		answer.Auto = h.autoSections(r, o)
+		if f, err := h.options.DB.PageFields(ctx, o.ID, user.ID); err == nil && !f.Empty() {
+			answer.Fields = &f
+		}
 		answer.PageKind, answer.Audience = o.PageKind, pagekind.Audience(o.PageKind)
 		if answer.CanEdit {
 			answer.Findings = h.findings(r, o.ID)

@@ -118,6 +118,8 @@ type pageMeta struct {
 	Template bool `yaml:"template,omitempty"`
 	// Rights are the entries beyond the role of the tenant (T-15).
 	Rights []rightsEntry `yaml:"rights,omitempty"`
+	// Fields are the fields of the page (T-65, T-66), where it has some.
+	Fields *db.Fields `yaml:"fields,omitempty"`
 	// NextBlock is written only when it is higher than the block after the highest, so that an ID deleted at the end is
 	// not given out again after an import.
 	NextBlock int `yaml:"next_block,omitempty"`
@@ -272,6 +274,9 @@ func PageMarkdown(n *db.Node) ([]byte, error) { return pageText(n) }
 func pageText(n *db.Node) ([]byte, error) {
 	m := pageMeta{ID: n.ID, Kind: kindOfPage(n.Object), Title: n.Title, Description: n.Description, Access: n.Access, Inherit: inheritOf(n.Object), Tags: n.Tags, Width: n.Width, Contents: n.Contents, Template: n.Template,
 		Rights: rightsOut(n.Entries)}
+	if !n.Fields.Empty() {
+		m.Fields = &n.Fields
+	}
 	if next := nextAfter(n.Blocks); n.NextBlock > next {
 		m.NextBlock = n.NextBlock
 	}

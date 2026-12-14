@@ -124,6 +124,8 @@ type frontIn struct {
 	Kind  *string  `json:"kind,omitempty" jsonschema:"overview, register, record, plan, source, reference, agent-notes, how-to, explanation, tutorial, or empty for none"`
 	// Description has a way in the browser since T-37, so agents set it too.
 	Description *string `json:"description,omitempty" jsonschema:"one line of at most 120 characters saying what the page is for; empty removes it"`
+	// Fields have a way in the browser since T-65, so agents set them too.
+	Fields *db.Fields `json:"fields,omitempty" jsonschema:"all fields of the page at once (category, by, plus, status, netplan, netplan_target as underdoc:<id> of a YAML file); an empty one removes it"`
 }
 
 // setFrontMatter sets what the front matter of a page holds: title, tags, kind and description (the description since
@@ -136,8 +138,8 @@ func (t *mcpTools) setFrontMatter(_ context.Context, _ *mcp.CallToolRequest, in 
 	if a.Block != "" {
 		return refusal("page: front matter belongs to the page, not to a block."), nil, nil
 	}
-	if in.Title == nil && in.Tags == nil && in.Kind == nil && in.Description == nil {
-		return refusal("Name title, tags, kind or description."), nil, nil
+	if in.Title == nil && in.Tags == nil && in.Kind == nil && in.Description == nil && in.Fields == nil {
+		return refusal("Name title, tags, kind, description or fields."), nil, nil
 	}
 	ctx, database, user := t.ctx(), t.h.options.DB, t.user()
 	o, err := database.Object(ctx, a.Object, user.ID)
@@ -173,6 +175,18 @@ func (t *mcpTools) setFrontMatter(_ context.Context, _ *mcp.CallToolRequest, in 
 			return t.failure(err, "set the description"), nil, nil
 		}
 		done = append(done, "description")
+	}
+	if in.Fields != nil {
+		f := *in.Fields
+		for _, v := range []*string{&f.NetPlan, &f.NetPlanTarget} {
+			if *v, err = planAddress(*v); err != nil {
+				return refusal("fields: " + err.Error() + "."), nil, nil
+			}
+		}
+		if _, err = database.SetPageFields(ctx, a.Object, user.ID, f); err != nil {
+			return t.failure(err, "set the fields"), nil, nil
+		}
+		done = append(done, "fields")
 	}
 	t.h.noteChange(t.r, o.ID, "mcp front matter: "+strings.Join(done, ", "))
 	found, _ := database.Findings(ctx, o.ID, user.ID)
