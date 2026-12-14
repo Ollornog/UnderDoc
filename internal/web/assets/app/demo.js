@@ -938,7 +938,23 @@ function nav3Html(){
   if(v==='mail'){const t=at(S.focus),ms=MAILS.filter(m=>m.box===sec);return `<div id="tree">${colLabel(sec)}${(ms.length?msgList(ms.map(m=>['mail:'+m.id,m.from,m.date,m.subj,m.unread])):hint('Nothing here.'))}${hint('Comes with M-22. Made-up mail.')}</div>`;}
   return '';
 }
+/* A redraw replaces every element of the workspace. One that fell between the press and the release of the mouse took
+   the pressed button away, and the click was lost: the browser sends it only where press and release met the same
+   element (B-9). So while a button is held, a redraw that the pointer did not ask for (an answer of the server, a timer,
+   the focus leaving a field) waits until the click is handled: the browser sends the click in the same task as the
+   release, so the next turn of the timers comes after it. One asked for while a pointer event is handled (a grip or a
+   tab being dragged, a click) draws at once. One held back draws once, with the state of then, and not at all where a
+   redraw came in between. A touch needs none of this (the tap finds its element when it ends), but holding is harmless. */
+const HELD={on:false,later:false,timer:0};
+const byPointer=()=>{const e=window.event;return !!e&&/^(pointer|mouse|touch|drag|click|dblclick|auxclick|contextmenu)/.test(e.type);};
+const heldDone=()=>{clearTimeout(HELD.timer);HELD.on=false;if(HELD.later){HELD.later=false;render();}};
+addEventListener('pointerdown',e=>{if(!e.isPrimary)return;clearTimeout(HELD.timer);HELD.on=true;},true);
+addEventListener('pointerup',e=>{if(!e.isPrimary||!HELD.on)return;clearTimeout(HELD.timer);HELD.timer=setTimeout(heldDone,0);},true);
+addEventListener('pointercancel',()=>{if(HELD.on)heldDone();},true);
+addEventListener('blur',()=>{if(HELD.on)heldDone();});
 function render(){
+  if(HELD.on&&!byPointer()){HELD.later=true;return;}
+  HELD.later=false;
   if(S.booted)saveSettings();
   /* The editor of a page keeps the focus through a render; S.focusNext asks for it, at a block if it names one. */
   const ae=document.activeElement,ren=ae&&ae.dataset&&ae.dataset.ren!==undefined?{v:ae.value,a:ae.selectionStart,b:ae.selectionEnd}:null,want=S.focusNext,edFocus=Object.keys(EDS).find(k=>EDS[k].ed.hasFocus);S.focusNext=null;
