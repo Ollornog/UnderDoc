@@ -282,7 +282,8 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   moved meanwhile, and nothing goes into a place deleted meanwhile. A reordering that finds its object moved away
   answers 409 and changes nothing; it never turns into a move back. Neither does one sent from a view that is stale
   already (B-15): `POST /api/objects/<id>/move` takes `from`, where the caller saw the object (`""` for the top), and
-  answers 409 when it lies elsewhere; the browser and MCP send it. **Without `from`** the request names only where it
+  answers 409 when it lies elsewhere, to whoever may reorder it (anyone else is refused as for any move, so the answer
+  tells a reader nothing about a place they may not read); the browser and MCP send it. **Without `from`** the request names only where it
   goes, and the object moves there wherever it lies, as before B-15, so API clients that do not send it keep working; a
   reordering from their stale view is a move back. Moving a whole space into private notes while someone writes in it can end in a
   deadlock, which the database breaks by refusing one of the two: the move then answers 409 *try again* and changed

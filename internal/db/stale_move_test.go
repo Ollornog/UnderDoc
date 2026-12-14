@@ -81,3 +81,22 @@ func TestAReorderFromAViewMadeStaleMeanwhileIsNoMoveBack(t *testing.T) {
 		t.Errorf("the page lies in %q, not in Q", got)
 	}
 }
+
+// N15 of the team server's look at B-15: the place seen was compared before the right to move. bob reads only the page,
+// nothing of P: with from P he was refused (403), with from Q he heard 409, and so learned that the page lies in P, a
+// place he may not read. He is refused either way now.
+func TestAReaderLearnsNothingFromWhereHeSawIt(t *testing.T) {
+	db, ctx := setup(t)
+	space, _ := db.CreateCollection(ctx, anna, "Space", "")
+	p, _ := db.CreateFolder(ctx, anna, "P", space.ID)
+	q, _ := db.CreateFolder(ctx, anna, "Q", space.ID)
+	page, _ := db.CreatePage(ctx, anna, "Plan", p.ID)
+	if err := db.SetGrant(ctx, page.ID, admin, ToPerson, bob.ID, RoleRead); err != nil {
+		t.Fatal(err)
+	}
+	for _, seen := range []string{p.ID, q.ID} {
+		if _, err := db.MoveSeen(asPerson(bob), page.ID, bob.ID, seen, p.ID, ""); !errors.Is(err, ErrNotAllowed) {
+			t.Errorf("a reader's move from %s = %v", seen, err)
+		}
+	}
+}

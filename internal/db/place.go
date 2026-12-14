@@ -169,8 +169,13 @@ func (db *DB) moveOnce(ctx context.Context, objectID, viewer string, seen *strin
 		return Object{}, err
 	}
 	// Where the caller saw it is not where it lies: someone moved it meanwhile (B-15). Under the lock of its row the
-	// place is read again, and a move that finds it changed reads the object again, so this holds to the end.
+	// place is read again, and a move that finds it changed reads the object again, so this holds to the end. Only to
+	// whoever may reorder it (write): to a reader the answer would tell whether it lies in a place they may not read
+	// (N15 of the team server's look at B-15).
 	if seen != nil && *seen != o.Parent {
+		if err := db.mayDo(ctx, o, viewer, ActWrite); err != nil {
+			return Object{}, err
+		}
 		return Object{}, ErrMovedElsewhere
 	}
 	// Within its parent, write on the object reorders it; to another place it goes with delete where it is and create

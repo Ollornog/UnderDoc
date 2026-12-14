@@ -2229,14 +2229,17 @@ async function removeDivider(id){
     catch(e){toast(e.message==='403'?'Others may not change this collection.':'The '+D[id].n.toLowerCase()+' could not be removed.');return;}}
   if(k>=0)list.splice(k,1);rebuildPlaces();render();
 }
+/* A 409 of a move (N16): 'moved' where someone moved it elsewhere meanwhile, else what the server says (try again, a
+   file open over Samba). */
+async function movedAway(r){let m='';try{m=(await r.json()).error||'';}catch(e){}return /moved it to another place meanwhile/.test(m)?'moved':m||'409';}
 /* Why the server refused, where it says more than that others may not change it. */
 async function refusal(r){try{const m=(await r.json()).error||'';return m.includes(': ')?m.slice(m.indexOf(': ')+2):'';}catch(e){return '';}}
 /* from is where this view showed the entry (B-15): if someone moved it meanwhile, the server changes nothing and says so
    (409), instead of taking a reordering here for a move back. */
 async function moveObject(id,cont,after,undo,from){
   try{const r=await fetch('/api/objects/'+encodeURIComponent(D[id].sid)+'/move',{...same,method:'POST',body:JSON.stringify({parent:cont?D[cont].sid:'',after:after?D[after].sid:'',from})});
-    if(!r.ok)throw new Error(r.status===403&&await refusal(r)||r.status===409&&'409'||String(r.status));return true;}
-  catch(e){undo();toast(e.message==='403'?'Others may not change this.':e.message==='409'?'Someone moved or changed it meanwhile: nothing was changed. Reload to see where it lies now.':/^\d+$/.test(e.message)?'It could not be moved there.':e.message);return false;}
+    if(!r.ok)throw new Error(r.status===403&&await refusal(r)||r.status===409&&await movedAway(r)||String(r.status));return true;}
+  catch(e){undo();toast(e.message==='403'?'Others may not change this.':e.message==='moved'?'Someone moved it meanwhile: nothing was changed. Reload to see where it lies now.':/^\d+$/.test(e.message)?'It could not be moved there.':e.message);return false;}
 }
 /* A copy lands right after what it copies, or where a drop with Ctrl puts it. In the database the server copies the
    whole tree; made-up content is copied here. Only the top copy says it is one. */
