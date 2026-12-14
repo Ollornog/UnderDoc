@@ -75,3 +75,56 @@ func TestARedrawHeldBackByAPressComes(t *testing.T) {
 	}
 	b.mouse("mouseReleased", g.X+120, g.Y, 1, 0)
 }
+
+// The hold of a redraw ends with the click, not with the timer that draws what was held back: an answer of the server
+// right after a click draws at once (follow-up of B-9). A redraw a key asks for draws at once even while a button is
+// held: Escape puts a dragged entry back (TestDragOpensAGapAndNests) and ends a selection right after a click with
+// Shift (TestSelectSeveralAndMove); both waited for the timer, which can come late. The events are sent in the page and
+// the redraw is asked for in the same task, before any timer can run.
+func TestARedrawAfterTheClickOrByAKeyDrawsAtOnce(t *testing.T) {
+	b, base := setup(t)
+	b.open(base + "/o/plan")
+	b.ready("Network plan")
+	got := b.eval(`(() => {
+		const el = document.getElementById('search'), at = {bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, button: 0};
+		el.dispatchEvent(new PointerEvent('pointerdown', {...at, buttons: 1}));
+		el.dispatchEvent(new PointerEvent('pointerup', at));
+		el.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, detail: 1}));
+		S.toast = 'Drawn after the click'; render();
+		return document.querySelector('.workspace > .toaster')?.textContent.trim() || 'none';
+	})()`)
+	if got != "Drawn after the click" {
+		t.Errorf("a redraw right after the click waited for the timer: %q", got)
+	}
+	// A click from a key or a script (no count of clicks) ends no hold: the button may still be held.
+	got = b.eval(`(() => {
+		const el = document.getElementById('search'), at = {bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, button: 0};
+		el.dispatchEvent(new PointerEvent('pointerdown', {...at, buttons: 1}));
+		el.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, detail: 0}));
+		S.toast = 'Held while pressed'; render();
+		const now = document.querySelector('.workspace > .toaster')?.textContent.trim() || 'none';
+		el.dispatchEvent(new PointerEvent('pointerup', at));
+		return now;
+	})()`)
+	if got == "Held while pressed" {
+		t.Errorf("a click without a count ended the hold of a pressed button")
+	}
+	if !b.waitFor(`document.querySelector('.workspace > .toaster')?.textContent.trim() === 'Held while pressed'`) {
+		t.Error("the redraw held back while pressed never came")
+	}
+	// A key pressed while the button is held asks for its redraw itself.
+	got = b.eval(`(() => {
+		const el = document.getElementById('search'), at = {bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, button: 0};
+		const key = () => { S.toast = 'Drawn by a key'; render(); };
+		el.dispatchEvent(new PointerEvent('pointerdown', {...at, buttons: 1}));
+		addEventListener('keydown', key);
+		document.body.dispatchEvent(new KeyboardEvent('keydown', {bubbles: true, key: 'Escape'}));
+		removeEventListener('keydown', key);
+		const now = document.querySelector('.workspace > .toaster')?.textContent.trim() || 'none';
+		el.dispatchEvent(new PointerEvent('pointerup', at));
+		return now;
+	})()`)
+	if got != "Drawn by a key" {
+		t.Errorf("a redraw a key asked for while the button was held waited: %q", got)
+	}
+}
