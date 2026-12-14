@@ -199,7 +199,7 @@ func TestWhatAJoinWidens(t *testing.T) {
 	if err := db.SetMember(ctx, admin, team.ID, carl.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	check("carl leaves Team")
+	check("carl leaves Team: Team no longer denies him (M7)", "team denied")
 }
 
 // T-48 with parallel transactions: a join waits for a change of rights that runs at the same moment and widens the
@@ -301,5 +301,79 @@ func TestJoinsBesideChangesOfRights(t *testing.T) {
 		if horizonOf(t, db, ctx, p) == nil {
 			t.Errorf("page %s lost its horizon among the joins", p)
 		}
+	}
+}
+
+// Review of T-48 by the team server, M7: leaving a group that denies reading is a widening too. A person taken out of a
+// group whose deny kept them from a space everyone else reads reads it from now on, and so does whoever is in a group
+// taken out of such a group; their old versions stay held back. Leaving a group that only allows widens nothing.
+func TestLeavingAGroupThatDeniesMovesTheHorizon(t *testing.T) {
+	db, ctx := setup(t)
+	group := func(name string) Group {
+		t.Helper()
+		g, err := db.CreateGroup(ctx, admin, name, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+	extern, outer, inner, readers := group("Extern"), group("Outer"), group("Inner"), group("Readers")
+	space := func(title string, deny Group) string {
+		t.Helper()
+		s, _ := db.CreateCollection(ctx, anna, title, "")
+		if err := db.SetGrant(ctx, s.ID, admin, ToTenant, "", RoleRead); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.SetEntries(ctx, s.ID, admin, ToGroup, deny.ID, entries(ActRead, Deny), true); err != nil {
+			t.Fatal(err)
+		}
+		return s.ID
+	}
+	denied, deniedAbove := space("Denied", extern), space("Denied above", outer)
+	allowed, _ := db.CreateCollection(ctx, anna, "Allowed", "")
+	if err := db.SetEntries(ctx, allowed.ID, admin, ToGroup, readers.ID, entries(ActRead, Allow), true); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []error{
+		db.SetMember(ctx, admin, extern.ID, carl.ID, true),
+		db.SetMember(ctx, admin, inner.ID, dora.ID, true),
+		db.SetSubgroup(ctx, admin, outer.ID, inner.ID, true),
+		db.SetMember(ctx, admin, readers.ID, bob.ID, true),
+	} {
+		if step != nil {
+			t.Fatal(step)
+		}
+	}
+	for _, id := range []string{denied, deniedAbove, allowed.ID} {
+		clearHorizon(t, db, ctx, id)
+	}
+	if err := db.SetMember(ctx, admin, extern.ID, carl.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if horizonOf(t, db, ctx, denied) == nil {
+		t.Error("carl, out of the group that denied him the space, reads its old versions")
+	}
+	if horizonOf(t, db, ctx, deniedAbove) != nil {
+		t.Error("carl leaving Extern moved the horizon of a space Outer denies")
+	}
+	if err := db.SetSubgroup(ctx, admin, outer.ID, inner.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if horizonOf(t, db, ctx, deniedAbove) == nil {
+		t.Error("Inner taken out of Outer, which denied its persons the space: no horizon")
+	}
+	if err := db.SetMember(ctx, admin, readers.ID, bob.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if horizonOf(t, db, ctx, allowed.ID) != nil {
+		t.Error("leaving a group that only allows moved the horizon")
+	}
+	// Taking out who is not in it changes nothing.
+	clearHorizon(t, db, ctx, denied)
+	if err := db.SetMember(ctx, admin, extern.ID, carl.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if horizonOf(t, db, ctx, denied) != nil {
+		t.Error("taking out a person not in the group moved the horizon")
 	}
 }

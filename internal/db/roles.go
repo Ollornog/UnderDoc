@@ -965,7 +965,7 @@ func (db *DB) RestoreGroup(ctx context.Context, actor Actor, groupID string) err
 		if outer {
 			return ErrGroupArchived
 		}
-		if err := widenGroup(ctx, tx, groupID, true); err != nil {
+		if err := widenGroup(ctx, tx, groupID, true, Allow); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, "UPDATE groups SET archived = NULL, archived_by = '' WHERE id = $1", groupID)
@@ -1003,8 +1003,7 @@ func (db *DB) SetMember(ctx context.Context, actor Actor, groupID, accountID str
 		return err
 	}
 	if !member {
-		_, err := db.pool.Exec(ctx, "DELETE FROM group_members WHERE grp = $1 AND account = $2", groupID, accountID)
-		return err
+		return db.leave(ctx, "DELETE FROM group_members WHERE grp = $1 AND account = $2", groupID, accountID, true)
 	}
 	var known bool
 	if err := db.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1)", accountID).Scan(&known); err != nil {
@@ -1032,7 +1031,7 @@ func (db *DB) join(ctx context.Context, groupID, accountID string) error {
 		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM group_members WHERE grp = $1 AND account = $2)", groupID, accountID).Scan(&in); err != nil || in {
 			return err
 		}
-		if err := widenGroup(ctx, tx, groupID, true); err != nil {
+		if err := widenGroup(ctx, tx, groupID, true, Allow); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, "INSERT INTO group_members (grp, account) VALUES ($1, $2)", groupID, accountID)
@@ -1040,20 +1039,51 @@ func (db *DB) join(ctx context.Context, groupID, accountID string) error {
 	})
 }
 
-// widenGroup notes that the readers of what a group reads may have grown now (T-48): a person or a group joined it, or
-// it came back from the archive. Every object with an entry that allows reading to the group, or to a group it is inside
-// where the entry holds for subgroups, moves its horizon as widen does: with the history given along only where the one
-// who gives it sees all of it, otherwise to now. own tells whether the entries of the group itself count whatever they
-// say of subgroups: for a person in it they do, for a group put inside it only those that hold for subgroups. It runs
-// before the change, under the lock of the rights.
-func widenGroup(ctx context.Context, q runner, groupID string, own bool) error {
+// leave takes a person (own) or a group out of a group (delete, with the group as $1 and who leaves as $2): whoever
+// leaves is no longer held by the denies of reading of the group, so leaving widens as joining does (review of T-48 by
+// the team server, M7), under the lock of the rights and in the transaction of the change. Leaving a group that
+// allows only narrows.
+func (db *DB) leave(ctx context.Context, delete, groupID, who string, own bool) error {
+	if err := db.rights.lock(ctx); err != nil {
+		return err
+	}
+	defer db.rights.unlock()
+	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if err := lockRights(ctx, tx); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, delete, groupID, who)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		return widenGroup(ctx, tx, groupID, own, Deny)
+	})
+}
+
+// widenGroup notes that the readers of what a group reads may have grown now (T-48): a person or a group joined it
+// (value Allow: its entries that allow reading hold for them now), or left it (value Deny: its denies of reading no
+// longer hold for them, review by the team server, M7), or it came back from the archive. Every object with such an
+// entry of the group, or of a group it is inside where the entry holds for subgroups, moves its horizon as widen does:
+// with the history given along only where the one who gives it sees all of it, otherwise to now. own tells whether the
+// entries of the group itself count whatever they say of subgroups: for a person in it they do, for a group put inside
+// it only those that hold for subgroups. It runs before the change, under the lock of the rights. Widening more than
+// needed only holds old versions back.
+func widenGroup(ctx context.Context, q runner, groupID string, own bool, value string) error {
+	return widenGroups(ctx, q, []string{groupID}, own, value)
+}
+
+// widenGroups is widenGroup for several groups at once.
+func widenGroups(ctx context.Context, q runner, groupIDs []string, own bool, value string) error {
+	if len(groupIDs) == 0 {
+		return nil
+	}
 	_, err := q.Exec(ctx, `WITH RECURSIVE up(id) AS (
-			SELECT $1::text UNION SELECT gg.grp FROM group_groups gg JOIN up ON gg.member = up.id
+			SELECT unnest($1::text[]) UNION SELECT gg.grp FROM group_groups gg JOIN up ON gg.member = up.id
 		) UPDATE objects SET widened = now(), horizon = CASE
 			WHEN $2 <> '' AND (object_horizon(id) IS NULL OR object_may(id, $2, 'manage')) THEN object_horizon(id)
 			ELSE now() END
-		WHERE id IN (SELECT g.object FROM grants g WHERE g.kind = 'group' AND g.action = 'read' AND g.value = 'allow'
-			AND g.who IN (SELECT id FROM up) AND (g.subgroups OR ($3 AND g.who = $1)))`, groupID, historyOf(ctx), own)
+		WHERE id IN (SELECT g.object FROM grants g WHERE g.kind = 'group' AND g.action = 'read' AND g.value = $4
+			AND g.who IN (SELECT id FROM up) AND (g.subgroups OR ($3 AND g.who = ANY ($1::text[]))))`, groupIDs, historyOf(ctx), own, value)
 	return err
 }
 
@@ -1099,8 +1129,7 @@ func (db *DB) SetSubgroup(ctx context.Context, actor Actor, groupID, memberID st
 		return err
 	}
 	if !on {
-		_, err := db.pool.Exec(ctx, "DELETE FROM group_groups WHERE grp = $1 AND member = $2", groupID, memberID)
-		return err
+		return db.leave(ctx, "DELETE FROM group_groups WHERE grp = $1 AND member = $2", groupID, memberID, false)
 	}
 	inner, err := db.GroupOf(ctx, memberID)
 	if err != nil {
@@ -1131,7 +1160,7 @@ func (db *DB) SetSubgroup(ctx context.Context, actor Actor, groupID, memberID st
 		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM group_groups WHERE grp = $1 AND member = $2)", groupID, memberID).Scan(&in); err != nil || in {
 			return err
 		}
-		if err := widenGroup(ctx, tx, groupID, false); err != nil {
+		if err := widenGroup(ctx, tx, groupID, false, Allow); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, "INSERT INTO group_groups (grp, member) VALUES ($1, $2)", groupID, memberID)
