@@ -233,17 +233,16 @@ func (r *wikiReader) readStore(a *wikiArea, dir string, login func(code string) 
 			} else if len(e.Tags) > 0 {
 				r.warn(rel, "its tags are kept in the store only, UnderDoc cannot keep them as they are")
 			}
-			for _, text := range []string{e.Notes, e.Summary} {
-				if looksLikePassword(text) {
-					r.warn(rel, "its notes or summary hold what looks like a password; they stay in the record of the store only, never shown")
-				}
-			}
+			f.node.Notes = r.storeNotes(rel, e)
 			if e.SHA256 != "" && e.SHA256 != f.node.Versions[0].Blob {
 				r.warn(rel, "the hash in the list of the store is not the one of the file")
 			}
 			f.node.Versions[0].Author = login(e.By)
 			if at, err := time.ParseInLocation(metaTime, e.Created, berlin()); err == nil {
 				f.node.Versions[0].At = at
+			}
+			if f.node.Notes != nil {
+				f.node.Notes.ChangedBy, f.node.Notes.Changed = f.node.Versions[0].Author, f.node.Versions[0].At
 			}
 			delete(entries, rel)
 		} else if described && src.HasMeta {
@@ -291,6 +290,42 @@ func (r *wikiReader) readStore(a *wikiArea, dir string, login func(code string) 
 	root.Source = source
 	a.store = byPath
 	return root, nil
+}
+
+// storeNotes are the notes and the summary of a file from its entry in the list of the store (T-59), nil where it has
+// none. A field that looks like a password stays in the record of the store only and is never shown (kept), as does a
+// summary whose version is named in a way UnderDoc cannot keep.
+func (r *wikiReader) storeNotes(rel string, e *wikiFileMeta) *db.FileNotes {
+	n := &db.FileNotes{Notes: e.Notes, Summary: e.Summary, SummaryAI: e.SummaryAI, SummaryFor: e.SummaryFor}
+	if looksLikePassword(n.Notes) {
+		n.Notes, n.NotesKept = "", true
+		r.warn(rel, "its notes hold what looks like a password; they stay in the record of the store only, never shown")
+	}
+	if looksLikePassword(n.Summary) || len(n.SummaryFor) > maxSummaryFor {
+		n.Summary, n.SummaryAI, n.SummaryFor, n.SummaryKept = "", false, "", true
+		r.warn(rel, "its summary holds what looks like a password or names its version in a way UnderDoc cannot keep; it stays in the record of the store only, never shown")
+	}
+	if n.Empty() {
+		return nil
+	}
+	return n
+}
+
+// maxSummaryFor is the longest name of the version of a summary that UnderDoc keeps (migration 064).
+const maxSummaryFor = 200
+
+// notesOut puts the notes and the summary of a file as UnderDoc has them into its entry in the list of the store (T-59):
+// a field kept in the record of the store only stays as it came.
+func notesOut(e *wikiFileMeta, n *db.FileNotes) {
+	if n == nil {
+		return
+	}
+	if !n.NotesKept {
+		e.Notes = n.Notes
+	}
+	if !n.SummaryKept {
+		e.Summary, e.SummaryAI, e.SummaryFor = n.Summary, n.SummaryAI, n.SummaryFor
+	}
 }
 
 // dropStoreFile takes a file read as a file of its own out of the tree again: a sidecar that turned out to belong to an
@@ -432,6 +467,7 @@ func storeOut(root *db.FileNode, dir string, open func(sha string) (io.ReadClose
 				e.By, e.Created = code(current.Author), current.At.In(berlin()).Format(metaTime)
 			}
 			e.Name, e.Size, e.SHA256, e.Description = path.Base(p), current.Size, current.Blob, k.Description
+			notesOut(&e, k.Notes)
 			e.Tags = nil
 			if len(k.Tags) > 0 {
 				e.Tags = slices.Clone(k.Tags)

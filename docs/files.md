@@ -152,6 +152,30 @@ The facts of the page list them. A copy of the page has copies of them. "Move to
 block of the page shows the file from then on, as a new version of the block. The workspace moves it into the files
 linked to the space of the page, or else into the user's own folder.
 
+## Notes and a summary
+
+A file has free notes and a summary of its content (T-59), shown in its window below its actions. Whoever reads the file
+reads them; whoever may edit it changes them: in the browser ("Edit notes"), with `PUT /api/files/<id>/notes`
+(`{"notes": "…", "summary": "…"}`, a field left out stays) and through MCP (`file_notes`, `set_file_notes`).
+`GET /api/files/<id>/notes` answers them.
+
+- **The version of a summary.** A summary is for the version of the file that was current when it was written. Once the
+  file has a newer version, it shows **For an older version** until someone writes it anew. Sent unchanged, it keeps its
+  version.
+- **Written by AI.** A summary written by an agent (a key, OAuth, MCP) carries the mark **Written by AI**, whatever the
+  request says; a summary changed by a person in the browser loses it. Changing the notes alone leaves both marks.
+- **No passwords.** Every change meets the rule of passwords typed as text (ADR-7, [secrets.md](secrets.md), the browser
+  too, as these fields have no editor that asks): a new value that looks like one is refused with 422, named by field
+  and line, never by value. An agent names values that are none in `plain`, as for a page; a person in the browser
+  answers "It is no password, save as typed" (`plain_confirmed`, refused for agents). A value that was there before is
+  not asked about again.
+- **From a team wiki.** The import of a team wiki takes them from the list of its store (`notizen`, `zusammenfassung`,
+  `zus_ki`, `zus_fuer`, [export.md](export.md#the-file-store-of-a-wiki)). A field that looks like a password stays in the
+  record of the store only: never shown, written back by the export as it came, and replaced once someone writes the
+  field anew. The export writes what changed in UnderDoc back into `meta.json`.
+- **Backup.** They travel in `.underdoc-files.yaml` (`notes:` per file). Each is at most 50,000 characters. Migration
+  064.
+
 ## Spaces and their files
 
 A collection of the documents can name one root of the files as "files of this space": `PUT /api/spaces/<id>/files` with
@@ -167,7 +191,8 @@ backup/
   files/
     .underdoc-files.yaml        roots, IDs, owners, every version with its hash, the attachments of pages,
                                 the tables of spreadsheets with their IDs, the space whose files a root is,
-                                a break of the inheritance, where an object came from (import_sources)
+                                a break of the inheritance, where an object came from (import_sources),
+                                the notes and summaries of files
     Company/Contracts/plan.pdf  each file in its current version, under its folders
     .blobs/<sha256>             older versions and attachments, each once
 ```

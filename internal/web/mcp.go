@@ -185,6 +185,7 @@ func (h *handler) mcpServer(r *http.Request, cache *mcp.SchemaCache) *mcp.Server
 				"an attachment of a page as underdoc:<page>#a3 (list_files names it); image for the picture of a page of a scanned PDF."}, t.readFilePage)
 		mcp.AddTool(server, &mcp.Tool{Name: "upload_link",
 			Description: "Get a one-time link to upload a file into a folder, as a new version of a file, or to a page: a program sends it there with PUT, once, within 15 minutes. Never put a file into a message."}, t.uploadLink)
+		t.addFileNotesTools(server, readOnly)
 	}
 	h.addSourceTools(server, t, r)
 	return server

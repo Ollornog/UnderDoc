@@ -273,11 +273,13 @@ every content goes there first, checked against its hash, then everything comes 
 - **Earlier versions:** an archived version of a file that is there becomes an earlier version of it, oldest first, with
   the author and time of its sidecar; one without a sidecar keeps the time of its name. An archived version whose file is
   gone comes in as a file at its place, with its sidecar beside it.
-- **meta.json** gives each file its description and tags. Notes, summaries with the hash they were written for and the
-  mark that an AI wrote them, the author, the day it expires and the fields the wiki derives are kept in the record of the
-  file, not shown yet. Notes and summaries go through the rule of the editor for a password typed as text
-  ([secrets.md](secrets.md)); a hit is named. A file the list does not name, an entry without a file and an archived
-  version without a sidecar are named and kept as they are.
+- **meta.json** gives each file its description and tags, and its notes and summary, with the hash the summary was
+  written for and the mark that an AI wrote it (T-59, [files.md](files.md#notes-and-a-summary)): shown and changed in
+  UnderDoc, and written back into `meta.json` as they are there. The author, the day it expires and the fields the wiki
+  derives are kept in the record of the file. Notes and summaries go through the rule of the editor for a password typed
+  as text ([secrets.md](secrets.md)); a hit is named and that field stays in the record only, never shown, and goes back
+  as it came. A file the list does not name, an entry without a file and an archived version without a sidecar are named
+  and kept as they are.
 - **Links:** `[text](datei:<name>#page=3)` becomes a link to the file at its page, `![alt](datei:<name>)` shows its
   content; the export writes them back as they were.
 - **The export** writes every file at its place, earlier versions in `.archiv` under the names they came with and their
