@@ -86,7 +86,8 @@ func TestTheHistoryGoesAlongOnlyWhenGiven(t *testing.T) {
 		if n := versionsOfBob(id); n != want {
 			t.Errorf("inheritance restored with history %s, bob reads %d old versions, want %d", history, n, want)
 		}
-		// A link to comment, then bob given edit with the history: the link's horizon holds unless it gave it too.
+		// A link to comment, then bob given edit with the history: making a link lets nobody read until someone takes it,
+		// so it holds nothing back from bob, who is given the history (T-67).
 		id = page("Linked")
 		if got := s.send(http.MethodPost, "/api/objects/"+id+"/links", `{"mode":"comment","history":`+history+`}`, sameSite).Code; got != http.StatusOK && got != http.StatusCreated {
 			t.Fatalf("link = %d", got)
@@ -94,8 +95,8 @@ func TestTheHistoryGoesAlongOnlyWhenGiven(t *testing.T) {
 		if got := s.send(http.MethodPut, "/api/objects/"+id+"/grants", `{"kind":"person","who":"1002","role":"edit","history":true}`, sameSite).Code; got != http.StatusNoContent {
 			t.Fatalf("grant = %d", got)
 		}
-		if n := versionsOfBob(id); n != want {
-			t.Errorf("linked with history %s, bob reads %d old versions, want %d", history, n, want)
+		if n := versionsOfBob(id); n != 2 {
+			t.Errorf("linked with history %s, then bob given edit with the history: he reads %d old versions, want 2", history, n)
 		}
 	}
 }

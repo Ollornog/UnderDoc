@@ -287,7 +287,16 @@ func (db *DB) Restore(ctx context.Context, objectID, viewer string) (Object, err
 			if foreign {
 				return ErrParentDeleted
 			}
-			if _, err := tx.Exec(ctx, "UPDATE objects SET parent = $2 WHERE id = $1", objectID, notes); err != nil {
+			// Another place: settled as a move is (T-67), without the history; into private notes nobody but the owner
+			// reads it, so it settles nothing unless that ever changes.
+			values, err := historyValues(WithHistory(ctx, ""), tx)
+			if err != nil {
+				return err
+			}
+			if err := readersChange(ctx, tx, []string{objectID}, true, values, func() error {
+				_, err := tx.Exec(ctx, "UPDATE objects SET parent = $2 WHERE id = $1", objectID, notes)
+				return err
+			}); err != nil {
 				return err
 			}
 			if err := endShares(ctx, tx, objectID, viewer); err != nil {

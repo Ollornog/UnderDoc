@@ -331,41 +331,41 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
 - **"Agents never publish"** covers moving, copying, moving blocks and templates. An agent that reads something and
   writes it anew elsewhere is not stopped, but such a write is marked ([T-38](../backlog/T-38-attack-round-an-agent-makes-something-readable-to.md));
   what a person told it in the chat no mark can see, which is why every write names its readers.
-- **Versions and the horizon** (T-40): every change that may widen who reads an object (an entry that allows reading,
-  the inheritance restored, a move to another place, a link that shows it, a person or a group joining a group that reads
-  it) moves its horizon. Versions of a page or a
-  file older than the latest horizon on it or above it are for its owner and whoever manages it; the current text and
-  the current version of a file are every reader's. The person who widens is asked whether the old versions go along
-  (*Give the old versions along to whoever reads it newly* in the rights dialog, `"history": true` on
-  `PUT /api/objects/<id>/grants`, `/inherit`, `POST /api/objects/<id>/move` and `/links`); the default is no.
-  **Joining a group** (T-48) moves the horizon of every object with an entry that allows reading to the group, or to a
-  group it is inside where the entry holds for subgroups: a person put into it, a group put inside it (only the entries
-  that hold for subgroups), a person invited into it, the group back from the archive. The group dialog asks the same
-  question (*Give the old versions along, where you manage them*, `"history": true` on `PUT /api/groups/<id>/members/<account>` and
-  `/groups/<group>`), taken per object only where the one asking sees its whole history; an invitation and a return from
-  the archive give none. **Leaving a group that denies reading** widens as well (review by the team server, M7): a
-  person taken out of it, or a group taken out of it, moves the horizon of every object with a deny of reading of the
-  group, or of a group it is inside where the deny holds for subgroups; leaving a group that only allows narrows and
-  moves nothing. Archiving a group moves nothing: its denies keep holding. **Groups taken over from the sign-in** do the
-  same (review by the team server): a sign-in that names a group newly, the first one of a new account included, widens
-  what the group allows reading (not for a service account, for which such an allow does not hold), and one that no
-  longer names a group widens what it denied; without the history, as nobody is asked. The groups are compared first, so
-  a sign-in naming the same groups does nothing more. A sign-in takes the lock of the rights only where it is free and
-  widens all the same: it never waits for a change of rights and never fails as busy. Its widening updates objects,
-  so a sign-in with new groups may wait for a large deletion or a move running at that moment; one that loses a deadlock
-  to them is made again, up to three times (review by the team server, N19). A join or a leave waits for a change of
-  rights running at the same moment, so it widens what holds when it is made. Only who
-  sees the whole history gives it along (its owner, whoever manages it, or anyone where nothing ever widened it); from
-  anyone else the wish is ignored and the horizon moves to the moment of widening (review by the team server), so the
-  rights dialog asks only them (`"history": true` in the rights of the object, T-51). The horizon
-  that held for an object **travels with it**: a widening keeps on the object at least the latest horizon on it or above
-  it, so a move, with the history or without, never brings versions back that a place above held back. The text before
-  an open change of an agent is a version too: older than the horizon, its diff says so instead of showing it, and only
-  the owner or a manager takes the change back. Not a horizon: a new account as a reader of what an entry for the
-  whole tenant allows (that entry was given with its history; its groups widen, as above), a transfer of the ownership
-  (the new owner manages it anyway). **Managers** are
-  not held by the horizon: whoever is given Manage later sees the whole history, as a new owner does (a known limit, as
-  with the transfer of the ownership).
+- **Versions and the horizon per account** (T-40, T-67): each account sees the versions of a page or a file from the
+  moment it began to read it without a break; its owner and whoever manages it see all of them, and the current text
+  and the current version of a file are every reader's. Who read an object before keeps what they saw when more come:
+  a new colleague signing in for the first time no longer hides the history from everyone who read it for years (T-40
+  had one horizon per object, which every new reader moved for all). The moment is written once, at the change that
+  made the account a reader, as a row `read_since (account, object, since)` at the level of that change, `since` NULL
+  for the whole history; the row that holds for an object is the nearest one on it or above it, up to the first level
+  that does not inherit, and no row is the whole history. Nothing is derived from the time stamps of the tables of
+  rights. The changes that make readers, each settled for whoever begins to read through it: an entry that opens up
+  reading or sharing (sharing for the holders of a link of its maker), the agents' ceiling taken away, the inheritance
+  restored or broken, a move to another place, the ownership given to another, a link to comment or edit taken (not
+  made: whoever reads through a link without an account reads no versions), a person or a group put into a group that
+  reads it, a group back from the archive, a person or a group taken out of a group that denies it (M7), a sign-in that
+  names a group newly or no longer, the first sign-in of a new account, an account unlocked, and a service account
+  turned into a person. Each such change compares who reads before and after it, set-based like `object_readers`
+  (B-14): an account that begins to read gets the moment of the change; one that read before keeps its moment, also
+  where a row written above for the change would hide it (a row is written on that level with what it held), and also
+  through a move, where the moment travels with the object; rows are written only where the nearest row would say
+  something else, so a move inside a space writes none. Losing and gaining reading again is a new beginning, so what
+  was taken out before a widening never reaches the new readers. The person who widens is asked whether the old
+  versions go along (*Give the old versions along to whoever reads it newly* in the rights dialog, `"history": true` on
+  `PUT /api/objects/<id>/grants`, `/inherit`, `POST /api/objects/<id>/move`, and in the group dialog *Give the old
+  versions along, where you manage them* on `PUT /api/groups/<id>/members/<account>` and `/groups/<group>`); the default
+  is no. The wish counts only from the owner or a manager of the level that makes the reader, the one that sees all of it
+  (`"history": true` in the rights of the object, T-51); from anyone else, an administrator who does not manage it
+  included, it is ignored. A sign-in, an unlock, a group back from the archive, a link taken and an invitation give no
+  history: nobody was asked. A sign-in takes the lock of the rights only where it is free and settles all the same: it
+  never waits for a change of rights and never fails as busy; what can slip through is an entry given at the very
+  moment of a sign-in that brings new groups, which neither of the two sees. A sign-in that changes nothing writes
+  nothing; one that loses a deadlock to a deletion, a move or a change of rights is made again, up to three times
+  (review by the team server, N19). A join or a leave waits for a change of rights running at the same moment. The text
+  before an open change of an agent is a version too: older than the horizon of the account, its diff says so instead
+  of showing it, and only the owner or a manager takes the change back. **Managers** are not held by the horizon:
+  whoever is given Manage later sees the whole history, as a new owner does (a known limit). Measured with 10,000
+  accounts: see the pull request of T-67 and `TestMeasureReadSince` (build tag `measure`).
 - **Restoring from the trash** brings an object back only where it lay (T-40). What was deleted on its own before its
   place went into the trash comes back to its owner narrow, into their private notes, with its entries and links ended,
   if all of it is theirs; what went with its place, something in the view Files, or something with another's below it

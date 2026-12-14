@@ -4,21 +4,30 @@ package db
 
 import (
 	"context"
+	"slices"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5"
 )
 
-// Old versions and widened readers (T-40). Content taken out of a page while few read it stays in its versions; once the
-// page is opened up to more, they would read it there. So every change that may widen who reads an object sets its
-// horizon: versions older than the latest horizon on it or above it are for its owner and whoever manages it only. The
-// person who widens may give the history along (WithHistory); then only the moment of widening is kept, which a restore
-// by an agent compares with the moment of the deletion.
+// The horizon per account (T-67). Content taken out of a page while few read it stays in its versions; once more read
+// the page, they would read it there. So each account sees the versions of an object from the moment it began to read
+// it without a break, or all of them where whoever made it a reader gave the history along; its owner and whoever
+// manages it see all of them. Readers who read before keep what they saw when more come (T-40 had one horizon per
+// object, which every new reader moved for everyone).
 //
-// The horizon that holds for an object travels with it (review by the team server, 2026-12-14): it is the latest one
-// on it or above it, and a move changes what is above. So every widening keeps on the object at least what held for it
-// before, and only who sees the whole history of it (its owner, whoever manages it, or anyone where nothing ever
-// widened it) gives the history along; from anyone else the wish is ignored, and the horizon moves to now.
+// What an account read when is written at the change that made it a reader, into read_since (account, object, since),
+// at the level of that change: the object of an entry, of the inheritance restored, of a move, of a link taken, of an
+// entry of a group joined or left. since is NULL for the whole history. The row that holds is the nearest one on the
+// object or above it, up to the first level that does not inherit (read_since_of); no row is the whole history. Nothing
+// is derived from the time stamps of the tables of rights.
+//
+// A change is settled by comparing who reads before and after it, set-based like object_readers (B-14): for every
+// account that begins to read an object it may change (a level), since is now, or NULL with the history; for every
+// account that read it before and still does, it stays what it was, also where a row written above for the change would
+// otherwise hide what it read (a row is written on such a level with what it held). Rows are written only where the
+// nearest row would say something else, so a move of a space read by 10,000 accounts writes none for those who read
+// both places from the same moment.
 
 type historyKey struct{}
 
@@ -35,36 +44,470 @@ func historyOf(ctx context.Context) string {
 	return v
 }
 
-type runner interface {
-	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+// Horizon returns from when on the viewer sees the versions of an object: the moment it began to read it, by the
+// nearest row of read_since on it or above it, or the zero time for all of them, for its owner, for whoever manages it,
+// and where no row holds (T-67).
+func (db *DB) Horizon(ctx context.Context, objectID, viewer string) (time.Time, error) {
+	var since *time.Time
+	var manages bool
+	err := db.pool.QueryRow(ctx, `SELECT r.since, object_may($1, $2, 'manage') FROM read_since_of($1, $2) r`, objectID, viewer).Scan(&since, &manages)
+	if err != nil || since == nil || manages {
+		return time.Time{}, err
+	}
+	return *since, nil
 }
 
-// widen notes that the readers of an object may have grown now: an entry that allows reading, the inheritance restored,
-// a move to another place, a link that shows it. It runs before the change, so the horizon it keeps is the one that held
-// until then, above included (object_horizon): with the history given along by whoever sees all of it, that one;
-// otherwise now.
-func widen(ctx context.Context, q runner, objectID string) error {
-	_, err := q.Exec(ctx, `UPDATE objects SET widened = now(), horizon = CASE
-			WHEN $2 <> '' AND (object_horizon($1) IS NULL OR object_may($1, $2, 'manage')) THEN object_horizon($1)
-			ELSE now() END
-		WHERE id = $1`, objectID, historyOf(ctx))
+// GivesHistory tells whether the wish of an account to give the history of an object along counts (T-40, T-51, T-67):
+// only its owner and whoever manages it see all of it, whatever they read since; from anyone else the wish is ignored.
+func (db *DB) GivesHistory(ctx context.Context, objectID, accountID string) (bool, error) {
+	return db.May(ctx, objectID, accountID, ActManage)
+}
+
+// historyValue returns what a change of a request gives the accounts that begin to read a level through it: NULL, the
+// whole history, where the account that wishes to give it along manages the level (GivesHistory); otherwise the moment
+// of the change.
+func historyValue(ctx context.Context, q pgx.Tx, level string, now time.Time) (*time.Time, error) {
+	if who := historyOf(ctx); who != "" {
+		var manages bool
+		if err := q.QueryRow(ctx, "SELECT object_may($1, $2, 'manage')", level, who).Scan(&manages); err != nil {
+			return nil, err
+		}
+		if manages {
+			return nil, nil
+		}
+	}
+	return &now, nil
+}
+
+// txNow returns the moment of the transaction, which every row of read_since of a change carries.
+func txNow(ctx context.Context, q pgx.Tx) (time.Time, error) {
+	var now time.Time
+	err := q.QueryRow(ctx, "SELECT now()").Scan(&now)
+	return now, err
+}
+
+// readLevel is an object whose readers a change may change, with what settling needs of it.
+type readLevel struct {
+	id string
+	// root is the index of the level that made the change nearest above it (its value), -1 where none.
+	root int
+	// depth is how deep it lies after the change, so that levels above are settled first.
+	depth int
+	// before and after are its levels of rows (read_levels), nearest first, before and after the change.
+	before, after []string
+}
+
+// readState tells of an account and a level whether it read the level before the change and reads it after, and what
+// it is given where it begins to: a moment, or nil for the whole history.
+type readState func(account string, l int) (before, after bool, value *time.Time)
+
+type readKey struct{ account, object string }
+
+// settleReads writes the rows of read_since that make the lookup tell, for each of accounts on each level it reads after
+// the change, what it should: what it told before where the account read the level before, its value where it begins
+// to. Levels go from the top down, so a row written above is seen below. It returns the levels where an account began
+// to read.
+func settleReads(ctx context.Context, tx pgx.Tx, levels []readLevel, accounts []string, state readState) ([]string, error) {
+	if len(levels) == 0 || len(accounts) == 0 {
+		return nil, nil
+	}
+	var objects []string
+	for _, l := range levels {
+		objects = append(objects, l.before...)
+		objects = append(objects, l.after...)
+	}
+	slices.Sort(objects)
+	objects = slices.Compact(objects)
+	rows := map[readKey]*time.Time{}
+	query := "SELECT account, object, since FROM read_since WHERE object = ANY ($1::text[]) AND account = ANY ($2::text[])"
+	result, err := tx.Query(ctx, query, objects, accounts)
+	if err != nil {
+		return nil, err
+	}
+	var k readKey
+	var since *time.Time
+	if _, err := pgx.ForEachRow(result, []any{&k.account, &k.object, &since}, func() error {
+		rows[k] = since
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	lookup := func(account string, chain []string) *time.Time {
+		for _, o := range chain {
+			if v, ok := rows[readKey{account, o}]; ok {
+				return v
+			}
+		}
+		return nil
+	}
+	// What each account should be told on each level, from the rows as they were before the change.
+	type want struct {
+		set   bool
+		value *time.Time
+	}
+	wants := make([][]want, len(levels))
+	grew := map[string]bool{}
+	for i, l := range levels {
+		wants[i] = make([]want, len(accounts))
+		for j, a := range accounts {
+			before, after, value := state(a, i)
+			if !after {
+				continue
+			}
+			if before {
+				value = lookup(a, l.before)
+			} else {
+				grew[l.id] = true
+			}
+			wants[i][j] = want{true, value}
+		}
+	}
+	order := make([]int, len(levels))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return levels[a].depth - levels[b].depth })
+	var wAccounts, wObjects []string
+	var wSince []*time.Time
+	for _, i := range order {
+		for j, a := range accounts {
+			w := wants[i][j]
+			if !w.set || sameSince(lookup(a, levels[i].after), w.value) {
+				continue
+			}
+			rows[readKey{a, levels[i].id}] = w.value
+			wAccounts = append(wAccounts, a)
+			wObjects = append(wObjects, levels[i].id)
+			wSince = append(wSince, w.value)
+		}
+	}
+	if len(wAccounts) > 0 {
+		if _, err := tx.Exec(ctx, `INSERT INTO read_since (account, object, since)
+			SELECT * FROM unnest($1::text[], $2::text[], $3::timestamptz[]) ORDER BY 1, 2
+			ON CONFLICT (tenant, account, object) DO UPDATE SET since = EXCLUDED.since`, wAccounts, wObjects, wSince); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]string, 0, len(grew))
+	for id := range grew {
+		out = append(out, id)
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+func sameSince(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.Equal(*b)
+}
+
+// markWidened notes that the readers of objects grew now: an agent restoring something from the trash into them, or
+// below them, compares it with the moment of the deletion (T-40).
+func markWidened(ctx context.Context, tx pgx.Tx, objects []string) error {
+	if len(objects) == 0 {
+		return nil
+	}
+	_, err := tx.Exec(ctx, "UPDATE objects SET widened = now() WHERE id = ANY ($1::text[]) AND widened IS DISTINCT FROM now()", objects)
 	return err
 }
 
-// Horizon returns from when on the viewer sees the versions of an object: the latest horizon on it or above it, or the
-// zero time for all of them, for its owner, for whoever manages it, and where nothing ever widened it (T-40).
-func (db *DB) Horizon(ctx context.Context, objectID, viewer string) (time.Time, error) {
-	var horizon *time.Time
-	if err := db.pool.QueryRow(ctx, "SELECT object_horizon($1)", objectID).Scan(&horizon); err != nil {
-		return time.Time{}, err
+// levelsQuery reads, for each object of $1, its levels of rows and how deep it lies.
+const levelsQuery = `SELECT x.id, read_levels(x.id), (WITH RECURSIVE up AS (
+		SELECT parent, 0 AS n FROM objects WHERE id = x.id
+		UNION ALL SELECT o.parent, up.n + 1 FROM objects o JOIN up ON o.id = up.parent WHERE up.n < 200
+	) SELECT max(n) FROM up)`
+
+// readersChange runs change, a change that may let more accounts read the objects at roots and below them (an entry,
+// the inheritance restored, a move, a group put inside another), and settles read_since for every account it lets read
+// one of them newly (T-67). values gives what such an account is given at each root, worked out before the change; a
+// level gets the value of the nearest root above it. whole takes everything below the roots, for a change that also
+// holds where the inheritance is broken below (a move, the agents' ceiling); otherwise the levels end where it is. It
+// runs in the transaction of the change, under its locks.
+func readersChange(ctx context.Context, tx pgx.Tx, roots []string, whole bool, values func(root string) (*time.Time, error), change func() error) error {
+	roots = slices.Compact(slices.Sorted(slices.Values(roots)))
+	if len(roots) == 0 {
+		return change()
 	}
-	if horizon == nil {
-		return time.Time{}, nil
+	// The levels: the roots, and below them every object where who reads may differ from its place (an entry, a link,
+	// another owner, a private level, a break of the inheritance) or where a row is kept. Every other object reads as its
+	// place does and is told what its place is told.
+	rows, err := tx.Query(ctx, `WITH RECURSIVE down AS (
+			SELECT o.id, 0 AS d, o.id AS root FROM objects o WHERE o.id = ANY ($1::text[])
+			UNION ALL SELECT c.id, down.d + 1, down.root FROM objects c JOIN down ON c.parent = down.id
+			WHERE ($2 OR c.inherit) AND down.d < 200
+		) SELECT DISTINCT ON (d.id) d.id, d.root FROM down d JOIN objects o ON o.id = d.id LEFT JOIN objects p ON p.id = o.parent
+		WHERE d.d = 0 OR NOT o.inherit OR o.private OR o.owner IS DISTINCT FROM p.owner
+		   OR EXISTS (SELECT 1 FROM grants g WHERE g.object = d.id)
+		   OR EXISTS (SELECT 1 FROM share_links l WHERE l.object = d.id)
+		   OR EXISTS (SELECT 1 FROM read_since r WHERE r.object = d.id)
+		ORDER BY d.id, d.d`, roots, whole)
+	if err != nil {
+		return err
 	}
-	// The owner manages it too.
-	manages, err := db.May(ctx, objectID, viewer, ActManage)
-	if err != nil || manages {
-		return time.Time{}, err
+	var levels []readLevel
+	var rootOf []string
+	var id, root string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &root}, func() error {
+		levels = append(levels, readLevel{id: id})
+		rootOf = append(rootOf, root)
+		return nil
+	}); err != nil {
+		return err
 	}
-	return *horizon, nil
+	ids := make([]string, len(levels))
+	for i, l := range levels {
+		ids[i] = l.id
+	}
+	rootValues := make([]*time.Time, len(roots))
+	for i, r := range roots {
+		if rootValues[i], err = values(r); err != nil {
+			return err
+		}
+	}
+	for i := range levels {
+		levels[i].root = slices.Index(roots, rootOf[i])
+	}
+	readersOf := func() ([]map[string]bool, error) {
+		out := make([]map[string]bool, len(levels))
+		rows, err := tx.Query(ctx, "SELECT x.n, object_readers(x.id) FROM unnest($1::text[]) WITH ORDINALITY AS x(id, n)", ids)
+		if err != nil {
+			return nil, err
+		}
+		var n int
+		var readers []string
+		_, err = pgx.ForEachRow(rows, []any{&n, &readers}, func() error {
+			m := make(map[string]bool, len(readers))
+			for _, r := range readers {
+				m[r] = true
+			}
+			out[n-1] = m
+			return nil
+		})
+		return out, err
+	}
+	chains := func(after bool) error {
+		rows, err := tx.Query(ctx, levelsQuery+" FROM unnest($1::text[]) WITH ORDINALITY AS x(id, n) ORDER BY x.n", ids)
+		if err != nil {
+			return err
+		}
+		i := 0
+		var id string
+		var chain []string
+		var depth *int
+		_, err = pgx.ForEachRow(rows, []any{&id, &chain, &depth}, func() error {
+			if after {
+				levels[i].after = chain
+				if depth != nil {
+					levels[i].depth = *depth
+				}
+			} else {
+				levels[i].before = chain
+			}
+			i++
+			return nil
+		})
+		return err
+	}
+	if err := chains(false); err != nil {
+		return err
+	}
+	before, err := readersOf()
+	if err != nil {
+		return err
+	}
+	if err := change(); err != nil {
+		return err
+	}
+	if err := chains(true); err != nil {
+		return err
+	}
+	after, err := readersOf()
+	if err != nil {
+		return err
+	}
+	// The accounts to settle: those that begin to read a level, and where the levels of rows of a level changed (a move,
+	// the inheritance restored), everyone who reads it, whose nearest row may be another one now.
+	accounts := map[string]bool{}
+	for i, l := range levels {
+		moved := !slices.Equal(l.before, l.after)
+		for a := range after[i] {
+			if moved || !before[i][a] {
+				accounts[a] = true
+			}
+		}
+	}
+	list := make([]string, 0, len(accounts))
+	for a := range accounts {
+		list = append(list, a)
+	}
+	slices.Sort(list)
+	grew, err := settleReads(ctx, tx, levels, list, func(a string, i int) (bool, bool, *time.Time) {
+		var value *time.Time
+		if r := levels[i].root; r >= 0 {
+			value = rootValues[r]
+		}
+		return before[i][a], after[i][a], value
+	})
+	if err != nil {
+		return err
+	}
+	return markWidened(ctx, tx, grew)
+}
+
+// readerDecision is how object_decide decided reading for one account on one object: allowed, and at which level by
+// what kind of holder (person, group, tenant, link).
+type readerDecision struct {
+	allowed     bool
+	level, kind string
+}
+
+// readerChange runs change, a change of one account that may let it read more (a group joined or left, groups of the
+// sign-in, a link taken, an unlock, a service account turned into a person, a new account), and settles read_since for
+// it alone (T-67): object_decide on the levels where something decides for it, before and after. roots are the levels
+// the change touches that it may not decide on yet (the objects with entries of a group it joins); fresh is an account
+// that read nothing before. value gives what it is given where it begins to read, by how it reads there. It needs no
+// lock of the rights: it changes rows of this account only.
+func readerChange(ctx context.Context, tx pgx.Tx, account string, roots []string, fresh bool, value func(d readerDecision) (*time.Time, error), change func() error) error {
+	rows, err := tx.Query(ctx, `SELECT DISTINCT x FROM (
+			SELECT g.object FROM grants g WHERE g.action = 'read' AND (g.kind = 'tenant' OR (g.kind = 'person' AND g.who = $1)
+				OR (g.kind = 'group' AND g.who = ANY (account_groups($1))))
+			UNION ALL SELECT l.object FROM share_links l JOIN share_link_users u ON u.link = l.id WHERE u.account = $1
+			UNION ALL SELECT r.object FROM read_since r WHERE r.account = $1
+			UNION ALL SELECT o.id FROM objects o LEFT JOIN objects p ON p.id = o.parent
+				WHERE o.owner = $1 AND (p.owner IS DISTINCT FROM $1 OR NOT o.inherit)
+			UNION ALL SELECT unnest($2::text[])
+		) c(x) JOIN objects o ON o.id = c.x ORDER BY x`, account, nonNil(roots))
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	levels := make([]readLevel, len(ids))
+	for i, id := range ids {
+		levels[i] = readLevel{id: id, root: -1}
+	}
+	decide := func() ([]readerDecision, error) {
+		out := make([]readerDecision, len(ids))
+		rows, err := tx.Query(ctx, `SELECT x.n, d.allowed, coalesce(d.object, ''), coalesce(d.kind, '')
+			FROM unnest($2::text[]) WITH ORDINALITY AS x(id, n), LATERAL object_decide(x.id, $1, 'read', false, true) d`, account, ids)
+		if err != nil {
+			return nil, err
+		}
+		var n int
+		var d readerDecision
+		_, err = pgx.ForEachRow(rows, []any{&n, &d.allowed, &d.level, &d.kind}, func() error {
+			out[n-1] = d
+			return nil
+		})
+		return out, err
+	}
+	chains := func(after bool) error {
+		rows, err := tx.Query(ctx, levelsQuery+" FROM unnest($1::text[]) WITH ORDINALITY AS x(id, n) ORDER BY x.n", ids)
+		if err != nil {
+			return err
+		}
+		i := 0
+		var id string
+		var chain []string
+		var depth *int
+		_, err = pgx.ForEachRow(rows, []any{&id, &chain, &depth}, func() error {
+			if after {
+				levels[i].after = chain
+				if depth != nil {
+					levels[i].depth = *depth
+				}
+			} else {
+				levels[i].before = chain
+			}
+			i++
+			return nil
+		})
+		return err
+	}
+	if err := chains(false); err != nil {
+		return err
+	}
+	before := make([]readerDecision, len(ids))
+	if !fresh {
+		if before, err = decide(); err != nil {
+			return err
+		}
+	}
+	if change != nil {
+		if err := change(); err != nil {
+			return err
+		}
+	}
+	if err := chains(true); err != nil {
+		return err
+	}
+	after, err := decide()
+	if err != nil {
+		return err
+	}
+	values := make([]*time.Time, len(ids))
+	for i, d := range after {
+		if d.allowed && !before[i].allowed {
+			if values[i], err = value(d); err != nil {
+				return err
+			}
+		}
+	}
+	grew, err := settleReads(ctx, tx, levels, []string{account}, func(_ string, i int) (bool, bool, *time.Time) {
+		return before[i].allowed, after[i].allowed, values[i]
+	})
+	if err != nil {
+		return err
+	}
+	return markWidened(ctx, tx, grew)
+}
+
+// groupEntryObjects returns the objects with an entry of reading of value to one of the groups, or to a group they are
+// inside where the entry holds for subgroups; own tells whether the entries of the groups themselves count whatever they
+// say of subgroups (for a person in them they do, for a group put inside them only those that hold for subgroups).
+func groupEntryObjects(ctx context.Context, q pgx.Tx, groupIDs []string, own bool, value string) ([]string, error) {
+	if len(groupIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := q.Query(ctx, `WITH RECURSIVE up(id) AS (
+			SELECT unnest($1::text[]) UNION SELECT gg.grp FROM group_groups gg JOIN up ON gg.member = up.id
+		) SELECT DISTINCT g.object FROM grants g WHERE g.kind = 'group' AND g.action = 'read' AND g.value = $3
+			AND g.who IN (SELECT id FROM up) AND (g.subgroups OR ($2 AND g.who = ANY ($1::text[]))) ORDER BY 1`, groupIDs, own, value)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// historyValues returns, for readersChange, what the accounts beginning to read through a change of the request are given
+// at each root (historyValue), from the moment of the transaction.
+func historyValues(ctx context.Context, tx pgx.Tx) (func(root string) (*time.Time, error), error) {
+	now, err := txNow(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	return func(root string) (*time.Time, error) { return historyValue(ctx, tx, root, now) }, nil
+}
+
+// historyDecisions is historyValues for readerChange: the account is given what the request gives at the level that
+// decides for it.
+func historyDecisions(ctx context.Context, tx pgx.Tx) (func(d readerDecision) (*time.Time, error), error) {
+	now, err := txNow(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	return func(d readerDecision) (*time.Time, error) { return historyValue(ctx, tx, d.level, now) }, nil
+}
+
+// noHistory gives an account beginning to read the moment of the change: nobody was asked (the sign-in, an unlock).
+func noHistory(ctx context.Context, tx pgx.Tx) (func(d readerDecision) (*time.Time, error), error) {
+	now, err := txNow(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	return func(readerDecision) (*time.Time, error) { return &now, nil }, nil
 }

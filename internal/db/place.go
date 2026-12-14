@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -387,14 +388,23 @@ func (db *DB) moveOnce(ctx context.Context, objectID, viewer string, seen *strin
 		if err := holdSpace(ctx, tx, objectID, parent); err != nil {
 			return err
 		}
-		// Another place may have more readers (T-40).
-		if parent != o.Parent {
-			if err := widen(ctx, tx, objectID); err != nil {
-				return err
+		update := func() error {
+			var err error
+			moved, err = scan(tx.QueryRow(ctx, `UPDATE objects SET parent = nullif($2, ''), position = $3, changed = now() WHERE id = $1 RETURNING `+columns,
+				objectID, parent, position))
+			return err
+		}
+		if parent == o.Parent {
+			err = update()
+		} else {
+			// Another place may have more readers (T-67): they begin to read it now, or with the history where the mover
+			// sees all of it; who read it before keeps the moment it began to, wherever that was kept. Everything below
+			// counts, a break of the inheritance included, as a private level or an agents' ceiling above changes.
+			var values func(string) (*time.Time, error)
+			if values, err = historyValues(ctx, tx); err == nil {
+				err = readersChange(ctx, tx, []string{objectID}, true, values, update)
 			}
 		}
-		moved, err = scan(tx.QueryRow(ctx, `UPDATE objects SET parent = nullif($2, ''), position = $3, changed = now() WHERE id = $1 RETURNING `+columns,
-			objectID, parent, position))
 		if err != nil {
 			return err
 		}
