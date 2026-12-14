@@ -174,8 +174,15 @@ search terms when it writes a page (ADR-33, ADR-34).
 ## Tests
 
 The search is tested against real engines in throwaway containers, started by `scripts/search-engines.sh` with names and
-ports of their own, so parallel runs never meet. `scripts/check.sh` starts them and fails without Docker: a skipped search
-test is not a green one. Engines that run already can be named with `UNDERDOC_TEST_MEILISEARCH_URL` and `UNDERDOC_TEST_OPENSEARCH_URL`. The images are
+ports of their own, so parallel runs never meet. They start right before the tests that need them: `scripts/check.sh` runs
+`go test` with `GOFLAGS=-exec=…/scripts/_with_engines.sh`, which starts the engines a test binary needs from the
+directory of its package and removes them when it ends, and `scripts/browser-test.sh` runs each part the same way. So
+every package has engines of its own (`internal/web` no longer shares an OpenSearch with `internal/search/opensearch`),
+and none rests through vet, staticcheck and the race build: a resting OpenSearch was swapped out by a busy host and answered
+a test only after the 30 s of the client (T-72). Without Docker the packages fail: a skipped search test is not a green
+one. Engines that run already can be named with `UNDERDOC_TEST_MEILISEARCH_URL` and `UNDERDOC_TEST_OPENSEARCH_URL`; to
+run a package by hand, give `go test` the same `-exec`, or `eval "$(scripts/search-engines.sh start)"` first.
+`tests/test_acceptance.py` holds the engines of each package against what its tests ask for. The images are
 pinned once, by tag and digest, in `deploy/compose.yml`, which the script reads and where Dependabot moves them in one pull
 request. The CI starts no `services:` of its own (a second copy would turn every update red, because Dependabot moves only
 the files it reads); `tests/test_repo.py` holds this. `scripts/check-services.sh` then proves

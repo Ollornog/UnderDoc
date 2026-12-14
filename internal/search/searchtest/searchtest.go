@@ -4,7 +4,8 @@
 // corpus with its questions, measured as hits at 1 and 5 and mean reciprocal rank. Codes are a hard gate: each one must be
 // the first hit.
 //
-// The engines run in containers that scripts/search-engines.sh starts; their addresses come from the environment. A
+// The engines run in containers that scripts/search-engines.sh starts, for each test binary right before it runs
+// (scripts/_with_engines.sh, which scripts/check.sh gives go test as -exec); their addresses come from the environment. A
 // test without its engine fails: a skipped search test is not a green one.
 package searchtest
 
@@ -35,8 +36,9 @@ func URL(t testing.TB, env string) string {
 	t.Helper()
 	url := os.Getenv(env)
 	if url == "" {
-		t.Fatalf("%s is not set: the search engines run in containers that scripts/check.sh starts "+
-			"(scripts/search-engines.sh start prints the variables). A skipped search test is not a green one.", env)
+		t.Fatalf("%s is not set: the search engines run in containers that scripts/_with_engines.sh starts for the "+
+			"package (scripts/check.sh runs go test with GOFLAGS=-exec=$PWD/scripts/_with_engines.sh; "+
+			"scripts/search-engines.sh start prints the variables). A skipped search test is not a green one.", env)
 	}
 	return url
 }

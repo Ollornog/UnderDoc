@@ -60,15 +60,14 @@ scripts/build-js.sh || fail "JavaScript"
 step "Go licences: a notice for every module the binary links (cmd/golicenses)"
 go run ./cmd/golicenses || fail "Go licences (a module without a licence file?)"
 
-# The search tests run against real engines in throwaway containers (ADR-24). Without Docker this fails: a skipped
-# search test is not a green one. Engines already running can be named instead (scripts/search-engines.sh).
-if [[ -z "${UNDERDOC_TEST_MEILISEARCH_URL:-}" || -z "${UNDERDOC_TEST_OPENSEARCH_URL:-}" ]]; then
-    step "Search engines in containers"
-    engines="$(scripts/search-engines.sh start)" || fail "search engines (they need Docker, see scripts/search-engines.sh)"
-    eval "$engines"
-    trap 'scripts/search-engines.sh stop "$UNDERDOC_SEARCH_RUN"' EXIT
-    echo "  Meilisearch at $UNDERDOC_TEST_MEILISEARCH_URL, OpenSearch at $UNDERDOC_TEST_OPENSEARCH_URL"
-fi
+# The search tests run against real engines in throwaway containers (ADR-24). They start right before the tests that
+# need them, not here: go test runs every test binary through scripts/_with_engines.sh, which starts the engines of its
+# package and removes them after it (T-72). Started here, they rested through vet, staticcheck, govulncheck and the race
+# build, and the host swapped them out. Without Docker the packages fail: a skipped search test is not a green one.
+# Engines already running can be named instead (scripts/search-engines.sh); the space-separated GOFLAGS cannot carry a
+# path with a blank.
+[[ "$PWD" != *[[:space:]]* ]] || fail "the repository path contains a blank: GOFLAGS cannot name scripts/_with_engines.sh"
+GO_TEST_EXEC="-exec=$PWD/scripts/_with_engines.sh"
 
 # The services next to UnderDoc (docs/services.md): the Compose file is valid, with every profile.
 step "deploy/compose.yml, deploy/samba/compose.yml"
@@ -80,14 +79,14 @@ docker compose -f deploy/samba/compose.yml config -q || fail "deploy/samba/compo
 # pass vet and staticcheck explicitly.
 export GO_PRUEF_TAGS="browser office mailpit"
 # Packages whose tests need the search engines (Meilisearch, OpenSearch via internal/search/searchtest). The pre-push hook of
-# the sprint lane (kit >= 0.98.0) runs before this script has started any engine, so it only compiles these tests there
+# the sprint lane (kit >= 0.98.0) does not run go test through scripts/_with_engines.sh, so it only compiles these tests there
 # and says they were not run; the full suite (closing PR, main) still runs them against real engines. PostgreSQL is not
 # listed: internal/db/pgtest starts its own server.
 export GO_PRUEF_OHNE_TEST="internal/search/meili internal/search/opensearch internal/web"
 if [[ $FAST -eq 1 ]]; then
-    scripts/_go_check.sh --fast
+    GOFLAGS="${GOFLAGS:+$GOFLAGS }$GO_TEST_EXEC" scripts/_go_check.sh --fast
 else
-    scripts/_go_check.sh
+    GOFLAGS="${GOFLAGS:+$GOFLAGS }$GO_TEST_EXEC" scripts/_go_check.sh
     # In parts with a limit each (scripts/browser-test.sh): the whole package came close to the 10 minutes of go test.
     step "Browser test (scripts/browser-test.sh, in parts)"
     scripts/browser-test.sh || fail "browser test"

@@ -11,7 +11,10 @@ showing it, and is checked here:
   - check-image.sh still holds the baseline of the base image (process 65532 only, Europe/Berlin zone data, CA bundle,
     closed without the gate) and the licence notices of the Go modules;
   - every service of deploy/compose.yml is accepted: Meilisearch, Gotenberg and Mailpit by check-services.sh (which starts
-    them from the Compose file), OpenSearch by scripts/search-engines.sh, which scripts/check.sh runs;
+    them from the Compose file), OpenSearch by scripts/search-engines.sh, which scripts/_with_engines.sh runs for each test
+    binary that needs it, wired by scripts/check.sh into go test (T-72);
+  - scripts/_with_engines.sh gives every package exactly the engines its tests ask for (searchtest.EnvMeilisearch,
+    searchtest.EnvOpenSearch), and the browser test runs its parts through it;
   - dependabot.yml has the `docker-compose` entry for /deploy and the `docker` entries, auto_ecosystems names both;
   - scripts/check.sh runs scripts/check-services.sh outside the CI too, so a contract error of the real gate shows
     before the push (T-55);
@@ -35,6 +38,8 @@ FILES = {
     "services": "scripts/check-services.sh",
     "engines": "scripts/search-engines.sh",
     "check": "scripts/check.sh",
+    "with_engines": "scripts/_with_engines.sh",
+    "browser": "scripts/browser-test.sh",
     "compose": "deploy/compose.yml",
     "dockerfile": "Dockerfile",
     "gitignore": ".gitignore",
@@ -45,6 +50,30 @@ FILES = {
 def step_body(ci, name):
     m = re.search(r"- name: %s\n((?:        .*\n|\n)+)" % re.escape(name), ci)
     return m.group(1) if m else None
+
+
+ENGINE_ENV = {"meilisearch": "searchtest.EnvMeilisearch", "opensearch": "searchtest.EnvOpenSearch"}
+
+
+def engines_of_tests():
+    """Package directory -> the engines its tests ask searchtest for, read from the test files."""
+    wanted = {}
+    for test in sorted((ROOT / "internal").rglob("*_test.go")):
+        text = test.read_text(encoding="utf-8")
+        pkg = test.parent.relative_to(ROOT).as_posix()
+        for engine, env in ENGINE_ENV.items():
+            if env in text:
+                wanted.setdefault(pkg, set()).add(engine)
+    return wanted
+
+
+def engines_of_wrapper(text):
+    """Package directory -> the engines scripts/_with_engines.sh starts for it."""
+    table = {}
+    for pkgs, engines in re.findall(r"^    ([a-z/ |]+)\) need=\(([a-z ]+)\) ;;$", text, re.M):
+        for pkg in pkgs.split("|"):
+            table[pkg.strip()] = set(engines.split())
+    return table
 
 
 def findings(t):
@@ -82,10 +111,27 @@ def findings(t):
         found.append(f"deploy/compose.yml names {len(services)} services with an image, expected at least 4 (the check reads it wrongly)")
     for name in services:
         if name == "opensearch":
-            if name not in t["engines"].lower() or "scripts/search-engines.sh start" not in t["check"]:
-                found.append("OpenSearch of deploy/compose.yml is not started by search-engines.sh from check.sh")
+            if name not in t["engines"].lower() or '/scripts/search-engines.sh" start' not in t["with_engines"]:
+                found.append("OpenSearch of deploy/compose.yml is not started by search-engines.sh from _with_engines.sh")
         elif not re.search(r"\b%s\b" % re.escape(name), t["services"]):
             found.append(f"scripts/check-services.sh does not run the service `{name}` of deploy/compose.yml: its updates would merge unchecked")
+    # The engines start right before the tests that need them (T-72): go test runs every test binary through the wrapper,
+    # in both modes of check.sh, and the wrapper starts what the tests of each package ask for, no less.
+    if 'GO_TEST_EXEC="-exec=$PWD/scripts/_with_engines.sh"' not in t["check"]:
+        found.append("scripts/check.sh does not name scripts/_with_engines.sh as the -exec of go test")
+    calls = re.findall(r'^\s+GOFLAGS="\$\{GOFLAGS:\+\$GOFLAGS \}\$GO_TEST_EXEC" scripts/_go_check\.sh', t["check"], re.M)
+    if len(re.findall(r"scripts/_go_check\.sh", t["check"])) != len(calls) or len(calls) != 2:
+        found.append("scripts/check.sh runs scripts/_go_check.sh without the engines of scripts/_with_engines.sh")
+    if not re.search(r'^\s+\S*scripts/_with_engines\.sh "\$work/browsertest\.test"', t["browser"], re.M):
+        found.append("scripts/browser-test.sh does not run its parts through scripts/_with_engines.sh")
+    table, tests = engines_of_wrapper(t["with_engines"]), t["tests_engines"]
+    if len(tests) < 4 or len(table) < 4:
+        found.append(f"{len(tests)} packages ask for search engines, the wrapper names {len(table)}: expected at least 4 "
+                     "(the check reads them wrongly)")
+    for pkg in sorted(set(table) | set(tests)):
+        if table.get(pkg, set()) != tests.get(pkg, set()):
+            found.append(f"scripts/_with_engines.sh starts {sorted(table.get(pkg, set()))} for {pkg}, its tests ask for "
+                         f"{sorted(tests.get(pkg, set()))}")
     if not re.search(r"RUN go run \./cmd/golicenses\n(?:.*\n)*?RUN .*go build", t["dockerfile"]):
         found.append("the Dockerfile does not run cmd/golicenses before `go build`: the binary would ship without notices")
     if not re.search(r"^\s+scripts/check-services\.sh \|\| fail", t["check"], re.M):
@@ -119,7 +165,14 @@ def mutations(t):
     yield "docker-compose entry gone", with_("dependabot", "package-ecosystem: docker-compose", "package-ecosystem: pip")
     yield "services check ignores Mailpit", {**t, "services": re.sub(r"(?i)mailpit", "mail", t["services"])}
     yield "services check ignores Gotenberg", {**t, "services": re.sub(r"(?i)gotenberg", "convert", t["services"])}
-    yield "OpenSearch no longer started", with_("check", "scripts/search-engines.sh start", "true")
+    yield "OpenSearch no longer started", with_("with_engines", '/scripts/search-engines.sh" start', '/scripts/search-engines.sh" stop')
+    yield "go test without the wrapper", with_("check", '-exec=$PWD/scripts/_with_engines.sh"', '"')
+    yield "the fast mode without engines", with_("check", 'GOFLAGS="${GOFLAGS:+$GOFLAGS }$GO_TEST_EXEC" scripts/_go_check.sh --fast', "scripts/_go_check.sh --fast")
+    yield "the browser test without engines", with_("browser", '../../scripts/_with_engines.sh "$work', '"$work')
+    yield "internal/web shares no OpenSearch of its own", with_("with_engines", "internal/web) need=(meilisearch opensearch)", "internal/web) need=(meilisearch)")
+    yield "a package with engines left out", with_("with_engines", "internal/search/meili | internal/browsertest)", "internal/browsertest)")
+    yield "the wrapper table unreadable", with_("with_engines", ") need=(", ") needs=(")
+    yield "a package given an engine it does not ask for", with_("with_engines", "internal/search/opensearch) need=(opensearch)", "internal/search/opensearch) need=(meilisearch opensearch)")
     yield "Dockerfile builds before the licences", {**t, "dockerfile": t["dockerfile"].replace("RUN go run ./cmd/golicenses\n", "", 1)}
     yield "check.sh does not run the services", with_("check", "scripts/check-services.sh || fail", "true || fail")
     yield "check.sh skips the licences", with_("check", "go run ./cmd/golicenses", "true")
@@ -129,6 +182,7 @@ def mutations(t):
 
 def main():
     texts = {k: (ROOT / v).read_text(encoding="utf-8") for k, v in FILES.items()}
+    texts["tests_engines"] = engines_of_tests()
     base = findings(texts)
     for line in base:
         print(f"  FAIL  {line}")
