@@ -1507,8 +1507,9 @@ function applyDrop(d,t=d.to){
   const w=t.zone.key;
   if(w==='sec'){const L=SORT[d.view],ms=ids.map(id=>L.splice(L.findIndex(x=>x.id===id),1)[0]);L.splice(t.after?L.findIndex(x=>x.id===t.after)+1:0,0,...ms);return;}
   if(d.copy){copyTo(ids.filter(x=>!isDeco(x)||D[x].db),t.root?'':t.p,t.after);return;}
-  /* Where this view shows each entry, before it moves here (B-15). */
-  const seen=Object.fromEntries(ids.map(id=>[id,PARENT[id]&&D[PARENT[id]]?D[PARENT[id]].sid:'']));
+  /* Where this view shows each entry, before it moves here (B-15): its parent, or for an entry at the top of a collection
+     (PARENT null) the collection, or nothing for a collection at the top of the workspace. */
+  const seen=Object.fromEntries(ids.map(id=>{const p=PARENT[id]??(COLL[id]&&COLL[id].id);return [id,p&&D[p]?D[p].sid:''];}));
   const dest=t.root?C:D[t.p].kids,froms=ids.map(id=>d.kind==='fav'?C:parentList(id)),snap=[...new Set([C,dest,...froms])].map(l=>[l,l.slice()]);
   const ms=ids.map((id,i)=>{if(d.kind==='fav')return C.splice(C.findIndex(c=>c.id===id),1)[0];froms[i].splice(froms[i].indexOf(id),1);return null;});
   if(t.root)C.splice(t.after?C.findIndex(c=>c.id===t.after)+1:0,0,...ids.map((id,i)=>{if(ms[i])return ms[i];S.open[id]=true;return asTop({id,i:D[id].i||'grid'});}));
