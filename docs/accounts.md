@@ -39,8 +39,10 @@ what, before it calls the gate:
 - **A group** taken over from the gate, or an archived group, takes no invitation.
 - **Whether an account is an administrator's or a delegate's** comes from the mark of the command line, the roles of
   its last sign-in, and the roles the gate gives it now, where the gate lets UnderDoc see the account (B-7): an account
-  made by `add` or `adopt`, or promoted in the gate since its last sign-in, counts as what the gate says. Where the gate
-  does not answer, only an administrator acts on it, except a lock, which works while the gate is away.
+  made by `add` or `adopt`, or promoted in the gate since its last sign-in, counts as what the gate says. The gate's
+  approver role among the roles of its last sign-in counts as a hint too (B-8). Where the gate does not answer, or does
+  not let UnderDoc see the account, its roles there are unknown: only an administrator acts on it, except a lock, which
+  works while the gate is away, and a delegate locks only an account without any of these hints.
 - **Roles:** an invitation gives only roles of UnderDoc's allowlist (`UNDERDOC_ACCOUNTS_ROLES`), never a role of an
   administrator, of the delegated administrator, of who creates spaces, or the gate's approver role; the start refuses
   such a list. The gate holds its own allowlist and refuses anything off it as well.
@@ -50,14 +52,16 @@ what, before it calls the gate:
 
 A group admin can put any account into their group, so being in it gives them nothing over the person. They manage:
 
-- the persons who are in **none but their groups** (local groups; the roles and groups the gate names do not count),
-  and
+- the persons who **belong nowhere else** (B-8): in no local group but theirs, admin of no other group, in no group of
+  the gate that gives something in UnderDoc (an entry on an object, or a place inside a local group; a role that only
+  lets them sign in does not count), and without an entry of their own on a space or a collection, and
 - the persons **they invited**: UnderDoc keeps who invited an account (`accounts.invited_by`, migration 042).
 
 Of these, a **new sign-in link** is only for whom they invited; an administrator and a delegated administrator give it to
 anyone they manage. And a group admin **locks nobody**: **Remove from my groups** (the lock of a group admin) takes the
 person out of every group they administer, and neither the account in UnderDoc nor the one in the gate is locked; there
-is nothing to unlock, they put the person into the group again. Resetting access stays with administrators.
+is nothing to unlock, they put the person into the group again. Resetting access is, like the link, for whom they
+invited only (B-8), and only with the gate's approver role.
 
 ## Inviting
 
@@ -85,9 +89,10 @@ UnderDoc and in the gate, with what the viewer may do:
 - **Reset access** (new phone, forgotten password), after the first sign-in: UnderDoc asks the gate for its approval
   `tinysesam.account.reset_access`, and the person who asked **confirms it in the gate** with the code shown and a step-up
   of their own. The gate lets only a holder of its approver role confirm it, which ADR-35 sets to UnderDoc's administrator
-  role, so only administrators are offered it; that role is never on the allowlist. Then the password, the factors, the
-  keys and the sessions of the account go, and UnderDoc picks the new sign-in link up **once** and shows it to whoever
-  asked.
+  role, so only its holders are offered it; that role is never on the allowlist. It ends in a new sign-in link, so it is,
+  like the link, for administrators, delegates and whoever invited the person, never for another group admin (B-8).
+  Then the password, the factors, the keys and the sessions of the account go, and UnderDoc picks the new sign-in link
+  up **once** and shows it to whoever asked, after checking once more that it is still theirs to get.
 
 ## The lock of UnderDoc
 
@@ -138,9 +143,26 @@ one-time approval of the gate** (B-3): the gate's Go client checks it (`VerifyAp
    fields, this person, this browser, once) and deletes. A purge the check refuses on the way back uses no confirmation;
    emptying the trash takes only what was deleted at or before its cutoff, never what came after (B-6). The cutoff comes
    from the clock of the database, which also dates the deletions, and when more would go than the confirmation names,
-   nothing goes (B-7).
+   nothing goes (B-7). The confirmation also names the hash of the IDs that go (field `ids`, SHA-256 of the sorted IDs):
+   when others would go, one restored and another deleted in the meantime, nothing goes either (B-8).
 
 Without the setting, deleting for good stays as before: owner or administrator, in the browser, with the name typed in.
+
+<a id="a-new-key-of-the-gate"></a>
+## A new key of the gate
+
+UnderDoc acts in the gate with the automation key of its service account. When the gate gets new keys (a new key of the
+service account, or a break of the gate's keys, TinySesam T-111 and T-72), the old key of UnderDoc and every sign-in link
+not used yet are void at once (B-8). Until UnderDoc has the new key, the gate answers it 401: the users show *the gate
+refuses UnderDoc's key*, a new link, a lock in the gate, a reset and deleting for good with an approval answer the same
+(502), and the log of UnderDoc says it as an error. This is not a gate that does not answer: trying again does not help.
+What the gate's roles of an account are is unknown meanwhile, so delegates and group admins only lock (in UnderDoc).
+
+1. The operator makes a new automation key of UnderDoc's service account in the gate.
+2. They put it into the file of `UNDERDOC_GATE_SERVICE_KEY_FILE` (mode 0600, nothing else in it) and restart UnderDoc;
+   the start checks it ([below](#configuration)).
+3. Invitations and sign-in links handed out before and not used yet are void: give whoever has not signed in yet a new
+   link (*New sign-in link*), or invite them again.
 
 ## Accounts that exist already
 
@@ -193,7 +215,8 @@ apps={"underdoc": {
                                       "summary": {"en": "Delete {title} ({object}) and everything below it for good."},
                                       "irreversible": True},
             "underdoc.trash.empty": {"fields": {"items": {"type": "integer", "min": 0, "max": 1000000},
-                                                "cutoff": {"type": "integer", "min": 0, "max": 9007199254740991}},
+                                                "cutoff": {"type": "integer", "min": 0, "max": 9007199254740991},
+                                                "ids": {"type": "string", "max": 64}},
                                      "title": {"en": "Empty the trash"},
                                      "summary": {"en": "Delete {items} items of your trash for good."},
                                      "irreversible": True},

@@ -208,6 +208,13 @@ func (db *DB) Move(ctx context.Context, objectID, viewer, parent, after string) 
 		if after == objectID {
 			return ErrPlace
 		}
+		// Moves to another place go one after the other within a tenant (B-8): two moves with locks on disjoint rows (A
+		// into C, D into something below A) each read the way up without the other's change and together make a loop.
+		if parent != o.Parent {
+			if err := lockMoves(ctx, tx); err != nil {
+				return err
+			}
+		}
 		// What moves and where it goes are locked in the order of their IDs, so two moves of each into the other wait
 		// for each other, and the second finds the first (B-7).
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = ANY ($1::text[]) ORDER BY id FOR NO KEY UPDATE",
@@ -297,10 +304,23 @@ func (db *DB) Move(ctx context.Context, objectID, viewer, parent, after string) 
 	return moved, err
 }
 
+// lockMoves makes the changes of parent of a tenant go one after the other, as lockGroups does for the nesting of
+// groups. It is taken before any lock of a row and held to the end of the transaction, so the check for a loop reads
+// the way up as every earlier move left it.
+func lockMoves(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('underdoc moves ' || coalesce(current_setting('underdoc.tenant', true), '')))")
+	return err
+}
+
 // lockTree locks an object and everything below it, at every depth, for the rest of the transaction. Making something
 // below a locked object, or moving something into it, waits for the lock (the key its parent refers to), and so does
 // changing the owner of a locked object. What came in before the lock was granted shows in the next round, which locks it
 // too; when a round finds nothing new, nothing can come in any more until the transaction ends.
+//
+// It stays FOR UPDATE (B-8): FOR NO KEY UPDATE would let a page made below at that moment in (its row holds its parent
+// FOR KEY SHARE), and it would land in private notes (TestGoingPrivateWaitsForWhatComesInBelow). The price: moving a
+// whole space into private notes while someone writes in it can end in a deadlock, which the database breaks by refusing
+// one of the two; nothing is lost, the move is tried again.
 func lockTree(ctx context.Context, tx pgx.Tx, objectID string) error {
 	var held []string
 	for {

@@ -181,7 +181,10 @@ collections at the top as whoever runs the instance.
   who may not read it where it is now (`403`); a person does that. A copy keeps of its original only the role it grants
   the whole tenant, none of its entries for persons or groups, its denies or a break of its inheritance, so every copy is
   compared with its own original, inside the transaction that makes it: if any account may read a copy but not its
-  original, nothing of the copy is kept (B-6, B-7). A live link that shows its object (read, comment or edit, not upload)
+  original, nothing of the copy is kept (B-6, B-7). Where no copy has an entry of its own, only the readers of where the
+  copies go (and whoever took a link above it) count, each against those originals that could shut out a reader of the
+  one above them: the top, and one with an entry, a break of the inheritance or a mark of private of its own, or below a
+  deny; an agent copies at most 100 objects at once (B-8; 20 pages at 2000 accounts: 1.8 s instead of 24 s). A live link that shows its object (read, comment or edit, not upload)
   on the target or above it counts as readers without limit, and a link of any of these modes on what an agent moves that
   is dead where it lies, because its maker may not share it there, counts where its maker may share the target (B-6, B-7). They make no space and move no space to the trash,
   and the **rules page** ([mcp.md](mcp.md#the-rules-page)) they only read, whatever its entries say (deciding entry
@@ -254,7 +257,16 @@ copied: they hold as a ceiling anyway.
 
 ## Known limits
 
-What the rights do not do, on purpose or not yet (B-6, B-7):
+What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
+
+- **Moves to another place go one after the other** in a tenant (B-8, a lock of the database), so two moves cannot close
+  a loop between them. Moving a whole space into private notes while someone writes in it can end in a deadlock, which
+  the database breaks by refusing one of the two; the tree stays locked `FOR UPDATE` so that nothing made below it at that
+  moment lands in private notes.
+- **A link is a link:** "agents never publish" and the mark compare whether a live link shows an object, not which link.
+  A copy under another link reaches the holders of that link too (B-8, a note of the review).
+- **Who invited a person** keeps managing them as a group admin as long as they administer any group, not only the one
+  they invited into (B-8, a note of the review); invitations made before migration 042 have no inviter.
 
 - **Changes of rights go one after the other** in a tenant (T-15): entries, breaking or restoring the inheritance and
   transferring the ownership wait for each other (a lock of the database, and within one instance before they take a
@@ -305,8 +317,8 @@ everyone else. Their agents manage nothing.
 **Delegated administrators** (`UNDERDOC_DELEGATE_ROLE`, T-33) manage the accounts of every group through the gate,
 see the users and the members of every group, and archive and restore groups; nothing else of an administrator, and never
 the account of an administrator ([accounts.md](accounts.md#two-levels-of-administration)). **Group admins** manage only
-the accounts of persons in none but their groups or whom they invited, and lock nobody: their lock takes the person out of
-their groups (B-7, [accounts.md](accounts.md#who-may-do-what)).
+the accounts of persons who belong nowhere else or whom they invited, and lock nobody: their lock takes the person out of
+their groups that are not archived (B-7, B-8, [accounts.md](accounts.md#group-admins)).
 
 **Transferring the ownership** is for the owner and administrators, in a browser session only (T-34): never an agent, a
 service account, a key or an app password.

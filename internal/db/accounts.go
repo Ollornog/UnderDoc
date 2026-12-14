@@ -186,7 +186,7 @@ func (db *DB) SetLocked(ctx context.Context, accountID string, locked bool, by s
 		return scanAccount(db.pool.QueryRow(ctx, `UPDATE accounts SET locked = coalesce(locked, now()), locked_by = $2
 			WHERE id = $1 RETURNING `+accountColumns, accountID, by))
 	}
-	return scanAccount(db.pool.QueryRow(ctx, `UPDATE accounts SET locked = NULL, locked_by = '' WHERE id = $1
+	return scanAccount(db.pool.QueryRow(ctx, `UPDATE accounts SET locked = NULL, locked_by = '', unlocked = CASE WHEN locked IS NULL THEN unlocked ELSE now() END WHERE id = $1
 		RETURNING `+accountColumns, accountID))
 }
 
@@ -200,20 +200,30 @@ type Managed struct {
 }
 
 // MayManagePerson tells how an account manages the account of a person as a group admin (T-33, B-7): the person is in a
-// local group the actor administers (directly, or in a group inside one, none on the way archived) and in no local group
-// they do not administer, or the actor invited them. A group admin can put any account into their group, so being in it
-// alone gives them nothing over the person; the groups the gate names are its roles and its groups, which the gate
-// manages, and do not count here.
+// local group the actor administers (directly, or in a group inside one, none on the way archived) and belongs nowhere
+// else (no other local group, no group they administer, no group of the gate that gives something, no entry of their own
+// on a space or a collection), or the actor invited them. A group admin can put any account into their group, so being
+// in it alone gives them nothing over the person.
 func (db *DB) MayManagePerson(ctx context.Context, actorID, personID string) (Managed, error) {
 	mine, err := db.AdministeredGroups(ctx, actorID)
 	if err != nil || len(mine) == 0 {
 		return Managed{}, err
 	}
+	// Besides the person's other local groups, the person belongs elsewhere (B-8) when they administer a group that is
+	// not the actor's, are in a group of the gate that gives something in UnderDoc (an entry on an object, or a place
+	// inside a local group; a role that only lets them sign in gives nothing), or hold an entry of their own on a space or
+	// a collection: someone else gave them that, and a group admin who put them into a group took none of it.
 	var inMine, onlyMine, invited bool
 	err = db.pool.QueryRow(ctx, `SELECT
 			EXISTS (SELECT 1 FROM group_members m JOIN groups g ON g.id = m.grp
 				WHERE m.account = $1 AND g.archived IS NULL AND m.grp = ANY ($2::text[])),
-			NOT EXISTS (SELECT 1 FROM group_members m WHERE m.account = $1 AND NOT m.grp = ANY ($2::text[])),
+			NOT EXISTS (SELECT 1 FROM group_members m WHERE m.account = $1 AND NOT m.grp = ANY ($2::text[]))
+			AND NOT EXISTS (SELECT 1 FROM group_admins a WHERE a.account = $1 AND NOT a.grp = ANY ($2::text[]))
+			AND NOT EXISTS (SELECT 1 FROM groups g JOIN accounts p ON p.id = $1 AND g.name = ANY (p.groups)
+				WHERE g.source = 'synced' AND (EXISTS (SELECT 1 FROM grants e WHERE e.kind = 'group' AND e.who = g.id)
+					OR EXISTS (SELECT 1 FROM group_groups gg WHERE gg.member = g.id)))
+			AND NOT EXISTS (SELECT 1 FROM grants e JOIN objects o ON o.id = e.object
+				WHERE e.kind = 'person' AND e.who = $1 AND o.kind = 'collection'),
 			coalesce((SELECT invited_by = $3 AND $3 <> '' FROM accounts WHERE id = $1), false)`,
 		personID, mine, actorID).Scan(&inMine, &onlyMine, &invited)
 	if err != nil {
@@ -229,7 +239,8 @@ func (db *DB) MarkInvited(ctx context.Context, accountID, by string) error {
 }
 
 // RemoveFromMyGroups takes a person out of every group the actor administers that they are directly in, and returns
-// how many: what a lock by a group admin does (B-7), since the account itself is not theirs to lock.
+// how many: what a lock by a group admin does (B-7), since the account itself is not theirs to lock. An archived group
+// keeps its members as they were (B-8): nobody changes it until it is restored.
 func (db *DB) RemoveFromMyGroups(ctx context.Context, actor Actor, personID string) (int, error) {
 	if err := noAgent(ctx); err != nil {
 		return 0, err
@@ -239,7 +250,7 @@ func (db *DB) RemoveFromMyGroups(ctx context.Context, actor Actor, personID stri
 		return 0, err
 	}
 	tag, err := db.pool.Exec(ctx, `DELETE FROM group_members m USING groups g
-		WHERE g.id = m.grp AND g.source = 'local' AND m.account = $1 AND m.grp = ANY ($2::text[])`, personID, mine)
+		WHERE g.id = m.grp AND g.source = 'local' AND g.archived IS NULL AND m.account = $1 AND m.grp = ANY ($2::text[])`, personID, mine)
 	if err != nil {
 		return 0, err
 	}

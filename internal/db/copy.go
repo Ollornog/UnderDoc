@@ -16,7 +16,11 @@ const MaxCopy = 500
 // copyLimit is MaxCopy, lowered by a test.
 var copyLimit = MaxCopy
 
-// ErrTooMany is a copy of more than MaxCopy objects.
+// MaxAgentCopy is how many objects one copy by an agent makes at most (B-8): each copy is checked against its original
+// for every account that reads where it goes, so an agent copies a chapter, not a whole space.
+const MaxAgentCopy = 100
+
+// ErrTooMany is a copy of more than MaxCopy objects, or by an agent of more than MaxAgentCopy.
 var ErrTooMany = errors.New("too much to copy at once")
 
 // copyTitle is the title of the top copy: the original's, marked as a copy, within the length a title may have.
@@ -89,7 +93,7 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 	var size int64
 	var read func(o Object) (*node, error)
 	read = func(o Object) (*node, error) {
-		if count++; count > copyLimit {
+		if count++; count > copyLimit || requestAgent(ctx) && count > MaxAgentCopy {
 			return nil, ErrTooMany
 		}
 		n := &node{o: o}
@@ -202,7 +206,7 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 		// An agent publishes nothing by copying it either (B-5). A copy keeps of its original only the role it grants the
 		// whole tenant, not its entries for persons or groups, its denies or a break of its inheritance (B-6), so the
 		// copies are compared with their originals as they stand in this transaction, each with its own (B-7).
-		if err := agentCopiesNoWider(ctx, tx, originals, copies); err != nil {
+		if err := agentCopiesNoWider(ctx, tx, originals, copies, parent, viewer); err != nil {
 			return err
 		}
 		return withinStorage(ctx, tx)

@@ -4,8 +4,11 @@ package db
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -70,8 +73,10 @@ func (db *DB) deleteObject(ctx context.Context, objectID, viewer string, before 
 		return err
 	}
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		// FOR NO KEY UPDATE, as every change but archiving (B-8): a write in a space holds the space FOR KEY SHARE after
+		// its page, and a space locked FOR UPDATE here waited for that page while the write waited for the space.
 		var deleted bool
-		if err := tx.QueryRow(ctx, "SELECT deleted_at IS NOT NULL FROM objects WHERE id = $1 FOR UPDATE", objectID).Scan(&deleted); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT deleted_at IS NOT NULL FROM objects WHERE id = $1 FOR NO KEY UPDATE", objectID).Scan(&deleted); err != nil {
 			return err
 		}
 		if deleted {
@@ -345,19 +350,29 @@ func (db *DB) Now(ctx context.Context) (time.Time, error) {
 	return now, err
 }
 
-// ErrSignedItems is emptying the trash when more would go than the confirmation of the gate names (B-7).
-var ErrSignedItems = fmt.Errorf("%w: more lies in the trash than the confirmation names; empty it again", ErrApproval)
+// ErrSignedItems is emptying the trash when more would go than the confirmation of the gate names (B-7), or others (B-8).
+var ErrSignedItems = fmt.Errorf("%w: more or other lies in the trash than the confirmation names; empty it again", ErrApproval)
 
 // EmptyTrashBefore empties the trash as EmptyTrash does, of what was deleted at or before cutoff only: the moment an
 // approval of the gate was asked for, so that nothing deleted after it goes with it (B-6). Everything is checked and
 // locked first, then the gate's approval is asked for once, bound to the cutoff, and then it all goes in one statement.
 func (db *DB) EmptyTrashBefore(ctx context.Context, actor Actor, confirm string, cutoff time.Time) (int, error) {
-	return db.EmptyTrashSigned(ctx, actor, confirm, cutoff, -1)
+	return db.EmptyTrashSigned(ctx, actor, confirm, cutoff, -1, "")
 }
 
-// EmptyTrashSigned is EmptyTrashBefore with the number of items the confirmation of the gate names: when more would go,
-// nothing goes (B-7). A negative number names none.
-func (db *DB) EmptyTrashSigned(ctx context.Context, actor Actor, confirm string, cutoff time.Time, signed int) (int, error) {
+// TrashHash is the hash of what emptying the trash takes (B-8): of the IDs, sorted, as the confirmation of the gate names
+// them besides their number, in hex.
+func TrashHash(ids []string) string {
+	sorted := slices.Clone(ids)
+	slices.Sort(sorted)
+	sum := sha256.Sum256([]byte(strings.Join(sorted, "\n")))
+	return hex.EncodeToString(sum[:])
+}
+
+// EmptyTrashSigned is EmptyTrashBefore with the number of items the confirmation of the gate names and the hash of their
+// IDs (TrashHash): when more would go (B-7) or others than those (B-8), nothing goes. A negative number and an empty hash
+// name none.
+func (db *DB) EmptyTrashSigned(ctx context.Context, actor Actor, confirm string, cutoff time.Time, signed int, hash string) (int, error) {
 	// The candidates whatever their moment; the lock below takes only those deleted at or before the cutoff.
 	purgeable, err := db.purgeableTrash(ctx, actor, confirm, nil)
 	if err != nil || len(purgeable) == 0 {
@@ -388,7 +403,7 @@ func (db *DB) EmptyTrashSigned(ctx context.Context, actor Actor, confirm string,
 		if len(take) == 0 {
 			return nil
 		}
-		if signed >= 0 && len(take) > signed {
+		if signed >= 0 && len(take) > signed || hash != "" && TrashHash(take) != hash {
 			return ErrSignedItems
 		}
 		// One approval of the gate covers emptying the trash, never one per item (B-5); nothing but the deletion follows.
@@ -476,7 +491,8 @@ func (db *DB) ExpireAllTrash(ctx context.Context, before time.Time, on func(cont
 }
 
 // KeepTrash empties the trash of every tenant where on says it is on (nil: everywhere) of what lies there longer than
-// TrashDays, and deletes the entries of the log of every tenant older than it keeps them (ExpireLog), at once and then every so often, until ctx ends. What fails is told to onError
+// TrashDays, deletes the entries of the log of every tenant older than it keeps them (ExpireLog) and the reads of agents
+// after their window (ExpireAgentReads), at once and then every so often, until ctx ends. What fails is told to onError
 // and tried again next time.
 func (db *DB) KeepTrash(ctx context.Context, every time.Duration, on func(context.Context) bool, onError func(error)) {
 	tick := time.NewTicker(every)
@@ -486,8 +502,10 @@ func (db *DB) KeepTrash(ctx context.Context, every time.Duration, on func(contex
 			onError(err)
 		}
 		if err := db.ForEachTenant(ctx, func(ctx context.Context) error {
-			_, err := db.ExpireLog(ctx, time.Now())
-			return err
+			if _, err := db.ExpireLog(ctx, time.Now()); err != nil {
+				return err
+			}
+			return db.ExpireAgentReads(ctx)
 		}); err != nil && ctx.Err() == nil {
 			onError(err)
 		}

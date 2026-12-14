@@ -1080,7 +1080,7 @@ func (h *handler) apiEmptyTrash(w http.ResponseWriter, r *http.Request) {
 	n, err := h.options.DB.EmptyTrash(r.Context(), h.actor(r), in.Confirm)
 	if errors.Is(err, db.ErrApproval) && h.approvalsOn() {
 		// One confirmation in the gate, bound to this moment: on the way back only what lay in the trash now goes (T-33,
-		// B-6). The number is what the person reads on the gate's page.
+		// B-6). The number is what the person reads on the gate's page; the hash of the IDs binds it to exactly those (B-8).
 		// In microseconds, as the database keeps the moment of a deletion, so the cutoff takes exactly what was there.
 		// The moment comes from the clock of the database, which keeps the moments of the deletions too (B-7).
 		now, err := h.options.DB.Now(r.Context())
@@ -1093,7 +1093,7 @@ func (h *handler) apiEmptyTrash(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.askApproval(w, r, db.PendingApproval{Kind: db.ApprovalEmpty,
-			Fields: map[string]any{"items": int64(len(items)), "cutoff": cutoff.UnixMicro()}})
+			Fields: map[string]any{"items": int64(len(items)), "cutoff": cutoff.UnixMicro(), "ids": db.TrashHash(items)}})
 		return
 	}
 	if h.failed(w, err, "empty trash") {

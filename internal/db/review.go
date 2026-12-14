@@ -147,10 +147,10 @@ func (db *DB) ChangeOf(ctx context.Context, pageID, blockID, viewer string) (Dif
 	return Diff{}, ErrNotFound
 }
 
-// review runs a check or a taking back of the open change of a block: only a person who may change the page, only the
-// change the person saw (head), with the page locked.
+// review runs a check or a taking back of the open change of a block: only a person who may change the page, in a
+// browser session (B-8: no key, app password or agent), only the change the person saw (head), with the page locked.
 func (db *DB) review(ctx context.Context, pageID, blockID, viewer string, head int64, do func(tx pgx.Tx, c AIChange, base *string) error) error {
-	if err := noAgent(ctx); err != nil {
+	if err := browserSession(ctx, viewer); err != nil {
 		return err
 	}
 	o, err := db.page(ctx, pageID, viewer)
@@ -201,11 +201,14 @@ func (db *DB) review(ctx context.Context, pageID, blockID, viewer string, head i
 
 // CheckChange marks the open change of agents of a block as checked by the viewer: the hint goes, and the block keeps
 // who checked it and when. Checking a change marked as written after reading narrower content ends the window of the
-// reads of the viewer's agents (B-7): what they read before no longer counts for their next write.
+// reads of the viewer's agents (B-7), where the viewer is whom the agent wrote it for (B-8): what their agents read before
+// no longer counts for their next write. Checking the change of someone else's agent ends nobody's window: the reads
+// are of the person behind that agent, not of whoever checks.
 func (db *DB) CheckChange(ctx context.Context, pageID, blockID, viewer string, head int64) error {
 	return db.review(ctx, pageID, blockID, viewer, head, func(tx pgx.Tx, c AIChange, _ *string) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM agent_reads WHERE account = $1
-			AND EXISTS (SELECT 1 FROM ai_changes WHERE page = $2 AND block = $3 AND wider)`, viewer, pageID, blockID); err != nil {
+			AND EXISTS (SELECT 1 FROM ai_changes WHERE page = $2 AND block = $3 AND wider)
+			AND EXISTS (SELECT 1 FROM block_versions WHERE version = $4 AND author = $1)`, viewer, pageID, blockID, c.Head); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, "DELETE FROM ai_changes WHERE page = $1 AND block = $2", pageID, blockID); err != nil {

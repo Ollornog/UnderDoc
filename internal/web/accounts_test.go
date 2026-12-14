@@ -44,20 +44,26 @@ type accountsSite struct {
 // approvals is true.
 func withAccounts(t *testing.T, approvals bool) *accountsSite {
 	t.Helper()
+	return withAccountsApprover(t, approvals, "underdoc-admin")
+}
+
+// withAccountsApprover is withAccounts with another role of the gate for the approver of a reset of access.
+func withAccountsApprover(t *testing.T, approvals bool, approver string) *accountsSite {
+	t.Helper()
 	url := pgtest.URL(t)
 	database, err := db.Open(context.Background(), url)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(database.Close)
-	g := gatetest.New(t, "underdoc", []string{"underdoc-user"}, "underdoc-admin")
+	g := gatetest.New(t, "underdoc", []string{"underdoc-user"}, approver)
 	client, err := gateapi.New(gateapi.Config{URL: g.URL, KeyFile: g.KeyFile()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := &accountsSite{gate: g, db: database, url: url, site: newSite(t, Options{DB: database,
 		GateClient: gateOf(t, account.GateConfig{ServiceAccounts: []string{"4242"}}),
-		Gate:       &GateAPI{Client: client, Roles: []string{"underdoc-user"}, ApproverRole: "underdoc-admin", App: "underdoc", Approvals: approvals}}, sample)}
+		Gate:       &GateAPI{Client: client, Roles: []string{"underdoc-user"}, ApproverRole: approver, App: "underdoc", Approvals: approvals}}, sample)}
 	for _, who := range []map[string]string{gateHeaders, plain, carlHeaders, doraHeaders} {
 		if got := s.getWith("/api/state", who).Code; got != http.StatusOK {
 			t.Fatalf("%s comes in: %d", who["Remote-User"], got)
