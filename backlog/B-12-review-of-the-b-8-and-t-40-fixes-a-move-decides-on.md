@@ -1,7 +1,7 @@
 ---
 type: Bug
 title: 'Review of the B-8 and T-40 fixes: a move decides on a target chain that moved meanwhile'
-status: offen
+status: erledigt
 id: B-12
 milestone: M-30
 points: 5
