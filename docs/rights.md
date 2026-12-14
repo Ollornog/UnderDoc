@@ -184,7 +184,8 @@ collections at the top as whoever runs the instance.
   original, nothing of the copy is kept (B-6, B-7). Where no copy has an entry of its own, only the readers of where the
   copies go (and whoever took a link above it) count, each against those originals that could shut out a reader of the
   one above them: the top, and one with an entry, a break of the inheritance or a mark of private of its own, or below a
-  deny; an agent copies at most 100 objects at once (B-8; 20 pages at 2000 accounts: 1.8 s instead of 24 s). A live link that shows its object (read, comment or edit, not upload)
+  deny; an agent copies at most 100 objects at once (B-8; 20 pages at 2000 accounts: 1.8 s instead of 24 s, since B-14
+  0.4 s). A live link that shows its object (read, comment or edit, not upload)
   on the target or above it counts as readers without limit, and a link of any of these modes on what an agent moves that
   is dead where it lies, because its maker may not share it there, counts where its maker may share the target (B-6, B-7). They make no space and move no space to the trash,
   and the **rules page** ([mcp.md](mcp.md#the-rules-page)) they only read, whatever its entries say (deciding entry
@@ -468,6 +469,12 @@ account of the request), and every query that lists, finds or opens objects asks
 references, the trash, exports and the API. Whether the request is one of an agent reaches the database with each
 connection the request takes (`underdoc.agent`, set from `account.User.Agent()`). `object_role` names the preset an
 account holds for what the interface shows; it decides nothing.
+
+Who reads an object (`object_readers`: the readers an agent is told, what a read of an agent keeps, and the checks of
+moves and copies by agents) is decided for every account in one query by the same rules, not by asking `object_decide`
+once per account (B-14): at 2000 accounts 3 ms instead of 0.5 s per object, at 10 000 accounts 9 ms instead of 2.3 s. Two tests hold
+both to the same answer, for every account and object of randomly built trees and in the corners such trees rarely
+reach; nothing is cached, so no change of rights can meet an old answer.
 
 The search index keeps who may read a record as levels (`object_access`, search source version 6): the owner, who always
 finds it, then, from the record up, each object with entries on read and the tokens allowed and denied there (`all` for

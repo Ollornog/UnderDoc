@@ -69,27 +69,36 @@ func (db *DB) ReadersOf(ctx context.Context, objectID string) (Readers, error) {
 		return Readers{}, err
 	}
 	covered := map[string]bool{}
+	reads := make(map[string]bool, len(r.IDs))
+	for _, id := range r.IDs {
+		reads[id] = true
+	}
+	// The direct members of each group, narrowed to the readers here in Go: in SQL every member against every reader
+	// took 0.1 s at 5000 accounts (B-14).
 	rows, err := db.pool.Query(ctx, `WITH RECURSIVE up AS (
 			SELECT id, parent, 0 AS depth FROM objects WHERE id = $1
 			UNION ALL SELECT o.id, o.parent, up.depth + 1 FROM objects o JOIN up ON o.id = up.parent WHERE up.depth < 200
 		) SELECT g.name, CASE WHEN g.source = 'synced' THEN
-				(SELECT coalesce(array_agg(a.id), '{}') FROM accounts a WHERE g.name = ANY (a.groups) AND a.id = ANY ($2::text[]))
-			ELSE (SELECT coalesce(array_agg(m.account), '{}') FROM group_members m WHERE m.grp = g.id AND m.account = ANY ($2::text[])) END
+				(SELECT coalesce(array_agg(a.id), '{}') FROM accounts a WHERE g.name = ANY (a.groups))
+			ELSE (SELECT coalesce(array_agg(m.account), '{}') FROM group_members m WHERE m.grp = g.id) END
 		FROM groups g WHERE g.archived IS NULL AND g.id IN (
 			SELECT gr.who FROM grants gr JOIN up ON up.id = gr.object WHERE gr.kind = 'group' AND gr.action = 'read' AND gr.value = 'allow')
-		ORDER BY g.name`, objectID, r.IDs)
+		ORDER BY g.name`, objectID)
 	if err != nil {
 		return Readers{}, err
 	}
 	var name string
 	var members []string
 	if _, err := pgx.ForEachRow(rows, []any{&name, &members}, func() error {
-		if len(members) == 0 {
-			return nil
-		}
-		r.Groups = append(r.Groups, GroupReaders{Name: name, Count: len(members)})
+		count := 0
 		for _, m := range members {
-			covered[m] = true
+			if reads[m] {
+				covered[m] = true
+				count++
+			}
+		}
+		if count > 0 {
+			r.Groups = append(r.Groups, GroupReaders{Name: name, Count: count})
 		}
 		return nil
 	}); err != nil {
@@ -184,9 +193,13 @@ func Wider(target, source Readers) bool {
 }
 
 // everyonePersons is the SQL that tells whether the list r.ids holds every person of the tenant (B-8): every account
-// that is no service account and not locked, and at least one.
-const everyonePersons = `(SELECT count(*) > 0 AND count(*) = count(x.id) FROM accounts a LEFT JOIN unnest(r.ids) x(id) ON x.id = a.id
-	WHERE a.locked IS NULL AND NOT a.service)`
+// that is no service account and not locked, and at least one. The list names each account that is not locked once
+// (object_readers), so the persons in it are its length less the service accounts in it, and only the few service
+// accounts are looked for in the list, never every account against every entry of it, which took up to 0.8 s per object
+// at 5000 accounts where the planner did not hash (B-14).
+const everyonePersons = `(SELECT count(*) > 0 AND count(*) = cardinality(r.ids)
+		- (SELECT count(*) FROM accounts b WHERE b.service AND b.locked IS NULL AND b.id = ANY (r.ids))
+	FROM accounts a WHERE a.locked IS NULL AND NOT a.service)`
 
 // noteReadSQL keeps reads of objects ($2) by agents of an account ($1), as NoteAgentRead runs it.
 // The readers of each object are
