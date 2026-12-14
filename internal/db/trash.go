@@ -610,6 +610,8 @@ var ErrAliveInTrash = errors.New("something alive lies below something in the tr
 // AliveInTrash tells the objects alive below something in the trash that a run of ExpireTrash left there, with what
 // holds them; everything else went.
 type AliveInTrash struct {
+	// Tenant is the tenant they lie in, where a run for every tenant tells them (KeepTrash).
+	Tenant string
 	// IDs are the objects alive whose parent is in the trash, sorted.
 	IDs []string
 }
@@ -667,6 +669,18 @@ func (db *DB) ExpireTrash(ctx context.Context, before time.Time) (int64, error) 
 // everywhere). An archived tenant keeps its trash as it is, and so does one with Documents switched off (ADR-25). It
 // returns how many objects went in all.
 func (db *DB) ExpireAllTrash(ctx context.Context, before time.Time, on func(context.Context) bool) (int64, error) {
+	return db.expireAllTrash(ctx, before, on, func(t string, alive *AliveInTrash) error {
+		// Something alive in the trash is told with the tenant it lies in, to look at there.
+		if alive == nil {
+			return nil
+		}
+		return fmt.Errorf("tenant %s: %w", t, alive)
+	})
+}
+
+// expireAllTrash is ExpireAllTrash, which hands what each tenant has alive in its trash to alive (nil where it has
+// none), and fails with what that answers.
+func (db *DB) expireAllTrash(ctx context.Context, before time.Time, on func(context.Context) bool, alive func(string, *AliveInTrash) error) (int64, error) {
 	var gone int64
 	err := db.ForEachTenant(ctx, func(ctx context.Context) error {
 		if on != nil && !on(ctx) {
@@ -674,25 +688,51 @@ func (db *DB) ExpireAllTrash(ctx context.Context, before time.Time, on func(cont
 		}
 		n, err := db.ExpireTrash(ctx, before)
 		gone += n
-		// Something alive in the trash is told with the tenant it lies in, to look at there.
-		if errors.Is(err, ErrAliveInTrash) {
-			t, _ := tenant.From(ctx)
-			return fmt.Errorf("tenant %s: %w", t, err)
+		t, _ := tenant.From(ctx)
+		var held *AliveInTrash
+		if errors.As(err, &held) {
+			held.Tenant = t
+			return alive(t, held)
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return alive(t, nil)
 	})
 	return gone, err
+}
+
+// aliveTold keeps, per tenant, what KeepTrash told last was alive in its trash, so that it tells a set once and again
+// only when it changed (T-53): every hour the same objects were an error before.
+type aliveTold map[string]string
+
+// tell hands alive to onError when it is not what was told last for the tenant, and forgets the tenant once nothing
+// alive is there any more, so that it is told again when it comes back.
+func (told aliveTold) tell(t string, alive *AliveInTrash, onError func(error)) error {
+	if alive == nil {
+		delete(told, t)
+		return nil
+	}
+	if key := strings.Join(alive.IDs, ","); told[t] != key {
+		told[t] = key
+		onError(alive)
+	}
+	return nil
 }
 
 // KeepTrash empties the trash of every tenant where on says it is on (nil: everywhere) of what lies there longer than
 // TrashDays, deletes the entries of the log of every tenant older than it keeps them (ExpireLog) and the reads of agents
 // after their window (ExpireAgentReads), at once and then every so often, until ctx ends. What fails is told to onError
-// and tried again next time.
+// and tried again next time. Something alive in the trash is told as an *AliveInTrash with its tenant, once per tenant
+// and set of objects (T-53): it is no failure of the run, and an administrator repairs it (RepairOrphans).
 func (db *DB) KeepTrash(ctx context.Context, every time.Duration, on func(context.Context) bool, onError func(error)) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
+	told := aliveTold{}
 	for {
-		if _, err := db.ExpireAllTrash(ctx, time.Now().Add(-TrashDays*24*time.Hour), on); err != nil && ctx.Err() == nil {
+		if _, err := db.expireAllTrash(ctx, time.Now().Add(-TrashDays*24*time.Hour), on, func(t string, alive *AliveInTrash) error {
+			return told.tell(t, alive, onError)
+		}); err != nil && ctx.Err() == nil {
 			onError(err)
 		}
 		if err := db.ForEachTenant(ctx, func(ctx context.Context) error {
