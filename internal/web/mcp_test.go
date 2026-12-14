@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -84,6 +85,12 @@ const listTools = `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`
 func TestMCPInstructionsAreShort(t *testing.T) {
 	if n := len(mcpInstructions); n >= 4000 {
 		t.Errorf("the instructions have %d characters", n)
+	}
+	// As a client gets them (T-37): clients cut at 4,096 characters, with whatever they add.
+	s, _ := adminSite(t)
+	got := mcpSession(t, s.http, annasAgent).InitializeResult().Instructions
+	if n := utf8.RuneCountInString(got); n >= 4000 || !strings.Contains(got, "Never guess the basic terms") {
+		t.Errorf("the instructions a client gets have %d characters: %q", n, got)
 	}
 }
 

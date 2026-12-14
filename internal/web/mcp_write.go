@@ -57,7 +57,7 @@ func (t *mcpTools) write(_ context.Context, _ *mcp.CallToolRequest, in writeIn) 
 	ctx, readers := t.beforeWrite(a.Object)
 	written, err := t.h.options.DB.WriteBlocks(ctx, a.Object, t.user().ID, *in.Base, a.Block, blocks, in.DryRun)
 	if err != nil {
-		return t.writeFailure(err), nil, nil
+		return t.conflictOr(err, a.Object, *in.Base), nil, nil
 	}
 	return text(withReaders(note+t.writtenText(a.Object, written), readers)), nil, nil
 }
@@ -104,16 +104,16 @@ func (t *mcpTools) replace(_ context.Context, _ *mcp.CallToolRequest, in replace
 	ctx, readers := t.beforeWrite(a.Object)
 	written, err := database.WriteBlocks(ctx, a.Object, user.ID, *in.Base, "", blocks, in.DryRun)
 	if err != nil {
-		return t.writeFailure(err), nil, nil
+		return t.conflictOr(err, a.Object, *in.Base), nil, nil
 	}
 	return text(withReaders(t.writtenText(a.Object, written), readers)), nil, nil
 }
 
 type frontIn struct {
-	Page  string    `json:"page" jsonschema:"the page"`
-	Title *string   `json:"title,omitempty" jsonschema:"a new title, 1 to 200 characters"`
-	Tags  *[]string `json:"tags,omitempty" jsonschema:"the tags as a whole list; an empty list removes them"`
-	Kind  *string   `json:"kind,omitempty" jsonschema:"overview, register, record, plan, source, reference, agent-notes, how-to, explanation, tutorial, or empty for none"`
+	Page  string   `json:"page" jsonschema:"the page"`
+	Title *string  `json:"title,omitempty" jsonschema:"a new title, 1 to 200 characters"`
+	Tags  flexList `json:"tags,omitempty" jsonschema:"the tags as a whole list; an empty list removes them"`
+	Kind  *string  `json:"kind,omitempty" jsonschema:"overview, register, record, plan, source, reference, agent-notes, how-to, explanation, tutorial, or empty for none"`
 }
 
 // setFrontMatter sets what the front matter of a page holds: title, tags and kind. The description has no way in the
@@ -147,7 +147,7 @@ func (t *mcpTools) setFrontMatter(_ context.Context, _ *mcp.CallToolRequest, in 
 		done = append(done, "title")
 	}
 	if in.Tags != nil {
-		if o, err = database.SetTags(ctx, a.Object, user.ID, *in.Tags); err != nil {
+		if o, err = database.SetTags(ctx, a.Object, user.ID, in.Tags); err != nil {
 			return t.failure(err, "set the tags"), nil, nil
 		}
 		done = append(done, "tags")
@@ -198,7 +198,7 @@ func (t *mcpTools) createPage(_ context.Context, _ *mcp.CallToolRequest, in crea
 var bareBlock = regexp.MustCompile(`^b[1-9][0-9]{0,8}$`)
 
 type moveIn struct {
-	Object string `json:"object" jsonschema:"what to move: an object, or a block (underdoc:<id>#b3) to move into another page"`
+	Object string `json:"object" jsonschema:"what to move: an object, a block (underdoc:<id>#b3) or the section a heading opens (underdoc:<id>#b3.section) to move into another page"`
 	To     string `json:"to" jsonschema:"where it goes: a collection, folder or page; for a block the page"`
 	After  string `json:"after,omitempty" jsonschema:"the entry or block it comes after (for a block: b3 of the page it goes to); first if empty"`
 }
@@ -207,8 +207,8 @@ type moveIn struct {
 // block leaves a redirect, so what links or embeds it follows (ADR-18, ADR-22).
 func (t *mcpTools) move(_ context.Context, _ *mcp.CallToolRequest, in moveIn) (*mcp.CallToolResult, any, error) {
 	what, err := parseRef(in.Object)
-	if err != nil || what.Folder != "" || what.FilePage != 0 || what.Address.Sub != "" {
-		return refusal("object: the address of an object or a block."), nil, nil
+	if err != nil || what.Folder != "" || what.FilePage != 0 || (what.Address.Sub != "" && what.Address.Sub != db.Section) {
+		return refusal("object: the address of an object, a block (#b3) or the section a heading opens (#b3.section)."), nil, nil
 	}
 	to, err := parseRef(in.To)
 	if err != nil || to.Folder != "" || to.FilePage != 0 || to.Address.Block != "" {
@@ -236,6 +236,9 @@ func (t *mcpTools) move(_ context.Context, _ *mcp.CallToolRequest, in moveIn) (*
 		if after == "" && in.After != "" {
 			return refusal("after: name a block of the page it goes to."), nil, nil
 		}
+		if what.Address.Sub == db.Section {
+			return t.moveSection(ctx, what.Address, to.Address.Object, after, readers), nil, nil
+		}
 		block, err := database.MoveBlockTo(ctx, what.Address.Object, what.Address.Block, user.ID, to.Address.Object, after)
 		if err != nil {
 			return t.writeFailure(err), nil, nil
@@ -251,6 +254,21 @@ func (t *mcpTools) move(_ context.Context, _ *mcp.CallToolRequest, in moveIn) (*
 	t.h.noteChange(t.r, o.ID, "mcp moved to "+to.Address.Object)
 	return text(fmt.Sprintf("Moved %q to %s. Its address %s stays, so every link to it still leads there.\n", o.Title,
 		t.h.place(t.r, o), uri(db.Address{Object: o.ID})) + readers), nil, nil
+}
+
+// moveSection moves the section a heading block opens, with every block below it, into another page in one change
+// (T-37): the way to split a page that PAGE-SIZE finds too large. Each old address leads to the new one.
+func (t *mcpTools) moveSection(ctx context.Context, from db.Address, toPage, after, readers string) *mcp.CallToolResult {
+	ids, err := t.h.options.DB.MoveSectionTo(ctx, from.Object, from.Block, t.user().ID, toPage, after)
+	if errors.Is(err, db.ErrSectionHere) {
+		return refusal(err.Error() + ".")
+	}
+	if err != nil {
+		return t.writeFailure(err)
+	}
+	t.h.noteChange(t.r, from.Object, fmt.Sprintf("mcp moved #%s.section (%d blocks) to %s", from.Block, len(ids), toPage))
+	moved := db.Address{Object: toPage, Block: ids[0], Sub: db.Section}
+	return text(fmt.Sprintf("Moved %s, %d blocks, to %s; the old addresses lead there, and what embedded them follows.\n", uri(from), len(ids), uri(moved)) + readers)
 }
 
 type trashIn struct {
@@ -310,6 +328,45 @@ func (t *mcpTools) writeFailure(err error) *mcp.CallToolResult {
 	return t.failure(err, "write")
 }
 
+// conflictOr answers a write refused because the page changed since its version was read with the diff of the blocks
+// between that version and now (T-37), so the agent writes its change into the page as it is without reading it again;
+// any other refusal as writeFailure. The diff is text people wrote, so it stands inside the border (B-7), and it counts
+// as read (T-38).
+func (t *mcpTools) conflictOr(err error, pageID string, base int64) *mcp.CallToolResult {
+	var changed *db.ErrChanged
+	if !errors.As(err, &changed) {
+		return t.writeFailure(err)
+	}
+	ctx, database, user := t.ctx(), t.h.options.DB, t.user()
+	then, errThen := database.BlocksAt(ctx, pageID, user.ID, base)
+	now, errNow := database.Blocks(ctx, pageID, user.ID)
+	if errThen != nil || errNow != nil {
+		return t.writeFailure(err)
+	}
+	changes := db.ChangesSince(then, now)
+	t.noteRead(pageID)
+	var b strings.Builder
+	fmt.Fprintf(&b, "Conflict: %s.\nWhat changed since version %d (blocks: %s); write your change into it with base %d:\n", changed.Error(), changed.Base,
+		changeCounts(changes), changed.Now)
+	b.WriteString(t.wrap("changes since your version", changeDiff(changes)))
+	result := refusal(clip(b.String()))
+	return result
+}
+
+// changeCounts names how many blocks were added, changed and deleted, or "none".
+func changeCounts(changes []db.BlockChange) string {
+	var counts []string
+	for _, kind := range []string{db.ChangeAdded, db.ChangeChanged, db.ChangeDeleted} {
+		if n := countChanges(changes, kind); n > 0 {
+			counts = append(counts, fmt.Sprintf("%d %s", n, kind))
+		}
+	}
+	if len(counts) == 0 {
+		return "none"
+	}
+	return strings.Join(counts, ", ")
+}
+
 // writtenText is the answer of a write: saved or not, the version, the changes with their diff, and the check.
 func (t *mcpTools) writtenText(pageID string, w db.Written) string {
 	var b strings.Builder
@@ -319,16 +376,10 @@ func (t *mcpTools) writtenText(pageID string, w db.Written) string {
 		fmt.Fprintf(&b, "Saved %s: version %d. Write against it next.\n", uri(db.Address{Object: pageID}), w.Version)
 		t.h.noteChange(t.r, pageID, "mcp write")
 	}
-	var counts []string
-	for _, kind := range []string{db.ChangeAdded, db.ChangeChanged, db.ChangeDeleted} {
-		if n := countChanges(w.Changes, kind); n > 0 {
-			counts = append(counts, fmt.Sprintf("%d %s", n, kind))
-		}
-	}
-	if len(counts) == 0 {
+	if counts := changeCounts(w.Changes); counts == "none" {
 		b.WriteString("Nothing changed.\n")
 	} else {
-		b.WriteString("Blocks: " + strings.Join(counts, ", ") + ".\n")
+		b.WriteString("Blocks: " + counts + ".\n")
 		b.WriteString(changeDiff(w.Changes))
 	}
 	b.WriteString(findingLines(w.Findings))

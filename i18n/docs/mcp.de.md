@@ -69,7 +69,7 @@ sichtbar:
   nichts las, wird genannt: Der Inhalt kann aus dem Chat kommen.
 - **Gelesenes wird behalten**, je Person **einen Arbeitstag**, 12 Stunden, wenn die Person keine andere Zeit einstellt
   (1 bis 168 Stunden, *My agents* im Reiter Rights, `PUT /api/me/agent-reads` `{"hours": 12}`, die Person im Browser):
-  gelesene Seiten, gelesene Seiten von Dateien (`read_file_page`) und Treffer einer Suche (`agent_reads`, B-7). Jeder
+  gelesene Seiten, gelesene Seiten von Dateien (`read_file_page`, auch Anhänge), Treffer einer Suche und die Seite, deren Diff ein Konflikt zeigte (`agent_reads`, B-7, T-37). Jeder
   Lesevorgang behält, **wer sein Objekt in diesem Moment lesen durfte** (und ob ein lebender Link es zeigte); ein Schreiben
   wird darum in einer Abfrage mit jedem Lesevorgang des Fensters verglichen, ohne Obergrenze, und ein Lesevorgang bleibt,
   wenn sein Objekt in den Papierkorb geht oder endgültig gelöscht wird. **Abhaken** einer markierten Änderung im Browser
@@ -109,6 +109,7 @@ Die Werkzeuge benennen, was sie lesen, mit einem Schema, damit andere Quellen sp
 | `underdoc:<id>#b3` | einen Block oder den Abschnitt, den ein Überschriftsblock eröffnet |
 | `underdoc:<id>#b3.t2` | einen Teil (ADR-22) |
 | `underdoc:<id>#page=2` | eine Seite eines PDF |
+| `underdoc:<page>#a3` | einen Anhang einer Seite, `underdoc:<page>#a3#page=2` eine Seite seines Texts (T-37) |
 | `underdoc:folder/<id>` | eine Seite der Ordnerquelle, nur lesend |
 
 Ein Werkzeug nimmt auch die bloße Adresse (`<id>#b3`) und einen Link des Arbeitsbereichs (`/o/<id>#b3`, mit oder ohne
@@ -121,16 +122,22 @@ Host). Eine Adresse wird immer nur über ihre ID nachgeschlagen: Nichts davon er
 | `context` | Hier anfangen: für wen der Agent handelt und was er darf, die Regelseite, offene Hinweise, der Baum bis zu einer Tiefe (2, wenn nicht anders verlangt, höchstens 4, höchstens 50 Einträge, danach verweist er auf `under` für einen Teil davon, B-5); archivierte Bereiche nur mit `archived` |
 | `read` | Eine bis fünf Seiten als Markdown mit Front Matter, der Markierung vor jedem Block und der Version, gegen die geschrieben wird; oder ein Block oder Abschnitt (`#b3`); eine Seite der Ordnerquelle als Gliederung |
 | `used_in` | Die Seiten, die eine Seite, einen Block, Abschnitt oder Teil einbetten |
-| `search` | Eine Suche über die Abschnitte von Seiten und die Seiten von PDF und anderen Dateien: eine Zeile je Treffer mit Adresse, Abschnitt und Auszug, höchstens 20 Treffer, die Gesamtzahl am Ende („100 or more“, wenn die Suche an ihre Grenze kam, auch wo die Prüfung Treffer herausnahm, B-5); Fehlercodes exakt; archivierte Bereiche nur mit `archived` oder über `in` benannt |
+| `search` | Eine Suche über die Abschnitte von Seiten und die Seiten von PDF, anderen Dateien und Anhängen: zuerst `Search for: <Wörter>`, eine Zeile je Treffer mit Adresse, Abschnitt und Auszug, höchstens 20 Treffer, die Gesamtzahl am Ende („100 or more“, wenn die Suche an ihre Grenze kam, auch wo die Prüfung Treffer herausnahm, B-5), `offset` für die nächsten 20, danach, wonach die Filter sie eingrenzen könnten; Filter `kind`, `author`, `changed_days`, `tags`, `types`, `in` (T-37); Fehlercodes exakt; archivierte Bereiche nur mit `archived` oder über `in` benannt |
 | `write` | Eine Seite oder den Abschnitt, den ein Block eröffnet (`#b3`), als Markdown mit den Markierungen, die read geliefert hat, gegen die gelesene Version (`base`); `dry_run` liefert Prüfung und Diff ohne zu speichern |
 | `replace` | Eine Passage, die einmal in der Seite steht, gegen `base`; `dry_run` wie bei `write` |
 | `set_front_matter` | Titel, Tags oder Art einer Seite |
 | `create_page` | Eine Seite in einer Sammlung, einem Ordner oder einer Seite, mit Art und Text |
-| `move` | Ein Objekt in eine Sammlung, einen Ordner oder eine Seite, oder einen Block in eine andere Seite |
+| `move` | Ein Objekt in eine Sammlung, einen Ordner oder eine Seite, oder einen Block (`#b3`) oder einen ganzen Abschnitt (`#b3.section`) in eine andere Seite |
 | `trash` | Ein Objekt mit allem darunter in den Papierkorb, aus dem eine Person es zurückholen kann |
-| `list_files` | Die Wurzeln der Ansicht Dateien, was in einem Ordner liegt, oder die Anhänge einer Seite (Modul Dateien) |
-| `read_file_page` | Den Text einer Datei Seite für Seite (`#page=2`) (Modul Dateien) |
+| `list_files` | Die Wurzeln der Ansicht Dateien, was in einem Ordner liegt, oder die Anhänge einer Seite mit ihren Adressen (Modul Dateien) |
+| `read_file_page` | Den Text einer Datei oder eines Anhangs einer Seite, Seite für Seite (`#page=2`) (Modul Dateien) |
 | `upload_link` | Einen Einmal-Link, um eine Datei in einen Ordner, als neue Version einer Datei oder an eine Seite hochzuladen (Modul Dateien) |
+
+**Argumente werden genommen, wie Agenten sie schicken** (T-37): eine Liste als JSON-Liste, als ein String mit den
+Elementen durch Leerzeichen oder Kommas getrennt, oder als JSON-Liste in einem String, leere Elemente fallen weg (`pages`,
+`types`, `tags`); die Wörter einer Suche auch als `q`, `text`, `suche` oder `begriff`. Eine Suche ohne Wörter und ohne
+Filter wird mit einem Beispiel abgelehnt, denn sie würde die neuesten Seiten liefern, als wären es Treffer; mit Filter und
+ohne Wörter sagt sie `Search for: (no words: newest first)`.
 
 Antworten sind knapp (ADR-34): Eine Liste hat höchstens 20 Zeilen, eine Antwort höchstens 100 KB. Eine größere Seite,
 oder eine größer als ihr Anteil, wenn mehrere auf einmal gelesen werden, kommt als Gliederung mit der Adresse jedes
@@ -162,8 +169,9 @@ PUT /api/rules-page    {"page": "<id>"}   Administratoren im Browser; "" für ke
 ### Anweisungen
 
 Die Anweisungen des Servers sind kurz (deutlich unter den 4.096 Zeichen, die Clients nehmen): die Grenzen des Agenten,
-die Adressen, die Zielgruppen der Seitenarten, die Grenzen der Antworten und wie gearbeitet wird. Alles andere steht auf
-der Regelseite.
+die Adressen, die Zielgruppen der Seitenarten, die Grenzen der Antworten und wie gearbeitet wird, und dass die
+Grundbegriffe und Abkürzungen der Instanz nie geraten werden: Die Regelseite ist ihre einzige Quelle. Alles andere steht
+auf der Regelseite. `TestMCPInstructionsAreShort` misst sie so, wie ein Client sie bekommt (T-37).
 
 ## Schreiben
 
@@ -181,7 +189,10 @@ Version als `base`:
   verschiebt den Block mit `move`, dem sie folgen.
 - Front Matter in einem Schreiben wird nicht übernommen; `set_front_matter` setzt Titel, Tags und Art.
 - **Konflikt:** Eine Seite, die sich seit dem Lesen ihrer Version geändert hat, wird abgelehnt, „page changed since you
-  read it“, mit beiden Versionen. Ein Schreiben ohne `base` wird ebenfalls abgelehnt. Einen Block innerhalb einer Seite
+  read it“, mit beiden Versionen und dem Diff der Blöcke zwischen gelesener Version und jetzt, innerhalb der Grenze,
+  damit der Agent seine Änderung in die Seite schreibt, wie sie ist, ohne sie neu zu lesen (T-37). Nur wer die Seite
+  ändern darf, bekommt ihn, denn alte Versionen halten fest, was herausgenommen wurde. Ein Schreiben ohne `base` wird
+  ebenfalls abgelehnt. Einen Block innerhalb einer Seite
   zu verschieben macht keine Version und ist kein Konflikt.
 - **Probelauf:** Das ganze Schreiben läuft in einer Transaktion, die danach zurückgenommen wird; die Antwort ist
   dieselbe, gespeichert wird nichts. Die Prüfung findet die Blöcke, die das Schreiben anlegen würde, also ist ein Link
@@ -208,6 +219,10 @@ halten jede einzelne fest.
   verschoben wird, hinterlässt eine Weiterleitung: Seine alte Adresse führt zur neuen, und was ihn eingebettet hat, folgt
   (ADR-22); `after` nennt einen Block der Zielseite auch allein (`b3`). Eine Weiterleitung nennt ihr Ziel nur dem, der es
   lesen darf.
+- Ein **ganzer Abschnitt** wandert mit `#b3.section`: der Überschriftsblock und jeder Block darunter bis zur nächsten
+  Überschrift gleicher oder höherer Ebene, in einer Transaktion, in ihrer Reihenfolge, jeder mit seiner Weiterleitung
+  (T-37). So teilt ein Agent eine Seite, die `PAGE-SIZE` zu groß findet. Innerhalb seiner Seite verschiebt man einen
+  Abschnitt im Browser.
 - **Kein Veröffentlichen durch Agenten** (B-5): `move` und Kopieren legen nichts dorthin, wo jemand es lesen darf, der es
   jetzt nicht lesen darf, weder Seite noch Ordner noch Block (etwa einen privaten Entwurf in eine geteilte Sammlung); das
   tut eine Person im Browser. Bei gleichen oder weniger Lesern verschiebt ein Agent frei.
@@ -219,7 +234,11 @@ halten jede einzelne fest.
 Eine Datei erreicht einen Agenten als Text, Seite für Seite, nie als ihre Bytes: `read_file_page` liefert eine Seite des
 Texts eines PDF, den besten Text zuerst (was der Inhalt selbst sagt vor dem, was aus Pixeln erkannt wurde). Der Text einer
 anderen Datei ist eine Seite, solange er kurz ist, und Seiten von etwa 20 KB, an einem Absatz oder einer Zeile
-geschnitten, wenn er länger ist (B-5); die Suche nennt dieselben Seiten.
+geschnitten, wenn er länger ist (B-5); die Suche nennt dieselben Seiten. Die **Anhänge einer Seite** werden genauso
+gelesen, über die Adresse, die `list_files` und die Suche nennen (`underdoc:<page>#a3`), oder über den Pfad, unter dem die
+Seite sie zeigt (`/api/pages/<page>/attachments/a3`) (T-37). Die erste Seite eines Texts von drei Seiten oder mehr und die
+Antwort eines Uploads sagen, vor einer Zusammenfassung das Inhaltsverzeichnis und Seiten vom Anfang, aus der Mitte und vom
+Ende zu lesen, nicht nur die erste.
 
 Eine Datei erreicht UnderDoc über einen **Einmal-Upload-Link**, nie in einer Nachricht:
 
@@ -258,8 +277,8 @@ werden dort abgelehnt („this space is archived“). Agenten archivieren und st
   nicht; ein Treffer in einem PDF (`#page=3`) öffnet die Datei am Anfang.
 - Die Wege für etwas, das verwendet wird (überall löschen, eine Kopie je Verwendung, eine neue Quelle), wählt eine
   Person im Browser.
-- Den Text eines Anhangs lesen, Verlauf und ältere Versionen, Ordner, Sammlungen und Gruppen sind keine Werkzeuge:
-  Menschen tun das im Browser (ADR-34).
+- Verlauf und ältere Versionen, Ordner, Sammlungen und Gruppen sind keine Werkzeuge: Menschen tun das im Browser
+  (ADR-34).
 - Einen Block innerhalb einer Seite zu verschieben macht keine Version, also trägt es keinen KI-Hinweis (T-20).
 - Andere Quellen (`source_search`, `source_read`) und die Werkzeuge von Konnektoren kommen mit T-31.
 - Automatische Abschnitte (T-30) gibt es noch nicht, also hat `read` nichts zu zählen.

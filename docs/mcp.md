@@ -68,7 +68,7 @@ the chat (T-38). So the agent learns who reads before it writes, and what it doe
   before stays named: the content may come from the chat.
 - **Reads are kept** per person for **one working day**, 12 hours unless the person sets another time (1 to 168 hours,
   *My agents* in the tab Rights, `PUT /api/me/agent-reads` `{"hours": 12}`, the person in the browser): pages read, pages of
-  files read (`read_file_page`) and the hits of a search (`agent_reads`, B-7). Each read keeps **who read its object at
+  files read (`read_file_page`, attachments too), the hits of a search and the page whose diff a conflict showed (`agent_reads`, B-7, T-37). Each read keeps **who read its object at
   that moment** (and whether a live link showed it), so a write is compared with every read of the window in one query,
   with no limit on how many, and a read stays when its object goes to the trash or is deleted for good. **Checking** a
   marked change in the browser ends the window of whoever checks it: what their agents read before no longer counts.
@@ -107,6 +107,7 @@ The tools name what they read with one scheme, so that other sources can add the
 | `underdoc:<id>#b3` | a block, or the section a heading block opens |
 | `underdoc:<id>#b3.t2` | a part (ADR-22) |
 | `underdoc:<id>#page=2` | a page of a PDF |
+| `underdoc:<page>#a3` | an attachment of a page, `underdoc:<page>#a3#page=2` a page of its text (T-37) |
 | `underdoc:folder/<id>` | a page of the folder source, read only |
 
 A tool also takes the bare address (`<id>#b3`) and a link of the workspace (`/o/<id>#b3`, with or without host). An
@@ -119,16 +120,22 @@ address is only ever looked up by its ID: nothing in it reaches a path on a disk
 | `context` | Start here: who the agent acts for and what it may, the rules page, open hints, the tree to a depth (2 unless asked, at most 4, at most 50 entries, then it points to `under` for a part of it, B-5); archived spaces only with `archived` |
 | `read` | One to five pages as Markdown with front matter, the marker before each block and the version to write against; or one block or section (`#b3`); a page of the folder source as its outline |
 | `used_in` | The pages that embed a page, block, section or part |
-| `search` | One search over the sections of pages and the pages of PDFs and other files: one line per hit with its address and section and an excerpt, at most 20 hits, the total at the end ("100 or more" when the search reached its limit, also where the check left hits out, B-5); error codes exactly; archived spaces only with `archived` or named with `in` |
+| `search` | One search over the sections of pages and the pages of PDFs, other files and attachments: `Search for: <words>` first, one line per hit with its address and section and an excerpt, at most 20 hits, the total at the end ("100 or more" when the search reached its limit, also where the check left hits out, B-5), `offset` for the next 20, then what the filters could narrow it by; filters `kind`, `author`, `changed_days`, `tags`, `types`, `in` (T-37); error codes exactly; archived spaces only with `archived` or named with `in` |
 | `write` | A page, or the section a block opens (`#b3`), as Markdown with the markers read gave, against the version read (`base`); `dry_run` answers the check and the diff without saving |
 | `replace` | One passage that stands once in the page, against `base`; `dry_run` as in `write` |
 | `set_front_matter` | The title, the tags or the kind of a page |
 | `create_page` | A page in a collection, folder or page, with its kind and text |
-| `move` | An object into a collection, folder or page, or a block into another page |
+| `move` | An object into a collection, folder or page, or a block (`#b3`) or a whole section (`#b3.section`) into another page |
 | `trash` | An object with everything below it into the trash, where a person can restore it |
-| `list_files` | The roots of the view Files, what lies in a folder, or the attachments of a page (module Files) |
-| `read_file_page` | The text of a file page by page (`#page=2`) (module Files) |
+| `list_files` | The roots of the view Files, what lies in a folder, or the attachments of a page with their addresses (module Files) |
+| `read_file_page` | The text of a file or of an attachment of a page, page by page (`#page=2`) (module Files) |
 | `upload_link` | A one-time link to upload a file into a folder, as a new version of a file, or to a page (module Files) |
+
+**Arguments are taken as agents send them** (T-37): a list as a JSON list, as one string with its elements apart by
+spaces or commas, or as a JSON list inside a string, empty elements dropped (`pages`, `types`, `tags`); the words of a
+search also as `q`, `text`, `suche` or `begriff`. A search with neither words nor a filter is refused with an example, as
+it would list the newest pages as if they were hits; with a filter and no words it says `Search for: (no words: newest
+first)`.
 
 Answers are compact (ADR-34): a list has at most 20 rows, an answer at most 100 KB. A page larger than that, or larger
 than its share when several are read at once, comes as its outline with the address of each section. Errors are answers
@@ -160,7 +167,9 @@ PUT /api/rules-page    {"page": "<id>"}   administrators in the browser; "" for 
 
 The server's instructions are short (well below the 4,096 characters clients take): the agent's limits, the addresses,
 the audiences of the page kinds, who reads what ([above](#who-reads-what-an-agent-writes)), the limits of answers and how
-to work. Everything else is on the rules page.
+to work, and that the basic terms and abbreviations of the instance are never guessed: the rules page is their one
+source. Everything else is on the rules page. `TestMCPInstructionsAreShort` measures them as a client receives them
+(T-37).
 
 ## Writing
 
@@ -176,7 +185,9 @@ the page, the newest change of its blocks. A write sends it back in the same for
   `move`, which they follow.
 - Front matter in a write is not applied; `set_front_matter` sets title, tags and kind.
 - **Conflict:** a page changed since its version was read is refused, "page changed since you read it", with both
-  versions. A write without `base` is refused too. Moving a block inside a page makes no version and is no conflict.
+  versions and the diff of the blocks between the version read and now, inside the border, so the agent writes its change
+  into the page as it is without reading it again (T-37). Only whoever may change the page gets it, as old versions hold
+  what was taken out. A write without `base` is refused too. Moving a block inside a page makes no version and is no conflict.
 - **Dry run:** the whole write runs in a transaction that is then undone; the answer is the same, with nothing saved. The
   check finds the blocks the write would make, so a link to one of them is no `LINK` (B-5).
 - **Unchanged is unchanged:** line ends become LF and blank lines at the start and end of a block go, so a page read and
@@ -198,6 +209,9 @@ change of the person, once an hour per object as in the browser (ADR-11); the ve
 - `move` keeps the address of an object, so every link still leads there. A block moved to another page leaves a
   redirect: its old address leads to the new one, and what embedded it follows (ADR-22); `after` names a block of the
   page it goes to alone (`b3`). A redirect names its new place only to whoever may read it.
+- A **whole section** moves with `#b3.section`: the heading block and every block below it up to the next heading of the
+  same or a higher level, in one transaction, in their order, each with its redirect (T-37). This is how an agent splits a
+  page that `PAGE-SIZE` finds too large. Inside its own page a section is moved in the browser.
 - **No publishing by an agent** (B-5): `move`, and copying, put nothing where someone may read it who may not read it
   now, a page, a folder or a block (a private draft into a shared collection, say); a person does that in the browser.
   Within the same readers, or to fewer, an agent moves freely.
@@ -209,7 +223,10 @@ change of the person, once an hour per object as in the browser (ADR-11); the ve
 A file reaches an agent as text, page by page, never as its bytes: `read_file_page` gives one page of the text of a PDF,
 the best text first (what the content says itself before what was recognised in pixels). The text of another file is
 one page while it is short, and pages of about 20 KB, cut at a paragraph or a line, when it is longer (B-5); the search
-names the same pages.
+names the same pages. The **attachments of a page** are read the same way, by the address `list_files` and the search
+name (`underdoc:<page>#a3`), or by the path the page shows them at (`/api/pages/<page>/attachments/a3`) (T-37). The first
+page of a text of three pages or more, and the answer of an upload, say to read the contents and pages from the start,
+middle and end before summing a file up, not only the first.
 
 A file reaches UnderDoc through a **one-time upload link**, never inside a message:
 
@@ -246,8 +263,7 @@ Agents never archive or restore a space.
   at its page (`#page=3`) shows the file from its start.
 - The ways for something in use (delete everywhere, a copy for every use, a new master) are chosen by a person in the
   browser.
-- Reading the text of an attachment of a page, history and older versions, folders, collections and groups are not
-  tools: people do them in the browser (ADR-34).
+- History and older versions, folders, collections and groups are not tools: people do them in the browser (ADR-34).
 - Moving a block inside a page makes no version, so it carries no hint of AI (T-20).
 - Other sources (`source_search`, `source_read`) and the tools of connectors come with T-31.
 - Automatic sections (T-30) do not exist yet, so `read` has nothing to count.
