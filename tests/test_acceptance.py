@@ -13,6 +13,8 @@ showing it, and is checked here:
   - every service of deploy/compose.yml is accepted: Meilisearch, Gotenberg and Mailpit by check-services.sh (which starts
     them from the Compose file), OpenSearch by scripts/search-engines.sh, which scripts/check.sh runs;
   - dependabot.yml has the `docker-compose` entry for /deploy and the `docker` entries, auto_ecosystems names both;
+  - scripts/check.sh runs scripts/check-services.sh outside the CI too, so a contract error of the real gate shows
+    before the push (T-55);
   - the licence notices (cmd/golicenses): the Dockerfile runs it before `go build`, check.sh runs it, the generated file
     is not committed, and check-image.sh asks the image for it.
 
@@ -86,6 +88,8 @@ def findings(t):
             found.append(f"scripts/check-services.sh does not run the service `{name}` of deploy/compose.yml: its updates would merge unchecked")
     if not re.search(r"RUN go run \./cmd/golicenses\n(?:.*\n)*?RUN .*go build", t["dockerfile"]):
         found.append("the Dockerfile does not run cmd/golicenses before `go build`: the binary would ship without notices")
+    if not re.search(r"^\s+scripts/check-services\.sh \|\| fail", t["check"], re.M):
+        found.append("scripts/check.sh does not run scripts/check-services.sh: a contract error of the gate shows only in the CI (T-55)")
     if "go run ./cmd/golicenses" not in t["check"]:
         found.append("scripts/check.sh does not run cmd/golicenses")
     if "/internal/web/assets/app/go/" not in t["gitignore"]:
@@ -117,6 +121,7 @@ def mutations(t):
     yield "services check ignores Gotenberg", {**t, "services": re.sub(r"(?i)gotenberg", "convert", t["services"])}
     yield "OpenSearch no longer started", with_("check", "scripts/search-engines.sh start", "true")
     yield "Dockerfile builds before the licences", {**t, "dockerfile": t["dockerfile"].replace("RUN go run ./cmd/golicenses\n", "", 1)}
+    yield "check.sh does not run the services", with_("check", "scripts/check-services.sh || fail", "true || fail")
     yield "check.sh skips the licences", with_("check", "go run ./cmd/golicenses", "true")
     yield "residue check not told about the licences", with_("dirty", "internal/web/assets/app/go/", "internal/web/assets/app/gone/")
     yield "licence file committed", with_("gitignore", "/internal/web/assets/app/go/", "")

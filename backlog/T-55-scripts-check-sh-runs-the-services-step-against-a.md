@@ -1,7 +1,7 @@
 ---
 type: Task
 title: scripts/check.sh runs the services step against a real gate locally
-status: offen
+status: erledigt
 sprint: S1
 id: T-55
 milestone: M-30
