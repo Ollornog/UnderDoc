@@ -1,0 +1,203 @@
+/* SPDX-License-Identifier: MIT */
+/* Data exchange in the workspace (ADR-37, T-14, docs/export.md#tables-in-and-out-a-page-as-pdf):
+
+   - below each table of a page, its downloads as CSV, XLSX and ODS (GET /api/pages/{id}/blocks/{block}/table), with
+     what its reader may read: blockHtml adds them to the HTML of a block as the workspace (demo.js) draws it;
+   - Import a table, in the menus of collections, folders and pages: a CSV, TSV, XLSX, XLSM or ODS file becomes a new
+     page below (POST /api/objects/{id}/import-table). Cells that look like passwords typed as text are asked about as
+     the editor asks: Keep it as a password (keep=1, each value a password of the new page) or It is not a password
+     (plain=1). Nothing is imported before the answer.
+
+   Save as PDF is an entry of the menu of a page that demo.js shows only when the server says it can print (state.pdf,
+   the Office module); without it the browser prints. Every text from the server or a file goes in through textContent,
+   never as HTML. All words stand in TEXT, for the translation (T-32). */
+(function () {
+  'use strict';
+
+  const TEXT = {
+    download: 'Download',
+    formats: { csv: 'CSV', xlsx: 'XLSX', ods: 'ODS' },
+    formatTitle: (format, n) => `This table as ${format}${n ? ` (table ${n + 1} of the block)` : ''}, with what you may read`,
+    importTitle: 'Import a table',
+    importHint: 'A CSV, TSV, XLSX, XLSM or ODS file becomes a new page here: each visible sheet a table, its values as they show. Nothing of the file sets a right; the page has the rights of its place.',
+    file: 'File',
+    titleField: 'Title of the new page',
+    titleHint: 'Empty: the name of the file.',
+    importIt: 'Import',
+    cancel: 'Cancel',
+    importing: 'Importing…',
+    asked: 'These cells look like passwords typed as text. Nothing is imported yet: is this a password?',
+    cell: h => `Sheet ${h.sheet}, row ${h.row}, column ${colName(h.col)}`,
+    keep: 'Keep it as a password',
+    notPassword: 'It is not a password',
+    keepHint: 'Keep it as a password: each value becomes a password of the new page, sealed; the table holds only its reference. It is not a password: the values come in as text.',
+    made: title => `Imported as ${title}.`,
+    failed: 'The table could not be imported.',
+  };
+
+  const colName = c => { let s = ''; while (c > 0) { c--; s = String.fromCharCode(65 + c % 26) + s; c = Math.floor(c / 26); } return s; };
+  const enc = encodeURIComponent;
+  const say = text => { if (window.udToast) window.udToast(text); };
+
+  /* ---- Downloads under the tables of a block. A table inside an embedded part or block belongs to another page, an
+     automatic table (fields, network plans) to no block: those get none. The n-th own table is the n-th table the
+     server finds in the text of the block, in the same order; a data block has one. */
+  const SKIP = '.editor-embed, [data-embed-part], [data-fieldtable], [data-table-download]';
+  const DONE = new Map();
+
+  function blockHtml(page, block) {
+    const key = page + '\u0000' + block.id + '\u0000' + block.html;
+    if (DONE.has(key)) return DONE.get(key);
+    const t = document.createElement('template');
+    t.innerHTML = block.html;
+    let n = 0;
+    t.content.querySelectorAll('table').forEach(table => {
+      if (table.parentElement && table.parentElement.closest(SKIP)) return;
+      const at = table.closest('.table-container') || table;
+      at.after(links(page, block.id, n));
+      n++;
+    });
+    const out = n ? t.innerHTML : block.html;
+    if (DONE.size > 500) DONE.clear();
+    DONE.set(key, out);
+    return out;
+  }
+
+  function links(page, block, n) {
+    const p = document.createElement('p');
+    p.className = 'flex flex-wrap items-center gap-1.5 text-xs';
+    p.dataset.tableDownload = String(n);
+    const label = document.createElement('span');
+    label.className = 'text-muted-foreground';
+    label.textContent = TEXT.download;
+    p.append(label);
+    Object.entries(TEXT.formats).forEach(([format, name]) => {
+      const a = document.createElement('a');
+      a.className = 'btn';
+      a.dataset.variant = 'link';
+      a.dataset.size = 'xs';
+      a.dataset.tableFormat = format;
+      a.href = `/api/pages/${enc(page)}/blocks/${enc(block)}/table?` + new URLSearchParams({ format, n: String(n) });
+      a.setAttribute('download', '');
+      a.title = TEXT.formatTitle(name, n);
+      a.textContent = name;
+      p.append(a);
+    });
+    return p;
+  }
+
+  /* ---- Import a table. One dialog, C22's .dialog; the file stays in the browser until the answer to the question. */
+  function dialog() {
+    let d = document.getElementById('udexchange-import');
+    if (!d) {
+      d = document.createElement('dialog');
+      d.id = 'udexchange-import';
+      d.className = 'dialog';
+      d.setAttribute('aria-labelledby', 'udexchange-import-title');
+      document.body.appendChild(d);
+    }
+    return d;
+  }
+
+  function importAsk(key, place) {
+    const d = dialog();
+    d.innerHTML = `<form data-import-form><header><h2 id="udexchange-import-title"></h2><p data-import-hint></p></header>
+      <section class="grid gap-3"><div class="field"><label class="label" for="udexchange-file"></label><input class="input" id="udexchange-file" type="file" name="file" required accept=".csv,.tsv,.xlsx,.xlsm,.ods,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12,application/vnd.oasis.opendocument.spreadsheet"></div>
+      <div class="field"><label class="label" for="udexchange-title"></label><input class="input" id="udexchange-title" name="title" maxlength="200"><p class="text-muted-foreground text-xs" data-import-titlehint></p></div>
+      <div data-import-said aria-live="polite"></div></section>
+      <footer><button class="btn" data-variant="outline" type="button" data-import-cancel></button><button class="btn" type="submit" data-import-go></button></footer></form>`;
+    d.querySelector('#udexchange-import-title').textContent = TEXT.importTitle;
+    d.querySelector('[data-import-hint]').textContent = TEXT.importHint;
+    d.querySelector('label[for="udexchange-file"]').textContent = TEXT.file;
+    d.querySelector('label[for="udexchange-title"]').textContent = TEXT.titleField;
+    d.querySelector('[data-import-titlehint]').textContent = TEXT.titleHint;
+    d.querySelector('[data-import-cancel]').textContent = TEXT.cancel;
+    d.querySelector('[data-import-go]').textContent = TEXT.importIt;
+    const form = d.querySelector('form');
+    const said = d.querySelector('[data-import-said]');
+    const close = () => { form.reset(); said.replaceChildren(); if (d.open) d.close(); };
+    d.querySelector('[data-import-cancel]').addEventListener('click', close);
+    d.addEventListener('cancel', close, { once: true });
+
+    async function send(answer) {
+      const body = new FormData();
+      body.append('file', form.elements.file.files[0]);
+      body.append('title', form.elements.title.value.trim());
+      if (answer) body.append(answer, '1');
+      said.replaceChildren(quiet(TEXT.importing));
+      form.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      let r, a;
+      try {
+        r = await fetch(`/api/objects/${enc(place)}/import-table`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body });
+        a = await r.json().catch(() => ({}));
+      } catch (e) {
+        r = { ok: false, status: 0 };
+        a = {};
+      }
+      form.querySelectorAll('button').forEach(b => { b.disabled = false; });
+      if (r.ok) {
+        close();
+        say(TEXT.made(a.n || ''));
+        if (typeof window.openMade === 'function') window.openMade(key, a);
+        return;
+      }
+      if (r.status === 422 && Array.isArray(a.plain) && a.plain.length && !answer) {
+        question(a.plain);
+        return;
+      }
+      said.replaceChildren(failure(a.error || TEXT.failed));
+    }
+
+    /* The question of the editor, once for the file: the cells by their place, never their values. */
+    function question(hits) {
+      const box = document.createElement('div');
+      box.className = 'alert';
+      box.setAttribute('role', 'alert');
+      box.dataset.importAsk = '';
+      const sec = document.createElement('section');
+      sec.append(text('p', 'text-sm', TEXT.asked));
+      const list = document.createElement('ul');
+      list.className = 'text-sm';
+      hits.slice(0, 20).forEach(h => list.append(text('li', '', TEXT.cell(h))));
+      if (hits.length > 20) list.append(text('li', 'text-muted-foreground', `… ${hits.length - 20}`));
+      sec.append(list, text('p', 'text-muted-foreground text-xs', TEXT.keepHint));
+      const row = document.createElement('div');
+      row.className = 'flex flex-wrap gap-1.5';
+      [['keep', TEXT.keep], ['plain', TEXT.notPassword]].forEach(([answer, label]) => {
+        const b = text('button', 'btn', label);
+        b.type = 'button';
+        b.dataset.variant = 'outline';
+        b.dataset.size = 'sm';
+        b.dataset.importAnswer = answer;
+        b.addEventListener('click', () => send(answer));
+        row.append(b);
+      });
+      sec.append(row);
+      box.append(sec);
+      said.replaceChildren(box);
+    }
+
+    form.addEventListener('submit', e => { e.preventDefault(); send(''); });
+    if (!d.open) d.showModal();
+    form.elements.file.focus();
+  }
+
+  function text(tag, cls, value) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    n.textContent = value;
+    return n;
+  }
+  const quiet = value => text('p', 'text-muted-foreground text-sm', value);
+  function failure(value) {
+    const a = document.createElement('div');
+    a.className = 'alert';
+    a.dataset.variant = 'destructive';
+    a.setAttribute('role', 'alert');
+    a.dataset.importError = '';
+    a.append(text('section', '', value));
+    return a;
+  }
+
+  window.UDExchange = { blockHtml, importAsk, TEXT };
+})();

@@ -260,6 +260,20 @@ func (db *DB) addBlockTx(ctx context.Context, tx pgx.Tx, pageID, viewer, body, a
 // a retry makes no second one. The blocks are checked first, as WriteBlocks checks them; the IDs they bring are not
 // taken, every block gets a new one. The viewer must be allowed to create in the parent.
 func (db *DB) CreatePageWithBlocks(ctx context.Context, owner account.User, title, parent, kind string, blocks []Block) (Object, Written, error) {
+	return db.CreatePageWithSecrets(ctx, owner, title, parent, kind, blocks, nil)
+}
+
+// NewSecret is a password made together with its page (ADR-7, ADR-37): its ID, whose reference the text already holds,
+// and the seal of its value. The value itself never reaches the database.
+type NewSecret struct {
+	ID   string
+	Seal Seal
+}
+
+// CreatePageWithSecrets is CreatePageWithBlocks with passwords of the new page in the same transaction, so its text
+// never holds a password as text, not even in its first version: the import of a table keeps cells that look like
+// passwords as passwords (ADR-37). The owner of the page makes them, and the log takes each down.
+func (db *DB) CreatePageWithSecrets(ctx context.Context, owner account.User, title, parent, kind string, blocks []Block, secrets []NewSecret) (Object, Written, error) {
 	blocks = normalizeBlocks(blocks)
 	for _, b := range blocks {
 		if err := checkBody(b.Body); err != nil {
@@ -289,6 +303,21 @@ func (db *DB) CreatePageWithBlocks(ctx context.Context, owner account.User, titl
 		var err error
 		if made, err = insertObject(ctx, tx, Object{Kind: KindPage, Title: title, Owner: owner.ID, Parent: parent, PageKind: kind}); err != nil {
 			return err
+		}
+		for _, s := range secrets {
+			if _, err := tx.Exec(ctx, "INSERT INTO page_secrets (id, page, created_by) VALUES ($1, $2, $3)", s.ID, made.ID, owner.ID); err != nil {
+				return err
+			}
+			sealed, err := s.Seal(SecretSealName(s.ID, 1))
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, "INSERT INTO page_secret_versions (secret, number, sealed, author) VALUES ($1, 1, $2, $3)", s.ID, sealed, owner.ID); err != nil {
+				return err
+			}
+			if err := logIn(ctx, tx, owner.ID, LogSecretMade, made.ID, "secret "+s.ID); err != nil {
+				return err
+			}
 		}
 		for _, b := range blocks {
 			id, err := db.addBlockTx(ctx, tx, made.ID, owner.ID, b.Body, b.Align)

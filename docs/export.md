@@ -149,14 +149,26 @@ backup/
 
 Data exchange, one table or page at a time (ADR-37, T-14). An export carries values only: no person, group, role or
 right, no comment, no hidden sheet, row or column, no formula; it holds what its reader may read, made by the same code
-that shows the table. The workspace offers these in a later step; the API has them now.
+that shows the table.
+
+In the workspace:
+
+- **Below each table of a page** stand its downloads: **CSV**, **XLSX** and **ODS**. A table of an embedded part or block
+  belongs to another page and has none here; automatic tables (fields, network plans) have none either.
+- **A spreadsheet file** in its table view downloads the marked range, or the sheet, as **CSV**, **XLSX** or **ODS**.
+- **Import a table…** in the menu of a collection, folder or page (right click) asks for a file and a title and makes the
+  new page below. Cells that look like passwords are named by sheet, row and column, never by value, and the dialog asks
+  as the editor does: **Keep it as a password** makes each value a password of the new page, **It is not a password**
+  takes them as text. Nothing is imported before the answer.
+- **Save as PDF** in the menu of a page, only where the Office module prints; without it the entry is not there and the
+  browser prints.
 
 | Call | What it does |
 |---|---|
 | `GET /api/pages/{id}/blocks/{block}/table?format=&n=` | a table of a block as `csv` (the default), `xlsx` or `ods`: a data table ([data-pages.md](data-pages.md)) with the rows its reader may read, at most 50,000; or the `n`-th Markdown table of the block (from 0), its cells as text |
 | `GET /api/files/{id}/sheets/export?sheet=&range=&format=` | a range of a sheet of a spreadsheet file ([tables.md](tables.md)), the visible cells only, number formats kept in XLSX |
 | `GET /api/pages/{id}/pdf` | the page as PDF, as its reader sees it, made by the Office module (Gotenberg's Chromium); 404 without the module, then the browser prints |
-| `POST /api/objects/{id}/import-table` | a CSV, TSV, XLSX, XLSM or ODS file (form field `file`, at most 20 MiB; `title`, `plain`) becomes a new page under the collection, folder or page |
+| `POST /api/objects/{id}/import-table` | a CSV, TSV, XLSX, XLSM or ODS file (form field `file`, at most 20 MiB; `title`, `keep`, `plain`) becomes a new page under the collection, folder or page |
 
 - **A password** of a page (ADR-7) never leaves: a cell that holds one is written as `(password)`, and the PDF shows the
   same badge as the page, never the value. An embedded part shows as the text its reader may read of it, or the words
@@ -175,8 +187,11 @@ that shows the table. The workspace offers these in a later step; the API has th
   reference or HTML. The page inherits the rights of its place; nothing of the file sets a right. A sheet whose table does
   not fit a block (100,000 characters) is refused: keep the file and show it as a data table. A cell that looks like a
   password typed as text (T-49), by itself or under its head as `head: value`, stops the import with its sheet, row and
-  column (422, never the value) until the form says `plain=1`. The import takes only a file of the request, never one of
-  the store: a page could be read by more people than the file.
+  column (422, never the value) until the form says `keep=1` or `plain=1`. `keep=1` makes each such value a password of
+  the new page (ADR-7) in the same transaction as the page, so no version of its text ever holds it; the rest of the cell
+  stays text, and without the secret key of the instance it answers 503 and imports nothing. `plain=1` takes the values
+  as text. The import takes only a file of the request, never one of the store: a page could be read by more people than
+  the file.
 
 ## A Git Markdown wiki
 

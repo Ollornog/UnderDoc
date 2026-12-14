@@ -100,6 +100,15 @@ func TestSpreadsheetInTheWorkspace(t *testing.T) {
 	if !b.waitFor(embed + ` === 'Embed B2:C3'`) {
 		t.Fatalf("the range by the keyboard: %s", b.eval(embed))
 	}
+	// The marked range downloads as CSV, XLSX and ODS (ADR-37); the workbook holds the range only.
+	downloads := `[...document.querySelectorAll('article.typeset [data-sheet-download]')].map(a => a.textContent + ' ' + new URL(a.href).searchParams.get('format') + ' ' + new URL(a.href).searchParams.get('range')).join('; ')`
+	if got := b.eval(downloads); got != "Download XLSX xlsx B2:C3; Download ODS ods B2:C3" {
+		t.Errorf("the downloads of the range: %s", got)
+	}
+	b.eval(`window.fetched = null; fetch(document.querySelector('article.typeset [data-sheet-download="xlsx"]').href).then(async r => { window.fetched = r.status + ' ' + r.headers.get('Content-Type') + ' ' + (await r.arrayBuffer()).byteLength; }); 'asked'`)
+	if !b.waitFor(`window.fetched !== null`) || !strings.HasPrefix(b.eval(`window.fetched`), "200 application/vnd.openxmlformats-officedocument.spreadsheetml.sheet ") {
+		t.Errorf("the workbook of the range: %s", b.eval(`window.fetched`))
+	}
 	b.clickOn(`article.typeset [data-sheet-act="embed"]`, 1)
 	said := `document.querySelector('article.typeset [data-sheet-say]')?.textContent ?? ''`
 	if !b.waitFor(`(` + said + `).includes('::embed{ref=')`) {

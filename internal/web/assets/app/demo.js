@@ -346,7 +346,7 @@ Object.assign(I,{trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 1
 const CTXI={copen:'eye',cpin:'pin',collhead:'x',open:'eye',addmenu2:'plus',newcoll:'grid',n2line:'hr',n2space:'gap',linefirst:'hr',lineafter:'hr',lineend:'hr',spacefirst:'gap',spaceafter:'gap',spaceend:'gap',
   cgear:'gear',opengear:'gear',decodel:'trash',opentab:'layout',opencol:'split',addchild:'plus',copylink:'link',sec:'eye',secclose:'x',secup:'up',secdown:'down',none:'pencil',view:'eye',
   selopen:'layout',selpin:'pin',selclear:'x',dupl:'copy',sortaz:'sort',sortza:'sort',close:'x',closeothers:'x',closeright:'x',closeleft:'x',closeall:'x',keep:'pin',dup:'copy',copypath:'link',
-  newwin:'split',move:'split',closewin:'x',aid:'ai',split:'split',delobj:'trash',trash:'trash',export:'down',problems:'info'};
+  newwin:'split',move:'split',closewin:'x',aid:'ai',split:'split',delobj:'trash',trash:'trash',export:'down',importtable:'excel',pdf:'down',problems:'info'};
 const mi=act=>icon(CTXI[act]||'more');
 /* A right click opens the menu of what is under it, everywhere: tab, collection, list entry, section, view. */
 /* Duplicate, where one may add next to it, and sort the children of anything that holds two or more. */
@@ -381,6 +381,14 @@ async function loadUses(id){
 }
 /* Export as files: a zip of the collection as normal files, what the viewer sees (docs/export.md). */
 function exportItem(id){return D[id]&&D[id].db?`<button type="button" role="menuitem" data-act="export" data-id="${id}">${mi('export')}Export as files</button>`:'';}
+/* Data exchange (ADR-37, exchange.js): a foreign table becomes a page below, where one may create; a page saves as PDF
+   only when the server prints (the Office module), otherwise the browser prints. */
+function exchangeItems(id){
+  const d=D[id];if(!d||!d.db||!window.UDExchange)return '';
+  const may=accOf(id)==='edit';
+  return `<button type="button" role="menuitem" data-act="importtable" data-id="${id}"${may?'':` disabled title="${ACC[accOf(id)]}"`}>${mi('importtable')}Import a table…</button>`+
+    (S.pdf&&d.t==='page'?`<button type="button" role="menuitem" data-act="pdf" data-id="${id}">${mi('pdf')}Save as PDF</button>`:'');
+}
 function dupSort(id){
   const cont=contOf(id),may=cont?canPlace(cont):(D[id].db?S.canCreate:!D[id].real),kids=D[id].kids.filter(x=>!isDeco(x)).length,sorts=kids>1&&(D[id].db?accOf(id)==='edit':!D[id].real);
   return `<hr role="separator"><button type="button" role="menuitem" data-act="dupl" data-id="${id}"${may?'':' disabled'}>${mi('dupl')}Duplicate</button>`+(sorts?`<button type="button" role="menuitem" data-act="sortaz" data-id="${id}">${mi('sortaz')}Sort its children A to Z</button><button type="button" role="menuitem" data-act="sortza" data-id="${id}">${mi('sortza')}Sort its children Z to A</button>`:'');
@@ -388,11 +396,11 @@ function dupSort(id){
 function ctxHtml(){
   const c=S.ctx;if(!c)return '';
   const B=(act,label,id=c.id,extra='')=>`<button type="button" role="menuitem" data-act="${act}" data-id="${id}" ${extra}>${mi(act)}${label}</button>`;let items='',title='';
-  if(c.kind==='coll'){title=D[c.id].n;items=B('copen','Open, close what is not kept open')+B('cpin',S.pin[c.id]?'Stop keeping it open':'Keep it open',c.id,'title="Also a double click"')+(S.open[c.id]?B('collhead','Close'):'')+B('open','Open its overview')+'<hr role="separator">'+B('addmenu2','New in it')+B('newcoll','New collection inside it')+(c.n3?divItems('first',c.id):'<hr role="separator">'+B('n2line','Line below it')+B('n2space','Space below it'))+showItem(c.id)+dupSort(c.id)+exportItem(c.id)+kindItem(c.id)+'<hr role="separator">'+B('cgear','Settings and name')+delItem(c.id);}
+  if(c.kind==='coll'){title=D[c.id].n;items=B('copen','Open, close what is not kept open')+B('cpin',S.pin[c.id]?'Stop keeping it open':'Keep it open',c.id,'title="Also a double click"')+(S.open[c.id]?B('collhead','Close'):'')+B('open','Open its overview')+'<hr role="separator">'+B('addmenu2','New in it')+B('newcoll','New collection inside it')+(c.n3?divItems('first',c.id):'<hr role="separator">'+B('n2line','Line below it')+B('n2space','Space below it'))+showItem(c.id)+dupSort(c.id)+exportItem(c.id)+exchangeItems(c.id)+kindItem(c.id)+'<hr role="separator">'+B('cgear','Settings and name')+delItem(c.id);}
   if(c.kind==='deco'){title=D[c.id].n;items=B('decodel','Remove');}
   if(c.kind==='win'){const w=S.wins[0],older=olderOf(w);title='Window';items=tabMenuHtml(0,w.a)+(older.length?'<hr role="separator">'+older.map(x=>`<button type="button" role="menuitem" data-act="open" data-id="${x}">${icon(TYPE[D[x].t][0])}${D[x].n}</button>`).join(''):'')+(S.mods.ai?'<hr role="separator">'+B('aid','AI assistant','',off('tool','aid')):'');}
   if(c.kind==='sel'&&S.sel){const z=S.sel.z;title=S.sel.ids.length+' selected';items=(z==='n3'?B('selopen','Open as tabs'):z==='n2'?B('selopen','Open them in nav3')+B('selpin','Keep them open'):'')+'<hr role="separator">'+B('selclear','Clear the selection');}
-  if(c.kind==='row'){const d=D[c.id];title=d.n;items=B('open','Open')+B('opentab','Open as a tab of its own')+(S.wins.length<4?B('opencol','Open in a new column',c.id,off('tool','opencol')):'')+'<hr role="separator">'+(COLL[c.id]?B('addchild','New page below it',c.id,madeHere(c.id)?'disabled title="'+madeHere(c.id)+'"':accOf(c.id)==='edit'?'':'disabled title="'+ACC[accOf(c.id)]+'"'):'')+divItems('after',c.id)+B('copylink','Copy link')+showItem(c.id)+dupSort(c.id)+kindItem(c.id)+B('opengear','Settings and metadata')+delItem(c.id);}
+  if(c.kind==='row'){const d=D[c.id];title=d.n;items=B('open','Open')+B('opentab','Open as a tab of its own')+(S.wins.length<4?B('opencol','Open in a new column',c.id,off('tool','opencol')):'')+'<hr role="separator">'+(COLL[c.id]?B('addchild','New page below it',c.id,madeHere(c.id)?'disabled title="'+madeHere(c.id)+'"':accOf(c.id)==='edit'?'':'disabled title="'+ACC[accOf(c.id)]+'"'):'')+divItems('after',c.id)+B('copylink','Copy link')+showItem(c.id)+dupSort(c.id)+exchangeItems(c.id)+kindItem(c.id)+B('opengear','Settings and metadata')+delItem(c.id);}
   if(c.kind==='row'&&isDeco(c.id)){title=D[c.id].n;items=B('decodel','Remove',c.id,canPlace(contOf(c.id))?'':'disabled title="'+placeWhy(contOf(c.id))+'"');}
   if(c.kind==='sec'){title=c.label;items=B('sec','Open')+(S.so[S.view]&&S.so[S.view][c.id]?B('secclose','Close'):'')+(c.sort?B('secup','Move up')+B('secdown','Move down'):'')+'<hr role="separator">'+B('none','Rename','','disabled title="Comes with editing"');}
   if(c.kind==='free'){title='New';items=c.acts.map(x=>{if(x[0]==='-')return '<hr role="separator">';const [act,id]=x[0].split(':');return B(act,x[1],id||'');}).join('');}
@@ -1235,6 +1243,8 @@ document.addEventListener('click',e=>{
     case 'winmenu':{if(hadCtx==='win')break;const z=S.scale/100,r=b.getBoundingClientRect();S.ctx={kind:'win',x:Math.round(r.left/z),y:Math.round(r.bottom/z)+2};break;}
     case 'dupl':copyTo([a.id],contOf(a.id)||'',a.id);break;
     case 'export':location.href='/api/objects/'+encodeURIComponent(a.id)+'/export';break;
+    case 'importtable':if(D[a.id]&&D[a.id].db&&window.UDExchange)UDExchange.importAsk(a.id,D[a.id].sid);break;
+    case 'pdf':if(D[a.id]&&D[a.id].db)location.href='/api/pages/'+encodeURIComponent(D[a.id].sid)+'/pdf';break;
     case 'tokind':convertKind(a.id,a.k);break;
     case 'show':if(!aliasOf(a.id))C.push(asAlias(a.id));break;
     case 'unshow':{const k=C.findIndex(c=>c.alias&&c.id===a.id);if(k>=0)C.splice(k,1);delete S.pin[a.id];delete S.open[a.id];break;}
@@ -1835,7 +1845,7 @@ function blocksHtml(d,w,i){
   const key=Object.keys(D).find(k=>D[k]===d);
   if(d.t==='notes'&&!(editing(w)&&d.canEdit))return notesHtml(d,w,i);
   /* Each block is C22's wrapper in the typeset flow: div[data-block] with its handle, then what the block renders. */
-  if(!(editing(w)&&d.canEdit))return d.blocks.length?d.blocks.map(b=>`<div id="w${i}${b.id}" data-block="${b.id}"${d.db&&d.sid?` data-page="${esc(d.sid)}"`:''}${b.align?` class="text-${b.align}"`:''}${b.parts&&b.parts.length?` data-parts="${esc(JSON.stringify(b.parts))}"`:''}>${handleHtml(d,w,i,b)}${b.html}${window.UDKinds?UDKinds.blockHint(d,b,key):''}</div>`).join('')+(window.UDKinds?UDKinds.removedHtml(d,key):''):`<p class="text-muted-foreground">Empty.${d.canEdit?' Click Reading to write.':''}</p>${window.UDKinds?UDKinds.removedHtml(d,key):''}`;
+  if(!(editing(w)&&d.canEdit))return d.blocks.length?d.blocks.map(b=>`<div id="w${i}${b.id}" data-block="${b.id}"${d.db&&d.sid?` data-page="${esc(d.sid)}"`:''}${b.align?` class="text-${b.align}"`:''}${b.parts&&b.parts.length?` data-parts="${esc(JSON.stringify(b.parts))}"`:''}>${handleHtml(d,w,i,b)}${d.db&&d.sid&&window.UDExchange?UDExchange.blockHtml(d.sid,b):b.html}${window.UDKinds?UDKinds.blockHint(d,b,key):''}</div>`).join('')+(window.UDKinds?UDKinds.removedHtml(d,key):''):`<p class="text-muted-foreground">Empty.${d.canEdit?' Click Reading to write.':''}</p>${window.UDKinds?UDKinds.removedHtml(d,key):''}`;
   return edHtml(d,i,key);
 }
 
@@ -2098,6 +2108,12 @@ async function loadVersions(id){
 }
 const gearOpen=id=>S.wins.some(w=>w.tabs.some(t=>t.d===id&&t.gear));
 /* A new page lands in the collection, folder or page it was made in, and opens in the editor, ready to write. */
+/* A page made elsewhere below parent (the import of a table, exchange.js): into the tree, and opened. */
+function openMade(parent,node){
+  if(!D[parent]||!node||!node.id)return;
+  node.t='page';node.owner=S.user.name;node.mine=true;const id=addNode(node);D[id].canEdit=true;D[id].canComment=true;
+  D[parent].kids.push(id);S.tog[parent]=true;rebuildPlaces();openDoc(id);S.just=id;render();
+}
 async function createPage(parent,title,template){
   try{const r=await fetch('/api/pages',{...same,method:'POST',body:JSON.stringify({title,parent:D[parent].sid,template:template||''})});if(!r.ok)throw new Error(String(r.status));
     const node=await r.json();node.t='page';node.owner=S.user.name;node.mine=true;const id=addNode(node);D[id].canEdit=true;D[id].canComment=true;
@@ -2666,7 +2682,7 @@ async function boot(){
   /* /dev/ui shows only the made-up content of the mockup: every component in use, nothing from the server. */
   if(!document.getElementById('root').hasAttribute('data-demo'))try{const r=await fetch('/api/state',{credentials:'same-origin',headers:{Accept:'application/json'}});if(r.ok)st=await r.json();}catch(e){}
   if(st){
-    S.user=st.user;S.modules=st.modules||[];S.real=true;if(window.UDRights)UDRights.setup(render,S.user);S.timeOn=S.modules.some(m=>m.id==='time'&&m.on&&!m.hidden);if(S.timeOn)timePseudos();S.canCreate=st.canCreate;S.canSpaces=!!st.canSpaces;S.files=!!st.files;loadTemplates();if(st.canCreate)loadResources();
+    S.user=st.user;S.modules=st.modules||[];S.real=true;if(window.UDRights)UDRights.setup(render,S.user);S.timeOn=S.modules.some(m=>m.id==='time'&&m.on&&!m.hidden);if(S.timeOn)timePseudos();S.canCreate=st.canCreate;S.canSpaces=!!st.canSpaces;S.files=!!st.files;S.pdf=!!st.pdf;loadTemplates();if(st.canCreate)loadResources();
     const tops=st.collections.map(addNode);
     tops.slice().reverse().forEach(id=>{C.unshift(asTop({id,i:D[id].i}));S.fav[id]=true;});
     if(!st.user.admin){PROFADM.length=0;}

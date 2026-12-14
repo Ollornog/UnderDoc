@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/Ollornog/UnderDoc/internal/db"
+	"github.com/Ollornog/UnderDoc/internal/markdown"
 	"github.com/Ollornog/gridport"
 )
 
@@ -321,5 +322,53 @@ func TestAPageSavesAsPDF(t *testing.T) {
 	s.site = newSite(t, Options{DB: s.db, Store: s.store, Office: &fakeOffice{}}, sample)
 	if got := s.get("/api/pages/" + plan.ID + "/pdf").Code; got != http.StatusNotFound {
 		t.Errorf("an Office module without HTML = %d", got)
+	}
+}
+
+// TestAnImportKeepsPasswordsAsPasswords (ADR-37, ADR-7): with keep=1 each value that looks like a password typed as
+// text becomes a password of the new page in the same step, as the editor's Keep it as a password does: the page holds
+// only its reference, the rest of the cell stays text, the value reveals as it was and is in no answer and no log.
+// Without a vault nothing is imported.
+func TestAnImportKeepsPasswordsAsPasswords(t *testing.T) {
+	s, logged, _ := withVault(t, testKey(t))
+	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
+	under, own := testValue(t), testValue(t)
+	csv := []byte("Router,Password,Note\nr1," + under + ",password: " + own + "\nr2,,no secret here\n")
+	got := s.importTable(team.ID, "routers.csv", csv, map[string]string{"keep": "1"}, nil)
+	if got.Code != http.StatusCreated {
+		t.Fatalf("import with keep = %d %s", got.Code, got.Body.String())
+	}
+	page := decode[apiNode](t, got).ID
+	doc := s.get("/api/doc/" + page).Body.String()
+	md := decode[apiDocument](t, s.get("/api/doc/"+page)).Blocks[0].Markdown
+	refs := markdown.SecretRef.FindAllStringSubmatch(md, -1)
+	if len(refs) != 2 || !strings.Contains(md, "password\\: ::secret{id=") || !strings.Contains(md, "no secret here") {
+		t.Fatalf("the table holds %d references: %s", len(refs), md)
+	}
+	for i, want := range []string{under, own} {
+		if code, value := s.reveal(refs[i][1], "show", sameSite); code != http.StatusOK || value != want {
+			t.Errorf("password %d reveals %d", i, code)
+		}
+	}
+	for _, value := range []string{under, own} {
+		if strings.Contains(doc, value) || strings.Contains(got.Body.String(), value) || strings.Contains(logged.String(), value) {
+			t.Errorf("a kept password shows as text in the page, the answer or the log")
+		}
+	}
+	// Keeping passwords opens no way past the right to create: Bob cannot import into Anna's own collection.
+	own2 := decode[apiNode](t, s.send(http.MethodPost, "/api/collections", `{"title":"Anna's"}`, sameSite))
+	if got := s.importTable(own2.ID, "routers.csv", csv, map[string]string{"keep": "1"}, plain); got.Code != http.StatusNotFound {
+		t.Errorf("Bob keeps passwords in Anna's collection = %d", got.Code)
+	}
+	// Without a vault no password can be kept: nothing is imported.
+	plainSite := withDatabase(t)
+	other := decode[apiNode](t, plainSite.send(http.MethodPost, "/api/collections", `{"title":"Team"}`, sameSite))
+	if got := plainSite.importTable(other.ID, "routers.csv", csv, map[string]string{"keep": "1"}, nil); got.Code != http.StatusServiceUnavailable {
+		t.Errorf("keep without a vault = %d %s", got.Code, got.Body.String())
+	}
+	for _, c := range decode[apiState](t, plainSite.get("/api/state")).Collections {
+		if c.ID == other.ID && len(c.Kids) != 0 {
+			t.Errorf("keep without a vault made a page: %+v", c.Kids)
+		}
 	}
 }

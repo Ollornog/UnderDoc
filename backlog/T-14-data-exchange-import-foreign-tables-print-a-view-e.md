@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Data exchange: import foreign tables, print a view, export tables'
-status: offen
+status: erledigt
 sprint: S5
 points: 8
 id: T-14

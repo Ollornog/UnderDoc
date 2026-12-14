@@ -5,7 +5,7 @@
 
    The view: the visible sheets as C22's tabs, the sheet as C22's grid (.table[data-variant=grid][data-sticky=sheet]), whose
    head of column letters and column of row numbers stay while it scrolls, rows in pages of 500, a range marked with the mouse (drag, Shift+click) or the keyboard (arrows, Shift+arrows),
-   and for the marked range, a sheet, a name or an Excel table: Embed (its line goes to the clipboard) and Download CSV.
+   and for the marked range, a sheet, a name or an Excel table: Embed (its line goes to the clipboard) and Download CSV, XLSX or ODS.
    Below, the tables of the file that pages use, with what became of each in the current version. */
 (function () {
   'use strict';
@@ -27,6 +27,8 @@
   const cellName = (r, c) => colName(c) + r;
   const say = text => { if (window.udToast) window.udToast(text); else { const n = document.querySelector('[data-sheet-say]'); if (n) n.textContent = text; } };
   const api = id => '/api/files/' + encodeURIComponent(id);
+  // A range of a sheet (or the sheet) as a workbook of its visible cells: GET /api/files/{id}/sheets/export (ADR-37).
+  const exportURL = (v, sel, format) => api(v.id) + '/sheets/export?' + new URLSearchParams(Object.assign({ sheet: v.sheet, format }, sel ? { range: sel } : {}));
 
   /* A view of one file: its sheets, the shown sheet and page, the marked range, and its DOM. */
   function view(id) {
@@ -115,13 +117,25 @@
     box.checked = !!v.head;
     head.append(box, document.createTextNode('First row is the head'));
     bar.append(head);
+    // The downloads of the range (or the sheet) in a row of their own: their words never change while a range is
+    // marked, so the grid below does not move under the mouse. XLSX and ODS keep the number formats (ADR-37).
+    const files = el('div', 'flex flex-wrap items-center gap-1.5');
+    files.dataset.sheetDownloads = '1';
     const csv = el('a', 'btn', 'Download CSV');
     csv.dataset.variant = 'outline';
     csv.dataset.size = 'xs';
     csv.href = api(v.id) + '/sheets/csv?' + new URLSearchParams(Object.assign({ sheet: v.sheet }, sel ? { range: sel } : {}));
     csv.dataset.sheetCsv = '1';
-    bar.append(csv);
-    panel.append(bar, gridTable(v, g));
+    files.append(csv);
+    ['xlsx', 'ods'].forEach(format => {
+      const a = el('a', 'btn', 'Download ' + format.toUpperCase());
+      a.dataset.variant = 'outline';
+      a.dataset.size = 'xs';
+      a.dataset.sheetDownload = format;
+      a.href = exportURL(v, sel, format);
+      files.append(a);
+    });
+    panel.append(bar, files, gridTable(v, g));
     const said = quiet('');
     said.dataset.sheetSay = '1';
     said.setAttribute('aria-live', 'polite');
@@ -273,6 +287,7 @@
     if (embed) embed.textContent = sel ? 'Embed ' + sel : 'Embed this sheet';
     const csv = v.root.querySelector('[data-sheet-csv]');
     if (csv) csv.href = api(v.id) + '/sheets/csv?' + new URLSearchParams(Object.assign({ sheet: v.sheet }, sel ? { range: sel } : {}));
+    v.root.querySelectorAll('[data-sheet-download]').forEach(a => { a.href = exportURL(v, sel, a.dataset.sheetDownload); });
   }
 
   async function choose(v, body, value) {

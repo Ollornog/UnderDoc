@@ -22,9 +22,11 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/datapage"
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/files"
+	"github.com/Ollornog/UnderDoc/internal/id"
 	"github.com/Ollornog/UnderDoc/internal/markdown"
 	typed "github.com/Ollornog/UnderDoc/internal/plain"
 	"github.com/Ollornog/UnderDoc/internal/route"
+	"github.com/Ollornog/UnderDoc/internal/vault"
 	"github.com/Ollornog/gridport"
 )
 
@@ -392,22 +394,37 @@ func (h *handler) apiImportTable(w http.ResponseWriter, r *http.Request) {
 	if title == "" {
 		title = strings.TrimSuffix(path.Base(head.Filename), path.Ext(head.Filename))
 	}
-	blocks, hits, problem := importBlocks(wb, gridport.LangOf(r.Header.Get("Accept-Language")))
+	// keep=1 keeps each value that looks like a password as a password of the new page (ADR-7), as the editor's Keep it
+	// as a password does; plain=1 takes them as text. The value is sealed at once and is in no version of the text.
+	var secrets []db.NewSecret
+	// A value found is one word of at most 200 characters (internal/plain), far below the limit of a password.
+	var keep func(string) string
+	if r.FormValue("keep") == "1" {
+		if !h.vaultReady(w) {
+			return
+		}
+		keep = func(value string) string {
+			secretID := id.New()
+			secrets = append(secrets, db.NewSecret{ID: secretID, Seal: h.sealer(r, vault.Secret(value))})
+			return SecretRef(secretID)
+		}
+	}
+	blocks, hits, problem := importBlocks(wb, gridport.LangOf(r.Header.Get("Accept-Language")), keep)
 	if problem != "" {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": problem})
 		return
 	}
-	if len(hits) > 0 && r.FormValue("plain") != "1" {
+	if len(hits) > 0 && keep == nil && r.FormValue("plain") != "1" {
 		var at []string
 		for _, h := range hits {
 			at = append(at, fmt.Sprintf("sheet %q, row %d, column %s", h.Sheet, h.Row, gridport.ColName(h.Col)))
 		}
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "this looks like a password typed as text (" + strings.Join(at, "; ") +
-			"): nothing was imported. Import it as it is only if none of them is a password (plain=1), and keep the passwords as passwords of the page.",
+			"): nothing was imported. Keep them as passwords of the page (keep=1), or import them as text only if none of them is a password (plain=1).",
 			"plain": hits})
 		return
 	}
-	made, _, err := h.options.DB.CreatePageWithBlocks(r.Context(), user, title, r.PathValue("id"), "", blocks)
+	made, _, err := h.options.DB.CreatePageWithSecrets(r.Context(), user, title, r.PathValue("id"), "", blocks, secrets)
 	if h.failed(w, err, "import") {
 		return
 	}
@@ -423,40 +440,39 @@ type importHit struct {
 	Col   int    `json:"col"`
 }
 
-// passwordCells finds the cells of a grid that look like passwords typed as text, by the rule of the editor
-// (internal/plain): the text of a cell itself, and the cell under its head as "head: value", so a column named
-// Password counts as the line "Password: …" would.
-func passwordCells(sheetName string, g gridport.Grid) []importHit {
-	if len(g.Rows) == 0 {
+// cellValues finds the passwords typed as text in a cell, by the rule of the editor (internal/plain), as spans of its
+// text with its white space folded: in the text of the cell itself, or else in the cell under its head as "head: value",
+// so a column named Password counts as the line "Password: …" would. A value only partly in the cell does not count.
+func cellValues(text, head string) []typed.Value {
+	whole := func(vs []typed.Value) []typed.Value {
+		return slices.DeleteFunc(vs, func(v typed.Value) bool { return v.Partial })
+	}
+	if own := whole(typed.Find(text)); len(own) > 0 {
+		return own
+	}
+	if head == "" {
 		return nil
 	}
-	head := map[int]string{}
-	for _, c := range g.Rows[0].Cells {
-		head[c.Col] = strings.Join(strings.Fields(c.Text), " ")
-	}
-	var hits []importHit
-	for i, row := range g.Rows {
-		for _, c := range row.Cells {
-			text := strings.Join(strings.Fields(c.Text), " ")
-			lines := []string{text}
-			if i > 0 && head[c.Col] != "" {
-				lines = append(lines, head[c.Col]+": "+text)
-			}
-			for _, line := range lines {
-				if slices.ContainsFunc(typed.Find(line), func(v typed.Value) bool { return !v.Partial }) {
-					hits = append(hits, importHit{Sheet: sheetName, Row: row.N, Col: c.Col})
-					break
-				}
-			}
+	shift := len([]rune(head)) + 2
+	var out []typed.Value
+	for _, v := range whole(typed.Find(head + ": " + text)) {
+		if v.From < shift {
+			continue
 		}
+		v.From, v.To = v.From-shift, v.To-shift
+		out = append(out, v)
 	}
-	return hits
+	return out
 }
+
+// fold is the text of a cell as a page holds it: its white space, line breaks too, as single spaces.
+func fold(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // importBlocks are the blocks of a page made of the visible sheets of a workbook: with more than one sheet, a heading of
 // its name before each table. A table that does not fit a block, or a workbook of no visible cell, is refused with words.
-// It names the cells that look like passwords typed as text.
-func importBlocks(wb *gridport.Workbook, l gridport.Lang) ([]db.Block, []importHit, string) {
+// It names the cells that look like passwords typed as text; with keep, each such value goes into the table as the
+// reference keep gives for it (a password of the new page), never as text.
+func importBlocks(wb *gridport.Workbook, l gridport.Lang, keep func(value string) string) ([]db.Block, []importHit, string) {
 	var blocks []db.Block
 	var hits []importHit
 	visible := wb.Visible()
@@ -473,12 +489,41 @@ func importBlocks(wb *gridport.Workbook, l gridport.Lang) ([]db.Block, []importH
 		if grid.More > 0 || grid.MoreCols > 0 {
 			return nil, nil, fmt.Sprintf("the sheet %q is too large for a page; keep the file and show it as a data table", name)
 		}
-		table := mdTable(grid)
+		head := map[int]string{}
+		if len(grid.Rows) > 0 {
+			for _, c := range grid.Rows[0].Cells {
+				head[c.Col] = fold(c.Text)
+			}
+		}
+		table := mdTable(grid, func(row, col int, text string) string {
+			text = fold(text)
+			above := ""
+			if row > 0 {
+				above = head[col]
+			}
+			values := cellValues(text, above)
+			if len(values) == 0 {
+				return mdEscape(text)
+			}
+			hits = append(hits, importHit{Sheet: name, Row: grid.Rows[row].N, Col: col})
+			if keep == nil {
+				return mdEscape(text)
+			}
+			runes := []rune(text)
+			var b strings.Builder
+			at := 0
+			for _, v := range values {
+				b.WriteString(escapeMarks(string(runes[at:v.From])))
+				b.WriteString(keep(string(runes[v.From:v.To])))
+				at = v.To
+			}
+			b.WriteString(escapeMarks(string(runes[at:])))
+			return b.String()
+		})
 		if len([]rune(table)) > db.MaxBlock {
 			return nil, nil, fmt.Sprintf("the sheet %q is too large for a page (more than %d characters as a table); keep the file and show it as a data table", name, db.MaxBlock)
 		}
 		blocks = append(blocks, db.Block{Body: table})
-		hits = append(hits, passwordCells(name, grid)...)
 	}
 	if len(blocks) == 0 {
 		return nil, nil, "the file holds no visible cell to import"
@@ -486,8 +531,9 @@ func importBlocks(wb *gridport.Workbook, l gridport.Lang) ([]db.Block, []importH
 	return blocks, hits, ""
 }
 
-// mdTable writes a grid as a Markdown table, its first row the head; a merged cell stands in its first cell.
-func mdTable(g gridport.Grid) string {
+// mdTable writes a grid as a Markdown table, its first row the head; a merged cell stands in its first cell. cell gives
+// the Markdown of a cell by its row in the grid, its column and its text.
+func mdTable(g gridport.Grid, cell func(row, col int, text string) string) string {
 	var b strings.Builder
 	at := make(map[int]int, len(g.Cols))
 	for i, c := range g.Cols {
@@ -503,7 +549,7 @@ func mdTable(g gridport.Grid) string {
 	for i, row := range g.Rows {
 		cells := make([]string, len(g.Cols))
 		for _, c := range row.Cells {
-			cells[at[c.Col]] = mdEscape(c.Text)
+			cells[at[c.Col]] = cell(i, c.Col, c.Text)
 		}
 		line(cells)
 		if i == 0 {
@@ -519,9 +565,12 @@ func mdTable(g gridport.Grid) string {
 
 // mdEscape keeps a text of a cell as text in Markdown: every mark of inline Markdown escaped, a line break as a space,
 // so nothing in a file becomes a link, an embedding, a password reference or HTML.
-func mdEscape(s string) string {
+func mdEscape(s string) string { return escapeMarks(fold(s)) }
+
+// escapeMarks escapes every mark of inline Markdown of a text and leaves its spaces as they are.
+func escapeMarks(s string) string {
 	var b strings.Builder
-	for _, r := range strings.Join(strings.Fields(s), " ") {
+	for _, r := range s {
 		if strings.ContainsRune("\\`*_[]{}()<>#+!|~&:=", r) {
 			b.WriteByte('\\')
 		}
