@@ -5,7 +5,7 @@ status: erledigt
 sprint: S1
 id: T-54
 milestone: M-30
-points: 2
+points: 5
 created: '2026-12-14'
 ---
 # T-54 — Measure how long moves wait while a large space is deleted
