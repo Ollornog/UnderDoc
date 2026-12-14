@@ -88,8 +88,9 @@ if [[ $FAST -eq 1 ]]; then
     scripts/_go_check.sh --fast
 else
     scripts/_go_check.sh
-    step "Browser test"
-    go test -count=1 -tags browser ./internal/browsertest/ || fail "browser test"
+    # In parts with a limit each (scripts/browser-test.sh): the whole package came close to the 10 minutes of go test.
+    step "Browser test (scripts/browser-test.sh, in parts)"
+    scripts/browser-test.sh || fail "browser test"
     # The services of deploy/compose.yml and a real gate (TinySesam) against the clients of UnderDoc, as the CI runs them
     # (T-55): a contract error of the gate's client showed only in the CI before (B-8). The CI runs the same script as
     # its own step Services (ci.yml), so it runs here outside the CI only.
