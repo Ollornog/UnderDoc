@@ -194,7 +194,9 @@ func readSinceModel(t *testing.T, seed uint64, steps int) {
 			case 0, 1:
 				kind, who = ToGroup, pick(groups)
 			case 2:
-				kind, who = ToTenant, ""
+				// No choice kept on an entry of the tenant: whoever reads through it later begins from a moment, as the
+				// setting of the tenant (off) says, which the model knows (the choice: TestTheChoiceOnATenantEntry...).
+				kind, who, c, gave = ToTenant, "", ctx, false
 			case 3:
 				kind, who, v = ToAgents, "", pick([]string{Deny, Inherit})
 			}

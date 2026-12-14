@@ -31,17 +31,80 @@ import (
 
 type historyKey struct{}
 
+// historyChoice is what a request says of the history: who says it, and whether it gives it along.
+type historyChoice struct {
+	who  string
+	give bool
+}
+
 // WithHistory marks the changes of a request as the wish of the account to give the history along to the new readers:
 // old versions stay visible to whoever may read them from now on, as far as the account sees them all. The default is
-// no.
+// no. An empty account takes a wish of the context away.
 func WithHistory(ctx context.Context, accountID string) context.Context {
-	return context.WithValue(ctx, historyKey{}, accountID)
+	return WithHistoryChoice(ctx, accountID, true)
+}
+
+// WithHistoryChoice marks the changes of a request with the choice the account made about the history (T-67): given
+// along or not. A choice made, also no, is kept on an entry and a link for whoever reads through it later; without one
+// the setting of the tenant holds for them.
+func WithHistoryChoice(ctx context.Context, accountID string, give bool) context.Context {
+	return context.WithValue(ctx, historyKey{}, historyChoice{accountID, give})
 }
 
 // historyOf returns the account that wishes to give the history along, empty for none.
 func historyOf(ctx context.Context) string {
-	v, _ := ctx.Value(historyKey{}).(string)
-	return v
+	if c, _ := ctx.Value(historyKey{}).(historyChoice); c.give {
+		return c.who
+	}
+	return ""
+}
+
+// storedHistory returns the choice a change of the request keeps on an entry or a link of an object for whoever reads
+// through it later (T-67), and whether it keeps one at all: the whole history only from who manages the object (an
+// administrator who does not keeps none, and the setting of the tenant holds), no from anyone who says no.
+func storedHistory(ctx context.Context, q pgx.Tx, objectID string) (*bool, bool, error) {
+	c, _ := ctx.Value(historyKey{}).(historyChoice)
+	if c.who == "" {
+		return nil, false, nil
+	}
+	if !c.give {
+		no := false
+		return &no, true, nil
+	}
+	var manages bool
+	if err := q.QueryRow(ctx, "SELECT object_may($1, $2, 'manage')", objectID, c.who).Scan(&manages); err != nil {
+		return nil, false, err
+	}
+	if !manages {
+		return nil, true, nil
+	}
+	return &manages, true, nil
+}
+
+// laterReader resolves, for an account that begins to read through an entry of the tenant or a link without anyone
+// asked at that moment, whether it gets the history (T-67, decided by the maintainer): the choice kept on the entry or
+// the link, a link's only while its maker still manages the object, else the setting of the tenant. Resolved now and
+// written, so a later change of either gives nothing back. A value of NULL from the change itself stays.
+func laterReader(ctx context.Context, tx pgx.Tx, value func(d readerDecision) (*time.Time, error)) func(d readerDecision) (*time.Time, error) {
+	return func(d readerDecision) (*time.Time, error) {
+		v, err := value(d)
+		if err != nil || v == nil || (d.kind != ToTenant && d.kind != "link") {
+			return v, err
+		}
+		var give bool
+		if err := tx.QueryRow(ctx, `SELECT coalesce(CASE $2
+				WHEN 'tenant' THEN (SELECT g.history FROM grants g
+					WHERE g.object = $1 AND g.kind = 'tenant' AND g.action = 'read' AND g.value = 'allow')
+				ELSE (SELECT l.history FROM share_links l
+					WHERE l.id = $3 AND (object_decide(l.object, l.created_by, 'manage', false, false)).allowed) END,
+				(SELECT s.later_readers FROM history_settings s), false)`, d.level, d.kind, d.who).Scan(&give); err != nil {
+			return nil, err
+		}
+		if give {
+			return nil, nil
+		}
+		return v, nil
+	}
 }
 
 // Horizon returns from when on the viewer sees the versions of an object: the moment it began to read it, by the
@@ -359,8 +422,8 @@ func readersChange(ctx context.Context, tx pgx.Tx, roots []string, whole bool, v
 // readerDecision is how object_decide decided reading for one account on one object: allowed, and at which level by
 // what kind of holder (person, group, tenant, link).
 type readerDecision struct {
-	allowed     bool
-	level, kind string
+	allowed          bool
+	level, kind, who string
 }
 
 // readerChange runs change, a change of one account that may let it read more (a group joined or left, groups of the
@@ -392,14 +455,14 @@ func readerChange(ctx context.Context, tx pgx.Tx, account string, roots []string
 	}
 	decide := func() ([]readerDecision, error) {
 		out := make([]readerDecision, len(ids))
-		rows, err := tx.Query(ctx, `SELECT x.n, d.allowed, coalesce(d.object, ''), coalesce(d.kind, '')
+		rows, err := tx.Query(ctx, `SELECT x.n, d.allowed, coalesce(d.object, ''), coalesce(d.kind, ''), coalesce(d.who, '')
 			FROM unnest($2::text[]) WITH ORDINALITY AS x(id, n), LATERAL object_decide(x.id, $1, 'read', false, true) d`, account, ids)
 		if err != nil {
 			return nil, err
 		}
 		var n int
 		var d readerDecision
-		_, err = pgx.ForEachRow(rows, []any{&n, &d.allowed, &d.level, &d.kind}, func() error {
+		_, err = pgx.ForEachRow(rows, []any{&n, &d.allowed, &d.level, &d.kind, &d.who}, func() error {
 			out[n-1] = d
 			return nil
 		})
@@ -450,6 +513,7 @@ func readerChange(ctx context.Context, tx pgx.Tx, account string, roots []string
 		return err
 	}
 	values := make([]*time.Time, len(ids))
+	value = laterReader(ctx, tx, value)
 	for i, d := range after {
 		if d.allowed && !before[i].allowed {
 			if values[i], err = value(d); err != nil {

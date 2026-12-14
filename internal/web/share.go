@@ -182,7 +182,7 @@ func (h *handler) apiCreateLink(w http.ResponseWriter, r *http.Request) {
 		Expires  string   `json:"expires"`
 		Password string   `json:"password"`
 		Released []string `json:"released"`
-		History  bool     `json:"history"`
+		History  *bool    `json:"history"`
 	}
 	user, ok := h.change(w, r, 16<<10, &in)
 	if !ok {
@@ -220,7 +220,7 @@ func (h *handler) apiCreateLink(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	made, token, err := h.options.DB.CreateLink(withHistory(r, in.History), o.ID, h.actor(r), link)
+	made, token, err := h.options.DB.CreateLink(withHistoryChoice(r, in.History), o.ID, h.actor(r), link)
 	if h.linkFailed(w, err) {
 		return
 	}

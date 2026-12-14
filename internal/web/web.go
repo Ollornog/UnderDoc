@@ -374,6 +374,8 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	// What lies alive below something in the trash, and its repair (T-52).
 	mux.HandleFunc("GET /admin/trash", h.adminTrash)
 	mux.HandleFunc("POST /admin/trash", h.repairTrash)
+	mux.HandleFunc("GET /admin/history", h.adminHistory)
+	mux.HandleFunc("POST /admin/history", h.saveHistory)
 	mux.HandleFunc("POST /admin/modules", h.saveModules)
 	mux.HandleFunc("GET /account/modules", h.myModules)
 	mux.HandleFunc("POST /account/modules", h.saveMyModules)

@@ -141,6 +141,17 @@ func (db *DB) CreateLink(ctx context.Context, objectID string, actor Actor, in N
 			nonNil(in.Released)); err != nil {
 			return err
 		}
+		// The choice of its maker for whoever takes it (T-67): the whole history only from who manages the object, and
+		// only while they still do when it is taken (laterReader).
+		stored, choose, err := storedHistory(ctx, tx, objectID)
+		if err != nil {
+			return err
+		}
+		if choose {
+			if _, err := tx.Exec(ctx, "UPDATE share_links SET history = $2 WHERE id = $1", linkID, stored); err != nil {
+				return err
+			}
+		}
 		// A link that shows the object widens who reads it (T-40): an agent restoring something into it compares it
 		// with the moment of the deletion. One to upload shows nothing. Accounts begin to read it when they take the
 		// link (UseLink, T-67); whoever reads it through a link without an account reads no versions.

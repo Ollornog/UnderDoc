@@ -360,8 +360,18 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   versions along, where you manage them* on `PUT /api/groups/<id>/members/<account>` and `/groups/<group>`); the default
   is no. The wish counts only from the owner or a manager of the level that makes the reader, the one that sees all of it
   (`"history": true` in the rights of the object, T-51); from anyone else, an administrator who does not manage it
-  included, it is ignored. A sign-in, an unlock, a group back from the archive, a link taken and an invitation give no
-  history: nobody was asked. A sign-in takes the lock of the rights only where it is free and settles all the same: it
+  included, it is ignored. A group back from the archive, a sign-in that names a group and an invitation give no history:
+  nobody was asked. **Later readers through an entry for the whole tenant or a link** (a new account, an account
+  unlocked, a service account turned into a person, a link taken) get the history as the tenant sets it (decided by the
+  maintainer, 2026-12-14): a choice kept on the entry or the link by whoever gave it holds instead, where there is one.
+  The rights dialog keeps the choice where it is made (`"history": true` or `false` on `PUT /api/objects/<id>/grants`
+  and `POST /api/objects/<id>/links`; without it nothing is kept); only the owner or a manager of the object keeps yes,
+  and on a link it holds only while its maker still manages the object when the link is taken. Both are resolved when
+  the account begins to read and written into `read_since`: changing the setting or the choice later gives nothing back
+  to whoever reads already and takes nothing away. **The setting of the tenant is a deliberate exception:** an
+  administrator decides there for objects they may not manage, against the rule that only who sees the whole history
+  gives it along. It is set at `/admin/history` (linked from the page of the modules), off by default; every change goes
+  into the log with who made it and what it was before (action `history for later readers`). A sign-in takes the lock of the rights only where it is free and settles all the same: it
   never waits for a change of rights and never fails as busy; what can slip through is an entry given at the very
   moment of a sign-in that brings new groups, which neither of the two sees. A sign-in that changes nothing writes
   nothing; one that loses a deadlock to a deletion, a move or a change of rights is made again, up to three times
@@ -535,6 +545,8 @@ GET    /api/objects/<id>/rights              owner, own entries, inherited entri
 PUT    /api/objects/<id>/grants              {"kind": "person|group|tenant", "who": "<id>", "role": "read|comment|edit|members|manage|"}
 PUT    /api/objects/<id>/grants              {"kind": "person|group|tenant|agents", "who": "<id>",
                                               "actions": {"read": "allow", "write": "deny"}, "subgroups": true}
+                                             both: "history": true|false gives the history along now and keeps the choice
+                                             for whoever reads through the entry later (T-67); left out, nothing is kept
 PUT    /api/objects/<id>/inherit             {"inherit": false}   break; true restores
 PUT    /api/objects/<id>/owner               {"to": "<account id>"}   owner or administrator, in a browser session
 PUT    /api/objects/<id>/archive             {"archived": true|false}   a space: owner or administrator, session (above)
@@ -592,7 +604,8 @@ and lends nobody a role. The log names `/s/…` without the token. A link to com
 
 ```text
 GET    /api/objects/<id>/shareables          the pages a page embeds, to release one by one
-POST   /api/objects/<id>/links               {"mode", "expires": "2026-12-31", "password", "released": ["<id>"]}  → the link with its address
+POST   /api/objects/<id>/links               {"mode", "expires": "2026-12-31", "password", "released": ["<id>"], "history": true|false}
+                                             → the link with its address; "history" is kept for whoever takes it (T-67)
 GET    /api/links[?object=<id>]              the links the viewer may see
 POST   /api/links/<id>/renew                 {"released": [...]}   freeze the page again
 DELETE /api/links/<id>                       revoke

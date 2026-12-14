@@ -170,6 +170,16 @@ func withHistory(r *http.Request, on bool) context.Context {
 	return r.Context()
 }
 
+// withHistoryChoice is withHistory for a change that keeps the choice for whoever reads through it later (T-67): an
+// entry or a link. "history": true gives the history along, false keeps that it is not given, none leaves it to the
+// setting of the tenant.
+func withHistoryChoice(r *http.Request, give *bool) context.Context {
+	if user, ok := account.From(r.Context()); ok && give != nil {
+		return db.WithHistoryChoice(r.Context(), user.ID, *give)
+	}
+	return r.Context()
+}
+
 // apiSetGrant sets what one holder is granted on an object: a preset ("role", empty takes every entry back), or the
 // entries per action ("actions", each allow or deny, the others inherit) with "subgroups" for a group (ADR-36).
 func (h *handler) apiSetGrant(w http.ResponseWriter, r *http.Request) {
@@ -179,12 +189,12 @@ func (h *handler) apiSetGrant(w http.ResponseWriter, r *http.Request) {
 		Role      string            `json:"role"`
 		Actions   map[string]string `json:"actions"`
 		Subgroups *bool             `json:"subgroups"`
-		History   bool              `json:"history"`
+		History   *bool             `json:"history"`
 	}
 	if _, ok := h.change(w, r, 2<<10, &in); !ok {
 		return
 	}
-	ctx := withHistory(r, in.History)
+	ctx := withHistoryChoice(r, in.History)
 	var err error
 	detail := strings.TrimSpace(in.Kind + " " + in.Who)
 	if in.Actions != nil {
