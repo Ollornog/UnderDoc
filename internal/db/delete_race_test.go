@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // A deletion against what comes in below at the same moment (a follow-up of B-12). A deletion read what lay below the
@@ -198,6 +199,17 @@ func TestADeletionAndAMoveInsideItGoOneAfterTheOther(t *testing.T) {
 func TestADeletionWaitsAtAPlaceBeforeWhatIsInIt(t *testing.T) {
 	db, ctx := setup(t)
 	_, a, p := deletionTree(t, db)
+	// IDs are drawn at random. The file needs an ID below P's, which is hard to find for a P at the very start of the
+	// alphabet: a P in its upper half is drawn first, and then a file below it is found in a few tries.
+	for i := 0; p.ID <= "h"; i++ {
+		if i == 200 {
+			t.Fatal("no ID above \"h\" in 200 folders")
+		}
+		var err error
+		if p, err = db.CreateFolder(ctx, anna, "P", a.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var f Object
 	for i := 0; f.ID == "" || f.ID > p.ID; i++ {
 		if i == 100 {
@@ -234,29 +246,52 @@ func TestADeletionWaitsAtAPlaceBeforeWhatIsInIt(t *testing.T) {
 // the database refuses it.
 func TestADeadlockOfADeletionIsTryAgain(t *testing.T) {
 	db, ctx := setup(t)
-	_, a, p := deletionTree(t, db)
-	f, err := db.CreatePage(ctx, anna, "F", p.ID)
-	if err != nil {
-		t.Fatal(err)
+	// The database refuses whichever of the two finds the deadlock: the deletion when it has waited for F less than a
+	// second (deadlock_timeout) when the change asks for A. On a slow machine the change finds it first and is refused
+	// itself: then the deletion has gone through, and the scene is set up again in a tree of its own.
+	var deleted error
+	var p Object
+	for round := 0; ; round++ {
+		if round == 5 {
+			t.Fatal("the deletion was never the one refused")
+		}
+		var a Object
+		_, a, p = deletionTree(t, db)
+		f, err := db.CreatePage(ctx, anna, "F", p.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		held := begin(t, db)
+		if _, err := held.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR NO KEY UPDATE", f.ID); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- db.Delete(asPerson(anna), a.ID, anna.ID) }()
+		settled(t, db, done)
+		_, lockErr := held.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR NO KEY UPDATE", a.ID)
+		deleted = <-done
+		if lockErr != nil {
+			var pgErr *pgconn.PgError
+			if !errors.As(lockErr, &pgErr) || pgErr.Code != "40P01" {
+				t.Fatalf("the change, locking A: %v", lockErr)
+			}
+			// The change was the one refused and the deletion went through: another tree, and again.
+			if deleted != nil {
+				t.Fatalf("a deletion beside a refused change = %v", deleted)
+			}
+			_ = held.Rollback(ctx)
+			continue
+		}
+		if err := held.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if alive := aliveBelow(t, db, p.ID); len(alive) != 1 {
+			t.Errorf("alive below P: %v, F stays", alive)
+		}
+		break
 	}
-	held := begin(t, db)
-	if _, err := held.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR NO KEY UPDATE", f.ID); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() { done <- db.Delete(asPerson(anna), a.ID, anna.ID) }()
-	settled(t, db, done)
-	if _, err := held.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR NO KEY UPDATE", a.ID); err != nil {
-		t.Fatalf("the change, locking A: %v", err)
-	}
-	if err := <-done; !errors.Is(err, ErrTryAgain) {
-		t.Errorf("a deletion in a deadlock = %v", err)
-	}
-	if err := held.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if alive := aliveBelow(t, db, p.ID); len(alive) != 1 {
-		t.Errorf("alive below P: %v, F stays", alive)
+	if !errors.Is(deleted, ErrTryAgain) {
+		t.Errorf("a deletion in a deadlock = %v", deleted)
 	}
 }
 
