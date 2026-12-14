@@ -3,11 +3,14 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -54,7 +57,7 @@ func (t *mcpTools) listFiles(_ context.Context, _ *mcp.CallToolRequest, in listF
 			return t.failure(err, "list the attachments"), nil, nil
 		}
 		for _, a := range list {
-			rows = append(rows, fmt.Sprintf("%s · %s · %s · %s", oneLine(a.Name, 80), a.ContentType, size(a.Size), db.AttachmentPath(o.ID, a.ID)))
+			rows = append(rows, fmt.Sprintf("%s · %s · %s · %s", oneLine(a.Name, 80), a.ContentType, size(a.Size), attachmentURI(o.ID, a.ID)))
 		}
 		return text(listText(fmt.Sprintf("Attachments of %q", o.Title), rows)), nil, nil
 	}
@@ -99,15 +102,34 @@ func size(n int64) string {
 }
 
 type readFilePageIn struct {
-	File string `json:"file" jsonschema:"the file, with #page=<n> for a page other than the first"`
+	File string `json:"file" jsonschema:"the file, or an attachment of a page (underdoc:<page>#a3), with #page=<n> for a page other than the first"`
+}
+
+// attachmentRef is the address of an attachment of a page (T-37): underdoc:<page>#a3, or the path a page shows it at
+// (/api/pages/<page>/attachments/a3), each with #page=<n> for a page of its text.
+var attachmentRef = regexp.MustCompile(`^(?:` + uriScheme + `([0-9a-hjkmnp-tv-z]{10})#|/api/pages/([0-9a-hjkmnp-tv-z]{10})/attachments/)(a[1-9][0-9]{0,8})(?:#page=([1-9][0-9]{0,5}))?$`)
+
+// readHint is what an agent does after an upload: the text comes when it is read, and a long one is read through.
+func readHint(address string) string {
+	return "read_file_page " + address + " once its text is read (a scan may take a while); to know what it covers, read the " +
+		"contents and pages from its start, middle and end, not only the first, and name the topics it covers in a summary."
+}
+
+// attachmentURI is the address of an attachment of a page as the tools name it.
+func attachmentURI(pageID, attachmentID string) string {
+	return uriScheme + pageID + "#" + attachmentID
 }
 
 // readFilePage answers the text of one page of a file: of a PDF the page as it is, of any other file its text as one
 // page. The best text there is comes first: what the content says itself before what was recognised in pixels.
 func (t *mcpTools) readFilePage(_ context.Context, _ *mcp.CallToolRequest, in readFilePageIn) (*mcp.CallToolResult, any, error) {
+	if m := attachmentRef.FindStringSubmatch(strings.TrimSpace(in.File)); m != nil {
+		n, _ := strconv.Atoi(m[4])
+		return t.readAttachmentPage(cmp.Or(m[1], m[2]), m[3], max(n, 1)), nil, nil
+	}
 	ref, err := parseRef(in.File)
 	if err != nil || ref.Folder != "" || ref.Address.Block != "" {
-		return refusal("file: underdoc:<id> or underdoc:<id>#page=<n>."), nil, nil
+		return refusal("file: underdoc:<id>, underdoc:<id>#page=<n>, or an attachment underdoc:<page>#a3."), nil, nil
 	}
 	n := max(ref.FilePage, 1)
 	ctx, database, user := t.ctx(), t.h.options.DB, t.user()
@@ -130,12 +152,44 @@ func (t *mcpTools) readFilePage(_ context.Context, _ *mcp.CallToolRequest, in re
 	t.h.noteOpen(t.r, f.Object)
 	// What an agent reads of a file counts for its next write like a page (B-7).
 	t.noteRead(f.ID)
+	return text(t.filePageText(uri(db.Address{Object: f.ID}), f.Title, pages, n, texts[0].Source)), nil, nil
+}
+
+// readAttachmentPage answers the text of one page of an attachment of a page (T-37), as readFilePage does for a file:
+// the search finds text in attachments, so a tool reads it. It counts as reading the page.
+func (t *mcpTools) readAttachmentPage(pageID, attachmentID string, n int) *mcp.CallToolResult {
+	ctx, database, user := t.ctx(), t.h.options.DB, t.user()
+	a, texts, err := database.AttachmentTexts(ctx, pageID, attachmentID, user.ID)
+	if err != nil {
+		return t.failure(err, "read the attachment")
+	}
+	if len(texts) == 0 || strings.TrimSpace(texts[0].Text) == "" {
+		return refusal(fmt.Sprintf("%q has no text yet (%s): it may be a scan or of a type whose text is not read.", a.Name, a.ContentType))
+	}
+	pages := files.Pages(texts[0].Text)
+	if n > len(pages) {
+		return refusal(fmt.Sprintf("%q has %d pages of text.", a.Name, len(pages)))
+	}
+	if o, err := database.Object(ctx, pageID, user.ID); err == nil {
+		t.h.noteOpen(t.r, o)
+	}
+	t.noteRead(pageID)
+	return text(t.filePageText(attachmentURI(pageID, attachmentID), a.Name, pages, n, texts[0].Source))
+}
+
+// filePageText is the answer of a page of the text of a file or an attachment, inside the border (B-7). Reading the
+// first page of a long text, the agent learns to read on through it (T-37).
+func (t *mcpTools) filePageText(address, title string, pages []string, n int, source string) string {
 	body := strings.TrimSpace(pages[n-1])
 	if body == "" {
 		body = "(no text on this page)"
 	}
-	return text(clip(fmt.Sprintf("file: %s · %s · page %d of %d · text from %s\n%s", uri(db.Address{Object: f.ID}), oneLine(f.Title, 120),
-		n, len(pages), texts[0].Source, t.wrap("file text", body)))), nil, nil
+	answer := fmt.Sprintf("file: %s · %s · page %d of %d · text from %s\n%s", address, oneLine(title, 120), n, len(pages), source, t.wrap("file text", body))
+	if n == 1 && len(pages) > 2 {
+		answer += fmt.Sprintf("To know what it covers, read the contents and pages from its start, middle and end (such as #page=%d and #page=%d), not only the first.\n",
+			(len(pages)+1)/2, len(pages))
+	}
+	return clip(answer)
 }
 
 // uploadLinkPath is where a one-time upload link takes its file: below /s/, which the gate leaves open as it does for
@@ -262,10 +316,14 @@ func (h *handler) uploadThroughOneTimeLink(w http.ResponseWriter, r *http.Reques
 		h.filesFailed(w, err, "upload link")
 		return
 	}
+	// The answer tells the agent how to read what it sent (T-37): its text page by page, not only the first.
 	if done.Page != "" {
-		writeJSON(w, http.StatusCreated, map[string]string{"page": done.Page, "attachment": done.Attachment,
-			"url": db.AttachmentPath(done.Page, done.Attachment), "type": contentType})
+		address := attachmentURI(done.Page, done.Attachment)
+		writeJSON(w, http.StatusCreated, map[string]string{"page": done.Page, "attachment": done.Attachment, "address": address,
+			"url": db.AttachmentPath(done.Page, done.Attachment), "type": contentType, "next": readHint(address)})
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"file": uri(db.Address{Object: done.File.ID}), "name": done.File.Title, "version": done.Version, "type": contentType})
+	address := uri(db.Address{Object: done.File.ID})
+	writeJSON(w, http.StatusCreated, map[string]any{"file": address, "name": done.File.Title, "version": done.Version, "type": contentType,
+		"next": readHint(address)})
 }

@@ -140,7 +140,8 @@ func TestMCPSearchTotalAfterTheCheck(t *testing.T) {
 		}
 	}
 	got, failed := call(t, mcpSession(t, s.http, bobsAgent), "search", map[string]any{"query": "Kartenzahlung"})
-	if failed || !strings.HasSuffix(got, "20 of 100 or more found.") {
+	// The total, then where the next hits begin (T-37).
+	if failed || !strings.Contains(got, "\n20 of 100 or more found. More with offset 20.") {
 		t.Errorf("the total after the check: %s", got[max(0, len(got)-80):])
 	}
 	for _, page := range pages[:3] {

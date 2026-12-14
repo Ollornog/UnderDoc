@@ -69,7 +69,8 @@ const mcpInstructions = `UnderDoc is a wiki of pages and files. You act for the 
 	`or read passwords; a space set to "no agents" is closed to you.
 
 Start with the tool context: it gives the tree, the person and the rules page of this instance. Read the rules page ` +
-	`before you write; it is the one source of the conventions, and the check at every write enforces it.
+	`before you write; it is the one source of the conventions, and the check at every write enforces it. Never guess ` +
+	`the basic terms or abbreviations of this instance: the rules page and the pages it names are their one source.
 
 Addresses: underdoc:<id> is an object, underdoc:<id>#b3 a block or the section a heading block opens, underdoc:<id>#b3.t2 ` +
 	`a part, underdoc:<id>#page=2 a page of a PDF. Embed with ::embed{ref="<id>#b3"} or :embed{ref="<id>#b3.t2"}.
@@ -136,6 +137,13 @@ func (h *handler) mcpHandler() http.Handler {
 	}))
 }
 
+// The input schemas of the tools that take lists, made once so the cache of the SDK keeps them (T-37).
+var (
+	readSchema   = inputSchema[readIn]()
+	searchSchema = inputSchema[searchIn]()
+	frontSchema  = inputSchema[frontIn]()
+)
+
 // mcpServer makes the server of one request with the tools that apply to it: those of a module only while the module
 // is on (ADR-25).
 func (h *handler) mcpServer(r *http.Request, cache *mcp.SchemaCache) *mcp.Server {
@@ -146,33 +154,35 @@ func (h *handler) mcpServer(r *http.Request, cache *mcp.SchemaCache) *mcp.Server
 	mcp.AddTool(server, &mcp.Tool{Name: "context", Annotations: readOnly,
 		Description: "Start here. The topic tree to a depth with the address of each entry, the rules page of this instance, " +
 			"who you act for with what an agent may do, and open hints."}, t.context)
-	mcp.AddTool(server, &mcp.Tool{Name: "read", Annotations: readOnly,
+	mcp.AddTool(server, &mcp.Tool{Name: "read", Annotations: readOnly, InputSchema: readSchema,
 		Description: "Read one or several pages (up to 5) as Markdown with front matter, block markers and the version to " +
 			"write against, or one section or block (underdoc:<id>#b3). Also a page of the folder source."}, t.read)
 	mcp.AddTool(server, &mcp.Tool{Name: "used_in", Annotations: readOnly,
 		Description: "Where a page, block, section or part is embedded: the pages that would change with it."}, t.usedIn)
-	mcp.AddTool(server, &mcp.Tool{Name: "search", Annotations: readOnly,
+	mcp.AddTool(server, &mcp.Tool{Name: "search", Annotations: readOnly, InputSchema: searchSchema,
 		Description: "One search over pages and the text of files and PDFs, ranked together: one line per hit with its " +
-			"address and section, a short excerpt, at most 20 hits and the total at the end. Error codes are found exactly."}, t.search)
+			"address and section, a short excerpt, at most 20 hits and the total at the end, then what the filters could narrow it by. " +
+			"Error codes are found exactly. Filters: kind, author, changed_days, tags, types, in; offset for the next 20."}, t.search)
 	mcp.AddTool(server, &mcp.Tool{Name: "write",
 		Description: "Write a page, or the section a block opens (underdoc:<id>#b3), as Markdown with the block markers you read, " +
 			"against the version you read (base). Blocks without a marker are new, blocks left out are deleted. dry_run " +
 			"answers the check and the diff without saving. Every answer has the check: errors block, warnings come with a fix."}, t.write)
 	mcp.AddTool(server, &mcp.Tool{Name: "replace",
 		Description: "Replace one passage of a page, which must stand there once, against the version you read; dry_run as in write."}, t.replace)
-	mcp.AddTool(server, &mcp.Tool{Name: "set_front_matter",
+	mcp.AddTool(server, &mcp.Tool{Name: "set_front_matter", InputSchema: frontSchema,
 		Description: "Set the title, the tags or the kind of a page."}, t.setFrontMatter)
 	mcp.AddTool(server, &mcp.Tool{Name: "create_page",
 		Description: "Make a page in a collection, folder or page, with its kind and, if given, its text; answers its address and the check."}, t.createPage)
 	mcp.AddTool(server, &mcp.Tool{Name: "move",
-		Description: "Move an object into a collection, folder or page, or a block into another page. Addresses stay or redirect, so links and embeddings follow."}, t.move)
+		Description: "Move an object into a collection, folder or page, or a block (#b3) or a whole section (#b3.section) into another page, to split a large page. Addresses stay or redirect, so links and embeddings follow."}, t.move)
 	mcp.AddTool(server, &mcp.Tool{Name: "trash",
 		Description: "Move an object with everything below it to the trash, where a person can restore it. Nothing is deleted for good by an agent."}, t.trash)
 	if t.h.options.Store != nil && t.h.moduleOn(r.Context(), module.Files) {
 		mcp.AddTool(server, &mcp.Tool{Name: "list_files", Annotations: readOnly,
 			Description: "List the files of the view Files: the roots without in, or what lies in a folder; the files attached to a page with its address. At most 20 rows and the total."}, t.listFiles)
 		mcp.AddTool(server, &mcp.Tool{Name: "read_file_page", Annotations: readOnly,
-			Description: "Read the text of a file page by page: underdoc:<id>#page=2 for a page of a PDF, underdoc:<id> for the first."}, t.readFilePage)
+			Description: "Read the text of a file page by page: underdoc:<id>#page=2 for a page of a PDF, underdoc:<id> for the first; " +
+				"an attachment of a page as underdoc:<page>#a3 (list_files names it)."}, t.readFilePage)
 		mcp.AddTool(server, &mcp.Tool{Name: "upload_link",
 			Description: "Get a one-time link to upload a file into a folder, as a new version of a file, or to a page: a program sends it there with PUT, once, within 15 minutes. Never put a file into a message."}, t.uploadLink)
 	}

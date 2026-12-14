@@ -935,51 +935,59 @@ func (db *DB) MoveBlockTo(ctx context.Context, pageID, blockID, viewer, toPage, 
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", toPage); err != nil {
 			return err
 		}
-		var b Block
-		if err := tx.QueryRow(ctx, "SELECT body, coalesce(align, '') FROM blocks WHERE page = $1 AND id = $2", pageID, blockID).Scan(&b.Body, &b.Align); err != nil {
-			return ErrNotFound
-		}
-		if after != "" {
-			var n int
-			if err := tx.QueryRow(ctx, "SELECT count(*) FROM blocks WHERE page = $1 AND id = $2", toPage, after).Scan(&n); err != nil || n == 0 {
-				return ErrNotFound
-			}
-		}
-		// The passwords of the block go with it, or the block stays (ADR-7).
-		if err := moveSecrets(ctx, tx, pageID, toPage, b.Body, viewer); err != nil {
-			return err
-		}
-		id, err = insertBlock(ctx, tx, toPage, after, b.Body, viewer, "moved from "+Address{Object: pageID, Block: blockID}.String())
-		if err != nil {
-			return err
-		}
-		if b.Align != "" {
-			if _, err := tx.Exec(ctx, "UPDATE blocks SET align = $3 WHERE page = $1 AND id = $2", toPage, id, b.Align); err != nil {
-				return err
-			}
-		}
-		moved := map[string]Address{
-			blockID:                 {Object: toPage, Block: id},
-			blockID + "." + Section: {Object: toPage, Block: id, Sub: Section},
-		}
-		for _, p := range markdown.Parts(b.Body) {
-			moved[blockID+"."+p.ID] = Address{Object: toPage, Block: id, Sub: p.ID}
-		}
-		near, err := neighbours(ctx, tx, pageID, blockID)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, "DELETE FROM blocks WHERE page = $1 AND id = $2", pageID, blockID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, "INSERT INTO block_versions (page, block, body, author, origin) VALUES ($1, $2, NULL, $3, $4)", pageID, blockID, viewer, "moved to "+moved[blockID].String()); err != nil {
-			return err
-		}
-		// What an agent takes out of human documentation stays visible there until a person checks it (ADR-33).
-		if err := noteChange(ctx, tx, pageID, blockID, near); err != nil {
-			return err
-		}
-		return redirectAll(ctx, tx, pageID, viewer, moved)
+		id, err = moveBlockTx(ctx, tx, pageID, blockID, viewer, toPage, after)
+		return err
 	})
 	return id, err
+}
+
+// moveBlockTx moves one block into another page inside the transaction of a change, after the block named by after or
+// first, and returns its new ID there: its passwords go with it (ADR-7), the old address redirects (ADR-22), and what an
+// agent takes out of human documentation stays visible (ADR-33). The caller checked the rights and locked both pages.
+func moveBlockTx(ctx context.Context, tx pgx.Tx, pageID, blockID, viewer, toPage, after string) (string, error) {
+	var b Block
+	if err := tx.QueryRow(ctx, "SELECT body, coalesce(align, '') FROM blocks WHERE page = $1 AND id = $2", pageID, blockID).Scan(&b.Body, &b.Align); err != nil {
+		return "", ErrNotFound
+	}
+	if after != "" {
+		var n int
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM blocks WHERE page = $1 AND id = $2", toPage, after).Scan(&n); err != nil || n == 0 {
+			return "", ErrNotFound
+		}
+	}
+	// The passwords of the block go with it, or the block stays (ADR-7).
+	if err := moveSecrets(ctx, tx, pageID, toPage, b.Body, viewer); err != nil {
+		return "", err
+	}
+	id, err := insertBlock(ctx, tx, toPage, after, b.Body, viewer, "moved from "+Address{Object: pageID, Block: blockID}.String())
+	if err != nil {
+		return "", err
+	}
+	if b.Align != "" {
+		if _, err := tx.Exec(ctx, "UPDATE blocks SET align = $3 WHERE page = $1 AND id = $2", toPage, id, b.Align); err != nil {
+			return "", err
+		}
+	}
+	moved := map[string]Address{
+		blockID:                 {Object: toPage, Block: id},
+		blockID + "." + Section: {Object: toPage, Block: id, Sub: Section},
+	}
+	for _, p := range markdown.Parts(b.Body) {
+		moved[blockID+"."+p.ID] = Address{Object: toPage, Block: id, Sub: p.ID}
+	}
+	near, err := neighbours(ctx, tx, pageID, blockID)
+	if err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM blocks WHERE page = $1 AND id = $2", pageID, blockID); err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(ctx, "INSERT INTO block_versions (page, block, body, author, origin) VALUES ($1, $2, NULL, $3, $4)", pageID, blockID, viewer, "moved to "+moved[blockID].String()); err != nil {
+		return "", err
+	}
+	// What an agent takes out of human documentation stays visible there until a person checks it (ADR-33).
+	if err := noteChange(ctx, tx, pageID, blockID, near); err != nil {
+		return "", err
+	}
+	return id, redirectAll(ctx, tx, pageID, viewer, moved)
 }
