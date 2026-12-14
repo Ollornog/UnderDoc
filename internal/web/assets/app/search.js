@@ -73,7 +73,7 @@ const udSearch=(()=>{
     /* A learned synonym shows only when it found something here; a related search only when it does (the server checks). */
     const also=(result.also||[]).length?hint(`Also searched for ${result.also.map(a=>`“${esc(a.q)}”`).join(', ')}${result.also.some(a=>!a.checked)?' (learned, not checked)':''}.`):'';
     const rel=(result.related||[]).length?`<div class="flex flex-wrap items-center gap-1" data-related><span class="text-muted-foreground text-xs">Others also searched</span>${result.related.map(x=>`<button type="button" class="btn" data-variant="outline" data-size="xs" data-sact="rel" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:'';
-    return `${said}${strat}${also}${rel}${colLabel(`${n} ${n===1?'hit':'hits'}${n===50?' (the first 50)':''}`)}${n?hitList(result.hits.map(h=>hitHtml(h,'go')).join('')):hint('Nothing found. Fewer words, or another filter, may help.')}`;
+    return `${said}${strat}${also}${rel}${colLabel(`${n} ${n===1?'hit':'hits'}${n===50?' (the first 50)':''}`)}${n?hitList(result.hits.map(h=>hitHtml(h,'go')).join('')):hint('Nothing found. Fewer words, or another filter, may help.')}${q&&window.UDSources&&UDSources.on()?`<section data-source-hits="${esc(q)}"></section>`:''}`;
   }
 
   /* The filters of the results page, as in Confluence: type, collection, author, the time of the last change, and tags

@@ -282,7 +282,7 @@ function rowHtml(id){
 const ADDTYPES=['page','folder','bookmark','search','table','todo','kanban','notes','excel','slides','video','images','view','db','ipnet','devices'];
 /* The first build: switched-off modules disappear, but what is not built yet stays in sight, greyed out. */
 const LATER={view:['files','resources','bookmarks','news','mail','todo','cal','time','vac','notes'],add:ADDTYPES.filter(k=>!['page','folder'].includes(k)),prof:['lang','notif','src','store'],tool:['split','opencol','newwin','aid','qn']};
-const later=(kind,id)=>S.first&&LATER[kind].includes(id);
+const later=(kind,id)=>S.first&&LATER[kind].includes(id)&&!(kind==='prof'&&id==='src'&&window.UDSources&&UDSources.on());
 /* Why a document cannot be edited, for the greyed pencil: nothing that is not built or not allowed simply goes missing. */
 /* Whether a tab shows its document for editing: what was chosen for this document, else the setting "open for editing". */
 /* Pages and folders are made in collections of the database only; elsewhere New says why, instead of making a page that
@@ -820,7 +820,7 @@ function settingsHtml(sec){
   if(sec==='notif') b=ptitle('Notifications')+hint('Mail for mentions and replies comes with M-16.');
   return panel(`${b}${hint('These belong to you. With the database your account keeps them; without, this browser does.')}`);
 }
-const ADMINTXT={users:['Users and groups','Who exists, who is in which group, who may administer. Comes with M-5.'],src:['Sources','Connections to databases and other systems. Comes with M-4.'],store:['Storage and backup','Where documents lie, the share, the export. Comes with M-2.'],signin:['Sign-in','How people sign in. The gate in front decides today.'],audit:['Audit log','Who did what. Comes with M-2 and M-5.']};
+const ADMINTXT={users:['Users and groups','Who exists, who is in which group, who may administer. Comes with M-5.'],src:['Sources','Connections to outside systems. Switch on the module Sources to set them up.'],store:['Storage and backup','Where documents lie, the share, the export. Comes with M-2.'],signin:['Sign-in','How people sign in. The gate in front decides today.'],audit:['Audit log','Who did what. Comes with M-2 and M-5.']};
 function adminHtml(sec){
   /* Users and groups are the tab Rights (rights.js), shown here too for the administration in the profile (ADR-16, ADR-29). */
   if(sec==='users'&&S.real&&window.UDRights) return UDRights.nav3('users',S.user)+UDRights.nav3('groups',S.user);
@@ -828,6 +828,8 @@ function adminHtml(sec){
   if(sec==='signin') return panel(`${ptitle('Sign-in')}${hint('Everyone signs in through the sign-in gate in front of UnderDoc. Who may come in, the ways in and the accounts are managed there; administrators hold the role of the app there.')}`);
   if(sec==='mods'&&!document.getElementById('root').hasAttribute('data-demo')) return panel(`${ptitle('Modules')}<div class="item-group" role="list">${(S.modules||[]).map(m=>pitem('article','',esc(m.name),esc(m.description),m.on?onOff(true):'<span class="badge" data-variant="outline">✗ Off</span>')).join('')}</div>${hint('Off means gone for everyone, and no data is touched.')}<div class="flex flex-wrap gap-1.5">${S.user.admin?plink('/admin/modules','Switch modules'):''}${plink('/account/modules','Hide modules for me')}</div>`);
   /* What a deletion at the same moment as making something below it left alive in the trash (T-52): a page of the server. */
+  /* Sources of outside systems (T-61): sources.js fills it, only while the module Sources is on. */
+  if(sec==='src'&&S.real&&window.UDSources&&UDSources.on()) return panel('<section data-sources-admin></section>');
   if(sec==='store'&&S.real&&S.user.admin) return panel(`${ptitle(ADMINTXT[sec][0])}${hint(ADMINTXT[sec][1])}<div class="flex flex-wrap gap-1.5">${plink('/admin/trash','Alive in the trash')}</div>`);
   if(sec!=='mods') return panel(`${ptitle(ADMINTXT[sec][0])}${hint(ADMINTXT[sec][1])}`);
   return panel(`${ptitle('Modules')}<div class="item-group" role="list">${MODS.map(m=>pitem('button',`type="button" data-act="mod" data-id="${m[0]}" aria-pressed="${S.mods[m[0]]}"`,m[1],m[2],onOff(S.mods[m[0]]))).join('')}</div>${hint('Off means gone for everyone, and no data is touched. Only administrators see this part of the profile.')}`);
@@ -912,7 +914,7 @@ function sambaAct(act){
 function accountHtml(){
   const u=S.user;
   return panel(`<div class="item" data-size="sm" data-who><figure><span class="avatar"><span>${esc(u.initials)}</span></span></figure><section><h4>${esc(u.name)}</h4><p class="text-muted-foreground text-xs break-words">${esc(u.email||u.login)}</p></section></div><div class="flex flex-wrap gap-1">${u.groups.map(g=>`<span class="badge" data-variant="outline">${esc(g)}</span>`).join('')}</div>
-    ${hint(`Name, mail and groups come from the sign-in gate, which also keeps the ways in and the sessions. Favorites, settings and the private area belong to this account.${u.agent?' This request comes from an agent, not from a session: it may not manage rights, share or delete for good.':''}`)}<div class="flex flex-wrap gap-1.5">${plink('/.tinysesam/logout','Sign out')}</div>`)+sambaHtml();
+    ${hint(`Name, mail and groups come from the sign-in gate, which also keeps the ways in and the sessions. Favorites, settings and the private area belong to this account.${u.agent?' This request comes from an agent, not from a session: it may not manage rights, share or delete for good.':''}`)}<div class="flex flex-wrap gap-1.5">${plink('/.tinysesam/logout','Sign out')}</div>`)+sambaHtml()+(window.UDSources&&UDSources.on()?panel('<section data-sources-mine></section>'):'');
 }
 /* Mail and news in nav3: C22's entries, the sender and the date over the subject; unread is bold (data-state), the open
    one aria-current. */

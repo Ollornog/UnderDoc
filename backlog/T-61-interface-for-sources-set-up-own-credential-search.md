@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Interface for sources: set up, own credential, search'
-status: offen
+status: erledigt
 sprint: S2
 id: T-61
 milestone: M-31

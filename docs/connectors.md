@@ -59,6 +59,18 @@ Each search, read, field and action is an entry of the log (action `source`) as 
 connector said itself stays inside: an answer and the log name only a timeout, the status the outside system answered,
 or that the source is not set up right.
 
+## In the browser
+
+Only while the module is on (T-61):
+
+- **Profile › Administration › Sources:** administrators set up a source (name, kind, title, the settings of the kind,
+  timeout, the way of its credential, who may use it, agents kept out), change and remove it, and give or remove the
+  credential for everyone. A source says only whether that credential is set.
+- **Profile › Account:** the sources the person may use, each **Ready** or **Waiting for your credential**, and a field for
+  their own credential where a source takes one per person. The field is emptied once sent; the value never comes back.
+- **Search:** the results page lists the hits of the sources below those of UnderDoc, under *Outside systems*, with a
+  line for a source that did not answer; **Open** shows the text of a record in place.
+
 ## API
 
 ```text
