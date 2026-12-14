@@ -500,7 +500,7 @@ window.UDRights = (() => {
         : "";
       // The note after breaking stays out of the entry: an entry cuts its line short.
       const broken = r.inherit ? "" : '<p class="text-muted-foreground text-sm">Breaking copied what held from above, the nearest entry of each, allow or deny; take back here what shall not hold, and check the access check.</p>';
-      body = `<div class="item-group" role="list">${owner}${inherit}${agents}${agentMark}${sambaRoot}</div>${broken}${samba}<div class="grid gap-2"><h3 class="text-sm font-medium">Rights here</h3>${may ? historyToggle() : ""}${own}${add}</div>${inherited}${may ? linksPart() : ""}`;
+      body = `<div class="item-group" role="list">${owner}${inherit}${agents}${agentMark}${sambaRoot}</div>${broken}${samba}<div class="grid gap-2"><h3 class="text-sm font-medium">Rights here</h3>${may && r.history ? historyToggle() : ""}${own}${add}</div>${inherited}${may ? linksPart() : ""}`;
     }
     // The section scrolls within the height C22 gives a dialog (the viewport less a margin), not one of its own.
     d.innerHTML = `<div><header><h2 id="udrights-title">Rights: ${esc(dlg.title)}</h2><p>Presets for people, groups and everyone, single actions on request, inherited by what lies below. The nearest entry wins, and on one level deny beats allow.</p></header><section class="scrollbar -mx-4 grid min-h-0 gap-4 overflow-y-auto px-4">${problem()}${body}</section><footer><button class="btn" data-variant="outline" data-ract="close">Close</button></footer></div>`;

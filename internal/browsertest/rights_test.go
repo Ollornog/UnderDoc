@@ -231,6 +231,19 @@ func TestTheRightsDialog(t *testing.T) {
 		t.Errorf("the link is listed: %s", got)
 	}
 	b.clickOn(`#udrights [data-ract="close"]`, 1)
+	// Who may not give the old versions along is not asked (T-51): with the rights saying so, the question is gone.
+	b.eval(`(() => { const f = window.fetch; window.realFetch = f; window.fetch = async (u, o) => { const r = await f(u, o);
+		if (!/\/rights$/.test(String(u)) || (o && o.method && o.method !== 'GET')) return r;
+		const j = await r.clone().json(); j.history = false; return new Response(JSON.stringify(j), { status: r.status, headers: r.headers }); }; })()`)
+	b.clickOn(`[data-act="rights"]`, 1)
+	if !b.waitFor(`document.getElementById('udrights')?.open && !!document.querySelector('#udrights [data-rform="grant"]')`) {
+		t.Fatalf("the dialog opens again: %s", b.eval(`document.getElementById('udrights')?.innerText`))
+	}
+	if got := b.eval(`String(document.querySelectorAll('#udrights input[data-history]').length)`); got != "0" {
+		t.Errorf("the question about the old versions is put to who may not give them along: %s", got)
+	}
+	b.eval(`window.fetch = window.realFetch`)
+	b.clickOn(`#udrights [data-ract="close"]`, 1)
 	// The facts panel names who sees the page.
 	b.open(base + "/o/" + team)
 	b.ready("Team")
