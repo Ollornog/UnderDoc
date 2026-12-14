@@ -1,0 +1,476 @@
+// SPDX-License-Identifier: MIT
+
+package transfer
+
+import (
+	"bytes"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"go.yaml.in/yaml/v4"
+
+	"github.com/Ollornog/UnderDoc/internal/db"
+	"github.com/Ollornog/UnderDoc/internal/pagekind"
+)
+
+// A Git Markdown wiki (T-28, docs/export.md#a-git-markdown-wiki): one Git repository of Markdown per space, pages with
+// flat front matter, a title as the first heading, links between files and, between spaces, links with the name of the
+// space in front. The import keeps how each page was written in a record of its source (db.Node.Source), and the export
+// writes the wiki back from the database with it: what nobody changed comes back byte for byte.
+//
+// The German words below are the format of such a wiki, read and written as it is; UnderDoc itself names nothing so.
+
+// WikiManifest is the file at the root of a wiki of several spaces: which directory holds which space, by which name
+// the others link to it, and whether it is archived.
+const WikiManifest = "underdoc-wiki.yaml"
+
+const (
+	// wikiOverview is the page of a folder; a link to the folder means it.
+	wikiOverview = "übersicht.md"
+	// wikiMoves lists moved files and folders at the root of a space, a line `old<TAB>new` each.
+	wikiMoves = ".umzuege"
+	// wikiAuto ends the heading of a section the wiki computes when a page is shown; such a section is never kept.
+	wikiAuto = " (automatisch)"
+	// keyMark stands for the ID of the target of a link in the record of the link.
+	keyMark = "\x00"
+	// maxKeptFile and maxKept bound the files of a space that are not pages, kept as they are in its record.
+	maxKeptFile = 4 << 20
+	maxKept     = 11 << 20
+)
+
+type wikiManifest struct {
+	Format int            `yaml:"format"`
+	Areas  []wikiAreaMeta `yaml:"areas"`
+}
+
+type wikiAreaMeta struct {
+	Dir      string `yaml:"dir"`
+	Ref      string `yaml:"ref,omitempty"`
+	Title    string `yaml:"title"`
+	Archived bool   `yaml:"archived,omitempty"`
+}
+
+// wikiSource is the record of where an object came from.
+type wikiSource struct {
+	// Area is set on a space: by which name others link to it, where it lay, and the files that are not pages.
+	Area *areaSource `json:"area,omitempty"`
+	// Name is the name of the file or directory, Path where it lay in its space, Title the title it got from there.
+	Name  string      `json:"name,omitempty"`
+	Path  string      `json:"path,omitempty"`
+	Title string      `json:"title,omitempty"`
+	Page  *pageSource `json:"page,omitempty"`
+}
+
+type areaSource struct {
+	Ref    string `json:"ref,omitempty"`
+	Dir    string `json:"dir,omitempty"`
+	Single bool   `json:"single,omitempty"`
+	// Files are the files of the space that are not pages, by their path, as they were.
+	Files map[string][]byte `json:"files,omitempty"`
+}
+
+// pageSource is how a page was written: everything the blocks of UnderDoc do not hold.
+type pageSource struct {
+	BOM    bool `json:"bom,omitempty"`
+	CRLF   bool `json:"crlf,omitempty"`
+	Latin1 bool `json:"latin1,omitempty"`
+	// Front is the front matter as written, its fences included, with LF line ends.
+	Front string `json:"front,omitempty"`
+	// WikiID is the `id:` of the front matter: the name embeddings of the wiki use for the page.
+	WikiID string `json:"id,omitempty"`
+	// Type, Art, Description and FrontTitle are what the front matter said, so the export can tell a change.
+	Type        string `json:"type,omitempty"`
+	Art         string `json:"art,omitempty"`
+	Description string `json:"description,omitempty"`
+	FrontTitle  bool   `json:"front_title,omitempty"`
+	// Pre is how many line ends come before the first line of the body.
+	Pre int `json:"pre,omitempty"`
+	// TitleLine is the heading that gave the title, TagsLine the line `Tags: #a #b`; each with the line ends after it.
+	TitleLine string   `json:"title_line,omitempty"`
+	TitleGap  int      `json:"title_gap,omitempty"`
+	TagsLine  string   `json:"tags_line,omitempty"`
+	TagsGap   int      `json:"tags_gap,omitempty"`
+	Tags      []string `json:"tags,omitempty"`
+	// Blocks holds per block the line ends after it and the links the import turned into links to objects.
+	Blocks map[string]blockSource `json:"blocks,omitempty"`
+}
+
+type blockSource struct {
+	Gap int `json:"gap"`
+	// Next is the block that followed at the import, empty for none: the gap holds only while it still follows.
+	Next  string       `json:"next,omitempty"`
+	Links []linkSource `json:"links,omitempty"`
+}
+
+// linkSource is a link the import turned into a link to an object: In as the wiki wrote it, Out as UnderDoc holds it
+// with keyMark for the ID of its target, and the target by its space and its path there.
+type linkSource struct {
+	In   string `json:"in"`
+	Out  string `json:"out"`
+	Ref  string `json:"ref,omitempty"`
+	Path string `json:"path"`
+}
+
+// wikiTarget is a page or folder as links name it: its ID (or the key of the import), its space and path, its `id:`;
+// Moved tells that it lies elsewhere than it came from, so its relative links as written no longer hold.
+type wikiTarget struct {
+	ID, Ref, Path, WikiID string
+	Moved                 bool
+}
+
+// wikiIndex finds the targets of links: by ID, and by the space and path they had at the import.
+type wikiIndex struct {
+	byID     map[string]*wikiTarget
+	byImport map[string]*wikiTarget
+}
+
+func newWikiIndex() *wikiIndex {
+	return &wikiIndex{byID: map[string]*wikiTarget{}, byImport: map[string]*wikiTarget{}}
+}
+
+func placeKey(ref, p string) string { return ref + "\x00" + p }
+
+// frontValues reads flat front matter as the wiki does, line by line, `key: value`: a value wholly in double or single
+// quotes loses them, any other is taken as written, so `daten_spalten: "fixed", name` is a value, though not YAML. A
+// line that is no such pair is no value, and stays in the text all the same.
+func frontValues(front string) map[string]string {
+	values := map[string]string{}
+	lines := strings.Split(strings.TrimSuffix(front, "\n"), "\n")
+	for _, line := range lines[1 : len(lines)-1] {
+		m := frontKey.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		if _, twice := values[m[1]]; !twice {
+			values[m[1]] = unquoteFront(strings.TrimSpace(line[len(m[0]):]))
+		}
+	}
+	return values
+}
+
+// unquoteFront takes the quotes off a value wholly in them, as YAML reads it.
+func unquoteFront(v string) string {
+	if len(v) < 2 || !(v[0] == '"' && v[len(v)-1] == '"' || v[0] == '\'' && v[len(v)-1] == '\'') {
+		return v
+	}
+	var out string
+	if err := yaml.Unmarshal([]byte(v), &out); err != nil {
+		return v
+	}
+	return out
+}
+
+var frontKey = regexp.MustCompile(`^([^\s:#][^:]*?):(?:[ \t]|$)`)
+
+// setFront writes a key of flat front matter: in place of its line where it has one, else before the closing fence; an
+// empty value takes the line out. A value that YAML would not read back as it is goes in double quotes, as does one
+// whose line had them.
+func setFront(front, key, value string) string {
+	if front == "" {
+		if value == "" {
+			return ""
+		}
+		front = "---\n---\n"
+	}
+	lines := strings.Split(strings.TrimSuffix(front, "\n"), "\n")
+	at := -1
+	for i := 1; i < len(lines)-1; i++ {
+		if m := frontKey.FindStringSubmatch(lines[i]); m != nil && m[1] == key {
+			at = i
+			break
+		}
+	}
+	quoted := at >= 0 && strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(lines[at], key+":")), `"`)
+	switch {
+	case value == "" && at >= 0:
+		lines = append(lines[:at], lines[at+1:]...)
+	case value == "":
+	case at >= 0:
+		lines[at] = key + ": " + frontScalar(value, quoted)
+	default:
+		last := len(lines) - 1
+		lines = append(lines[:last], key+": "+frontScalar(value, quoted), lines[last])
+	}
+	if len(lines) == 2 {
+		return ""
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
+// frontScalar writes a value of front matter: plain where YAML reads it back as that string, else in double quotes.
+func frontScalar(value string, quoted bool) string {
+	if !quoted {
+		var back any
+		if err := yaml.Unmarshal([]byte("v: "+value), &back); err == nil {
+			if m, ok := back.(map[string]any); ok && m["v"] == value && !strings.ContainsAny(value, "\n\"'") {
+				return value
+			}
+		}
+	}
+	return strconv.Quote(value)
+}
+
+// renderer writes pages of a wiki back.
+type renderer struct {
+	index *wikiIndex
+	// warnings collects what does not come back as it was, such as links to objects the export does not hold.
+	warnings []string
+}
+
+var (
+	objectTarget = regexp.MustCompile(`\]\(/o/([^\s)#/"?<>]+)(#[^)\s]*)?\)`)
+	embedTarget  = regexp.MustCompile(`(:embed\{ref=")([^"#]+)((?:#[^"]*)?)"`)
+	partAnchor   = regexp.MustCompile(`^#b[0-9]+\.(t[0-9]+)$`)
+)
+
+// page writes a page as the wiki holds it: the front matter as it came with what changed set in it, the title and tags
+// lines, the blocks with the line ends between them, links and embeddings as the wiki writes them.
+func (r *renderer) page(n *db.Node, src *pageSource, self *wikiTarget, importedTitle string) []byte {
+	if src == nil {
+		src = &pageSource{}
+	}
+	var b strings.Builder
+	front := src.Front
+	if n.Description != src.Description {
+		front = setFront(front, "description", n.Description)
+	}
+	if n.PageKind != pagekind.FromTeamWiki(src.Type, src.Art) {
+		typ, art := pagekind.ToTeamWiki(n.PageKind, src.Type, src.Art)
+		front = setFront(setFront(front, "type", typ), "art", art)
+	}
+	if src.FrontTitle && n.Title != importedTitle {
+		front = setFront(front, "title", n.Title)
+	}
+	b.WriteString(front)
+	b.WriteString(strings.Repeat("\n", src.Pre))
+	// A line that was there keeps the line ends after it, even none at the end of a file; a new one gets a blank line.
+	gap := func(line string, n int) string {
+		if line == "" {
+			n = 2
+		}
+		return strings.Repeat("\n", n)
+	}
+	switch {
+	case src.FrontTitle:
+	case n.Title == importedTitle && src.TitleLine != "":
+		b.WriteString(src.TitleLine + gap(src.TitleLine, src.TitleGap))
+	case n.Title != importedTitle:
+		b.WriteString("# " + n.Title + gap(src.TitleLine, src.TitleGap))
+	}
+	switch {
+	case equalTags(n.Tags, src.Tags) && src.TagsLine != "":
+		b.WriteString(src.TagsLine + gap(src.TagsLine, src.TagsGap))
+	case len(n.Tags) > 0 && !equalTags(n.Tags, src.Tags):
+		b.WriteString("Tags: #" + strings.Join(n.Tags, " #") + gap(src.TagsLine, src.TagsGap))
+	}
+	for i, block := range n.Blocks {
+		bs, known := src.Blocks[block.ID]
+		b.WriteString(r.unlink(block.Body, bs.Links, self))
+		next := ""
+		if i+1 < len(n.Blocks) {
+			next = n.Blocks[i+1].ID
+		}
+		switch {
+		case known && bs.Next == next:
+			b.WriteString(strings.Repeat("\n", bs.Gap))
+		case next == "":
+			b.WriteString("\n")
+		default:
+			b.WriteString("\n\n")
+		}
+	}
+	return encodeWiki(b.String(), src)
+}
+
+func equalTags(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// encodeWiki gives a page its line ends, encoding and byte order mark back.
+func encodeWiki(text string, src *pageSource) []byte {
+	if src.CRLF {
+		text = strings.ReplaceAll(text, "\n", "\r\n")
+	}
+	out := []byte(text)
+	if src.Latin1 {
+		if latin, ok := toLatin1(text); ok {
+			out = latin
+		}
+	}
+	if src.BOM {
+		out = append([]byte("\xef\xbb\xbf"), out...)
+	}
+	return out
+}
+
+func toLatin1(s string) ([]byte, bool) {
+	out := make([]byte, 0, len(s))
+	for _, r := range s {
+		if r > 0xff {
+			return nil, false
+		}
+		out = append(out, byte(r))
+	}
+	return out, true
+}
+
+func fromLatin1(b []byte) string {
+	r := make([]rune, len(b))
+	for i, c := range b {
+		r[i] = rune(c)
+	}
+	return string(r)
+}
+
+// unlink turns the links and embeddings of a block back into the form of the wiki: a link the import made is written as
+// it was where both its page and its target still lie at the same place; any other link to an object of the export
+// becomes a relative link, or one with the name of the space in front; an embedding names the page by its `id:`.
+func (r *renderer) unlink(body string, links []linkSource, self *wikiTarget) string {
+	var out strings.Builder
+	rest := body
+	for _, l := range links {
+		t := r.index.byImport[placeKey(l.Ref, l.Path)]
+		if self.Moved || t == nil || t.Ref != l.Ref || t.Path != l.Path {
+			continue
+		}
+		want := strings.ReplaceAll(l.Out, keyMark, t.ID)
+		at := strings.Index(rest, want)
+		if at < 0 {
+			continue
+		}
+		out.WriteString(r.relinkLines(rest[:at], self))
+		out.WriteString(l.In)
+		rest = rest[at+len(want):]
+	}
+	out.WriteString(r.relinkLines(rest, self))
+	return out.String()
+}
+
+// relinkLines writes the links to objects in a stretch of a block in the form of the wiki, outside fenced code. The
+// stretch may start inside code; the fences are followed over the whole block by the caller cutting only at links, which
+// lie outside code, so a stretch starts outside code.
+func (r *renderer) relinkLines(text string, self *wikiTarget) string {
+	lines := strings.Split(text, "\n")
+	f := &fences{}
+	for i, line := range lines {
+		if f.inside(line) {
+			continue
+		}
+		line = objectTarget.ReplaceAllStringFunc(line, func(m string) string {
+			parts := objectTarget.FindStringSubmatch(m)
+			t := r.index.byID[parts[1]]
+			if t == nil {
+				r.warnings = append(r.warnings, self.Path+": a link to /o/"+parts[1]+" stays as it is, its target is not in the export")
+				return m
+			}
+			return "](" + wikiLinkTo(self, t) + parts[2] + ")"
+		})
+		line = embedTarget.ReplaceAllStringFunc(line, func(m string) string {
+			parts := embedTarget.FindStringSubmatch(m)
+			t := r.index.byID[parts[2]]
+			if t == nil || t.WikiID == "" {
+				return m
+			}
+			anchor := parts[3]
+			if p := partAnchor.FindStringSubmatch(anchor); p != nil {
+				anchor = "#" + p[1]
+			}
+			return parts[1] + t.WikiID + anchor + `"`
+		})
+		lines[i] = line
+	}
+	return strings.Join(lines, "\n")
+}
+
+// wikiLinkTo is the address of a target as the wiki writes it from a page: relative within a space, with the name of the
+// space in front across spaces, in angle brackets where it holds a space or a parenthesis.
+func wikiLinkTo(from, to *wikiTarget) string {
+	var target string
+	if from.Ref == to.Ref {
+		target = relativePath(from.Path, to.Path)
+	} else {
+		target = to.Ref + ":" + to.Path
+	}
+	if strings.ContainsAny(target, " ()") {
+		return "<" + target + ">"
+	}
+	return target
+}
+
+// relativePath is the path of a file relative to the directory of another, both relative to the same root.
+func relativePath(from, to string) string {
+	fromDir := strings.Split(from, "/")
+	fromDir = fromDir[:len(fromDir)-1]
+	toParts := strings.Split(to, "/")
+	common := 0
+	for common < len(fromDir) && common < len(toParts)-1 && fromDir[common] == toParts[common] {
+		common++
+	}
+	var parts []string
+	for range fromDir[common:] {
+		parts = append(parts, "..")
+	}
+	return strings.Join(append(parts, toParts[common:]...), "/")
+}
+
+// wikiName makes a name of a file or directory for something new in a wiki: lower case, letters and digits, the rest a
+// hyphen, as the wiki names its files.
+func wikiName(title string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(title) {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			if dash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			dash = false
+			b.WriteRune(r)
+		default:
+			dash = true
+		}
+	}
+	name := b.String()
+	if r := []rune(name); len(r) > maxStem {
+		name = strings.TrimRight(string(r[:maxStem]), "-")
+	}
+	if name == "" {
+		name = "page"
+	}
+	return name
+}
+
+// decodeWiki reads a file of a wiki: its byte order mark, an encoding that is not UTF-8 (read as Latin-1, as the wiki
+// does), and its line ends, which come back on export where they were all CRLF.
+func decodeWiki(content []byte, src *pageSource) (string, []string) {
+	var warnings []string
+	if bytes.HasPrefix(content, []byte("\xef\xbb\xbf")) {
+		src.BOM = true
+		content = content[3:]
+	}
+	text := string(content)
+	if !utf8.Valid(content) {
+		src.Latin1 = true
+		text = fromLatin1(content)
+	}
+	if crlf, lf := strings.Count(text, "\r\n"), strings.Count(text, "\n"); crlf > 0 {
+		if crlf == lf {
+			src.CRLF = true
+		} else {
+			warnings = append(warnings, "mixed line ends, the export writes LF where it had CRLF")
+		}
+		text = strings.ReplaceAll(text, "\r\n", "\n")
+	}
+	return text, warnings
+}
