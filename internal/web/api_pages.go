@@ -4,6 +4,7 @@ package web
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -572,9 +573,11 @@ func (h *handler) apiAddBlock(w http.ResponseWriter, r *http.Request) {
 		Body  string `json:"md"`
 		// Copied names the blocks a pasted text came from (T-41), for the origin of the version.
 		Copied []string `json:"copied"`
+		// Plain names values that look like passwords typed as text and are none (T-49): saved as typed.
+		Plain []string `json:"plain"`
 	}
 	user, ok := h.change(w, r, 1<<20, &in)
-	if !ok {
+	if !ok || h.plainAPI(w, user, nil, []db.Block{{Body: in.Body}}, in.Plain) {
 		return
 	}
 	b, err := h.options.DB.AddBlockFrom(r.Context(), r.PathValue("id"), user.ID, in.After, in.Body, h.copiedFrom(r, user.ID, in.Copied))
@@ -584,6 +587,19 @@ func (h *handler) apiAddBlock(w http.ResponseWriter, r *http.Request) {
 	out := h.block(r, r.PathValue("id"), b, nil)
 	out.Findings = h.findings(r, r.PathValue("id"))
 	writeJSON(w, http.StatusCreated, out)
+}
+
+// storedBlocks returns the text of each block of a page as it is stored, by block ID.
+func (h *handler) storedBlocks(ctx context.Context, pageID, viewer string) (map[string]string, error) {
+	blocks, err := h.options.DB.Blocks(ctx, pageID, viewer)
+	if err != nil {
+		return nil, err
+	}
+	stored := make(map[string]string, len(blocks))
+	for _, b := range blocks {
+		stored[b.ID] = b.Body
+	}
+	return stored, nil
 }
 
 // copiedFrom is the origin of a change pasted from the blocks it names (T-41); more than a page could hold are not read.
@@ -630,10 +646,18 @@ func (h *handler) apiEditBlock(w http.ResponseWriter, r *http.Request) {
 		Ways map[string]db.Way `json:"ways"`
 		// Copied names the blocks a pasted text came from (T-41), for the origin of the version.
 		Copied []string `json:"copied"`
+		// Plain names values that look like passwords typed as text and are none (T-49): saved as typed.
+		Plain []string `json:"plain"`
 	}
 	user, ok := h.change(w, r, 1<<20, &in)
 	if !ok {
 		return
+	}
+	if plainChecked(user) {
+		stored, err := h.storedBlocks(r.Context(), r.PathValue("id"), user.ID)
+		if h.failed(w, err, "block") || h.plainAPI(w, user, stored, []db.Block{{ID: r.PathValue("block"), Body: in.Body}}, in.Plain) {
+			return
+		}
 	}
 	b, err := h.options.DB.EditBlockFrom(r.Context(), r.PathValue("id"), r.PathValue("block"), user.ID, in.Body, in.Ways,
 		h.copiedFrom(r, user.ID, in.Copied))

@@ -25,8 +25,14 @@ a click only, and every time is logged.
   ask, nor does a value the stored block already holds. While the cursor is on such a line with a value of 1 to 3
   characters, nothing is saved, so the first letters never reach a version. A value still growing is asked about anew:
   letters typed after it end the question about its start at once. Closing the editor before answering leaves
-  the value out (`…`) and saves the rest. Only the editor asks: an import, the API of blocks and the files of Files do not
-  (ADR-7).
+  the value out (`…`) and saves the rest. **Without the editor** (T-49) the server applies the same rule
+  (`internal/plain`, a port of the editor's `plain.js` with its tests): a block written through the API with a key, an app
+  password or OAuth (`POST /api/pages/<id>/blocks`, `PUT …/blocks/<block>`) that holds such a value, new in its block,
+  is refused with 422, naming the block and line, never the value; `"plain": ["<value>", …]` saves the values named as
+  typed ("It is not a password"), and a password of the page with its reference in place keeps it sealed ("Keep it as a
+  password"). MCP `write`, `replace` and `create_page` refuse it the same way and take `plain` too; agents keep no
+  passwords in pages. The import of a team wiki names such notes and summaries of files with the same rule. A person in
+  the browser is asked by the editor and not checked again; the files of Files are not looked at (ADR-7).
 - **Reading and writing alike**, the reference shows as a mask, `••••••••`, with **Reveal**, which shows the value in
   place until the page is drawn again, and **Copy**, which puts it on the clipboard without showing it.
 - **Hidden:** whoever reads the page but may not reveal this secret sees "Password hidden".

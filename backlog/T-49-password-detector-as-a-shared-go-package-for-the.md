@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Password detector as a shared Go package for the API and MCP write paths
-status: offen
+status: erledigt
 sprint: S1
 id: T-49
 milestone: M-30

@@ -21,6 +21,7 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/files"
 	"github.com/Ollornog/UnderDoc/internal/id"
+	"github.com/Ollornog/UnderDoc/internal/plain"
 )
 
 // The file store of a space of a team wiki (T-28, docs/export.md#the-file-store-of-a-wiki): spaces/<dir>/store/ holds
@@ -513,44 +514,8 @@ func marshalWiki(v any, indent string) ([]byte, error) {
 	return json.MarshalIndent(v, "", indent)
 }
 
-var (
-	passwordLabel       = regexp.MustCompile(`(?:password|passwort|kennwort|(?:^|[\s_-])(?:passphrase|pwd?|pin|secret|geheimnis|token|api[\s_-]?key))$`)
-	passwordPlaceholder = regexp.MustCompile(`(?i)^(?:\*+|•+|\.{2,}|…+|x{3,}|-+|_+|\?+|n/?a|none|keine?s?|tbd|todo|redacted|hidden|changeme|<[^>]*>|\{\{.*\}\}|\[.*\]|\(.*\))$`)
-	passwordLine        = regexp.MustCompile(`^\s*(?:[-*+]\s+|\d+[.)]\s+|>\s*)*([^:=|]{1,60}?)\s*[:=][*_]*\s*(\S+)\s*$`)
-)
-
 // looksLikePassword tells whether a text holds a line such as `Router password: hunter2`, by the rule of the editor
-// (web/editor/src/plain.js): a label of at most four words that ends in a word for a password, and a value of one word of
-// 4 to 200 characters that is no placeholder. Code is never looked at.
+// (internal/plain, T-49).
 func looksLikePassword(text string) bool {
-	var f fences
-	for _, line := range strings.Split(text, "\n") {
-		if f.inside(line) {
-			continue
-		}
-		cells := []string{line}
-		if strings.Count(line, "|") >= 2 {
-			parts := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
-			for i := 0; i+1 < len(parts); i++ {
-				cells = append(cells, strings.TrimSpace(parts[i])+": "+strings.TrimSpace(parts[i+1]))
-			}
-		}
-		for _, cell := range cells {
-			m := passwordLine.FindStringSubmatch(cell)
-			if m == nil {
-				continue
-			}
-			label := strings.ToLower(strings.TrimSpace(strings.NewReplacer("*", "", "_", "", "~", "", "`", "").Replace(m[1])))
-			value := strings.Trim(m[2], "*_`")
-			if label == "" || len(strings.Fields(label)) > 4 || !passwordLabel.MatchString(label) {
-				continue
-			}
-			if n := len([]rune(value)); n < 4 || n > 200 || passwordPlaceholder.MatchString(value) || strings.Contains(value, "://") ||
-				strings.HasPrefix(value, "::secret{") {
-				continue
-			}
-			return true
-		}
-	}
-	return false
+	return len(plain.Values(text)) > 0
 }

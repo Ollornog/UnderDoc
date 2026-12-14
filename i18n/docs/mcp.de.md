@@ -240,6 +240,10 @@ halten jede einzelne fest.
   verschoben wird, hinterlässt eine Weiterleitung: Seine alte Adresse führt zur neuen, und was ihn eingebettet hat, folgt
   (ADR-22); `after` nennt einen Block der Zielseite auch allein (`b3`). Eine Weiterleitung nennt ihr Ziel nur dem, der es
   lesen darf.
+- **Ein als Text getipptes Passwort** (T-49, [secrets.md](../../docs/secrets.md)): `write`, `replace` und `create_page`
+  lehnen eine Zeile wie `Router password: hunter2` ab, deren Wert in ihrem Block neu ist, und nennen Block und Zeile, nicht
+  den Wert; Agenten legen keine Passwörter in Seiten ab. `plain` nennt Werte, die keine sind; sie werden wie getippt
+  gespeichert.
 - `move` eines Objekts nimmt `from`, die Sammlung, den Ordner oder die Seite, worin der Agent es gesehen hat (B-15): Hat es
   jemand inzwischen woandershin verschoben, bewegt sich nichts, und die Antwort sagt es; ohne `from` wird es verschoben,
   wo immer es liegt.
