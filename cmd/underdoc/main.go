@@ -80,7 +80,7 @@ import (
 )
 
 const (
-	usage             = "usage: underdoc serve [folder] | underdoc export [--tenant <id>] <dir> | underdoc import [--tenant <id>] [--archived] --owner <login> <dir> <title> | underdoc import [--tenant <id>] --files --owner <login> <dir> | underdoc tenant add <id> <name> | underdoc account [--tenant <id>] list | underdoc account [--tenant <id>] bind <key|login> <remote-id> | underdoc account [--tenant <id>] add <remote-id> <login> <name> | underdoc account [--tenant <id>] adopt [--dry-run] | underdoc admin [--tenant <id>] grant|revoke <remote-id> | underdoc reindex [--tenant <id>] | underdoc samba-users [--tenant <id>] remove | underdoc rekey | underdoc probe | underdoc version"
+	usage             = "usage: underdoc serve [folder] | underdoc export [--tenant <id>] <dir> | underdoc import [--tenant <id>] [--archived] --owner <login> <dir> <title> | underdoc import [--tenant <id>] --files --owner <login> <dir> | underdoc export [--tenant <id>] --wiki <dir> | underdoc import [--tenant <id>] --wiki [--archived] [--ref <name>] --owner <login> <dir> [<title>] |underdoc tenant add <id> <name> | underdoc account [--tenant <id>] list | underdoc account [--tenant <id>] bind <key|login> <remote-id> | underdoc account [--tenant <id>] add <remote-id> <login> <name> | underdoc account [--tenant <id>] adopt [--dry-run] | underdoc admin [--tenant <id>] grant|revoke <remote-id> | underdoc reindex [--tenant <id>] | underdoc samba-users [--tenant <id>] remove | underdoc rekey | underdoc probe | underdoc version"
 	defaultAddr       = "127.0.0.1:8080"
 	defaultHealthAddr = "127.0.0.1:8081"
 )
@@ -124,6 +124,28 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		err = reindex(ctx, stdout)
+	case args[0] == "import" && slices.Contains(args, "--wiki"):
+		// A Git Markdown wiki (T-28): one space, or the spaces its manifest names.
+		archived := slices.Contains(args, "--archived")
+		ctx, rest, terr := tenantFlag(context.Background(), slices.DeleteFunc(slices.Clone(args[1:]), func(a string) bool { return a == "--wiki" || a == "--archived" }))
+		ref, rest, rok := takeFlag(rest, "ref")
+		owner, rest, ok := ownerFlag(rest)
+		if terr != nil || !rok || !ok || len(rest) < 1 || len(rest) > 2 {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		title := ""
+		if len(rest) == 2 {
+			title = rest[1]
+		}
+		err = importWiki(ctx, owner, rest[0], title, ref, archived, stdout, stderr)
+	case args[0] == "export" && slices.Contains(args, "--wiki"):
+		ctx, rest, terr := tenantFlag(context.Background(), slices.DeleteFunc(slices.Clone(args[1:]), func(a string) bool { return a == "--wiki" }))
+		if terr != nil || len(rest) != 1 {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		err = exportWiki(ctx, rest[0], stdout, stderr)
 	case args[0] == "export":
 		ctx, rest, terr := tenantFlag(context.Background(), args[1:])
 		if terr != nil || len(rest) != 1 {

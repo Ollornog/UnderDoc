@@ -62,6 +62,36 @@ func TestTeamWiki(t *testing.T) {
 	}
 }
 
+// TestToTeamWiki: the export gives every kind a type and art that FromTeamWiki reads back as that kind, and keeps what a
+// page had where it still means its kind (T-28).
+func TestToTeamWiki(t *testing.T) {
+	for _, c := range []struct{ kind, typ, art, wantTyp, wantArt string }{
+		{Register, "Register", "anleitung", "Register", "anleitung"}, // unchanged, written as it came
+		{Reference, "Thema", "referenz", "Thema", "referenz"},
+		{"", "Thema", "unbekannt", "Thema", "unbekannt"},
+		{HowTo, "Thema", "referenz", "Thema", "anleitung"},
+		{HowTo, "Regeln", "", "Regeln", "anleitung"},
+		{HowTo, "Register", "", "Thema", "anleitung"},
+		{Register, "Thema", "referenz", "Register", ""},
+		{Plan, "", "", "Plan", ""},
+		{Source, "Thema", "", "Quelle", ""},
+		{AgentNotes, "Thema", "anleitung", "Regeln", ""},
+		{"", "Regeln", "", "Thema", ""},
+		{Overview, "Thema", "", "Thema", "übersicht"},
+		{Record, "", "", "Thema", "datensatz"},
+	} {
+		typ, art := ToTeamWiki(c.kind, c.typ, c.art)
+		if typ != c.wantTyp || art != c.wantArt {
+			t.Errorf("ToTeamWiki(%q, %q, %q) = %q, %q, want %q, %q", c.kind, c.typ, c.art, typ, art, c.wantTyp, c.wantArt)
+		}
+	}
+	for _, kind := range append([]string{""}, Kinds...) {
+		if typ, art := ToTeamWiki(kind, "", ""); FromTeamWiki(typ, art) != kind {
+			t.Errorf("ToTeamWiki(%q) = %q, %q, which FromTeamWiki reads as %q", kind, typ, art, FromTeamWiki(typ, art))
+		}
+	}
+}
+
 // TestRefuse: front matter in a block and a part ID used twice block a write; anything else does not.
 func TestRefuse(t *testing.T) {
 	for body, want := range map[string][]string{

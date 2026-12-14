@@ -143,3 +143,65 @@ backup/
 - The whole import is one transaction: it comes in whole or not at all.
 - The export warns about a block that would not come back exactly, for example one that holds a line like a marker or a
   code fence it never closes.
+
+## A Git Markdown wiki
+
+A team that keeps its wiki as Markdown files in Git moves in and out without losing anything (T-28). Such a wiki has one
+repository per space, pages with flat front matter, a title as the first heading, links between files, and links across
+spaces with the name of the space in front (`team:Wiki/x.md`, `abt:<code>:Wiki/x.md`).
+
+```bash
+underdoc import --wiki --owner anna ./wiki                        # the spaces underdoc-wiki.yaml names
+underdoc import --wiki --ref team --owner anna ./team "Team"      # one repository as one space
+underdoc export --wiki ./out                                      # every space that came from a wiki, as it was
+```
+
+- **Several spaces** come from a directory with `underdoc-wiki.yaml`, which the export writes the same way:
+
+  ```yaml
+  format: 1
+  areas:
+      - dir: company
+        ref: firma
+        title: Company
+      - dir: dept-xy
+        ref: abt:XY
+        title: 'Department: XY'
+        archived: true
+  ```
+
+  `dir` holds the repository of a space, `ref` is the name the other spaces link it by, and `archived` brings the space
+  into the archive ([rights.md](rights.md#archived-spaces)). One repository without that file is one space, with the title,
+  `--ref` and `--archived` given on the command line. All spaces come in one transaction, so links between them find
+  their pages.
+- **Nothing is wider to read than before:** the new spaces are visible to their owner only, until rights are given. The
+  command line has no session, so no agent ever imports.
+- **Folders and pages:** directories become folders, `.md` files pages; a directory and a file of the same name stand
+  side by side. A link to a folder means its `übersicht.md`. The directory `.git` is left out; every other file of the
+  repository (`.umzuege`, `.gitignore`, `.github/…`) is kept as it is and written back, up to 4 MiB each and 11 MiB per
+  space.
+- **What a page keeps:** its front matter exactly as written, with values read line by line as the wiki reads them
+  (`daten_spalten: "fixed", name` is a value there, though not YAML), the heading that gives its title, the line
+  `Tags: #a #b`, which gives its tags where UnderDoc can keep them as they are, the blank lines between the blocks, line ends
+  (CRLF where all were), a byte order mark, and Latin-1 where the file was not UTF-8. `type` and `art` give the kind
+  (`pagekind.FromTeamWiki`, [page-kinds.md](page-kinds.md)), `description` the description, `geprüft: <code> <date>`
+  marks every block checked. `id`, the fields of data pages, network plans, ideas and projects stay in the front matter
+  as they were: UnderDoc does not show them yet.
+- **Sections the wiki computes** (a heading of level 2 that ends on ` (automatisch)`, up to the next heading of level 1 or
+  2) are left out on import, named in the warnings, and never written.
+- **Links and embeddings:** a relative link to a page, a link to a folder, a link with the name of a space in front and a
+  link `[[…]]` become links to the objects; the moves in `.umzuege` are followed, ten steps at most. `::embed{ref="<id>"}`
+  and `:embed{ref="<id>#t2"}` by the `id:` of a page become embeddings of the object and of its part (`#b3.t2`). A link
+  that finds nothing, links to files (`datei:…`) and anything in fenced code stay as written; the warnings name what finds
+  nothing.
+- **The export** writes each link the import made as it was written, while the page and its target lie where they came
+  from; a moved page or target, and a link made in UnderDoc, get a relative path, or the name of the space in front. A
+  page that moved gets a line `old<TAB>new` in `.umzuege`. Something new gets a lower-case name with hyphens; folders and
+  pages keep the name they came with. A changed title, description, kind or tags changes only its line. A page with
+  children gets a directory of its name for them.
+- **The import checks itself:** it writes every page back as the export would and names each that would not come back
+  byte for byte. Mixed line ends are named too; they come back as LF.
+- What a page came from is kept in the table `import_sources` with its object. The export of UnderDoc's own format above
+  does not carry it yet, so a wiki that went through such a backup comes back in UnderDoc's own form.
+- Still to come (T-28): the rights of the wiki and its groups, the files of its store with their descriptions, tags,
+  notes and summaries, and the data pages as blocks of UnderDoc.

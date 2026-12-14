@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -31,7 +33,17 @@ type Node struct {
 	// Entries are the entries of rights on it beyond the role of the tenant (Access), with names that mean the same on
 	// another instance (T-15).
 	Entries []RightsEntry
+	// Source is how the object was written where an import took it from (T-28), a record of package transfer that the
+	// database keeps as it is, with the object, and hands back to the export. Empty for none.
+	Source []byte
+	// CheckedName and CheckedAt mark every block of an imported page as checked by that name on that day, as a team wiki
+	// keeps its check (T-28, db.MarkPageChecked); empty for none.
+	CheckedName string
+	CheckedAt   time.Time
 }
+
+// MaxSource is the largest record of a source an object keeps (T-28).
+const MaxSource = 16 << 20
 
 // RightsEntry is an entry of rights as an export writes it (T-15): its holder by a name another instance knows (the login of
 // a person, the name of a group; none for the tenant and Agents), and the actions it allows and denies.
@@ -83,6 +95,9 @@ func (db *DB) Everything(ctx context.Context) (shared []*Node, private []Owned, 
 	if err := db.fillEntries(ctx, byID); err != nil {
 		return nil, nil, err
 	}
+	if err := db.fillSources(ctx, byID); err != nil {
+		return nil, nil, err
+	}
 	logins, err := db.logins(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -121,6 +136,26 @@ func (db *DB) fillBlocks(ctx context.Context, byID map[string]*Node) error {
 		}
 		if n := byID[page]; n != nil {
 			n.Blocks = append(n.Blocks, b)
+		}
+	}
+	return rows.Err()
+}
+
+// fillSources gives each node the record of where it was imported from, if any (T-28).
+func (db *DB) fillSources(ctx context.Context, byID map[string]*Node) error {
+	rows, err := db.pool.Query(ctx, "SELECT object, source FROM import_sources")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var object string
+		var source []byte
+		if err := rows.Scan(&object, &source); err != nil {
+			return err
+		}
+		if n := byID[object]; n != nil {
+			n.Source = source
 		}
 	}
 	return rows.Err()
@@ -260,7 +295,9 @@ func (db *DB) Subtree(ctx context.Context, objectID, viewer string) (*Node, erro
 
 // Imported says what an import did.
 type Imported struct {
-	Top Object
+	// Top is the first new collection at the top; Tops are all of them, in the order given (ImportMany).
+	Top  Object
+	Tops []Object
 	// Objects is how many objects were made, the top one included.
 	Objects int
 	// Renamed maps each ID that was taken or not valid to the new one it got instead.
@@ -278,6 +315,21 @@ var blockID = regexp.MustCompile(`^b[1-9][0-9]{0,8}$`)
 // reader has made unique and valid in their page, and the next block of a page comes after the highest one and never
 // before the NextBlock it brings. Every block starts its history as a version by the owner.
 func (db *DB) Import(ctx context.Context, login, title string, top *Node) (Imported, error) {
+	return db.ImportMany(ctx, login, []Top{{Title: title, Node: top}})
+}
+
+// Top is one new collection at the top of an import: its title and its tree.
+type Top struct {
+	Title string
+	Node  *Node
+}
+
+// ImportMany is Import for several new collections at once, in one transaction, so that links and embeddings between
+// them point at the objects they become (T-28: the spaces of a team wiki link each other).
+func (db *DB) ImportMany(ctx context.Context, login string, tops []Top) (Imported, error) {
+	if len(tops) == 0 {
+		return Imported{}, errors.New("nothing to import")
+	}
 	var owner string
 	err := db.pool.QueryRow(ctx, "SELECT id FROM accounts WHERE login = $1 ORDER BY first_seen LIMIT 1", login).Scan(&owner)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -331,30 +383,50 @@ func (db *DB) Import(ctx context.Context, login, title string, top *Node) (Impor
 			}
 			return m, nil
 		}
-		root := *top
-		root.Kind, root.Title = KindCollection, title
 		var position int
 		if err := tx.QueryRow(ctx, "SELECT coalesce(max(position) + 1, 0) FROM objects WHERE parent IS NULL").Scan(&position); err != nil {
 			return err
 		}
-		m, err := write(&root, "", position)
-		if err != nil {
-			return err
-		}
-		// An archived space arrives archived (T-34); nothing below the top is.
-		if top.Archived && !root.Private {
-			if _, err := tx.Exec(ctx, "UPDATE objects SET archived = now() WHERE id = $1", m.ID); err != nil {
+		private := map[*Node]bool{}
+		for i, t := range tops {
+			root := *t.Node
+			root.Kind, root.Title = KindCollection, t.Title
+			first := len(all)
+			m, err := write(&root, "", position+i)
+			if err != nil {
 				return err
 			}
-			m.Archived = true
+			for _, a := range all[first:] {
+				private[a.n] = root.Private
+			}
+			// An archived space arrives archived (T-34); nothing below the top is.
+			if t.Node.Archived && !root.Private {
+				if _, err := tx.Exec(ctx, "UPDATE objects SET archived = now() WHERE id = $1", m.ID); err != nil {
+					return err
+				}
+				m.Archived = true
+			}
+			result.Tops = append(result.Tops, m)
 		}
-		result.Top = m
+		result.Top = result.Tops[0]
+		// The records of where each object came from (T-28), kept as they are.
+		for _, a := range all {
+			if len(a.n.Source) == 0 {
+				continue
+			}
+			if len(a.n.Source) > MaxSource {
+				return fmt.Errorf("%s: the record of its source is larger than %d MiB", a.n.Title, MaxSource>>20)
+			}
+			if _, err := tx.Exec(ctx, "INSERT INTO import_sources (object, source) VALUES ($1, $2)", a.id, a.n.Source); err != nil {
+				return err
+			}
+		}
 		// The entries of rights, each holder by its name here (T-15); nothing private gets any.
 		for _, a := range all {
 			if len(a.n.Entries) == 0 {
 				continue
 			}
-			if root.Private || IsDivider(a.n.Kind) {
+			if private[a.n] || IsDivider(a.n.Kind) {
 				result.Skipped = append(result.Skipped, fmt.Sprintf("%s: its entries of rights were left out, as nothing private has any", a.n.Title))
 				continue
 			}
@@ -391,6 +463,15 @@ func (db *DB) Import(ctx context.Context, login, title string, top *Node) (Impor
 			}
 			if _, err := tx.Exec(ctx, "UPDATE objects SET next_block = $2 WHERE id = $1", a.id, next); err != nil {
 				return err
+			}
+			// The check a team wiki kept goes onto every block, as db.MarkPageChecked gives it (T-28).
+			if name := strings.TrimSpace(a.n.CheckedName); name != "" && !a.n.CheckedAt.IsZero() {
+				if len([]rune(name)) > 200 {
+					return fmt.Errorf("%s: the name of its check is longer than 200 characters", a.n.Title)
+				}
+				if _, err := tx.Exec(ctx, "UPDATE blocks SET checked_by = '', checked_name = $2, checked_at = $3 WHERE page = $1", a.id, name, a.n.CheckedAt); err != nil {
+					return err
+				}
 			}
 		}
 		return withinStorage(ctx, tx)

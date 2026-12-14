@@ -150,6 +150,43 @@ func FromTeamWiki(typ, art string) string {
 	return ""
 }
 
+// ToTeamWiki is FromTeamWiki the other way, for the export (T-28): the `type:` and `art:` a page of a team wiki gets for
+// a kind, given those it had. Where they still mean the kind, they stay as they were, so an unchanged page is written
+// back as it came. Otherwise structure becomes its type without an art, agent notes become Regeln without an art, no
+// kind becomes Thema without an art, and every other kind keeps a type of Regeln or Thema (else Thema) with the German
+// name of the kind as its art, which FromTeamWiki reads back. An empty art means the line is left out.
+func ToTeamWiki(kind, typ, art string) (string, string) {
+	if FromTeamWiki(typ, art) == kind {
+		return typ, art
+	}
+	switch kind {
+	case Register:
+		return "Register", ""
+	case Plan:
+		return "Plan", ""
+	case Source:
+		return "Quelle", ""
+	case AgentNotes:
+		return "Regeln", ""
+	case "":
+		return "Thema", ""
+	}
+	if t := strings.ToLower(strings.TrimSpace(typ)); t != "regeln" && t != "thema" {
+		typ = "Thema"
+	}
+	return typ, toGerman[kind]
+}
+
+// toGerman is the German name of each kind that the export writes as `art:`.
+var toGerman = map[string]string{
+	HowTo:       "anleitung",
+	Explanation: "erklärung",
+	Tutorial:    "tutorial",
+	Reference:   "referenz",
+	Overview:    "übersicht",
+	Record:      "datensatz",
+}
+
 // Name is how the interface names a kind.
 func Name(kind string) string {
 	switch kind {

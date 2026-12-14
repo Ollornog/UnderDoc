@@ -276,6 +276,98 @@ func tenantFlag(ctx context.Context, args []string) (context.Context, []string, 
 	return tenant.With(ctx, id), rest, nil
 }
 
+// importWiki reads a Git Markdown wiki in dir into new spaces of the account with the login owner (T-28): the spaces its
+// manifest names, or dir as one space with the title, the name others link it by (ref) and archived as given. The spaces
+// come in visible to their owner only. Every page the export would not write back the same, and every link and
+// embedding that finds nothing, is named on stderr.
+func importWiki(ctx context.Context, owner, dir, title, ref string, archived bool, stdout, stderr io.Writer) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	_, statErr := root.Stat(transfer.WikiManifest)
+	switch {
+	case statErr == nil && (title != "" || ref != "" || archived):
+		return fmt.Errorf("%s names the spaces, their titles and whether they are archived: give no title, --ref or --archived", transfer.WikiManifest)
+	case statErr != nil && title == "":
+		return fmt.Errorf("%s has no %s, so it is one space and needs a title", dir, transfer.WikiManifest)
+	}
+	tops, warnings, err := transfer.ReadWiki(root.FS(), transfer.WikiOptions{Title: title, Ref: ref, Archived: archived})
+	if err != nil {
+		return err
+	}
+	database, err := openDatabase(ctx)
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+	done, err := database.ImportMany(ctx, owner, tops)
+	if err != nil {
+		return err
+	}
+	for _, w := range warnings {
+		fmt.Fprintln(stderr, "warning:", w)
+	}
+	for _, top := range done.Tops {
+		state := ""
+		if top.Archived {
+			state = ", archived"
+		}
+		fmt.Fprintf(stdout, "imported the space %q (%s%s)\n", top.Title, top.ID, state)
+	}
+	fmt.Fprintf(stdout, "imported %d objects in %d spaces, visible to their owner only until rights are given\n", done.Objects, len(done.Tops))
+	return nil
+}
+
+// exportWiki writes the spaces that came from a Git Markdown wiki back as that wiki into dir, which must not exist yet or
+// be empty (T-28). Whoever runs it runs the server and reads every shared space; private notes never go.
+func exportWiki(ctx context.Context, dir string, stdout, stderr io.Writer) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if len(entries) > 0 {
+		return fmt.Errorf("%s is not empty, export writes only into a new or empty directory", dir)
+	}
+	database, err := openDatabase(ctx)
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+	shared, _, err := database.Everything(ctx)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	done, err := transfer.WriteWiki(shared, func(name string, data []byte) error {
+		if parent := path.Dir(name); parent != "." {
+			if err := root.MkdirAll(parent, 0o755); err != nil {
+				return err
+			}
+		}
+		return root.WriteFile(name, data, 0o644)
+	})
+	if err != nil {
+		return err
+	}
+	for _, w := range done.Warnings {
+		fmt.Fprintln(stderr, "warning:", w)
+	}
+	for _, left := range done.Left {
+		fmt.Fprintf(stderr, "left out: the space %q did not come from a wiki\n", left)
+	}
+	fmt.Fprintf(stdout, "exported %d spaces of a wiki with %d pages and %d other files to %s\n", done.Spaces, done.Pages, done.Files, dir)
+	return nil
+}
+
 // ownerFlag takes --owner <login> or --owner=<login> from anywhere in the arguments and returns the rest.
 func ownerFlag(args []string) (owner string, rest []string, ok bool) {
 	for i := 0; i < len(args); i++ {
