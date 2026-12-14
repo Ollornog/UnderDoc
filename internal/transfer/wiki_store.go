@@ -138,6 +138,19 @@ func (r *wikiReader) readStore(a *wikiArea, dir string, login func(code string) 
 		a.files[strings.ToLower(path.Join("ablage", p))] = f
 		return f
 	}
+	// file reads a file of the store at its path.
+	file := func(full, rel string) error {
+		f, err := r.storeFile(full, rel)
+		if err != nil {
+			return err
+		}
+		parent := folder(path.Dir(rel))
+		parent.Kids = append(parent.Kids, f.node)
+		byPath[rel] = f
+		a.files[strings.ToLower(path.Join("ablage", rel))] = f.node
+		return nil
+	}
+	var toolPaths []string
 	err := fs.WalkDir(r.fsys, dir, func(full string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -173,18 +186,25 @@ func (r *wikiReader) readStore(a *wikiArea, dir string, login func(code string) 
 				return nil
 			}
 		}
-		f, err := r.storeFile(full, rel)
-		if err != nil {
-			return err
+		// The web tools are read once every path below tools/ is known (wiki_tools.go).
+		if strings.HasPrefix(rel, storeTools+"/") {
+			toolPaths = append(toolPaths, rel)
+			return nil
 		}
-		parent := folder(path.Dir(rel))
-		parent.Kids = append(parent.Kids, f.node)
-		byPath[rel] = f
-		a.files[strings.ToLower(path.Join("ablage", rel))] = f.node
-		return nil
+		return file(full, rel)
 	})
 	if err != nil {
 		return nil, err
+	}
+	tools, left, err := r.readTools(dir, toolPaths)
+	if err != nil {
+		return nil, err
+	}
+	a.tools = tools
+	for _, rel := range left {
+		if err := file(path.Join(dir, rel), rel); err != nil {
+			return nil, err
+		}
 	}
 	// An archived version belongs to the file of its name where there is one; else it stays a file at its place, with its
 	// sidecar beside it.

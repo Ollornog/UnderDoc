@@ -23,7 +23,8 @@ neue Fassung des Tools mit diesem Namen. Ein Tool startet in einem Dialog. Schli
 entfallen. Jede Version lässt sich so starten, wie sie war. Wer am Ort schreiben darf, macht eine frühere wieder zur
 neuesten, als neue Version. **Rechte** sind die des Orts: Wer ihn liest, listet und startet seine Tools. Wer dort
 schreiben darf, fügt sie hinzu und ändert sie. Wer dort löschen darf, löscht sie. Ein Ort im Papierkorb verbirgt seine
-Tools. Ein archivierter Bereich hält sie nur lesbar.
+Tools. Ein archivierter Bereich hält sie nur lesbar. **Agenten** listen und lesen Tools, machen, ändern, stellen und
+löschen aber keins, auch nicht dort, wo Agenten schreiben dürfen: Ein Tool ist Code, der bei dem läuft, der es startet.
 
 ## Die Sandbox
 
@@ -45,7 +46,21 @@ Was ein Tool deshalb nicht kann: Daten abrufen, Dateien nutzen, die ein Stil üb
 ausführen, oder auf andere Seiten von sich selbst verlinken. Tests versuchen jeden Ausweg aus einem Tool heraus: eine
 Anfrage an die API, das Cookie, den Speicher, das Dokument des Arbeitsbereichs, ein Wegsteuern des Fensters.
 
+## Aus einem Teamwiki
+
+Der Import eines Teamwikis (T-28, [export.md](../../docs/export.md#the-file-store-of-a-wiki)) macht jedes Tool der
+Ablage eines Bereichs (`tools/<name>/…`) zu einem Web-Tool der Sammlung dieses Bereichs: Titel und Beschreibung aus
+`tools/.meta/<name>.json`, jede frühere Version aus `tools/.archiv/<name>/<JJJJMMTT-hhmmss>/` zu dieser Zeit. Er behält
+alle Versionen, die er mitbringt; die Grenze von fünf gilt ab dem nächsten Hochladen. Der Export schreibt die Tools dorthin
+zurück, woher sie kamen, die Datensätze so, wie sie kamen, wo sich an ihrem Inhalt nichts geändert hat; eine in UnderDoc
+gemachte Version schiebt die vorige unter ihrer Zeit nach `tools/.archiv`. Ein Tool, das kein Web-Tool sein kann (keine
+`index.html`, ein Name oder Pfad wie oben nicht zulässig, zu groß), kommt wie bisher als Dateien der Ablage herein, und
+der Import nennt es.
+
+Die eigene Sicherung von UnderDoc trägt die Tools mit allen Versionen im Manifest der Dateien und bringt sie an ihre Orte
+zurück ([files.md](../../docs/files.md#backup)).
+
 ## Noch nicht
 
-Tools eines Teamwikis (`tools/<name>/…` in seiner Ablage, T-28) kommen noch als Dateien der Ablage herein. Ihre Übernahme
-als Web-Tools, ihr Export als Anhang, MCP und das Kopieren eines Orts mit seinen Tools folgen.
+Der Export eines Tools als Anhang, das Lesen von Tools über MCP (auflisten und lesen; Agenten starten und ändern keins)
+und das Kopieren eines Orts mit seinen Tools folgen.

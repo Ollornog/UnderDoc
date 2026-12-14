@@ -314,6 +314,8 @@ type Imported struct {
 	Skipped []string
 	// Files says what came into the view Files with the tops (Top.Files).
 	Files FilesImported
+	// Tools is how many web tools came with the tops (Top.Tools, T-60).
+	Tools int
 }
 
 var blockID = regexp.MustCompile(`^b[1-9][0-9]{0,8}$`)
@@ -336,6 +338,9 @@ type Top struct {
 	// Files is a root of the view Files the import makes with it, linked as the files of this space (T-28: the store of
 	// a space of a team wiki); its blobs must be in the store already.
 	Files *FileNode
+	// Tools are web tools the import makes in this collection (T-60: the tools of the store of a space of a team wiki);
+	// their blobs must be in the store already.
+	Tools []ImportedTool
 }
 
 // importGroups makes the local groups of an import in its transaction, under the lock of the groups, each once by name:
@@ -587,6 +592,16 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 				if _, err := tx.Exec(ctx, "INSERT INTO space_files (space, root) VALUES ($1, $2)", m.ID, root); err != nil {
 					return err
 				}
+			}
+			if len(t.Tools) > 0 {
+				accounts, err := accountsByLogin(ctx, tx)
+				if err != nil {
+					return err
+				}
+				if err := importTools(ctx, tx, m.ID, owner, t.Tools, accounts, set.Have); err != nil {
+					return fmt.Errorf("%s: %w", t.Title, err)
+				}
+				result.Tools += len(t.Tools)
 			}
 		}
 		result.Top = result.Tops[0]

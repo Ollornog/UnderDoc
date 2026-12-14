@@ -34,22 +34,6 @@ const toolCSP = "sandbox allow-scripts allow-forms allow-modals allow-downloads;
 // toolSandbox is the sandbox of the frame the gallery starts a tool in: the same as the policy says.
 const toolSandbox = "allow-scripts allow-forms allow-modals allow-downloads"
 
-// toolTypes are the media types of the files of a tool by their ending; anything else is served as bytes to download.
-var toolTypes = map[string]string{
-	".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-	".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json",
-	".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
-	".webp": "image/webp", ".ico": "image/x-icon", ".woff": "font/woff", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
-	".csv": "text/csv; charset=utf-8", ".md": "text/plain; charset=utf-8",
-}
-
-func toolType(p string) string {
-	if t, ok := toolTypes[strings.ToLower(path.Ext(p))]; ok {
-		return t
-	}
-	return "application/octet-stream"
-}
-
 // apiTool is a tool as the gallery shows it.
 type apiTool struct {
 	ID          string    `json:"id"`
@@ -150,7 +134,7 @@ func (h *handler) apiPutTool(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the file could not be kept"})
 			return
 		}
-		tool.Files = append(tool.Files, db.ToolFile{Path: f.Path, Blob: sha, Size: size, Type: toolType(f.Path)})
+		tool.Files = append(tool.Files, db.ToolFile{Path: f.Path, Blob: sha, Size: size, Type: db.ToolType(f.Path)})
 	}
 	t, err := h.options.DB.PutTool(ctx, user.ID, tool)
 	if h.failed(w, err, "tool") {

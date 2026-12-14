@@ -79,6 +79,15 @@ func TestWebToolRunsInASandbox(t *testing.T) {
 		t.Errorf("the tool read the cookie: %s", said)
 	}
 	b.clickOn(`[data-tool-close]`, 1)
+	// The dialog closes at once, its frame goes only with the close event after it, and the frame of a tool runs in a
+	// process of its own (no origin): a click sent before the page has drawn without the frame went to the frame going
+	// away, over whose place the button lies, and was lost or never answered ("Input.dispatchMouseEvent: no answer", 2 of
+	// 4 runs on a quiet host). So wait until the frame is gone and two frames are drawn.
+	if !b.waitFor(`!document.querySelector('iframe[data-tool-frame]')`) {
+		t.Fatal("the tool did not stop when its dialog closed")
+	}
+	b.call("Runtime.evaluate", map[string]any{"expression": "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(1))))",
+		"awaitPromise": true}, nil)
 	b.clickOn(`[data-tools] [data-tool-versions]`, 1)
 	if !b.waitFor(`!!document.querySelector('#udtools [data-tool-version="1"]')`) {
 		t.Errorf("the versions: %s", b.eval(`document.getElementById('udtools')?.innerText || 'none'`))

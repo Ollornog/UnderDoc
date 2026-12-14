@@ -36,6 +36,8 @@ type filesManifest struct {
 	Format      int              `yaml:"format"`
 	Roots       []fileNode       `yaml:"roots"`
 	Attachments []attachmentMeta `yaml:"attachments,omitempty"`
+	// Tools are the web tools of the collections and folders of the documents (T-60), their content under BlobsDir.
+	Tools []backupTool `yaml:"tools,omitempty"`
 }
 
 type fileNode struct {
@@ -118,12 +120,13 @@ type OpenBlob func(sha string) (io.ReadCloser, error)
 
 // WrittenFiles says what WriteFiles wrote.
 type WrittenFiles struct {
-	Roots, Files, Blobs int
+	Roots, Files, Blobs, Tools int
 }
 
 // WriteFiles writes the files into dir, below which nothing may be yet: each root as a directory, each file in its
-// current version, the manifest, and every other version and attachment under BlobsDir, each blob once.
-func WriteFiles(dir *os.Root, roots []*db.FileNode, attachments []db.AttachmentRecord, open OpenBlob) (WrittenFiles, error) {
+// current version, the manifest, and every other version and attachment under BlobsDir, each blob once. The web tools
+// (db.AllTools, T-60) go into the manifest, their files under BlobsDir.
+func WriteFiles(dir *os.Root, roots []*db.FileNode, attachments []db.AttachmentRecord, tools map[string][]db.ToolRecord, open OpenBlob) (WrittenFiles, error) {
 	var done WrittenFiles
 	written := map[string]bool{}
 	writeBlob := func(sha string) error {
@@ -199,6 +202,11 @@ func WriteFiles(dir *os.Root, roots []*db.FileNode, attachments []db.AttachmentR
 			return done, err
 		}
 	}
+	var err error
+	if m.Tools, err = backupTools(tools, writeBlob); err != nil {
+		return done, err
+	}
+	done.Tools = len(m.Tools)
 	data, err := yaml.Marshal(m)
 	if err != nil {
 		return done, err
@@ -243,6 +251,8 @@ type FilesToImport struct {
 	// Sources names, for each hash, the files below the directory that hold that content: an older version or attachment
 	// under BlobsDir, and each file whose current version it is.
 	Sources map[string][]string
+	// Tools are the web tools by the ID of the collection or folder they belong to (T-60).
+	Tools map[string][]db.ImportedTool
 }
 
 // ReadFiles reads the manifest of a directory written by WriteFiles, and where the content of each version and
@@ -334,6 +344,9 @@ func ReadFiles(dir *os.Root) (FilesToImport, error) {
 		source(a.SHA256, "")
 		in.Attachments = append(in.Attachments, db.AttachmentRecord{Attachment: db.Attachment{Page: a.Page, ID: a.ID, Blob: a.SHA256, Size: a.Size,
 			Name: a.Name, ContentType: a.Type, At: a.At}, AuthorLogin: a.Author})
+	}
+	if in.Tools, err = toolsOfBackup(m.Tools, source); err != nil {
+		return in, err
 	}
 	for sha, paths := range in.Sources {
 		if len(paths) == 0 {

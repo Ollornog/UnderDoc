@@ -23,7 +23,8 @@ tool of that name. A tool starts in a dialog; closing the dialog stops it.
 version can be started as it was, and whoever may write in the place makes an earlier one the newest again (as a new
 version). **Rights** are those of the place: whoever reads it lists and starts its tools, whoever may write there adds
 and changes them, whoever may delete there deletes them. A place in the trash hides its tools; an archived space keeps
-them read only.
+them read only. **Agents** list and read tools but never make, change, restore or delete one, not even where Agents may
+write: a tool is code that runs for whoever starts it.
 
 ## The sandbox
 
@@ -51,7 +52,20 @@ What a tool cannot do, therefore: fetch data, use files a style names by `url()`
 to other pages of itself. Tests try each way out from inside a tool: a request to the API, the cookie, the storage, the
 document of the workspace, a move of the window.
 
+## From a team wiki
+
+The import of a team wiki (T-28, [export.md](export.md#the-file-store-of-a-wiki)) makes each tool of the store of a
+space (`tools/<name>/…`) a web tool of the collection of that space: its title and description from
+`tools/.meta/<name>.json`, each earlier version from `tools/.archiv/<name>/<YYYYMMDD-hhmmss>/` at that time. It keeps
+all the versions it brings; the limit of five holds from the next upload on. The export writes the tools back where they
+came from, the records as they came where nothing they say changed; a version made in UnderDoc pushes the one before
+into `tools/.archiv` under its time. A tool that cannot be a web tool (no `index.html`, a name or path as above not
+taken, too large) comes in as files of the store, as before, and the import names it.
+
+UnderDoc's own backup carries the tools with every version in the manifest of the files and brings them back into their
+places ([files.md](files.md#backup)).
+
 ## Not yet
 
-Tools of a team wiki (`tools/<name>/…` in its store, T-28) still come in as files of the store; taking them over as web
-tools, their export as an attachment, MCP and a copy of a place with its tools follow.
+The export of a tool as an attachment, reading tools through MCP (list and read; agents never start or change one) and
+a copy of a place with its tools follow.

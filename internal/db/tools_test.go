@@ -126,6 +126,23 @@ func TestWebTools(t *testing.T) {
 	if _, err := db.PutTool(asAgent(anna), anna.ID, toolIn(ops.ID, "agent", 1)); !errors.Is(err, ErrNotAllowed) {
 		t.Errorf("anna's agent makes a tool where Agents may not write: %v", err)
 	}
+	// Agents read tools but make, change and delete none, also where Agents may write (T-60): a tool is code that runs for
+	// whoever starts it.
+	agent := asAgent(anna)
+	if got := must(db.Tools(agent, team.ID, anna.ID)); len(got) != 1 {
+		t.Errorf("anna's agent lists %d tools of Team", len(got))
+	}
+	for name, err := range map[string]error{
+		"makes":    func() error { _, err := db.PutTool(agent, anna.ID, toolIn(team.ID, "byagent", 1)); return err }(),
+		"versions": func() error { _, err := db.PutTool(agent, anna.ID, toolIn(team.ID, "rechner", 9)); return err }(),
+		"restores": func() error { _, err := db.RestoreToolVersion(agent, tool.ID, 8, anna.ID); return err }(),
+		"renames":  func() error { _, err := db.SetToolInfo(agent, tool.ID, anna.ID, "Agent", ""); return err }(),
+		"deletes":  db.DeleteTool(agent, tool.ID, anna.ID),
+	} {
+		if !errors.Is(err, ErrAgent) {
+			t.Errorf("anna's agent %s a tool: %v", name, err)
+		}
+	}
 	// An archived space is read only.
 	if err := db.SetArchived(asPerson(anna), ops.ID, Actor{ID: anna.ID}, true); err != nil {
 		t.Fatal(err)

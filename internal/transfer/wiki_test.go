@@ -348,6 +348,9 @@ func exportWikiAs(t *testing.T, database *db.DB, as context.Context) (map[string
 		}
 		return io.NopCloser(bytes.NewReader(data)), nil
 	}}
+	if store.Tools, err = database.AllTools(ctx); err != nil {
+		t.Fatal(err)
+	}
 	for space, root := range links {
 		for _, r := range roots {
 			if r.ID == root {

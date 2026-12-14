@@ -212,6 +212,10 @@ func (db *DB) ToolVersion(ctx context.Context, toolID string, number int, viewer
 // PutTool makes a tool in its place, or, where the place has a tool of that name, a new version of it; the versions
 // beyond the last MaxToolVersions go. Whoever may write in the place does it.
 func (db *DB) PutTool(ctx context.Context, viewer string, in ToolIn) (Tool, error) {
+	// A tool is code that runs for whoever starts it: agents read tools, they never make or change one (T-60).
+	if err := noAgent(ctx); err != nil {
+		return Tool{}, err
+	}
 	if err := checkTool(&in); err != nil {
 		return Tool{}, err
 	}
@@ -293,6 +297,9 @@ func (db *DB) holdPlace(ctx context.Context, tx pgx.Tx, place string) error {
 
 // RestoreToolVersion makes an earlier version of a tool its newest again, as a new version.
 func (db *DB) RestoreToolVersion(ctx context.Context, toolID string, number int, viewer string) (Tool, error) {
+	if err := noAgent(ctx); err != nil {
+		return Tool{}, err
+	}
 	t, err := db.Tool(ctx, toolID, viewer)
 	if err != nil {
 		return Tool{}, err
@@ -306,6 +313,9 @@ func (db *DB) RestoreToolVersion(ctx context.Context, toolID string, number int,
 
 // SetToolInfo sets the title and the description of a tool.
 func (db *DB) SetToolInfo(ctx context.Context, toolID, viewer, title, description string) (Tool, error) {
+	if err := noAgent(ctx); err != nil {
+		return Tool{}, err
+	}
 	t, err := db.Tool(ctx, toolID, viewer)
 	if err != nil {
 		return Tool{}, err
@@ -325,6 +335,9 @@ func (db *DB) SetToolInfo(ctx context.Context, toolID, viewer, title, descriptio
 
 // DeleteTool removes a tool with all its versions: whoever may delete in its place.
 func (db *DB) DeleteTool(ctx context.Context, toolID, viewer string) error {
+	if err := noAgent(ctx); err != nil {
+		return err
+	}
 	t, err := db.Tool(ctx, toolID, viewer)
 	if err != nil {
 		return err

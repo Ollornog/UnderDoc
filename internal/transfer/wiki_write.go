@@ -22,6 +22,8 @@ type WikiStore struct {
 	Roots  map[string]*db.FileNode
 	Open   func(sha string) (io.ReadCloser, error)
 	Rights *db.RightsOut
+	// Tools are the web tools by the collection they belong to (db.AllTools, T-60).
+	Tools map[string][]db.ToolRecord
 }
 
 // WikiWritten says what WriteWiki wrote and what it left out.
@@ -214,6 +216,22 @@ func WriteWiki(spaces []*db.Node, store WikiStore, put Put) (WikiWritten, error)
 				dir = spaceStore
 			}
 			n, warnings, err := storeOut(a.files, dir, store.Open, put, code)
+			if err != nil {
+				return done, err
+			}
+			done.Files += n
+			done.Warnings = append(done.Warnings, warnings...)
+		}
+		// The web tools of the space go into its store as the wiki keeps them (T-60).
+		if tools := store.Tools[a.space.ID]; len(tools) > 0 {
+			if store.Open == nil {
+				return done, fmt.Errorf("%s has web tools, but there is no content store to read them from", a.space.Title)
+			}
+			dir := path.Join(SpacesDir, a.dir, spaceStore)
+			if single {
+				dir = spaceStore
+			}
+			n, warnings, err := toolsOut(tools, dir, store.Open, put)
 			if err != nil {
 				return done, err
 			}

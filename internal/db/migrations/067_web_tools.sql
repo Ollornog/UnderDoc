@@ -12,6 +12,8 @@ CREATE TABLE web_tools (
     created_by text NOT NULL,
     created timestamptz NOT NULL DEFAULT now(),
     changed timestamptz NOT NULL DEFAULT now(),
+    -- source is the record of a tool a team wiki brought (tools/.meta/<name>.json as it came), for the export.
+    source jsonb,
     PRIMARY KEY (tenant, id),
     UNIQUE (tenant, place, name),
     FOREIGN KEY (tenant, place) REFERENCES objects (tenant, id) ON DELETE CASCADE
@@ -25,6 +27,8 @@ CREATE TABLE web_tool_versions (
     size bigint NOT NULL CHECK (size >= 0),
     author text NOT NULL,
     at timestamptz NOT NULL DEFAULT now(),
+    -- source is the record of a version a team wiki brought (its folder in tools/.archiv and its .meta.json), for the export.
+    source jsonb,
     PRIMARY KEY (tenant, tool, number),
     FOREIGN KEY (tenant, tool) REFERENCES web_tools (tenant, id) ON DELETE CASCADE
 );
