@@ -67,7 +67,8 @@ const (
 	// spaceRepo is the working tree of the repository of a space, spaceStore its file store.
 	spaceRepo  = "repo"
 	spaceStore = "store"
-	// WikiRights is the file of the rights of a wiki beside its manifest: read on import, never written.
+	// WikiRights is the file of the rights of a wiki beside its manifest: read on import, written by the export where
+	// it is given the rights (T-58).
 	WikiRights = "underdoc-rights.yaml"
 )
 
@@ -91,6 +92,21 @@ type areaSource struct {
 	Archived string `json:"archived,omitempty"`
 	// Files are the files of the space that are not pages, by their path, as they were.
 	Files map[string][]byte `json:"files,omitempty"`
+	// Rights keeps what the file of rights of the wiki named that UnderDoc holds nowhere else, for the export of the
+	// rights (T-58); nil where the wiki came without one.
+	Rights *keptRights `json:"rights,omitempty"`
+}
+
+// keptRights are the code of each person of the file of rights by its lasting ID, with its invitation, and the id of
+// each group by the name it got in UnderDoc.
+type keptRights struct {
+	People map[string]keptPerson `json:"people,omitempty"`
+	Groups map[string]string     `json:"groups,omitempty"`
+}
+
+type keptPerson struct {
+	Code    string `json:"code"`
+	Invited string `json:"invited,omitempty"`
 }
 
 // pageSource is how a page was written: everything the blocks of UnderDoc do not hold.

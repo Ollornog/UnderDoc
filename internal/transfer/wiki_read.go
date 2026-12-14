@@ -205,6 +205,9 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 	}
 	r.check()
 	for _, a := range r.areas {
+		if rights != nil {
+			a.src.Rights = rights.kept()
+		}
 		source, err := json.Marshal(wikiSource{Area: &a.src})
 		if err != nil {
 			return out, err

@@ -251,8 +251,13 @@ func TestWikiRights(t *testing.T) {
 			t.Errorf("%s is an administrator after the import: %+v %v", code, a, err)
 		}
 	}
-	// The round trip holds with the rights and the private space: the file of rights is never written.
+	// The round trip holds with the rights and the private space; the file of rights goes back too, the same in effect
+	// (TestWikiRightsRoundTrip).
 	got, _ := exportWiki(t, database)
+	if got[WikiRights] == "" {
+		t.Error("the export wrote no rights")
+	}
+	delete(got, WikiRights)
 	want := wikiExpected()
 	want[WikiManifest] = rightsCorpus()[WikiManifest]
 	want["ich-ab/notes.md"] = "# Mine\n\nPrivate.\n"

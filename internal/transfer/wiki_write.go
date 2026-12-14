@@ -17,15 +17,18 @@ import (
 )
 
 // WikiStore gives WriteWiki the files of the spaces: the root of the files of each space by the ID of the space
-// (space_files), and the content of a blob.
+// (space_files), and the content of a blob; and the rights, where they go out too (T-58, db.RightsOut), else nil.
 type WikiStore struct {
-	Roots map[string]*db.FileNode
-	Open  func(sha string) (io.ReadCloser, error)
+	Roots  map[string]*db.FileNode
+	Open   func(sha string) (io.ReadCloser, error)
+	Rights *db.RightsOut
 }
 
 // WikiWritten says what WriteWiki wrote and what it left out.
 type WikiWritten struct {
 	Spaces, Pages, Files int
+	// Rights tells that the file of rights was written.
+	Rights bool
 	// Left names the spaces that did not come from a wiki and were left out.
 	Left     []string
 	Warnings []string
@@ -83,7 +86,8 @@ func berlin() *time.Location {
 // its repository, beside a WikiManifest where there are several or where the import had one. What nobody changed comes
 // back byte for byte; something new gets a name as the wiki names its files. Spaces that did not come from a wiki are
 // left out and named. Folders and pages keep the name of their file; a page with children gets a directory of its name
-// for them. Where a page now lies elsewhere than it came from, a line of the moves of its space says so.
+// for them. Where a page now lies elsewhere than it came from, a line of the moves of its space says so. Where the
+// store holds the rights, they go into WikiRights beside the manifest (wiki_rights_out.go).
 func WriteWiki(spaces []*db.Node, store WikiStore, put Put) (WikiWritten, error) {
 	var done WikiWritten
 	var areas []*wikiOut
@@ -142,6 +146,27 @@ func WriteWiki(spaces []*db.Node, store WikiStore, put Put) (WikiWritten, error)
 			return done, err
 		}
 	}
+	// The authors of files by the codes of the wiki, where the rights give them; else their logins in capitals.
+	code := strings.ToUpper
+	if store.Rights != nil {
+		w, data, err := writeRights(store.Rights, areas, single)
+		if err != nil {
+			return done, err
+		}
+		if data != nil {
+			if err := put(WikiRights, data); err != nil {
+				return done, err
+			}
+			done.Rights = true
+		}
+		done.Warnings = append(done.Warnings, w.warnings...)
+		code = func(login string) string {
+			if c := w.codeOfLogin(login); c != "" {
+				return c
+			}
+			return strings.ToUpper(login)
+		}
+	}
 	for _, a := range areas {
 		rd := &renderer{index: index}
 		written := map[string]bool{}
@@ -188,7 +213,7 @@ func WriteWiki(spaces []*db.Node, store WikiStore, put Put) (WikiWritten, error)
 			if single {
 				dir = spaceStore
 			}
-			n, warnings, err := storeOut(a.files, dir, store.Open, put, strings.ToUpper)
+			n, warnings, err := storeOut(a.files, dir, store.Open, put, code)
 			if err != nil {
 				return done, err
 			}

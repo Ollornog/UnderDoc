@@ -7,6 +7,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v4"
 
@@ -22,36 +23,36 @@ import (
 
 type wikiRights struct {
 	Format int                        `yaml:"format"`
-	People map[string]wikiPerson      `yaml:"people"`
-	Groups []wikiGroup                `yaml:"groups"`
-	Spaces map[string]wikiSpaceRights `yaml:"spaces"`
+	People map[string]wikiPerson      `yaml:"people,omitempty"`
+	Groups []wikiGroup                `yaml:"groups,omitempty"`
+	Spaces map[string]wikiSpaceRights `yaml:"spaces,omitempty"`
 }
 
 type wikiPerson struct {
 	ID      string `yaml:"id"`
-	Name    string `yaml:"name"`
-	Locked  bool   `yaml:"locked"`
-	Invited string `yaml:"invited"`
-	Admin   bool   `yaml:"admin"`
+	Name    string `yaml:"name,omitempty"`
+	Locked  bool   `yaml:"locked,omitempty"`
+	Invited string `yaml:"invited,omitempty"`
+	Admin   bool   `yaml:"admin,omitempty"`
 }
 
 type wikiGroup struct {
 	ID       string   `yaml:"id"`
 	Name     string   `yaml:"name"`
-	Parent   string   `yaml:"parent"`
-	Leaders  []string `yaml:"leaders"`
-	Members  []string `yaml:"members"`
-	Archived string   `yaml:"archived"`
+	Parent   string   `yaml:"parent,omitempty"`
+	Leaders  []string `yaml:"leaders,omitempty"`
+	Members  []string `yaml:"members,omitempty"`
+	Archived string   `yaml:"archived,omitempty"`
 }
 
 type wikiSpaceRights struct {
-	Owner      string           `yaml:"owner"`
-	Moderators []string         `yaml:"moderators"`
-	Write      []string         `yaml:"write"`
-	Read       []string         `yaml:"read"`
-	Groups     []wikiGroupRight `yaml:"groups"`
-	Everyone   string           `yaml:"everyone"`
-	Paths      []wikiPathRule   `yaml:"paths"`
+	Owner      string           `yaml:"owner,omitempty"`
+	Moderators []string         `yaml:"moderators,omitempty"`
+	Write      []string         `yaml:"write,omitempty"`
+	Read       []string         `yaml:"read,omitempty"`
+	Groups     []wikiGroupRight `yaml:"groups,omitempty"`
+	Everyone   string           `yaml:"everyone,omitempty"`
+	Paths      []wikiPathRule   `yaml:"paths,omitempty"`
 }
 
 type wikiGroupRight struct {
@@ -64,9 +65,9 @@ type wikiGroupRight struct {
 // gives them, nobody without one), these gain Edit ("*": everyone who reads there), these lose create, write and delete.
 type wikiPathRule struct {
 	Path     string   `yaml:"path"`
-	Only     []string `yaml:"only"`
-	Write    []string `yaml:"write"`
-	ReadOnly []string `yaml:"readonly"`
+	Only     []string `yaml:"only,omitempty"`
+	Write    []string `yaml:"write,omitempty"`
+	ReadOnly []string `yaml:"readonly,omitempty"`
 }
 
 // Person finds the account bound to a lasting ID of the gate: its login and ID, false where none is bound.
@@ -109,13 +110,20 @@ func (r *rightsReader) warn(message string) {
 
 // readRights reads the file of rights; an unknown format stops the import, since rights read wrong could open things.
 func readRights(data []byte, person Person) (*rightsReader, error) {
-	r := &rightsReader{person: person, groupOf: map[string]string{}, warned: map[string]bool{}}
-	if err := yaml.Unmarshal(data, &r.rights); err != nil {
+	var rights wikiRights
+	if err := yaml.Unmarshal(data, &rights); err != nil {
 		return nil, fmt.Errorf("rights: %w", err)
 	}
-	if r.rights.Format != 1 {
-		return nil, fmt.Errorf("rights: format %d is not known, only 1", r.rights.Format)
+	if rights.Format != 1 {
+		return nil, fmt.Errorf("rights: format %d is not known, only 1", rights.Format)
 	}
+	return newRightsReader(rights, person), nil
+}
+
+// newRightsReader reads rights already parsed: the names of the groups here, the locked accounts and the
+// administrators. The export of the rights reads what it writes with it, to see that it comes back (T-58).
+func newRightsReader(rights wikiRights, person Person) *rightsReader {
+	r := &rightsReader{rights: rights, person: person, groupOf: map[string]string{}, warned: map[string]bool{}}
 	names := map[string]bool{}
 	for _, g := range r.rights.Groups {
 		name := strings.TrimSpace(g.Name)
@@ -136,7 +144,23 @@ func readRights(data []byte, person Person) (*rightsReader, error) {
 			}
 		}
 	}
-	return r, nil
+	return r
+}
+
+// kept is what the export of the rights needs again of the file: the code of each person with a lasting ID, and the id
+// of each group by its name here.
+func (r *rightsReader) kept() *keptRights {
+	k := &keptRights{People: map[string]keptPerson{}, Groups: map[string]string{}}
+	for _, code := range slices.Sorted(mapKeys(r.rights.People)) {
+		p := r.rights.People[code]
+		if remote := strings.TrimSpace(p.ID); remote != "" && k.People[remote].Code == "" {
+			k.People[remote] = keptPerson{Code: code, Invited: p.Invited}
+		}
+	}
+	for id, name := range r.groupOf {
+		k.Groups[name] = id
+	}
+	return k
 }
 
 // account finds the account of a code of the wiki through its lasting ID; each code that finds none is named.
@@ -179,6 +203,12 @@ func (r *rightsReader) groups() []db.ImportedGroup {
 			}
 		}
 		ig := db.ImportedGroup{Name: r.groupOf[g.ID], Description: "", Parent: parent, Archived: strings.TrimSpace(g.Archived) != ""}
+		if ig.Archived {
+			// Archived since that day where it names one, so the export writes the same day back.
+			if on, err := time.ParseInLocation(time.DateOnly, strings.TrimSpace(g.Archived), berlin()); err == nil {
+				ig.ArchivedOn = on
+			}
+		}
 		for _, list := range []struct {
 			codes []string
 			to    *[]string
@@ -325,18 +355,7 @@ func (r *rightsReader) space(key string, top *db.Top, private, archived bool, by
 		return
 	}
 	roles := r.roles(key, sr)
-	base := func() (map[string]*grant, map[string]*grant) {
-		persons, groups := map[string]*grant{}, map[string]*grant{}
-		for code, role := range roles.persons {
-			if login, _, ok := r.account(code); ok {
-				persons[code] = &grant{entry: db.RightsEntry{Kind: db.ToPerson, Name: login, Subgroups: true}, role: role}
-			}
-		}
-		for id, g := range roles.groups {
-			groups[id] = &grant{entry: db.RightsEntry{Kind: db.ToGroup, Name: r.groupOf[id], Subgroups: g.Subteams}, role: g.Role}
-		}
-		return persons, groups
-	}
+	base := r.base(roles)
 	persons, groups := base()
 	top.Node.Entries = r.entries(persons, groups)
 	top.Node.Access = roles.everyone
@@ -359,6 +378,22 @@ func (r *rightsReader) space(key string, top *db.Top, private, archived bool, by
 		persons, groups, everyone := r.rule(key, rule, roles, base)
 		o.Breaks, o.Access = true, everyone
 		*entries = r.entries(persons, groups)
+	}
+}
+
+// base gives the grants the roles of a space make, anew at each call.
+func (r *rightsReader) base(roles spaceRoles) func() (map[string]*grant, map[string]*grant) {
+	return func() (map[string]*grant, map[string]*grant) {
+		persons, groups := map[string]*grant{}, map[string]*grant{}
+		for code, role := range roles.persons {
+			if login, _, ok := r.account(code); ok {
+				persons[code] = &grant{entry: db.RightsEntry{Kind: db.ToPerson, Name: login, Subgroups: true}, role: role}
+			}
+		}
+		for id, g := range roles.groups {
+			groups[id] = &grant{entry: db.RightsEntry{Kind: db.ToGroup, Name: r.groupOf[id], Subgroups: g.Subteams}, role: g.Role}
+		}
+		return persons, groups
 	}
 }
 
