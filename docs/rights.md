@@ -280,7 +280,11 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   meanwhile by someone else decides again from there. It decides as well on the way up from where it goes as that is
   under the lock (B-12): create there, something private above it, and what an agent may publish follow a folder that
   moved meanwhile, and nothing goes into a place deleted meanwhile. A reordering that finds its object moved away
-  answers 409 and changes nothing; it never turns into a move back. Moving a whole space into private notes while someone writes in it can end in a
+  answers 409 and changes nothing; it never turns into a move back. Neither does one sent from a view that is stale
+  already (B-15): `POST /api/objects/<id>/move` takes `from`, where the caller saw the object (`""` for the top), and
+  answers 409 when it lies elsewhere; the browser and MCP send it. **Without `from`** the request names only where it
+  goes, and the object moves there wherever it lies, as before B-15, so API clients that do not send it keep working; a
+  reordering from their stale view is a move back. Moving a whole space into private notes while someone writes in it can end in a
   deadlock, which the database breaks by refusing one of the two: the move then answers 409 *try again* and changed
   nothing. The tree stays locked `FOR UPDATE` so that nothing made below it at that moment lands in private notes.
 - **A deletion and what comes in below it go one after the other** (a follow-up of B-12). A deletion takes the lock of

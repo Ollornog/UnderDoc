@@ -988,12 +988,21 @@ func (h *handler) apiMove(w http.ResponseWriter, r *http.Request) {
 		Parent  string `json:"parent"`
 		After   string `json:"after"`
 		History bool   `json:"history"`
+		// From is where the caller saw the object ("" for the top, B-15): when it lies elsewhere now, nothing changes
+		// and the answer is 409. Without it, as before, the request names only where it goes.
+		From *string `json:"from"`
 	}
 	user, ok := h.change(w, r, 8<<10, &in)
 	if !ok {
 		return
 	}
-	moved, err := h.options.DB.Move(withHistory(r, in.History), r.PathValue("id"), user.ID, in.Parent, in.After)
+	var moved db.Object
+	var err error
+	if in.From != nil {
+		moved, err = h.options.DB.MoveSeen(withHistory(r, in.History), r.PathValue("id"), user.ID, *in.From, in.Parent, in.After)
+	} else {
+		moved, err = h.options.DB.Move(withHistory(r, in.History), r.PathValue("id"), user.ID, in.Parent, in.After)
+	}
 	if h.failed(w, err, "move") {
 		return
 	}

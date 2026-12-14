@@ -117,8 +117,20 @@ var ErrForeignBelow = fmt.Errorf("%w: something in it belongs to someone else, a
 // meanwhile by someone else decides again from there. A reordering that finds the object moved away answers ErrMovedElsewhere instead: done again, it would be a
 // move back, which nobody asked for (B-12). A deadlock with someone writing below is ErrTryAgain.
 func (db *DB) Move(ctx context.Context, objectID, viewer, parent, after string) (Object, error) {
+	return db.move(ctx, objectID, viewer, nil, parent, after)
+}
+
+// MoveSeen is Move from the place the caller saw the object in, seen ("" for the top), as a browser shows it (B-15):
+// when it lies elsewhere now, someone moved it meanwhile, and nothing changes (ErrMovedElsewhere). Without it, a
+// reordering from a view that still showed the object where it was moved away from was a move back, which nobody asked
+// for: the request names only where it goes.
+func (db *DB) MoveSeen(ctx context.Context, objectID, viewer, seen, parent, after string) (Object, error) {
+	return db.move(ctx, objectID, viewer, &seen, parent, after)
+}
+
+func (db *DB) move(ctx context.Context, objectID, viewer string, seen *string, parent, after string) (Object, error) {
 	for attempt := 0; ; attempt++ {
-		moved, err := db.moveOnce(ctx, objectID, viewer, parent, after)
+		moved, err := db.moveOnce(ctx, objectID, viewer, seen, parent, after)
 		if attempt == 0 && errors.Is(err, errReorderedAway) {
 			return Object{}, ErrMovedElsewhere
 		}
@@ -151,10 +163,15 @@ var errMovedMeanwhile = errors.New("moved meanwhile")
 // errReorderedAway is errMovedMeanwhile for a reordering within the parent the object lay in.
 var errReorderedAway = fmt.Errorf("%w: it was to be reordered", errMovedMeanwhile)
 
-func (db *DB) moveOnce(ctx context.Context, objectID, viewer, parent, after string) (Object, error) {
+func (db *DB) moveOnce(ctx context.Context, objectID, viewer string, seen *string, parent, after string) (Object, error) {
 	o, err := db.Object(ctx, objectID, viewer)
 	if err != nil {
 		return Object{}, err
+	}
+	// Where the caller saw it is not where it lies: someone moved it meanwhile (B-15). Under the lock of its row the
+	// place is read again, and a move that finds it changed reads the object again, so this holds to the end.
+	if seen != nil && *seen != o.Parent {
+		return Object{}, ErrMovedElsewhere
 	}
 	// Within its parent, write on the object reorders it; to another place it goes with delete where it is and create
 	// where it goes (ADR-36), and only if the move gives the mover no right on it they did not hold (below).

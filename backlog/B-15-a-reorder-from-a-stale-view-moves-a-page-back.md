@@ -1,7 +1,7 @@
 ---
 type: Bug
 title: A reorder from a stale view moves a page back
-status: offen
+status: erledigt
 sprint: S1
 id: B-15
 milestone: M-30
