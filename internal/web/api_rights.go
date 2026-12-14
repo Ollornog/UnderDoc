@@ -46,6 +46,10 @@ type apiRights struct {
 	Role    string   `json:"role"`
 	Actions []string `json:"actions"`
 	Manage  bool     `json:"manage"`
+	// History tells whether the viewer may give the old versions along when they widen the readers (T-40, T-51): who sees
+	// the whole history of the object, its owner, whoever manages it, or anyone where nothing ever widened it. From
+	// anyone else UnderDoc ignores the wish, so the dialog does not offer it.
+	History bool `json:"history"`
 	// Samba says what the share makes of the object (ADR-30); nil where the tenant has no companion.
 	Samba *apiSambaRights `json:"samba,omitempty"`
 	// AgentMark is set for a space: whether a write of an agent after reading narrower content is marked there (T-38),
@@ -113,6 +117,13 @@ func (h *handler) apiRights(w http.ResponseWriter, r *http.Request) {
 	out := apiRights{Owner: rights.Owner, OwnerName: rights.OwnerName, Inherit: rights.Inherit,
 		Own: grantsOut(rights.Own), Inherited: grantsOut(rights.Inherited), Agents: grantsOut(rights.Agents), Role: role, Actions: held,
 		Manage: !user.Agent() && (actor.Admin || slices.Contains(held, db.ActManage))}
+	if out.Manage {
+		horizon, err := h.options.DB.Horizon(r.Context(), r.PathValue("id"), actor.ID)
+		if h.failed(w, err, "rights") {
+			return
+		}
+		out.History = horizon.IsZero()
+	}
 	if h.options.Share != nil && h.options.Share.On(r.Context()) {
 		out.Samba = h.sambaRights(r, r.PathValue("id"), actor.ID)
 	}

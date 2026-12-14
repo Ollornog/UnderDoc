@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The rights dialog shows the history box only to who can give the history along
-status: offen
+status: erledigt
 sprint: S1
 id: T-51
 milestone: M-30

@@ -340,7 +340,8 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   the archive give none. A join waits for a change of rights running at the same moment, so it widens what holds when
   it is made. Only who
   sees the whole history gives it along (its owner, whoever manages it, or anyone where nothing ever widened it); from
-  anyone else the wish is ignored and the horizon moves to the moment of widening (review by the team server). The horizon
+  anyone else the wish is ignored and the horizon moves to the moment of widening (review by the team server), so the
+  rights dialog asks only them (`"history": true` in the rights of the object, T-51). The horizon
   that held for an object **travels with it**: a widening keeps on the object at least the latest horizon on it or above
   it, so a move, with the history or without, never brings versions back that a place above held back. The text before
   an open change of an agent is a version too: older than the horizon, its diff says so instead of showing it, and only
@@ -505,7 +506,8 @@ deny and `subgroups`. The column `objects.inherit` says whether an object takes 
 ```text
 GET    /api/objects/<id>/rights              owner, own entries, inherited entries, denies on Agents above, the viewer's role
                                              and actions; each holder with its "role" (preset or "custom"), "actions" and
-                                             "subgroups"
+                                             "subgroups"; "history": whether the viewer may give the old versions along
+                                             (T-51)
 PUT    /api/objects/<id>/grants              {"kind": "person|group|tenant", "who": "<id>", "role": "read|comment|edit|members|manage|"}
 PUT    /api/objects/<id>/grants              {"kind": "person|group|tenant|agents", "who": "<id>",
                                               "actions": {"read": "allow", "write": "deny"}, "subgroups": true}
