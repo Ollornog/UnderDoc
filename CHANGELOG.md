@@ -18,6 +18,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- **The sprint lane no longer runs the search tests without engines.** The pre-push hook of a sprint PR runs `go test` of the changed packages before `scripts/check.sh` has started Meilisearch and OpenSearch, so `internal/search/...` and `internal/web` failed with "is not set". `scripts/check.sh` now names them in `GO_PRUEF_OHNE_TEST` (kit 0.98.0): the hook only compiles their tests and says loudly that they were not run; the full suite in the closing PR runs them with the engines. Takes effect with the next kit sync.
+
 - **The Samba companion builds again: Samba 4.25.2.** Debian moved trixie-backports from 4.24.8 to 4.25.2 on 2026-12-08 and dropped 4.24.8, so `apt-get install samba=2:4.24.8…` failed and every full CI run was red (`scripts/check-samba.sh`). `ARG SAMBA_VERSION` is now `2:4.25.2+dfsg-1~bpo13+1` in all three stages; the docs name 4.25. Renovate had not raised it yet: its daily run on 2026-12-08 found no newer version (repology lagged behind the archive); a dry run today proposes exactly this update.
 
 - **A nightly-repeat pass no longer displaces the push run of `ci.yml` on main.** nightly-repeat calls `ci.yml` as a reusable workflow, where `github.ref` is the caller's ref too, so both shared the group `ci-refs/heads/main`. GitHub keeps one pending run per group even with `cancel-in-progress: false`, and the second pass replaced the waiting push run, which ended `cancelled` without a job (UnderDoc, 2026-11-26). The group now starts with `github.workflow`, so the nightly passes and the push run wait in separate groups. The repokit check (`wiederholung.warnungen`) no longer warns; with the old group it warns again.
