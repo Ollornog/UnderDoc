@@ -326,18 +326,27 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   writes it anew elsewhere is not stopped, but such a write is marked ([T-38](../backlog/T-38-attack-round-an-agent-makes-something-readable-to.md));
   what a person told it in the chat no mark can see, which is why every write names its readers.
 - **Versions and the horizon** (T-40): every change that may widen who reads an object (an entry that allows reading,
-  the inheritance restored, a move to another place, a link that shows it) moves its horizon. Versions of a page or a
+  the inheritance restored, a move to another place, a link that shows it, a person or a group joining a group that reads
+  it) moves its horizon. Versions of a page or a
   file older than the latest horizon on it or above it are for its owner and whoever manages it; the current text and
   the current version of a file are every reader's. The person who widens is asked whether the old versions go along
   (*Give the old versions along to whoever reads it newly* in the rights dialog, `"history": true` on
-  `PUT /api/objects/<id>/grants`, `/inherit`, `POST /api/objects/<id>/move` and `/links`); the default is no. Only who
+  `PUT /api/objects/<id>/grants`, `/inherit`, `POST /api/objects/<id>/move` and `/links`); the default is no.
+  **Joining a group** (T-48) moves the horizon of every object with an entry that allows reading to the group, or to a
+  group it is inside where the entry holds for subgroups: a person put into it, a group put inside it (only the entries
+  that hold for subgroups), a person invited into it, the group back from the archive. The group dialog asks the same
+  question (*Give the old versions along*, `"history": true` on `PUT /api/groups/<id>/members/<account>` and
+  `/groups/<group>`), taken per object only where the one asking sees its whole history; an invitation and a return from
+  the archive give none. A join waits for a change of rights running at the same moment, so it widens what holds when
+  it is made. Only who
   sees the whole history gives it along (its owner, whoever manages it, or anyone where nothing ever widened it); from
   anyone else the wish is ignored and the horizon moves to the moment of widening (review by the team server). The horizon
   that held for an object **travels with it**: a widening keeps on the object at least the latest horizon on it or above
   it, so a move, with the history or without, never brings versions back that a place above held back. The text before
   an open change of an agent is a version too: older than the horizon, its diff says so instead of showing it, and only
-  the owner or a manager takes the change back. Not a horizon: a person joining a group or a new account (the group was
-  given the rights, its history with it), a transfer of the ownership (the new owner manages it anyway). **Managers** are
+  the owner or a manager takes the change back. Not a horizon: a new account (an entry for the whole tenant was given
+  with its history), a group taken over from the sign-in that a sign-in names newly (a known limit), a transfer of the
+  ownership (the new owner manages it anyway). **Managers** are
   not held by the horizon: whoever is given Manage later sees the whole history, as a new owner does (a known limit, as
   with the transfer of the ownership).
 - **Restoring from the trash** brings an object back only where it lay (T-40). What was deleted on its own before its
@@ -515,8 +524,8 @@ POST   /api/groups/<id>/restore              brings an archived group back, the 
 DELETE /api/trash/<id>                       {"confirm": "<its name>"}   deletes for good: owner or administrator, session
 DELETE /api/trash                            {"confirm": "Trash"}   empties what the person may delete for good
 GET    /api/groups/<id>/members              administrators, members and group admins
-PUT    /api/groups/<id>/members/<account>    {"member": true}   administrators and group admins, local groups
-PUT    /api/groups/<id>/groups/<group>       {"member": true}   a group inside a local group; a cycle answers 409
+PUT    /api/groups/<id>/members/<account>    {"member": true, "history": false}   administrators and group admins, local groups
+PUT    /api/groups/<id>/groups/<group>       {"member": true, "history": false}   a group inside a local group; a cycle answers 409
 PUT    /api/groups/<id>/admins/<account>     {"admin": true}    administrators and group admins
 ```
 

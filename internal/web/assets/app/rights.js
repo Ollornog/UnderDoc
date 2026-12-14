@@ -213,6 +213,10 @@ window.UDRights = (() => {
   const inviteForm = (g) =>
     `<form class="flex flex-wrap items-center gap-2" data-rform="invite" data-g="${esc(g.id)}"><input class="input" name="login" maxlength="200" required placeholder="Login" aria-label="Login of the colleague to invite"><input class="input" name="name" maxlength="200" placeholder="Name" aria-label="Name of the colleague"><input class="input" type="email" name="email" maxlength="320" placeholder="Mail (optional)" aria-label="Mail of the colleague">${submit("Invite")}</form>${signinFor("group:" + g.id)}`;
 
+  // groupHistory asks whoever adds to a group whether the old versions of what it reads go along to the new readers
+  // (T-48), as the rights dialog does; default no, and only taken where they manage what the group reads.
+  const groupHistory = `<label class="label"><input class="input" type="checkbox" name="history" data-group-history> Give the old versions along</label>`;
+
   // groupsHtml lists the groups (ADR-36): local ones contain persons, groups and groups from the sign-in; whoever manages a
   // group (administrators, its group admins and those of a group above it) changes its members, groups and admins and
   // makes groups inside it.
@@ -231,8 +235,8 @@ window.UDRights = (() => {
         const admins = open.admins.map((m) => entry("", esc(m.name), "group admin", may ? small(`data-ract="unadmin" data-g="${esc(g.id)}" data-id="${esc(m.id)}"`, "Take back") : "")).join("");
         const others = (st.people ? st.people.groups : []).filter((x) => x.id !== g.id && !open.groups.some((y) => y.id === x.id));
         const forms = may
-          ? `<form class="flex flex-wrap items-center gap-2" data-rform="member" data-g="${esc(g.id)}">${personSelect("account", "")}${submit("Add")}</form>
-            <form class="flex flex-wrap items-center gap-2" data-rform="subgroup" data-g="${esc(g.id)}"><select class="select" name="group" aria-label="Group to put inside">${others.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}${x.source === "local" ? "" : " (from the sign-in)"}</option>`).join("")}</select>${submit("Put inside")}</form>
+          ? `<form class="flex flex-wrap items-center gap-2" data-rform="member" data-g="${esc(g.id)}">${personSelect("account", "")}${groupHistory}${submit("Add")}</form>
+            <form class="flex flex-wrap items-center gap-2" data-rform="subgroup" data-g="${esc(g.id)}"><select class="select" name="group" aria-label="Group to put inside">${others.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}${x.source === "local" ? "" : " (from the sign-in)"}</option>`).join("")}</select>${groupHistory}${submit("Put inside")}</form>
             <form class="flex flex-wrap items-center gap-2" data-rform="groupadmin" data-g="${esc(g.id)}">${personSelect("account", "")}${submit("Make group admin")}</form>
             <form class="flex flex-wrap items-center gap-2" data-rform="group" data-parent="${esc(g.id)}"><input class="input" name="name" maxlength="200" required placeholder="New group inside" aria-label="Name of the new group inside"><input type="hidden" name="description" value="">${submit("Make")}</form>`
           : "";
@@ -899,7 +903,7 @@ window.UDRights = (() => {
         return;
       case "subgroup":
         if (!v("group")) return;
-        act(() => api("PUT", `/api/groups/${encodeURIComponent(f.dataset.g)}/groups/${encodeURIComponent(v("group"))}`, { member: true }), "groups").then(() => refreshMembers(f.dataset.g));
+        act(() => api("PUT", `/api/groups/${encodeURIComponent(f.dataset.g)}/groups/${encodeURIComponent(v("group"))}`, { member: true, history: f.elements.history.checked }), "groups").then(() => refreshMembers(f.dataset.g));
         return;
       case "groupadmin":
         act(() => api("PUT", `/api/groups/${encodeURIComponent(f.dataset.g)}/admins/${encodeURIComponent(v("account"))}`, { admin: true }), "groups").then(() => refreshMembers(f.dataset.g));
@@ -928,7 +932,7 @@ window.UDRights = (() => {
         }, "people").then(() => refreshMembers(f.dataset.g));
         return;
       case "member":
-        act(() => api("PUT", `/api/groups/${encodeURIComponent(f.dataset.g)}/members/${encodeURIComponent(v("account"))}`, { member: true }), "groups").then(() => refreshMembers(f.dataset.g));
+        act(() => api("PUT", `/api/groups/${encodeURIComponent(f.dataset.g)}/members/${encodeURIComponent(v("account"))}`, { member: true, history: f.elements.history.checked }), "groups").then(() => refreshMembers(f.dataset.g));
         return;
       case "held":
         st.heldFor = v("account");
