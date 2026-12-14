@@ -356,6 +356,11 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	})
 	doc("GET /files/{path...}", h.file)
 	// Modules (ADR-25) and the hoster administration (ADR-23).
+	// Search learning (T-25): what the browser reports, what others also searched, and what administrators review.
+	mux.HandleFunc("POST /api/search/seen", h.guard(module.SearchLearning, h.apiSearchSeen))
+	mux.HandleFunc("GET /api/search/related", h.guard(module.SearchLearning, h.apiSearchRelated))
+	mux.HandleFunc("GET /admin/search", h.guard(module.SearchLearning, h.adminSearch))
+	mux.HandleFunc("POST /admin/search", h.guard(module.SearchLearning, h.saveAdminSearch))
 	mux.HandleFunc("GET /admin/modules", h.adminModules)
 	mux.HandleFunc("POST /admin/modules", h.saveModules)
 	mux.HandleFunc("GET /account/modules", h.myModules)

@@ -31,6 +31,9 @@ const (
 	Time = "time"
 	// Sources are outside systems searched and read through connectors (docs/connectors.md, T-31).
 	Sources = "sources"
+	// SearchLearning lets the search learn synonyms and related searches from what several people searched, without
+	// names (T-25, docs/search.md).
+	SearchLearning = "search-learning"
 )
 
 // All lists every module there is, in the order the settings show them. A new module adds itself here, guards its
@@ -40,6 +43,7 @@ var All = []Module{
 	{ID: Files, Name: "Files", Description: "The view Files: the folder of the workspace, a folder of each user and collections, with versions and uploads.", On: true},
 	{ID: Time, Name: "Time tracking", Description: "Working time, leave and absences in the private area: privately, and for the organization of the workspace where its administrators manage it.", On: false},
 	{ID: Sources, Name: "Sources", Description: "Outside systems connected as sources: searched and read in one way, also by agents, each showing only what the person may see there.", On: false},
+	{ID: SearchLearning, Name: "Search learning", Description: "Search learns synonyms and related searches from what several people searched, without names; searches are kept for 15 minutes. Hiding it keeps your own searches out.", On: false},
 }
 
 // Find returns a module by its ID.

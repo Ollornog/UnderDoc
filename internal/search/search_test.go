@@ -491,3 +491,77 @@ func TestTwoInstancesAgreeOnTheMark(t *testing.T) {
 		t.Errorf("then neither takes it for lost again: %v %v", queue.keys, err)
 	}
 }
+
+// What search learns from (T-25): queries made alike, codes never, typing on is no reformulation, and a synonym of the
+// whole query or of one word.
+func TestLearnQueries(t *testing.T) {
+	if got := LearnQuery("  Kasse   Öffnen "); got != "kasse öffnen" {
+		t.Errorf("lower case, single spaces: %q", got)
+	}
+	if LearnQuery("x") != "" || LearnQuery(strings.Repeat("a", 81)) != "" {
+		t.Error("too short and too long are not kept")
+	}
+	for q, want := range map[string]bool{"kasse": true, "e-1042": false, "terminal e-1042": false, "123 456": false, "a b c d e f": false} {
+		if Learnable(q) != want {
+			t.Errorf("Learnable(%q) = %v", q, !want)
+		}
+	}
+	if !Refines("druck", "drucker") || !Refines("drucker treiber", "drucker") || Refines("kasse", "kassa") {
+		t.Error("typing on and adding words refine; another word does not")
+	}
+	synonyms := [][2]string{{"kasse öffnen", "kassa aufsperren"}, {"kasse", "kassa"}, {"öffnen", "aufsperren"}, {"kasse", "e-1042"}}
+	also, from := Also("kasse öffnen", synonyms)
+	if !slices.Equal(also, []string{"kassa aufsperren", "kassa öffnen"}) || !slices.Equal(from, []int{0, 1}) {
+		t.Errorf("the whole query, then a word, at most two: %v %v", also, from)
+	}
+	if also, _ := Also("kasse", [][2]string{{"kasse", "e-1042"}, {"kasse", "kasse"}}); len(also) != 0 {
+		t.Errorf("never a code, never the query itself: %v", also)
+	}
+	if also, _ := Also("e-1042", [][2]string{{"e-1042", "kasse"}}); len(also) != 0 {
+		t.Errorf("a code stays exact: %v", also)
+	}
+	if keys := LearnKeys("kasse öffnen kasse"); !slices.Equal(keys, []string{"kasse öffnen kasse", "kasse", "öffnen"}) {
+		t.Errorf("the query and each word once: %v", keys)
+	}
+}
+
+// The learned synonyms of a request are searched after it, with the same readers and filters; their hits say so.
+func TestAlsoSearchesTheSynonyms(t *testing.T) {
+	engine := &fake{}
+	load(engine, map[string][2]string{"a": {"Kassenhandbuch", "Die Kasse"}})
+	b := Doc{Object: "b", Type: TypePage, Title: "Handbuch", Body: "Die Kassa im Laden", Readers: []string{Everyone}, Source: "object", Key: "b", ID: DocID(Key{"object", "b"}, 0)}
+	b.Prepare()
+	_ = engine.Replace(context.Background(), "t", []Key{{"object", "b"}}, []Doc{b})
+	service := NewService(engine, nil, "t", quiet())
+	result, err := service.Search(context.Background(), Request{Text: "kasse", Account: "anna", Groups: []string{"g"}, Also: []string{"kassa"},
+		Filters: Filters{Types: []string{TypePage}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, h := range result.Hits {
+		got = append(got, h.Object+"/"+h.Via)
+	}
+	if !slices.Equal(got, []string{"a/", "b/kassa"}) {
+		t.Errorf("the query's own hits first, then the synonym's, marked: %v", got)
+	}
+	last := engine.queries[len(engine.queries)-1]
+	if last.Text != "kassa" || !slices.Contains(last.Readers, ReaderGroup("g")) || !slices.Equal(last.Filters.Types, []string{TypePage}) {
+		t.Errorf("the synonym is searched as the reader, with the filters: %+v", last)
+	}
+	if result.Facets[FacetType][TypePage] != 1 {
+		t.Errorf("its hits count in the filters: %v", result.Facets)
+	}
+	result, _ = service.Search(context.Background(), Request{Text: "kasse", Account: "anna", Also: []string{"kassa"}, Limit: 1})
+	if len(result.Hits) != 1 || result.Hits[0].Via != "" {
+		t.Errorf("the limit holds: %+v", result.Hits)
+	}
+	// A second hit of the synonym beyond the limit is neither shown nor counted.
+	c := b
+	c.Object, c.Key, c.ID = "c", "c", DocID(Key{"object", "c"}, 0)
+	_ = engine.Replace(context.Background(), "t", []Key{{"object", "c"}}, []Doc{c})
+	result, _ = service.Search(context.Background(), Request{Text: "kasse", Account: "anna", Also: []string{"kassa"}, Limit: 2})
+	if len(result.Hits) != 2 || result.Facets[FacetType][TypePage] != 1 {
+		t.Errorf("only what is shown counts: %+v %v", result.Hits, result.Facets)
+	}
+}

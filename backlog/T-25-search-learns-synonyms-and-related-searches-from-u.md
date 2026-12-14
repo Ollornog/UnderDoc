@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Search learns synonyms and related searches from use
-status: offen
+status: erledigt
 sprint: S2
 points: 8
 id: T-25
