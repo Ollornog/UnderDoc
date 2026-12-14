@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Agents and widened readers: old versions, restore from trash, re-uploaded files'
-status: offen
+status: erledigt
 sprint: S1
 points: 13
 id: T-40

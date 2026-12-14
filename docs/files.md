@@ -80,7 +80,10 @@ resumes it.
 
 A file uploaded under the name of a file in the same folder, without regard to case, becomes a new version of that file.
 An older version comes back as a new version, so nothing is lost. The versions are for whoever may edit the file; whoever
-only reads it gets the current one ([rights.md](rights.md)). An upload through a link to upload only never becomes a
+only reads it gets the current one ([rights.md](rights.md)), and versions from before the file was opened up to more
+readers are for its owner and its managers (the horizon, T-40, [rights.md](rights.md#known-limits)). A version an agent
+uploaded with the content of a file it read, to where more may read it, is marked until a person who may edit the file
+checks it (`POST /api/files/<id>/versions/<n>/check`). An upload through a link to upload only never becomes a
 version: it takes a name nothing in the folder has when the file is made, with the folder locked meanwhile.
 
 ## What a file is, and how it is served

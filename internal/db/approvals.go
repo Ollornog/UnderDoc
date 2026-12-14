@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -88,17 +89,40 @@ func scanApproval(row pgx.Row) (PendingApproval, error) {
 	return p, nil
 }
 
-// RememberJTI keeps the id of a confirmation of the gate until it expires, and reports true only the first time: a
-// confirmation holds once (the JTIStore of the gate's client). A failure refuses the confirmation.
-func (db *DB) RememberJTI(ctx context.Context, jti string, until int64) (bool, error) {
-	var first bool
-	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "DELETE FROM approval_jti WHERE until < now() - interval '1 day'"); err != nil {
-			return err
-		}
-		tag, err := tx.Exec(ctx, "INSERT INTO approval_jti (jti, until) VALUES ($1, to_timestamp($2)) ON CONFLICT (tenant, jti) DO NOTHING", jti, until)
-		first = tag.RowsAffected() == 1
+// Spent is what a confirmation of the gate uses up when the action it confirms goes: its id (jti) and until when it
+// holds. The zero Spent uses up nothing.
+type Spent struct {
+	JTI   string
+	Until int64
+}
+
+// ErrApprovalUsed is a confirmation of the gate whose id an earlier action used up.
+var ErrApprovalUsed = fmt.Errorf("%w: this confirmation of the gate was used already", ErrNotAllowed)
+
+// JTISpent tells whether the id of a confirmation of the gate was used up already. It only reads: the approver asks it
+// while it checks the confirmation, outside any transaction, and the action uses the id up in its own (spend).
+func (db *DB) JTISpent(ctx context.Context, jti string) (bool, error) {
+	var spent bool
+	err := db.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM approval_jti WHERE jti = $1)", jti).Scan(&spent)
+	return spent, err
+}
+
+// spend uses a confirmation of the gate up, in the transaction of the action it confirms (T-40, from B-7 finding 13):
+// the confirmation is spent exactly when the action commits, and an action that fails after the check spends nothing.
+// Two actions with one confirmation at once: the second waits for the first's row and finds it.
+func spend(ctx context.Context, tx pgx.Tx, s Spent) error {
+	if s.JTI == "" {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM approval_jti WHERE until < now() - interval '1 day'"); err != nil {
 		return err
-	})
-	return first, err
+	}
+	tag, err := tx.Exec(ctx, "INSERT INTO approval_jti (jti, until) VALUES ($1, to_timestamp($2)) ON CONFLICT (tenant, jti) DO NOTHING", s.JTI, s.Until)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrApprovalUsed
+	}
+	return nil
 }

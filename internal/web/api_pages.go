@@ -982,14 +982,15 @@ func (h *handler) apiPurge(w http.ResponseWriter, r *http.Request) {
 // apiMove puts an object into a parent, after the entry it names or first.
 func (h *handler) apiMove(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Parent string `json:"parent"`
-		After  string `json:"after"`
+		Parent  string `json:"parent"`
+		After   string `json:"after"`
+		History bool   `json:"history"`
 	}
 	user, ok := h.change(w, r, 8<<10, &in)
 	if !ok {
 		return
 	}
-	moved, err := h.options.DB.Move(r.Context(), r.PathValue("id"), user.ID, in.Parent, in.After)
+	moved, err := h.options.DB.Move(withHistory(r, in.History), r.PathValue("id"), user.ID, in.Parent, in.After)
 	if h.failed(w, err, "move") {
 		return
 	}

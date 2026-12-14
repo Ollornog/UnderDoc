@@ -209,10 +209,12 @@ const noteReadSQL = `WITH r AS MATERIALIZED (
 
 // readsAgainstSQL compares the reads of the window of an account ($1, default hours $4) with a target: its readers ($2),
 // whether a link shows it ($3), whether every person reads it ($5). A read every person read is compared by the service
-// accounts of the target only: with its list where it kept one, else no service account read it (B-8).
+// accounts of the target only: with its list where it kept one, else no service account read it (B-8). With a blob ($6,
+// else empty), only the reads of files that hold it count (T-40).
 const readsAgainstSQL = `WITH r AS (
-			SELECT everyone, readers_hash, links, at FROM agent_reads WHERE account = $1
+			SELECT everyone, readers_hash, links, at FROM agent_reads a WHERE account = $1
 			  AND at >= now() - make_interval(hours => coalesce((SELECT agent_read_hours FROM accounts WHERE id = $1), $4))
+			  AND ($6 = '' OR EXISTS (SELECT 1 FROM file_versions v WHERE v.file = a.object AND v.blob = $6))
 		), lists AS (
 			SELECT readers_hash AS hash, everyone, max(at) AS at FROM r WHERE readers_hash IS NOT NULL GROUP BY readers_hash, everyone
 		), bare AS (
@@ -256,9 +258,31 @@ func (db *DB) NoteAgentRead(ctx context.Context, accountID string, objects ...st
 // read it. A read every person read is as wide as any target; an account that came in or was unlocked after a read does
 // not count against it (B-8). The lists of the reads are compared once each, by a set difference (hashed), not once per read.
 func (db *DB) ReadsAgainst(ctx context.Context, accountID string, target Readers) (some, differ, wider bool, err error) {
+	return db.readsAgainst(ctx, accountID, target, "")
+}
+
+// ReadsAgainstBlob is ReadsAgainst over the reads of files that hold a blob only (T-40): whether an upload of that
+// content goes to where more may read it than read what the agent read.
+func (db *DB) ReadsAgainstBlob(ctx context.Context, accountID string, target Readers, blob string) (wider bool, err error) {
+	_, _, wider, err = db.readsAgainst(ctx, accountID, target, blob)
+	return wider, err
+}
+
+func (db *DB) readsAgainst(ctx context.Context, accountID string, target Readers, blob string) (some, differ, wider bool, err error) {
 	err = db.pool.QueryRow(ctx, readsAgainstSQL,
-		accountID, nonNil(target.IDs), target.Links > 0, DefaultAgentReadHours, target.Everyone).Scan(&some, &differ, &wider)
+		accountID, nonNil(target.IDs), target.Links > 0, DefaultAgentReadHours, target.Everyone, blob).Scan(&some, &differ, &wider)
 	return some, differ, wider, err
+}
+
+// ReadBlob tells whether agents of the account read a file that holds a blob within its window (T-40): only then is an
+// upload of that content compared with readers at all.
+func (db *DB) ReadBlob(ctx context.Context, accountID, blob string) (bool, error) {
+	var read bool
+	err := db.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM agent_reads a JOIN file_versions v ON v.file = a.object
+		WHERE a.account = $1 AND v.blob = $2
+		  AND a.at >= now() - make_interval(hours => coalesce((SELECT agent_read_hours FROM accounts WHERE id = $1), $3)))`,
+		accountID, blob, DefaultAgentReadHours).Scan(&read)
+	return read, err
 }
 
 // ExpireAgentReads takes away the reads of agents older than the window of their account, and the lists of readers no

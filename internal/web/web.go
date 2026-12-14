@@ -330,6 +330,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	fil("GET /api/files/{id}/pdf", h.apiFilePDF)
 	doc("GET /api/pages/{id}/attachments/{attachment}/thumb", h.apiAttachmentThumb)
 	fil("POST /api/files/{id}/versions/{n}/restore", h.apiRestoreFileVersion)
+	fil("POST /api/files/{id}/versions/{n}/check", h.apiCheckFileVersion)
 	fil("POST /api/uploads", h.apiStartUpload)
 	fil("GET /api/uploads/{id}", h.apiUploadState)
 	fil("PATCH /api/uploads/{id}", h.apiUploadChunk)

@@ -384,7 +384,12 @@ window.UDRights = (() => {
 
   // --- The rights dialog
 
-  const dlg = { mode: "rights", id: "", title: "", rights: null, links: null, shareables: null, made: "", actions: {} };
+  const dlg = { mode: "rights", id: "", title: "", rights: null, links: null, shareables: null, made: "", actions: {}, history: false };
+  // Whoever opens something up to more readers is asked whether its old versions go along (T-40): by default they stay
+  // with the owner and the managers. The answer goes with every change of this dialog that may add readers.
+  const historyToggle = () =>
+    `<label class="label"><input class="input" type="checkbox" data-history${dlg.history ? " checked" : ""}> Give the old versions along to whoever reads it newly</label>`;
+  const withHist = (body) => ({ ...body, history: !!dlg.history });
   // nw is the dialog that makes a collection at the top: its name, and with whom it is shared from the start. It is its
   // maker's alone unless they add someone here (ADR-29, 2026-11-19).
   const nw = { title: "", url: "", onMade: null, shares: [], busy: false, done: null };
@@ -411,6 +416,7 @@ window.UDRights = (() => {
     dlg.rights = dlg.links = dlg.shareables = null;
     dlg.made = "";
     dlg.actions = {};
+    dlg.history = false;
     st.error = "";
     const d = dialogEl();
     drawDialog();
@@ -490,7 +496,7 @@ window.UDRights = (() => {
         : "";
       // The note after breaking stays out of the entry: an entry cuts its line short.
       const broken = r.inherit ? "" : '<p class="text-muted-foreground text-sm">Breaking copied what held from above, the nearest entry of each, allow or deny; take back here what shall not hold, and check the access check.</p>';
-      body = `<div class="item-group" role="list">${owner}${inherit}${agents}${agentMark}${sambaRoot}</div>${broken}${samba}<div class="grid gap-2"><h3 class="text-sm font-medium">Rights here</h3>${own}${add}</div>${inherited}${may ? linksPart() : ""}`;
+      body = `<div class="item-group" role="list">${owner}${inherit}${agents}${agentMark}${sambaRoot}</div>${broken}${samba}<div class="grid gap-2"><h3 class="text-sm font-medium">Rights here</h3>${may ? historyToggle() : ""}${own}${add}</div>${inherited}${may ? linksPart() : ""}`;
     }
     // The section scrolls within the height C22 gives a dialog (the viewport less a margin), not one of its own.
     d.innerHTML = `<div><header><h2 id="udrights-title">Rights: ${esc(dlg.title)}</h2><p>Presets for people, groups and everyone, single actions on request, inherited by what lies below. The nearest entry wins, and on one level deny beats allow.</p></header><section class="scrollbar -mx-4 grid min-h-0 gap-4 overflow-y-auto px-4">${problem()}${body}</section><footer><button class="btn" data-variant="outline" data-ract="close">Close</button></footer></div>`;
@@ -782,7 +788,7 @@ window.UDRights = (() => {
         act(() => api("DELETE", `/api/links/${encodeURIComponent(a.id)}`), "links");
         return;
       case "inherit":
-        act(() => api("PUT", objectPath("/inherit"), { inherit: a.on === "1" }));
+        act(() => api("PUT", objectPath("/inherit"), withHist({ inherit: a.on === "1" })));
         return;
       case "samba":
         act(() => api("PUT", `/api/files/roots/${encodeURIComponent(dlg.id)}/samba`, { on: a.on === "1" }));
@@ -848,6 +854,11 @@ window.UDRights = (() => {
       nw.shares[Number(share.dataset.nshare)].role = share.value;
       return;
     }
+    const hist = e.target.closest("input[data-history]");
+    if (hist) {
+      dlg.history = hist.checked;
+      return;
+    }
     const mark = e.target.closest("select[data-agentmark]");
     if (mark) {
       act(() => api("PUT", objectPath("/agent-mark"), { mark: mark.value }));
@@ -856,7 +867,7 @@ window.UDRights = (() => {
     const sel = e.target.closest("[data-rform=role] select");
     if (!sel) return;
     const f = sel.form;
-    act(() => api("PUT", objectPath("/grants"), { kind: f.dataset.kind, who: f.dataset.who, role: sel.value }));
+    act(() => api("PUT", objectPath("/grants"), withHist({ kind: f.dataset.kind, who: f.dataset.who, role: sel.value })));
   });
 
   document.addEventListener("submit", (e) => {
@@ -907,7 +918,7 @@ window.UDRights = (() => {
           if (x.value) actions[x.dataset.action] = x.value;
         });
         const subgroups = f.elements.subgroups ? f.elements.subgroups.checked : true;
-        act(() => api("PUT", objectPath("/grants"), { kind: f.dataset.kind, who: f.dataset.who, actions, subgroups }));
+        act(() => api("PUT", objectPath("/grants"), withHist({ kind: f.dataset.kind, who: f.dataset.who, actions, subgroups })));
         return;
       }
       case "invite":
@@ -940,13 +951,13 @@ window.UDRights = (() => {
       case "grant": {
         if (!v("who")) return;
         const [kind, who] = v("who").split(/:(.*)/s);
-        act(() => api("PUT", objectPath("/grants"), { kind, who, role: v("role") }));
+        act(() => api("PUT", objectPath("/grants"), withHist({ kind, who, role: v("role") })));
         return;
       }
       case "link": {
         const released = [...f.querySelectorAll("input[name=release]:checked")].map((x) => x.value);
         act(async () => {
-          const made = await api("POST", objectPath("/links"), { mode: v("mode"), expires: v("expires"), password: v("password"), released });
+          const made = await api("POST", objectPath("/links"), withHist({ mode: v("mode"), expires: v("expires"), password: v("password"), released }));
           dlg.made = made.url;
         });
         return;

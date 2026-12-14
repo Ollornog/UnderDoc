@@ -4,6 +4,7 @@ package web
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -149,6 +150,15 @@ func (h *handler) apiSetAgentMark(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// withHistory is the context of a request whose person gives the old versions along to the readers a change adds
+// ("history": true, T-40); by default they stay with the owner and the managers.
+func withHistory(r *http.Request, on bool) context.Context {
+	if on {
+		return db.WithHistory(r.Context())
+	}
+	return r.Context()
+}
+
 // apiSetGrant sets what one holder is granted on an object: a preset ("role", empty takes every entry back), or the
 // entries per action ("actions", each allow or deny, the others inherit) with "subgroups" for a group (ADR-36).
 func (h *handler) apiSetGrant(w http.ResponseWriter, r *http.Request) {
@@ -158,18 +168,20 @@ func (h *handler) apiSetGrant(w http.ResponseWriter, r *http.Request) {
 		Role      string            `json:"role"`
 		Actions   map[string]string `json:"actions"`
 		Subgroups *bool             `json:"subgroups"`
+		History   bool              `json:"history"`
 	}
 	if _, ok := h.change(w, r, 2<<10, &in); !ok {
 		return
 	}
+	ctx := withHistory(r, in.History)
 	var err error
 	detail := strings.TrimSpace(in.Kind + " " + in.Who)
 	if in.Actions != nil {
 		subgroups := in.Subgroups == nil || *in.Subgroups
-		err = h.options.DB.SetEntries(r.Context(), r.PathValue("id"), h.actor(r), in.Kind, in.Who, in.Actions, subgroups)
+		err = h.options.DB.SetEntries(ctx, r.PathValue("id"), h.actor(r), in.Kind, in.Who, in.Actions, subgroups)
 		detail += " " + describeEntries(in.Actions, in.Kind == db.ToGroup && !subgroups)
 	} else {
-		err = h.options.DB.SetGrant(r.Context(), r.PathValue("id"), h.actor(r), in.Kind, in.Who, in.Role)
+		err = h.options.DB.SetGrant(ctx, r.PathValue("id"), h.actor(r), in.Kind, in.Who, in.Role)
 		detail += " " + cmp.Or(in.Role, "taken back")
 	}
 	if h.failed(w, err, "grant") {
@@ -201,11 +213,12 @@ func describeEntries(actions map[string]string, direct bool) string {
 func (h *handler) apiSetInherit(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Inherit bool `json:"inherit"`
+		History bool `json:"history"`
 	}
 	if _, ok := h.change(w, r, 1<<10, &in); !ok {
 		return
 	}
-	if h.failed(w, h.options.DB.SetInherit(r.Context(), r.PathValue("id"), h.actor(r), in.Inherit), "inherit") {
+	if h.failed(w, h.options.DB.SetInherit(withHistory(r, in.History), r.PathValue("id"), h.actor(r), in.Inherit), "inherit") {
 		return
 	}
 	h.note(r, db.LogInherit, r.PathValue("id"), map[bool]string{true: "restored", false: "broken"}[in.Inherit])

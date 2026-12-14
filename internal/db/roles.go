@@ -377,8 +377,15 @@ func (db *DB) SetEntries(ctx context.Context, objectID string, actor Actor, kind
 		if err != nil {
 			return err
 		}
-		if err := db.mayOpenUp(ctx, tx, o, actor, openedBy(old, actions, subgroups)); err != nil {
+		opened := openedBy(old, actions, subgroups)
+		if err := db.mayOpenUp(ctx, tx, o, actor, opened); err != nil {
 			return err
+		}
+		// Opening reading up to more moves the horizon of old versions (T-40); the agents' ceiling opens nothing to anyone.
+		if kind != ToAgents && slices.Contains(opened, ActRead) {
+			if err := widen(ctx, tx, objectID); err != nil {
+				return err
+			}
 		}
 		return setEntries(ctx, tx, objectID, kind, who, keys, actions, subgroups, actor.ID)
 	})
@@ -527,6 +534,12 @@ func (db *DB) SetInherit(ctx context.Context, objectID string, actor Actor, inhe
 					ON CONFLICT DO NOTHING`, objectID, h.kind, h.who, a, e.value, e.subgroups || h.kind != ToGroup, actor.ID); err != nil {
 					return err
 				}
+			}
+		}
+		// Taking from above again may widen who reads it (T-40).
+		if inherit {
+			if err := widen(ctx, tx, objectID); err != nil {
+				return err
 			}
 		}
 		_, err = tx.Exec(ctx, "UPDATE objects SET inherit = $2, changed = now() WHERE id = $1", objectID, inherit)

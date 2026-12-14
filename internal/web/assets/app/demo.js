@@ -1137,7 +1137,7 @@ document.addEventListener('click',e=>{
     case 'aid':S.aid=!S.aid;break;
     case 'aiask':S.chat.push({q:a.id,a:aiAnswer()});break;
     case 'focus':S.focus=+a.id;break;
-    case 'fdir':case 'fopen':case 'fnewdir':case 'fup':case 'frestore':case 'ftrash':if(!filesAct(act,a))return;break;
+    case 'fdir':case 'fopen':case 'fnewdir':case 'fup':case 'frestore':case 'fcheck':case 'ftrash':if(!filesAct(act,a))return;break;
     case 'fatt':moveAttachment(a.id,a.att);break;
     case 'sambanew':case 'sambadel':case 'sambadomain':sambaAct(act);return;
     case 'tog':S.tog[a.id]=!kidsOpen(a.id);break;
@@ -2449,7 +2449,9 @@ async function showFile(sid){
     :f.preview==='image'?fig(`<a href="${url}" target="_blank" rel="noopener"><img class="max-w-full" src="${f.thumb}" alt="${esc(f.n)}"></a>`)
     :pdf||(f.preview==='video'?fig(`<video class="max-w-full" src="${url}" controls preload="metadata"></video>`):`<div class="alert"><section>No preview of ${esc(f.type)}. Download it to open it.</section></div>`);
   if(f.sheets&&window.UDSheets)UDSheets.forget(sid);
-  const vrows=f.history.map((v,k)=>[`${v.n}`,when(v.at),esc(v.who),fsize(v.size),`<a class="btn" data-variant="link" data-size="sm" href="${url}?v=${v.n}&amp;download=1">Download</a>`+(k&&f.canEdit?`<button type="button" class="btn" data-variant="link" data-size="sm" data-act="frestore" data-id="${sid}" data-n="${v.n}">Restore</button>`:'')]);
+  // A version an agent uploaded with the content of a file it read, to where more may read it, is marked until a person
+  // checks it (T-40, as the changes of agents after reading what fewer may read, T-38).
+  const vrows=f.history.map((v,k)=>[`${v.n}`,when(v.at),esc(v.who)+(v.wider?` <span class="badge" data-variant="outline" data-file-wider>after reading what fewer may read</span>`:''),fsize(v.size),`<a class="btn" data-variant="link" data-size="sm" href="${url}?v=${v.n}&amp;download=1">Download</a>`+(k&&f.canEdit?`<button type="button" class="btn" data-variant="link" data-size="sm" data-act="frestore" data-id="${sid}" data-n="${v.n}">Restore</button>`:'')+(v.wider&&f.canEdit?`<button type="button" class="btn" data-variant="link" data-size="sm" data-act="fcheck" data-id="${sid}" data-n="${v.n}">Checked</button>`:'')]);
   Object.assign(D[key],{usedIn:(f.usedIn||[]).map(esc),n:esc(f.n),path:esc(f.place)+' › '+esc(f.n),place:esc(f.place),by:esc(f.by||f.owner),ch:when(f.ch),created:when(f.created,false),vis:'As its folder',share:f.share||null,tags:(f.tags||[]).map(esc),stat:`${fsize(f.size)} · ${f.versions} version${f.versions===1?"":"s"}`,fparent:f.parent,
     html:`${preview}${f.share&&(f.share.open_by||[]).length?note(`Open over Samba by ${esc(f.share.open_by.join(', '))}: the web changes nothing of it until it is closed.`,' data-open-note'):''}<div class="flex flex-wrap gap-1.5" data-file-actions><a class="btn" data-variant="outline" data-size="xs" href="${dl}">${icon('down')}Download</a>${f.canEdit?`${pbtn(`data-act="fup" data-file="${sid}"`,'Upload a new version','plus')}${pbtn(`data-act="ftrash" data-id="${sid}"`,'Move to the trash','trash')}<input type="file" hidden data-fpick-file="${sid}" aria-label="New version">`:''}</div>
       <h2>Versions</h2>${f.canEdit?tableHtml(['Version','When','Who','Size',''],vrows):'<p class="text-muted-foreground text-sm">Versions are for whoever may edit this file.</p>'}`});
@@ -2560,6 +2562,7 @@ function filesAct(act,a){
     case 'fnewdir':FS.form=FS.form===a.id?null:a.id;break;
     case 'fup':{const pick=a.file?document.querySelector(`[data-fpick-file="${a.file}"]`):document.querySelector(`[data-fpick="${a.id}"]`);if(pick)pick.click();return false;}
     case 'frestore':fsend('/api/files/'+encodeURIComponent(a.id)+'/versions/'+encodeURIComponent(a.n)+'/restore','POST').then(()=>{toast('Restored as a new version.');openFile(a.id);}).catch(e=>toast(e.message));break;
+    case 'fcheck':fsend('/api/files/'+encodeURIComponent(a.id)+'/versions/'+encodeURIComponent(a.n)+'/check','POST').then(()=>{toast('Checked.');openFile(a.id);}).catch(e=>toast(e.message));break;
     case 'ftrash':{const key=SID[a.id],parent=D[key]&&D[key].fparent;fsend('/api/objects/'+encodeURIComponent(a.id),'DELETE').then(()=>{toast('Moved to the trash.');const w=S.wins[S.focus];if(w.tabs[0].d===key)fallback(w);if(parent)loadDir(parent);loadRoots();}).catch(e=>toast(e.message));break;}
   }
   return true;

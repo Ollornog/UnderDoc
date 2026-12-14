@@ -628,11 +628,13 @@ type confirmation struct {
 type confirmationKey struct{}
 
 // gateApprover checks a confirmation of the gate with the gate's Go client, after every other check of the action
-// (db.Approver): the type of UnderDoc's action, its fields as asked, the person, the browser that asked, and once.
+// (db.Approver): the type of UnderDoc's action, its fields as asked, the person, the browser that asked, and that it was
+// not used yet. It runs outside any transaction (its keys may come from the gate) and uses nothing up: it answers the
+// id the action spends in its own transaction (T-40).
 type gateApprover struct {
 	verifier *tinysesam.ApprovalVerifier
 	app      string
-	jti      tinysesam.JTIStore
+	db       *db.DB
 }
 
 // Errors of approvals.
@@ -641,19 +643,29 @@ var (
 	errApprovalRefused = errors.New("the confirmation of the gate does not hold")
 )
 
-func (a *gateApprover) Approve(ctx context.Context, action, objectID string) error {
+func (a *gateApprover) Approve(ctx context.Context, action, objectID string) (db.Spent, error) {
 	c, ok := ctx.Value(confirmationKey{}).(confirmation)
 	if !ok {
-		return db.ErrApproval
+		return db.Spent{}, db.ErrApproval
 	}
 	if c.action != action || c.object != objectID {
-		return errApprovalOther
+		return db.Spent{}, errApprovalOther
 	}
+	// The store of the gate's client only reads whether the id was used; the action spends it (db spend).
+	var spent db.Spent
+	store := tinysesam.JTIStoreFunc(func(ctx context.Context, jti string, until int64) (bool, error) {
+		used, err := a.db.JTISpent(ctx, jti)
+		if err != nil {
+			return false, err
+		}
+		spent = db.Spent{JTI: jti, Until: until}
+		return !used, nil
+	})
 	if _, err := a.verifier.Verify(ctx, c.token, tinysesam.ApprovalExpect{Type: a.app + "." + action, Fields: c.fields,
-		Subject: c.subject, Nonce: c.nonce}, a.jti); err != nil {
-		return fmt.Errorf("%w (%s)", errApprovalRefused, tinysesam.ClassOf(err))
+		Subject: c.subject, Nonce: c.nonce}, store); err != nil {
+		return db.Spent{}, fmt.Errorf("%w (%s)", errApprovalRefused, tinysesam.ClassOf(err))
 	}
-	return nil
+	return spent, nil
 }
 
 // newApprover makes the approver of the database from the gate's address and UnderDoc's id there.
@@ -662,7 +674,7 @@ func newApprover(g *GateAPI, store *db.DB) (*gateApprover, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &gateApprover{verifier: v, app: g.App, jti: tinysesam.JTIStoreFunc(store.RememberJTI)}, nil
+	return &gateApprover{verifier: v, app: g.App, db: store}, nil
 }
 
 // askApproval asks the gate to have deleting for good confirmed by the person, and answers the browser where to go: the

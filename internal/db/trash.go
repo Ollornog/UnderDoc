@@ -153,31 +153,65 @@ func (db *DB) inTrash(ctx context.Context, objectID, viewer string) (Trashed, er
 }
 
 // Restore puts an object back where it lay, at the end, with everything that was deleted with it; what was deleted on
-// its own before stays in the trash. Its place must be there and open for the viewer to change (ADR-20): if that is in
-// the trash itself, it has to be restored first.
+// its own before stays in the trash. Its place must be there and open for the viewer to change (ADR-20). It comes back
+// only to that place (T-40): when the place went into the trash later, on its own, its owner gets it back narrow, into
+// their private notes, where its grants and links end as for any move into something private, if all of it is theirs;
+// anyone else, and whatever went into the trash with its place, waits for the place. An agent brings nothing back where more may read it now than when it was deleted: a place
+// widened since (its readers, or those of a place above it, may have grown) refuses it (ErrPublish).
 func (db *DB) Restore(ctx context.Context, objectID, viewer string) (Object, error) {
 	t, err := db.inTrash(ctx, objectID, viewer)
 	if err != nil {
 		return Object{}, err
 	}
+	notes := ""
 	if t.Parent != "" {
+		if requestAgent(ctx) {
+			var grew bool
+			if err := db.pool.QueryRow(ctx, "SELECT coalesce(object_widened($1) > $2, false)", t.Parent, t.DeletedAt).Scan(&grew); err != nil {
+				return Object{}, err
+			}
+			if grew {
+				return Object{}, ErrPublish
+			}
+		}
 		if t.PlaceDeleted {
-			return Object{}, ErrParentDeleted
-		}
-		p, err := db.Object(ctx, t.Parent, viewer)
-		if err != nil {
-			return Object{}, err
-		}
-		if err := db.mayDo(ctx, p, viewer, ActCreate); err != nil {
-			return Object{}, err
+			// What went with its place comes back with it.
+			var wentWith bool
+			if err := db.pool.QueryRow(ctx, "SELECT coalesce(deleted_at = $2, false) FROM objects WHERE id = $1", t.Parent, t.DeletedAt).Scan(&wentWith); err != nil {
+				return Object{}, err
+			}
+			// Whose it is not all of comes into nobody's private notes: checked below, under the lock of its tree.
+			if wentWith || t.Area != AreaDocs {
+				return Object{}, ErrParentDeleted
+			}
+			err := db.pool.QueryRow(ctx, `SELECT id FROM objects WHERE parent IS NULL AND private AND owner = $1 AND kind = 'collection'
+				AND deleted_at IS NULL ORDER BY created, id LIMIT 1`, viewer).Scan(&notes)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return Object{}, ErrParentDeleted
+			}
+			if err != nil {
+				return Object{}, err
+			}
+		} else {
+			p, err := db.Object(ctx, t.Parent, viewer)
+			if err != nil {
+				return Object{}, err
+			}
+			if err := db.mayDo(ctx, p, viewer, ActCreate); err != nil {
+				return Object{}, err
+			}
 		}
 	}
 	var back Object
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
-		if t.Parent != "" {
+		place := t.Parent
+		if notes != "" {
+			place = notes
+		}
+		if place != "" {
 			// The place is locked, so it cannot go into the trash while this comes back into it.
 			var gone bool
-			if err := tx.QueryRow(ctx, "SELECT deleted_at IS NOT NULL FROM objects WHERE id = $1 FOR UPDATE", t.Parent).Scan(&gone); err != nil {
+			if err := tx.QueryRow(ctx, "SELECT deleted_at IS NOT NULL FROM objects WHERE id = $1 FOR UPDATE", place).Scan(&gone); err != nil {
 				return err
 			}
 			if gone {
@@ -194,9 +228,31 @@ func (db *DB) Restore(ctx context.Context, objectID, viewer string) (Object, err
 		if tag.RowsAffected() == 0 {
 			return ErrNotFound
 		}
+		if notes != "" {
+			// Into the owner's private notes: only what is all theirs, and its grants and links end (ADR-29).
+			if err := lockTree(ctx, tx, objectID); err != nil {
+				return err
+			}
+			var foreign bool
+			if err := tx.QueryRow(ctx, `WITH RECURSIVE down AS (
+					SELECT id, owner FROM objects WHERE id = $1
+					UNION ALL SELECT c.id, c.owner FROM objects c JOIN down ON c.parent = down.id WHERE c.deleted_at IS NULL
+				) SELECT EXISTS (SELECT 1 FROM down WHERE owner <> $2)`, objectID, viewer).Scan(&foreign); err != nil {
+				return err
+			}
+			if foreign {
+				return ErrParentDeleted
+			}
+			if _, err := tx.Exec(ctx, "UPDATE objects SET parent = $2 WHERE id = $1", objectID, notes); err != nil {
+				return err
+			}
+			if err := endShares(ctx, tx, objectID, viewer); err != nil {
+				return err
+			}
+		}
 		back, err = scan(tx.QueryRow(ctx, `UPDATE objects SET position = (SELECT coalesce(max(position) + 1, 0) FROM objects
 				WHERE parent IS NOT DISTINCT FROM nullif($2, '') AND deleted_at IS NULL AND id <> $1)
-			WHERE id = $1 RETURNING `+columns, objectID, t.Parent))
+			WHERE id = $1 RETURNING `+columns, objectID, place))
 		return err
 	})
 	return back, err
@@ -208,9 +264,9 @@ var ErrHeldBelow = fmt.Errorf("%w: something below it is not open to you, so it 
 
 // mayTakeAll tells whether the viewer may edit the object and everything below it that the condition on c keeps, so a
 // deletion takes nothing they could not delete on its own.
-func mayTakeAll(ctx context.Context, tx pgx.Tx, objectID, viewer, below string) error {
+func mayTakeAll(ctx context.Context, q execer, objectID, viewer, below string) error {
 	var shut bool
-	if err := tx.QueryRow(ctx, `WITH RECURSIVE down AS (
+	if err := q.QueryRow(ctx, `WITH RECURSIVE down AS (
 			SELECT id FROM objects WHERE id = $1
 			UNION ALL SELECT c.id FROM objects c JOIN down ON c.parent = down.id WHERE `+below+`
 		) SELECT EXISTS (SELECT 1 FROM down WHERE NOT object_may(id, $2, 'delete'))`, objectID, viewer).Scan(&shut); err != nil {
@@ -248,13 +304,15 @@ const (
 var ErrApproval = errors.New("this waits for a confirmation in the gate")
 
 // Approver confirms a dangerous action with a signed one-time approval of the gate, its jti used once (ADR-35, T-33).
-// Approve runs after every other check of the action, with what goes locked, right before it goes: a confirmation is
-// used up only by an action that goes (B-4 finding 8, B-6). subject is what the approval is bound to: the object for
-// ApprovePurge, the cutoff in Unix seconds for ApproveEmptyTrash. The gate's VerifyApproval is behind it where
-// UNDERDOC_APPROVALS is on (T-33); without it there is none, and such actions stay with owners and administrators in
-// the browser. It answers ErrApproval when the request carries no confirmation yet.
+// Approve checks the confirmation, with the calls to the gate it needs (its keys), outside any transaction (T-40, the
+// rule of B-6), after every check of the action that can be made before; it uses nothing up, but answers what the action
+// spends, in its own transaction, right before it goes (spend): a confirmation is used up exactly when the action
+// commits (B-4 finding 8, B-6, B-7 finding 13). subject is what the approval is bound to: the object for ApprovePurge,
+// the cutoff in Unix seconds for ApproveEmptyTrash. The gate's VerifyApproval is behind it where UNDERDOC_APPROVALS is on
+// (T-33); without it there is none, and such actions stay with owners and administrators in the browser. It answers
+// ErrApproval when the request carries no confirmation yet.
 type Approver interface {
-	Approve(ctx context.Context, action, subject string) error
+	Approve(ctx context.Context, action, subject string) (Spent, error)
 }
 
 // SetApprover makes deleting for good wait for an approval of the gate; nil (the default) asks for none. Set once
@@ -292,9 +350,21 @@ func (db *DB) forPurge(ctx context.Context, objectID string, actor Actor) (Trash
 	return t, nil
 }
 
-// purge deletes for good: it locks what goes, checks, asks the gate for its approval and then deletes, nothing else in
-// between (B-5, B-6): an approval is used up only by a purge that goes, never by one the check refuses.
+// purge deletes for good: it checks, has the confirmation of the gate checked outside any transaction, then locks what
+// goes, checks again and deletes, spending the confirmation in that transaction (B-5, B-6, T-40): an approval is used up
+// only by a purge that goes, never by one the check refuses or one that fails.
 func (db *DB) purge(ctx context.Context, objectID string, actor Actor) error {
+	var spent Spent
+	if db.approver != nil {
+		// Checked before the gate is asked: a purge the check refuses asks for nothing.
+		if err := mayTakeAll(ctx, db.pool, objectID, actor.ID, "true"); err != nil {
+			return err
+		}
+		var err error
+		if spent, err = db.approver.Approve(ctx, ApprovePurge, objectID); err != nil {
+			return err
+		}
+	}
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		var id string
 		err := tx.QueryRow(ctx, "SELECT id FROM objects WHERE id = $1 AND deleted_at IS NOT NULL FOR UPDATE", objectID).Scan(&id)
@@ -307,10 +377,8 @@ func (db *DB) purge(ctx context.Context, objectID string, actor Actor) error {
 		if err := mayTakeAll(ctx, tx, objectID, actor.ID, "true"); err != nil {
 			return err
 		}
-		if db.approver != nil {
-			if err := db.approver.Approve(ctx, ApprovePurge, objectID); err != nil {
-				return err
-			}
+		if err := spend(ctx, tx, spent); err != nil {
+			return err
 		}
 		// One statement takes the whole tree, so the parent of each is gone in the same moment as it is.
 		tag, err := tx.Exec(ctx, `WITH RECURSIVE down AS (
@@ -378,6 +446,18 @@ func (db *DB) EmptyTrashSigned(ctx context.Context, actor Actor, confirm string,
 	if err != nil || len(purgeable) == 0 {
 		return 0, err
 	}
+	// One approval of the gate covers emptying the trash, never one per item (B-5), checked outside any transaction
+	// (T-40) and only when something would go: what goes is told before, as far as it can be without a lock.
+	var spent Spent
+	if db.approver != nil {
+		some, err := db.someToTake(ctx, purgeable, actor.ID, cutoff)
+		if err != nil || !some {
+			return 0, err
+		}
+		if spent, err = db.approver.Approve(ctx, ApproveEmptyTrash, strconv.FormatInt(cutoff.Unix(), 10)); err != nil {
+			return 0, err
+		}
+	}
 	gone := 0
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		// What goes is locked, so nothing comes below it and nothing of it is taken out before it goes.
@@ -406,11 +486,9 @@ func (db *DB) EmptyTrashSigned(ctx context.Context, actor Actor, confirm string,
 		if signed >= 0 && len(take) > signed || hash != "" && TrashHash(take) != hash {
 			return ErrSignedItems
 		}
-		// One approval of the gate covers emptying the trash, never one per item (B-5); nothing but the deletion follows.
-		if db.approver != nil {
-			if err := db.approver.Approve(ctx, ApproveEmptyTrash, strconv.FormatInt(cutoff.Unix(), 10)); err != nil {
-				return err
-			}
+		// The confirmation is spent here, with the deletion: nothing but the deletion follows.
+		if err := spend(ctx, tx, spent); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `WITH RECURSIVE down AS (
 				SELECT id FROM objects WHERE id = ANY ($1::text[]) AND deleted_at IS NOT NULL
@@ -425,6 +503,28 @@ func (db *DB) EmptyTrashSigned(ctx context.Context, actor Actor, confirm string,
 		return 0, err
 	}
 	return gone, nil
+}
+
+// someToTake tells, without a lock, whether emptying the trash would take anything of the candidates: deleted at or
+// before the cutoff, and nothing below that the actor may not delete.
+func (db *DB) someToTake(ctx context.Context, candidates []string, actor string, cutoff time.Time) (bool, error) {
+	rows, err := db.pool.Query(ctx, `SELECT id FROM objects WHERE id = ANY ($1::text[]) AND deleted_at IS NOT NULL AND deleted_at <= $2`,
+		candidates, cutoff)
+	if err != nil {
+		return false, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return false, err
+	}
+	for _, id := range ids {
+		if err := mayTakeAll(ctx, db.pool, id, actor, "true"); err == nil {
+			return true, nil
+		} else if !errors.Is(err, ErrHeldBelow) {
+			return false, err
+		}
+	}
+	return false, nil
 }
 
 // PurgeableTrash returns what emptying the trash would take for the actor, as far as can be told before anything is

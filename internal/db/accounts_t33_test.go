@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Ollornog/UnderDoc/internal/account"
 )
 
@@ -223,10 +225,19 @@ func TestApprovalsAreTakenOnce(t *testing.T) {
 		t.Errorf("an approval past its wait: %v", err)
 	}
 	until := time.Now().Add(time.Minute).Unix()
-	if first, err := db.RememberJTI(ctx, "apv_jti1", until); err != nil || !first {
-		t.Errorf("a new jti: %v %v", first, err)
+	if used, err := db.JTISpent(ctx, "apv_jti1"); err != nil || used {
+		t.Errorf("a new jti: %v %v", used, err)
 	}
-	if first, err := db.RememberJTI(ctx, "apv_jti1", until); err != nil || first {
-		t.Errorf("a jti twice: %v %v", first, err)
+	spendOnce := func() error {
+		return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error { return spend(ctx, tx, Spent{JTI: "apv_jti1", Until: until}) })
+	}
+	if err := spendOnce(); err != nil {
+		t.Errorf("spending a new jti: %v", err)
+	}
+	if used, err := db.JTISpent(ctx, "apv_jti1"); err != nil || !used {
+		t.Errorf("a spent jti: %v %v", used, err)
+	}
+	if err := spendOnce(); !errors.Is(err, ErrApprovalUsed) {
+		t.Errorf("a jti twice: %v", err)
 	}
 }

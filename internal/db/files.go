@@ -92,6 +92,9 @@ type FileVersion struct {
 	Author      string
 	AuthorName  string
 	At          time.Time
+	// Wider marks a version an agent uploaded with the content of a file it read, to where more may read it (T-40),
+	// until a person checks it.
+	Wider bool
 }
 
 // CleanFileName checks a name a file is given and returns it trimmed. It is a label only: no name ever becomes a path in
@@ -523,6 +526,8 @@ type Upload struct {
 	Size     int64
 	Received int64
 	Touched  time.Time
+	// ViaLink tells that the upload goes through a one-time link an agent asked for (ADR-34).
+	ViaLink bool
 }
 
 // UploadTarget says where an upload goes: a new file into a folder or collection of the view Files (Parent), a new
@@ -615,8 +620,8 @@ func (db *DB) StartUpload(ctx context.Context, viewer string, target UploadTarge
 func (db *DB) GetUpload(ctx context.Context, uploadID, viewer string) (Upload, error) {
 	var u Upload
 	err := db.pool.QueryRow(ctx, `SELECT id, owner, coalesce(parent, ''), coalesce(file, ''), coalesce(page, ''), coalesce(root, ''),
-			name, size, received, touched FROM uploads WHERE id = $1 AND owner = $2`, uploadID, viewer).
-		Scan(&u.ID, &u.Owner, &u.Parent, &u.File, &u.Page, &u.Root, &u.Name, &u.Size, &u.Received, &u.Touched)
+			name, size, received, touched, link_hash IS NOT NULL FROM uploads WHERE id = $1 AND owner = $2`, uploadID, viewer).
+		Scan(&u.ID, &u.Owner, &u.Parent, &u.File, &u.Page, &u.Root, &u.Name, &u.Size, &u.Received, &u.Touched, &u.ViaLink)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Upload{}, ErrNotFound
 	}
@@ -666,6 +671,9 @@ type Finished struct {
 	Version    int
 	Page       string
 	Attachment string
+	// Unmarked is why an upload of an agent could not be compared with what it read (T-40): it went unmarked, as the
+	// mark is a hint, not a guard. For the log.
+	Unmarked error
 }
 
 // FinishUpload turns a complete upload into a file, a new version or an attachment, in one transaction. sha and size are
@@ -692,6 +700,8 @@ func (db *DB) finishUpload(ctx context.Context, uploadID, viewer, sha string, si
 	if u.Received != u.Size || size != u.Size {
 		return Finished{}, ErrUpload
 	}
+	// An upload by an agent: through its request, or through a one-time link it asked for (ADR-34).
+	byAgent := requestAgent(ctx) || u.ViaLink
 	// Rights are checked again: they may have changed while the data came.
 	var target Object
 	switch {
@@ -784,7 +794,67 @@ func (db *DB) finishUpload(ctx context.Context, uploadID, viewer, sha string, si
 		done.Version, err = addVersion(ctx, tx, done.File.ID, viewer, sha, size, u.Name, contentType)
 		return err
 	})
+	if err == nil && byAgent {
+		// The mark is a hint, not a guard (T-38): what cannot be told leaves the upload unmarked, and says why.
+		done.Unmarked = db.markReupload(ctx, viewer, sha, done)
+	}
 	return done, err
+}
+
+// markReupload marks what an agent uploaded (T-40, path 11 of T-38) when it holds the content of a file the agent read
+// within its window and more may read where it went than read that file: download and upload again is not refused (a
+// changed byte or another format would get around it, and a refusal would tell that the content exists elsewhere), but
+// it carries the mark of a write after reading narrower content until a person checks it. Only files the agent read
+// count, never any other file of the tenant.
+func (db *DB) markReupload(ctx context.Context, viewer, sha string, done Finished) error {
+	read, err := db.ReadBlob(ctx, viewer, sha)
+	if err != nil || !read {
+		return err
+	}
+	target := done.Page
+	if target == "" {
+		target = done.File.ID
+	}
+	readers, err := db.ReadersOf(ctx, target)
+	if err != nil {
+		return err
+	}
+	wider, err := db.ReadsAgainstBlob(ctx, viewer, readers, sha)
+	if err != nil || !wider {
+		return err
+	}
+	if on, err := db.AgentMarkOn(ctx, target); err != nil || !on {
+		return err
+	}
+	if done.Page != "" {
+		_, err = db.pool.Exec(ctx, "UPDATE attachments SET wider = true WHERE page = $1 AND id = $2", done.Page, done.Attachment)
+		return err
+	}
+	_, err = db.pool.Exec(ctx, "UPDATE file_versions SET wider = true WHERE file = $1 AND number = $2", done.File.ID, done.Version)
+	return err
+}
+
+// CheckFileVersion takes the mark of an agent's upload off a version of a file (T-40): a person who may edit the file,
+// in the browser.
+func (db *DB) CheckFileVersion(ctx context.Context, fileID, viewer string, number int) error {
+	if err := browserSession(ctx, viewer); err != nil {
+		return err
+	}
+	f, err := db.File(ctx, fileID, viewer)
+	if err != nil {
+		return err
+	}
+	if err := db.mayDo(ctx, f.Object, viewer, ActWrite); err != nil {
+		return err
+	}
+	tag, err := db.pool.Exec(ctx, "UPDATE file_versions SET wider = false WHERE file = $1 AND number = $2 AND wider", fileID, number)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func addVersion(ctx context.Context, tx pgx.Tx, fileID, author, sha string, size int64, name, contentType string) (int, error) {
@@ -866,11 +936,11 @@ func (db *DB) File(ctx context.Context, fileID, viewer string) (FileInfo, error)
 }
 
 const fileVersionColumns = `v.number, v.blob, v.size, v.name, v.content_type, v.author,
-	coalesce((SELECT a.name FROM accounts a WHERE a.id = v.author), v.author), v.at`
+	coalesce((SELECT a.name FROM accounts a WHERE a.id = v.author), v.author), v.at, v.wider`
 
 func scanFileVersion(row pgx.Row) (FileVersion, error) {
 	var v FileVersion
-	err := row.Scan(&v.Number, &v.Blob, &v.Size, &v.Name, &v.ContentType, &v.Author, &v.AuthorName, &v.At)
+	err := row.Scan(&v.Number, &v.Blob, &v.Size, &v.Name, &v.ContentType, &v.Author, &v.AuthorName, &v.At, &v.Wider)
 	return v, err
 }
 
@@ -884,7 +954,14 @@ func (db *DB) FileVersions(ctx context.Context, fileID, viewer string) ([]FileVe
 	if err := db.mayDo(ctx, f.Object, viewer, ActWrite); err != nil {
 		return nil, err
 	}
-	rows, err := db.pool.Query(ctx, `SELECT `+fileVersionColumns+` FROM file_versions v WHERE v.file = $1 ORDER BY v.number DESC`, fileID)
+	// Versions from before the file was opened up to more readers are for its owner and its managers (T-40); the current
+	// one is everyone's who reads the file.
+	horizon, err := db.Horizon(ctx, fileID, viewer)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.pool.Query(ctx, `SELECT `+fileVersionColumns+` FROM file_versions v WHERE v.file = $1
+		AND (v.at >= $2 OR v.number = (SELECT max(number) FROM file_versions WHERE file = $1)) ORDER BY v.number DESC`, fileID, horizon)
 	if err != nil {
 		return nil, err
 	}
@@ -966,13 +1043,15 @@ type Attachment struct {
 	ContentType string
 	Author      string
 	At          time.Time
+	// Wider marks an attachment an agent uploaded with the content of a file it read, to where more may read it (T-40).
+	Wider bool
 }
 
-const attachmentColumns = `page, id, blob, size, name, content_type, author, at`
+const attachmentColumns = `page, id, blob, size, name, content_type, author, at, wider`
 
 func scanAttachment(row pgx.Row) (Attachment, error) {
 	var a Attachment
-	err := row.Scan(&a.Page, &a.ID, &a.Blob, &a.Size, &a.Name, &a.ContentType, &a.Author, &a.At)
+	err := row.Scan(&a.Page, &a.ID, &a.Blob, &a.Size, &a.Name, &a.ContentType, &a.Author, &a.At, &a.Wider)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Attachment{}, ErrNotFound
 	}

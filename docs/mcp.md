@@ -97,6 +97,11 @@ the chat (T-38). So the agent learns who reads before it writes, and what it doe
   exactly one backslash of such a line back out, so text read and written again stays as it was (B-8).
 - **set_front_matter** learns the readers before it writes and names them like a write (B-7); title and tags carry content
   too. The mark itself is on blocks.
+- **A file read and uploaded again** (T-40): an upload through a one-time link the agent asked for (`upload_link`) that
+  holds the content of a file the agent read within its window (`read_file_page`), to where more may read it, marks the
+  version or attachment it makes; nothing is refused. Old versions from before a page or file was opened up to more
+  readers are not shown to them, and an agent restores nothing from the trash where more read now than at the deletion
+  ([rights.md](rights.md#known-limits)).
 - **Only MCP:** the reads, the line of readers and the mark cover agents through MCP. An agent with a key through the REST
   API, WebDAV or Samba is not followed (B-7); its writes still carry the hint of changes by agents where they are agents'.
   The mark is a hint, not a guard: when UnderDoc cannot tell the readers or the reads, it writes without it (on purpose).
