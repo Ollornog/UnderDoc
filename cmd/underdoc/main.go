@@ -45,6 +45,8 @@
 //	underdoc reindex [--tenant <id>]                               everything of a tenant queued for the search service again
 //	underdoc samba-users [--tenant <id>] remove                    every Samba user of a tenant removed: the migration between app
 //	                                                               passwords and a domain (T-42, docs/samba.md)
+//	underdoc trash [--tenant <id>] repair [--dry-run]              every object alive below something in the trash put into
+//	                                                               the trash after it (T-52, docs/rights.md)
 //	underdoc rekey                                                 every sealed value of every tenant sealed again under
 //	                                                               UNDERDOC_SECRET_KEY, opened with UNDERDOC_SECRET_KEY_OLD
 //
@@ -83,7 +85,7 @@ import (
 )
 
 const (
-	usage             = "usage: underdoc serve [folder] | underdoc export [--tenant <id>] <dir> | underdoc import [--tenant <id>] [--archived] --owner <login> <dir> <title> | underdoc import [--tenant <id>] --files --owner <login> <dir> | underdoc export [--tenant <id>] --wiki <dir> | underdoc import [--tenant <id>] --wiki [--archived] [--ref <name>] --owner <login> <dir> [<title>] |underdoc tenant add <id> <name> | underdoc account [--tenant <id>] list | underdoc account [--tenant <id>] bind <key|login> <remote-id> | underdoc account [--tenant <id>] add <remote-id> <login> <name> | underdoc account [--tenant <id>] adopt [--dry-run] | underdoc admin [--tenant <id>] grant|revoke <remote-id> | underdoc reindex [--tenant <id>] | underdoc samba-users [--tenant <id>] remove | underdoc rekey | underdoc probe | underdoc version"
+	usage             = "usage: underdoc serve [folder] | underdoc export [--tenant <id>] <dir> | underdoc import [--tenant <id>] [--archived] --owner <login> <dir> <title> | underdoc import [--tenant <id>] --files --owner <login> <dir> | underdoc export [--tenant <id>] --wiki <dir> | underdoc import [--tenant <id>] --wiki [--archived] [--ref <name>] --owner <login> <dir> [<title>] |underdoc tenant add <id> <name> | underdoc account [--tenant <id>] list | underdoc account [--tenant <id>] bind <key|login> <remote-id> | underdoc account [--tenant <id>] add <remote-id> <login> <name> | underdoc account [--tenant <id>] adopt [--dry-run] | underdoc admin [--tenant <id>] grant|revoke <remote-id> | underdoc reindex [--tenant <id>] | underdoc samba-users [--tenant <id>] remove | underdoc trash [--tenant <id>] repair [--dry-run] | underdoc rekey | underdoc probe | underdoc version"
 	defaultAddr       = "127.0.0.1:8080"
 	defaultHealthAddr = "127.0.0.1:8081"
 )
@@ -173,6 +175,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		err = removeSambaUsers(ctx, stdout)
+	case args[0] == "trash":
+		dryRun := slices.Contains(args, "--dry-run")
+		ctx, rest, terr := tenantFlag(context.Background(), slices.DeleteFunc(slices.Clone(args[1:]), func(a string) bool { return a == "--dry-run" }))
+		if terr != nil || len(rest) != 1 || rest[0] != "repair" {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		err = repairTrash(ctx, dryRun, stdout)
 	case args[0] == "rekey" && len(args) == 1:
 		err = rekey(context.Background(), stdout)
 	case args[0] == "tenant" && len(args) == 4 && args[1] == "add":

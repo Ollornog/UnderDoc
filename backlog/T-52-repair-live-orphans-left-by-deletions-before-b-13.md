@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Repair live orphans left by deletions before B-13
-status: offen
+status: erledigt
 sprint: S1
 id: T-52
 milestone: M-30
