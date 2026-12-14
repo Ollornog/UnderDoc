@@ -14,6 +14,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/Ollornog/UnderDoc/internal/tenant"
 )
 
 // Deleting puts an object into the trash with everything below it, so a slip of the hand costs nothing (2026-11-09).
@@ -72,7 +75,13 @@ func (db *DB) deleteObject(ctx context.Context, objectID, viewer string, before 
 		}
 		return err
 	}
-	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		// A deletion and a move go one after the other, as two moves do: a move into the tree commits before the deletion
+		// reads it, or finds its place deleted; and a move inside the tree, which locks what moves before where it goes,
+		// no longer waits for the deletion while it waits for the move (a deadlock, follow-up of B-12).
+		if err := lockMoves(ctx, tx); err != nil {
+			return err
+		}
 		// FOR NO KEY UPDATE, as every change but archiving (B-8): a write in a space holds the space FOR KEY SHARE after
 		// its page, and a space locked FOR UPDATE here waited for that page while the write waited for the space.
 		var deleted bool
@@ -83,6 +92,12 @@ func (db *DB) deleteObject(ctx context.Context, objectID, viewer string, before 
 			return ErrNotFound
 		}
 		if err := holdSpace(ctx, tx, objectID); err != nil {
+			return err
+		}
+		// Everything alive below is locked, round by round, before anything below is read: a page made below at this
+		// moment is waited for and goes with it, one made later finds its place deleted (follow-up of B-12). Read at the
+		// start of one statement, it stayed alive below something in the trash.
+		if err := holdTree(ctx, tx, objectID); err != nil {
 			return err
 		}
 		var private bool
@@ -109,6 +124,12 @@ func (db *DB) deleteObject(ctx context.Context, objectID, viewer string, before 
 			) UPDATE objects SET deleted_at = now(), deleted_by = $2 WHERE id IN (SELECT id FROM down)`, objectID, viewer)
 		return err
 	})
+	// A deadlock with a change in the tree at the same moment kept nothing of the deletion: it goes again.
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "40P01" {
+		return ErrTryAgain
+	}
+	return err
 }
 
 // trashed is a condition on o: it lies in the trash and the viewer deleted it or owns it, and it is the top of what was
@@ -280,6 +301,26 @@ func mayTakeAll(ctx context.Context, q execer, objectID, viewer, below string) e
 	return nil
 }
 
+// mayPurgeAll is mayTakeAll for deleting for good, of everything below whether in the trash or not, and nothing below
+// may be alive: something alive below something in the trash, as a deletion at the same moment as making or moving
+// something into it left it before (follow-up of B-12), does not go for good with it unseen. It answers AliveInTrash.
+func mayPurgeAll(ctx context.Context, q execer, objectID, viewer string) error {
+	if err := mayTakeAll(ctx, q, objectID, viewer, "true"); err != nil {
+		return err
+	}
+	var alive []string
+	if err := q.QueryRow(ctx, `WITH RECURSIVE down AS (
+			SELECT id, deleted_at, false AS below_trash FROM objects WHERE id = $1
+			UNION ALL SELECT c.id, c.deleted_at, down.deleted_at IS NOT NULL FROM objects c JOIN down ON c.parent = down.id
+		) SELECT coalesce(array_agg(id ORDER BY id) FILTER (WHERE deleted_at IS NULL AND below_trash), '{}') FROM down`, objectID).Scan(&alive); err != nil {
+		return err
+	}
+	if len(alive) > 0 {
+		return &AliveInTrash{IDs: alive}
+	}
+	return nil
+}
+
 // Errors of deleting for good (B-3).
 var (
 	// ErrPurger is deleting for good by someone who neither owns it nor administers the tenant.
@@ -359,7 +400,7 @@ func (db *DB) purge(ctx context.Context, objectID string, actor Actor) error {
 	var spent Spent
 	if db.approver != nil {
 		// Checked before the gate is asked: a purge the check refuses asks for nothing.
-		if err := mayTakeAll(ctx, db.pool, objectID, actor.ID, "true"); err != nil {
+		if err := mayPurgeAll(ctx, db.pool, objectID, actor.ID); err != nil {
 			return err
 		}
 		var err error
@@ -376,7 +417,7 @@ func (db *DB) purge(ctx context.Context, objectID string, actor Actor) error {
 		if err != nil {
 			return err
 		}
-		if err := mayTakeAll(ctx, tx, objectID, actor.ID, "true"); err != nil {
+		if err := mayPurgeAll(ctx, tx, objectID, actor.ID); err != nil {
 			return err
 		}
 		if err := spend(ctx, tx, spent); err != nil {
@@ -474,8 +515,9 @@ func (db *DB) EmptyTrashSigned(ctx context.Context, actor Actor, confirm string,
 		}
 		var take []string
 		for _, id := range locked {
-			// Something below that is not open to the actor keeps its top in the trash for its owner.
-			if err := mayTakeAll(ctx, tx, id, actor.ID, "true"); errors.Is(err, ErrHeldBelow) {
+			// Something below that is not open to the actor keeps its top in the trash for its owner, and so does something
+			// alive below.
+			if err := mayPurgeAll(ctx, tx, id, actor.ID); errors.Is(err, ErrHeldBelow) || errors.Is(err, ErrAliveInTrash) {
 				continue
 			} else if err != nil {
 				return err
@@ -520,9 +562,9 @@ func (db *DB) someToTake(ctx context.Context, candidates []string, actor string,
 		return false, err
 	}
 	for _, id := range ids {
-		if err := mayTakeAll(ctx, db.pool, id, actor, "true"); err == nil {
+		if err := mayPurgeAll(ctx, db.pool, id, actor); err == nil {
 			return true, nil
-		} else if !errors.Is(err, ErrHeldBelow) {
+		} else if !errors.Is(err, ErrHeldBelow) && !errors.Is(err, ErrAliveInTrash) {
 			return false, err
 		}
 	}
@@ -562,18 +604,63 @@ func (db *DB) purgeableTrash(ctx context.Context, actor Actor, confirm string, c
 	return purgeable, nil
 }
 
+// ErrAliveInTrash is something alive below something in the trash: what holds it there cannot go before it.
+var ErrAliveInTrash = errors.New("something alive lies below something in the trash")
+
+// AliveInTrash tells the objects alive below something in the trash that a run of ExpireTrash left there, with what
+// holds them; everything else went.
+type AliveInTrash struct {
+	// IDs are the objects alive whose parent is in the trash, sorted.
+	IDs []string
+}
+
+func (a *AliveInTrash) Error() string {
+	return fmt.Sprintf("%v, so what lies above it stays there: %s", ErrAliveInTrash, strings.Join(a.IDs, ", "))
+}
+
+func (a *AliveInTrash) Unwrap() error { return ErrAliveInTrash }
+
 // ExpireTrash takes away for good what was deleted before the given moment, for every account of the tenant of ctx.
 // Something deleted on its own before what lay above it is older still, so it goes in the same statement, and nothing
 // is left without its parent.
 //
 // The trash of an archived space waits: nothing of it can be restored while the space is archived, so its time does not
 // run, and restoring the space moves the moment of its deletion on by as long as the space was archived (B-6).
+//
+// What has something below it that stays (alive below something in the trash, as a deletion at the same moment as
+// making or moving something into it left it before the follow-up of B-12) stays too, with everything above it in the
+// trash: its parent is ON DELETE RESTRICT, and one such object stopped the whole run before. The rest goes, and the run
+// answers AliveInTrash with the objects alive there, for whoever runs the instance to look at; nothing alive goes.
 func (db *DB) ExpireTrash(ctx context.Context, before time.Time) (int64, error) {
-	tag, err := db.pool.Exec(ctx, "DELETE FROM objects WHERE deleted_at IS NOT NULL AND deleted_at < $1 AND NOT object_archived(id)", before)
+	var gone int64
+	var alive []string
+	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `WITH RECURSIVE goes AS MATERIALIZED (
+				SELECT id, parent FROM objects WHERE deleted_at IS NOT NULL AND deleted_at < $1 AND NOT object_archived(id)
+			), stays AS (
+				SELECT g.id, g.parent FROM goes g
+					WHERE EXISTS (SELECT 1 FROM objects c WHERE c.parent = g.id AND NOT EXISTS (SELECT 1 FROM goes x WHERE x.id = c.id))
+				UNION SELECT g.id, g.parent FROM goes g JOIN stays s ON g.id = s.parent
+			) DELETE FROM objects WHERE id IN (SELECT id FROM goes) AND id NOT IN (SELECT id FROM stays)`, before)
+		if err != nil {
+			return err
+		}
+		gone = tag.RowsAffected()
+		rows, err := tx.Query(ctx, `SELECT c.id FROM objects c JOIN objects p ON p.id = c.parent
+			WHERE c.deleted_at IS NULL AND p.deleted_at < $1 ORDER BY c.id`, before)
+		if err != nil {
+			return err
+		}
+		alive, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	})
 	if err != nil {
 		return 0, err
 	}
-	return tag.RowsAffected(), nil
+	if len(alive) > 0 {
+		return gone, &AliveInTrash{IDs: alive}
+	}
+	return gone, nil
 }
 
 // ExpireAllTrash runs ExpireTrash for every tenant, each as itself, where on says the trash is on for that tenant (nil:
@@ -587,6 +674,11 @@ func (db *DB) ExpireAllTrash(ctx context.Context, before time.Time, on func(cont
 		}
 		n, err := db.ExpireTrash(ctx, before)
 		gone += n
+		// Something alive in the trash is told with the tenant it lies in, to look at there.
+		if errors.Is(err, ErrAliveInTrash) {
+			t, _ := tenant.From(ctx)
+			return fmt.Errorf("tenant %s: %w", t, err)
+		}
 		return err
 	})
 	return gone, err

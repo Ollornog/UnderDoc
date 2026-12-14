@@ -140,7 +140,8 @@ func (h *handler) failed(w http.ResponseWriter, err error, what string) bool {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 	case errors.Is(err, db.ErrPart):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": strings.TrimPrefix(err.Error(), db.ErrPart.Error()+"\n")})
-	case errors.Is(err, db.ErrStale), errors.Is(err, db.ErrMovedAway), errors.Is(err, db.ErrTryAgain), errors.Is(err, db.ErrMovedElsewhere):
+	case errors.Is(err, db.ErrStale), errors.Is(err, db.ErrMovedAway), errors.Is(err, db.ErrTryAgain), errors.Is(err, db.ErrMovedElsewhere),
+		errors.Is(err, db.ErrAliveInTrash):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 	case errors.Is(err, db.ErrHasReplies):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})

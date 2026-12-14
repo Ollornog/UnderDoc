@@ -156,7 +156,9 @@ first)`.
 
 Answers are compact (ADR-34): a list has at most 20 rows, an answer at most 100 KB. A page larger than that, or larger
 than its share when several are read at once, comes as its outline with the address of each section. Errors are answers
-the agent reads: "Not found" never tells whether something exists that the person may not see.
+the agent reads: "Not found" never tells whether something exists that the person may not see. A change that met
+another one at the same moment says "try again", a reordering of a page someone moved meanwhile says so and where to
+reorder it; neither is an internal error.
 
 ### The rules page
 
