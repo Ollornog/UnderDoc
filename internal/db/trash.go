@@ -131,7 +131,7 @@ func (db *DB) deleteOnce(ctx context.Context, objectID, viewer string, before fu
 		if private {
 			return ErrNotAllowed
 		}
-		if err := mayTakeAll(ctx, tx, objectID, viewer, "c.deleted_at IS NULL"); err != nil {
+		if err := mayTakeAll(ctx, tx, objectID, viewer, true); err != nil {
 			return err
 		}
 		if before != nil {
@@ -315,14 +315,12 @@ func (db *DB) Restore(ctx context.Context, objectID, viewer string) (Object, err
 // inheritance and shuts them out. It stays where it is; the deletion does not happen (ADR-29, 2026-11-19).
 var ErrHeldBelow = fmt.Errorf("%w: something below it is not open to you, so it cannot go with it; its owner moves it out first", ErrNotAllowed)
 
-// mayTakeAll tells whether the viewer may edit the object and everything below it that the condition on c keeps, so a
-// deletion takes nothing they could not delete on its own.
-func mayTakeAll(ctx context.Context, q execer, objectID, viewer, below string) error {
+// mayTakeAll tells whether the viewer may delete the object and everything below it (with alive, only what is not in the
+// trash below it), so a deletion takes nothing they could not delete on its own. object_tree_denied decides the whole
+// tree at once (T-68), as object_may would for each object.
+func mayTakeAll(ctx context.Context, q execer, objectID, viewer string, alive bool) error {
 	var shut bool
-	if err := q.QueryRow(ctx, `WITH RECURSIVE down AS (
-			SELECT id FROM objects WHERE id = $1
-			UNION ALL SELECT c.id FROM objects c JOIN down ON c.parent = down.id WHERE `+below+`
-		) SELECT EXISTS (SELECT 1 FROM down WHERE NOT object_may(id, $2, 'delete'))`, objectID, viewer).Scan(&shut); err != nil {
+	if err := q.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM object_tree_denied($1, $2, 'delete', $3))", objectID, viewer, alive).Scan(&shut); err != nil {
 		return err
 	}
 	if shut {
@@ -335,7 +333,7 @@ func mayTakeAll(ctx context.Context, q execer, objectID, viewer, below string) e
 // may be alive: something alive below something in the trash, as a deletion at the same moment as making or moving
 // something into it left it before (follow-up of B-12), does not go for good with it unseen. It answers AliveInTrash.
 func mayPurgeAll(ctx context.Context, q execer, objectID, viewer string) error {
-	if err := mayTakeAll(ctx, q, objectID, viewer, "true"); err != nil {
+	if err := mayTakeAll(ctx, q, objectID, viewer, false); err != nil {
 		return err
 	}
 	var alive []string
