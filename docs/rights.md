@@ -341,8 +341,11 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   that hold for subgroups), a person invited into it, the group back from the archive. The group dialog asks the same
   question (*Give the old versions along*, `"history": true` on `PUT /api/groups/<id>/members/<account>` and
   `/groups/<group>`), taken per object only where the one asking sees its whole history; an invitation and a return from
-  the archive give none. A join waits for a change of rights running at the same moment, so it widens what holds when
-  it is made. Only who
+  the archive give none. **Leaving a group that denies reading** widens as well (review by the team server, M7): a
+  person taken out of it, or a group taken out of it, moves the horizon of every object with a deny of reading of the
+  group, or of a group it is inside where the deny holds for subgroups; leaving a group that only allows narrows and
+  moves nothing. Archiving a group moves nothing: its denies keep holding. A join or a leave waits for a change of
+  rights running at the same moment, so it widens what holds when it is made. Only who
   sees the whole history gives it along (its owner, whoever manages it, or anyone where nothing ever widened it); from
   anyone else the wish is ignored and the horizon moves to the moment of widening (review by the team server), so the
   rights dialog asks only them (`"history": true` in the rights of the object, T-51). The horizon
