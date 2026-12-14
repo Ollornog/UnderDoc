@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Measure how long moves wait while a large space is deleted
-status: offen
+status: erledigt
 sprint: S1
 id: T-54
 milestone: M-30
