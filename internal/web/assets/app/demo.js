@@ -1507,6 +1507,8 @@ function applyDrop(d,t=d.to){
   const w=t.zone.key;
   if(w==='sec'){const L=SORT[d.view],ms=ids.map(id=>L.splice(L.findIndex(x=>x.id===id),1)[0]);L.splice(t.after?L.findIndex(x=>x.id===t.after)+1:0,0,...ms);return;}
   if(d.copy){copyTo(ids.filter(x=>!isDeco(x)||D[x].db),t.root?'':t.p,t.after);return;}
+  /* Where this view shows each entry, before it moves here (B-15). */
+  const seen=Object.fromEntries(ids.map(id=>[id,PARENT[id]&&D[PARENT[id]]?D[PARENT[id]].sid:'']));
   const dest=t.root?C:D[t.p].kids,froms=ids.map(id=>d.kind==='fav'?C:parentList(id)),snap=[...new Set([C,dest,...froms])].map(l=>[l,l.slice()]);
   const ms=ids.map((id,i)=>{if(d.kind==='fav')return C.splice(C.findIndex(c=>c.id===id),1)[0];froms[i].splice(froms[i].indexOf(id),1);return null;});
   if(t.root)C.splice(t.after?C.findIndex(c=>c.id===t.after)+1:0,0,...ids.map((id,i)=>{if(ms[i])return ms[i];S.open[id]=true;return asTop({id,i:D[id].i||'grid'});}));
@@ -1514,7 +1516,7 @@ function applyDrop(d,t=d.to){
   rebuildPlaces();
   /* nav2 keeps its order in the browser; only a move into or out of a collection reaches the server. */
   if(d.kind==='fav'&&t.root)return;
-  const moves=ids.filter(id=>D[id].db).map(id=>[id,t.root?'':t.p,t.root?'':(ids.indexOf(id)?ids[ids.indexOf(id)-1]:t.after)]);
+  const moves=ids.filter(id=>D[id].db).map(id=>[id,t.root?'':t.p,t.root?'':(ids.indexOf(id)?ids[ids.indexOf(id)-1]:t.after),seen[id]]);
   moveAll(moves,()=>{snap.forEach(([l,c])=>{l.length=0;l.push(...c);});rebuildPlaces();render();});
 }
 function openAsTab(id){if(!D[id]||isDeco(id))return;openTab(id);if(D[id].real&&!D[id].loaded)loadDoc(id);}
@@ -2228,9 +2230,12 @@ async function removeDivider(id){
 }
 /* Why the server refused, where it says more than that others may not change it. */
 async function refusal(r){try{const m=(await r.json()).error||'';return m.includes(': ')?m.slice(m.indexOf(': ')+2):'';}catch(e){return '';}}
-async function moveObject(id,cont,after,undo){
-  try{const r=await fetch('/api/objects/'+encodeURIComponent(D[id].sid)+'/move',{...same,method:'POST',body:JSON.stringify({parent:cont?D[cont].sid:'',after:after?D[after].sid:''})});if(!r.ok)throw new Error(r.status===403&&await refusal(r)||String(r.status));return true;}
-  catch(e){undo();toast(e.message==='403'?'Others may not change this.':/^\d+$/.test(e.message)?'It could not be moved there.':e.message);return false;}
+/* from is where this view showed the entry (B-15): if someone moved it meanwhile, the server changes nothing and says so
+   (409), instead of taking a reordering here for a move back. */
+async function moveObject(id,cont,after,undo,from){
+  try{const r=await fetch('/api/objects/'+encodeURIComponent(D[id].sid)+'/move',{...same,method:'POST',body:JSON.stringify({parent:cont?D[cont].sid:'',after:after?D[after].sid:'',from})});
+    if(!r.ok)throw new Error(r.status===403&&await refusal(r)||r.status===409&&'409'||String(r.status));return true;}
+  catch(e){undo();toast(e.message==='403'?'Others may not change this.':e.message==='409'?'Someone moved or changed it meanwhile: nothing was changed. Reload to see where it lies now.':/^\d+$/.test(e.message)?'It could not be moved there.':e.message);return false;}
 }
 /* A copy lands right after what it copies, or where a drop with Ctrl puts it. In the database the server copies the
    whole tree; made-up content is copied here. Only the top copy says it is one. */
@@ -2380,14 +2385,14 @@ function sortKids(id,dir){
   const by=(a,b)=>dir*plain(D[a].n).localeCompare(plain(D[b].n),undefined,{numeric:true,sensitivity:'base'});
   const out=groups.flatMap(g=>g.length===1&&isDeco(g[0])?g:g.slice().sort(by));
   L.length=0;L.push(...out);rebuildPlaces();render();
-  if(D[id].db)moveAll(out.map((x,i)=>[x,id,i?out[i-1]:'']),()=>{L.length=0;L.push(...old);rebuildPlaces();render();});
+  if(D[id].db)moveAll(out.map((x,i)=>[x,id,i?out[i-1]:'',D[id].sid]),()=>{L.length=0;L.push(...old);rebuildPlaces();render();});
 }
 /* Several entries move one after the other, each after the one before, so the server keeps their order. Whatever places
    entries waits for what was placed before it: a second sort, a line or a drop while the moves of the first are still on
    their way would otherwise mix with them, and the server would keep another order than the one shown (2026-11-24). */
 let placing=Promise.resolve();
 function inOrder(job){const run=placing.then(job);placing=run.catch(()=>{});return run;}
-function moveAll(moves,undo){return inOrder(async()=>{for(const [id,cont,after] of moves)if(!await moveObject(id,cont,after,undo))return;});}
+function moveAll(moves,undo){return inOrder(async()=>{for(const [id,cont,after,from] of moves)if(!await moveObject(id,cont,after,undo,from))return;});}
 /* The order of nav2 with its lines, spaces and shown collections, as the account keeps it. A collection it does not know
    yet keeps its place. */
 const n2Of=()=>C.filter(c=>!c.arch).map(c=>isDeco(c.id)?{k:D[c.id].t,id:c.id}:c.alias?{k:'show',id:c.id}:c.id);

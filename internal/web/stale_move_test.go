@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: MIT
+
+package web
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+)
+
+// A reordering from a stale view (B-15): the browser saw Plan in P, someone moved it into Q, and the browser reorders it
+// in P. With from (where it was seen) the API answers 409 and nothing moves, through MCP the agent reads why; without
+// from, as API clients before B-15 send it, the request names only where it goes and it moves, as before.
+func TestAReorderFromAStaleViewThroughTheAPIAndMCP(t *testing.T) {
+	s, database := adminSite(t)
+	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
+	p := decode[apiNode](t, s.send(http.MethodPost, "/api/folders", `{"title":"P","parent":"`+team.ID+`"}`, sameSite))
+	q := decode[apiNode](t, s.send(http.MethodPost, "/api/folders", `{"title":"Q","parent":"`+team.ID+`"}`, sameSite))
+	plan := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Plan","parent":"`+p.ID+`"}`, sameSite))
+	other := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Other","parent":"`+p.ID+`"}`, sameSite))
+	move := func(body string) int {
+		return s.send(http.MethodPost, "/api/objects/"+plan.ID+"/move", body, sameSite).Code
+	}
+	if got := move(`{"parent":"` + q.ID + `","from":"` + p.ID + `"}`); got != http.StatusOK {
+		t.Fatalf("a move from where it lies = %d", got)
+	}
+	if got := move(`{"parent":"` + p.ID + `","after":"` + other.ID + `","from":"` + p.ID + `"}`); got != http.StatusConflict {
+		t.Errorf("a reordering from a stale view = %d", got)
+	}
+	anna, err := database.AccountByRemoteID(inMain(), gateHeaders["Remote-Id"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	parentOf := func() string {
+		o, err := database.Object(inMain(), plan.ID, anna.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o.Parent
+	}
+	if got := parentOf(); got != q.ID {
+		t.Fatalf("Plan lies %s after the stale reordering, not in Q", got)
+	}
+	// MCP: the agent names where it saw it.
+	session := mcpSession(t, s.http, annasAgent)
+	got, failed := call(t, session, "move", map[string]any{"object": plan.ID, "to": p.ID, "after": other.ID, "from": p.ID})
+	if !failed || !strings.Contains(got, "moved it to another place meanwhile") {
+		t.Errorf("an agent's move from a stale view: %s", got)
+	}
+	if got, failed := call(t, session, "move", map[string]any{"object": plan.ID, "to": p.ID, "from": "underdoc:" + q.ID + "#b1"}); !failed || !strings.Contains(got, "from:") {
+		t.Errorf("from naming a block: %s", got)
+	}
+	if got := parentOf(); got != q.ID {
+		t.Fatalf("Plan lies %s after the agent's stale move, not in Q", got)
+	}
+	if got, failed := call(t, session, "move", map[string]any{"object": plan.ID, "to": p.ID, "from": "underdoc:" + q.ID}); failed {
+		t.Errorf("an agent's move from where it lies: %s", got)
+	}
+	// Without from: it moves, wherever it lay.
+	if got := move(`{"parent":"` + q.ID + `"}`); got != http.StatusOK {
+		t.Errorf("a move without from = %d", got)
+	}
+	if got := parentOf(); got != q.ID {
+		t.Errorf("without from Plan lies %s, not in Q", got)
+	}
+}

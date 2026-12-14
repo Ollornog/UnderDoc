@@ -240,6 +240,9 @@ halten jede einzelne fest.
   verschoben wird, hinterlässt eine Weiterleitung: Seine alte Adresse führt zur neuen, und was ihn eingebettet hat, folgt
   (ADR-22); `after` nennt einen Block der Zielseite auch allein (`b3`). Eine Weiterleitung nennt ihr Ziel nur dem, der es
   lesen darf.
+- `move` eines Objekts nimmt `from`, die Sammlung, den Ordner oder die Seite, worin der Agent es gesehen hat (B-15): Hat es
+  jemand inzwischen woandershin verschoben, bewegt sich nichts, und die Antwort sagt es; ohne `from` wird es verschoben,
+  wo immer es liegt.
 - Ein **ganzer Abschnitt** wandert mit `#b3.section`: der Überschriftsblock und jeder Block darunter bis zur nächsten
   Überschrift gleicher oder höherer Ebene, in einer Transaktion, in ihrer Reihenfolge, jeder mit seiner Weiterleitung
   (T-37). So teilt ein Agent eine Seite, die `PAGE-SIZE` zu groß findet. Innerhalb seiner Seite verschiebt man einen

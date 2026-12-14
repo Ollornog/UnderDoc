@@ -231,6 +231,8 @@ change of the person, once an hour per object as in the browser (ADR-11); the ve
 - `move` keeps the address of an object, so every link still leads there. A block moved to another page leaves a
   redirect: its old address leads to the new one, and what embedded it follows (ADR-22); `after` names a block of the
   page it goes to alone (`b3`). A redirect names its new place only to whoever may read it.
+- `move` of an object takes `from`, the collection, folder or page the agent saw it in (B-15): if someone moved it
+  elsewhere meanwhile, nothing moves and the answer says so; without `from` it moves wherever it lies.
 - A **whole section** moves with `#b3.section`: the heading block and every block below it up to the next heading of the
   same or a higher level, in one transaction, in their order, each with its redirect (T-37). This is how an agent splits a
   page that `PAGE-SIZE` finds too large. Inside its own page a section is moved in the browser.

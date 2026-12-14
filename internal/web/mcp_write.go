@@ -209,6 +209,7 @@ type moveIn struct {
 	Object string `json:"object" jsonschema:"what to move: an object, a block (underdoc:<id>#b3) or the section a heading opens (underdoc:<id>#b3.section) to move into another page"`
 	To     string `json:"to" jsonschema:"where it goes: a collection, folder or page; for a block the page"`
 	After  string `json:"after,omitempty" jsonschema:"the entry or block it comes after (for a block: b3 of the page it goes to); first if empty"`
+	From   string `json:"from,omitempty" jsonschema:"for an object: the collection, folder or page you saw it in; if someone moved it meanwhile, nothing moves"`
 }
 
 // move puts an object somewhere else, or a block into another page. The address of an object never changes, and a moved
@@ -255,7 +256,17 @@ func (t *mcpTools) move(_ context.Context, _ *mcp.CallToolRequest, in moveIn) (*
 		moved := db.Address{Object: to.Address.Object, Block: block}
 		return text(fmt.Sprintf("Moved %s to %s; the old address leads there, and what embedded it follows.\n", uri(what.Address), uri(moved)) + readers), nil, nil
 	}
-	o, err := database.Move(ctx, what.Address.Object, user.ID, to.Address.Object, after)
+	var o db.Object
+	if in.From != "" {
+		// Where the agent saw it (B-15): moved meanwhile by someone else, it stays where it lies now.
+		seen, perr := parseRef(in.From)
+		if perr != nil || seen.Folder != "" || seen.FilePage != 0 || seen.Address.Block != "" {
+			return refusal("from: the address of the collection, folder or page it lay in when you saw it."), nil, nil
+		}
+		o, err = database.MoveSeen(ctx, what.Address.Object, user.ID, seen.Address.Object, to.Address.Object, after)
+	} else {
+		o, err = database.Move(ctx, what.Address.Object, user.ID, to.Address.Object, after)
+	}
 	if err != nil {
 		return t.failure(err, "move"), nil, nil
 	}
