@@ -1,7 +1,7 @@
 {
   "description": [
     "Renovate moves only what Dependabot cannot read: the Debian package pins of the Samba companion (ARG SAMBA_VERSION in",
-    "deploy/samba/Dockerfile, three stages, one value), of the LibreOffice image of the T-1 measurement (ARG LO_VERSION in",
+    "deploy/samba/Dockerfile, three stages, one value, and ARG IMPACKET_VERSION of its test stage, from trixie itself), of the LibreOffice image of the T-1 measurement (ARG LO_VERSION in",
     "scripts/t1/Dockerfile.libreoffice, same backports problem, the nightly T-1 run breaks without it) and its own image in",
     ".github/workflows/renovate.yml. Everything else",
     "stays with Dependabot (.github/dependabot.yml). Why: Debian backports carry only the newest version of a package and",
@@ -30,6 +30,19 @@
         "\\nARG SAMBA_VERSION=(?<currentValue>\\S+)\\n"
       ],
       "depNameTemplate": "debian_13_backports/samba",
+      "datasourceTemplate": "repology",
+      "versioningTemplate": "deb"
+    },
+    {
+      "customType": "regex",
+      "description": "impacket of the test stage of the companion (B-10): 'ARG IMPACKET_VERSION=<version>', from trixie itself, whose point releases drop the old version.",
+      "managerFilePatterns": [
+        "/^deploy/samba/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "\\nARG IMPACKET_VERSION=(?<currentValue>\\S+)\\n"
+      ],
+      "depNameTemplate": "debian_13/python3-impacket",
       "datasourceTemplate": "repology",
       "versioningTemplate": "deb"
     },

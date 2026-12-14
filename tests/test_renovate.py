@@ -8,7 +8,8 @@ changed, a stage got its own ARG) and Renovate reports nothing, so the pin ages 
 
   - the pattern of the manager (JS regex, translated to Python) hits EVERY `ARG SAMBA_VERSION=` of the Dockerfile and
     reads exactly its value;
-  - every apt package of the Dockerfile is installed as "name=${SAMBA_VERSION}" (no second, unwatched pin);
+  - every apt package of the Dockerfile is installed as "name=${SAMBA_VERSION}", except impacket of the test stage
+    as "python3-impacket=${IMPACKET_VERSION}", which a manager of its own reads (no unwatched pin, B-10);
   - the manager looks up the package of the repository the Dockerfile installs from (backports of the right release);
   - the workflow runs daily, public repository (ubuntu-latest), the Renovate image is pinned by tag AND digest and read
     by the second manager (Renovate moves itself), the action of the app token carries the pin of the kit.
@@ -63,9 +64,12 @@ def findings(texts):
         found.append("deploy/samba/Dockerfile has no ARG SAMBA_VERSION")
     if len(set(pins)) > 1:
         found.append(f"the stages pin different Samba versions: {sorted(set(pins))}")
-    samba = manager_for(FILES["dockerfile"])
+    def reading(path, arg):
+        return [m for m in manager_for(path) if any(arg in s for s in m.get("matchStrings", []))]
+
+    samba = reading(FILES["dockerfile"], "SAMBA_VERSION")
     if len(samba) != 1:
-        found.append(f"{len(samba)} managers read deploy/samba/Dockerfile (need exactly one)")
+        found.append(f"{len(samba)} managers read the Samba pin of deploy/samba/Dockerfile (need exactly one)")
     else:
         m = samba[0]
         hits = [h.group("currentValue") for s in m.get("matchStrings", []) for h in js_regex(s).finditer(dockerfile)]
@@ -77,12 +81,26 @@ def findings(texts):
         release = re.search(r"debian trixie-backports main", dockerfile)
         if not release or m.get("depNameTemplate") != "debian_13_backports/samba":
             found.append(f"depName {m.get('depNameTemplate')} does not match the trixie-backports source of the Dockerfile")
+    # ---- the impacket pin of the test stage (B-10), from trixie itself
+    impacket_pins = re.findall(r"^ARG IMPACKET_VERSION=(\S+)$", dockerfile, re.M)
+    impacket = reading(FILES["dockerfile"], "IMPACKET_VERSION")
+    if len(impacket_pins) != 1 or len(impacket) != 1:
+        found.append(f"impacket: {len(impacket_pins)} ARG IMPACKET_VERSION, {len(impacket)} managers (need one each)")
+    else:
+        m = impacket[0]
+        hits = [h.group("currentValue") for s in m.get("matchStrings", []) for h in js_regex(s).finditer(dockerfile)]
+        if hits != impacket_pins:
+            found.append(f"the impacket manager reads {hits}, the Dockerfile pins {impacket_pins}")
+        if m.get("datasourceTemplate") != "repology" or m.get("versioningTemplate") != "deb" or m.get("depNameTemplate") != "debian_13/python3-impacket":
+            found.append("the impacket manager must read debian_13/python3-impacket by repology, versioning deb")
     installs = 0
     for block in re.findall(r"apt-get install(.*?)&&", dockerfile, re.S):
         for token in block.replace("\\\n", " ").split():
             if token.startswith("-") or token == "trixie-backports":
                 continue
             installs += 1
+            if token == '"python3-impacket=${IMPACKET_VERSION}"':
+                continue
             if not (token.startswith('"') and token.endswith('=${SAMBA_VERSION}"')):
                 found.append(f"apt package {token} is not pinned as \"name=${{SAMBA_VERSION}}\": nothing watches it")
     if not installs:
@@ -147,6 +165,10 @@ def mutations(texts):
     yield "an apt package with a fixed version", with_("dockerfile", '"winbind=${SAMBA_VERSION}"', '"winbind=2:4.24.8+dfsg-1~bpo13+1"')
     yield "a Samba package without a version", with_("dockerfile", '"smbclient=${SAMBA_VERSION}"', "smbclient")
     yield "datasource deb instead of repology", with_("config", '"repology"', '"deb"')
+    yield "impacket without its pin", with_("dockerfile", '"python3-impacket=${IMPACKET_VERSION}"', "python3-impacket")
+    yield "impacket with a fixed version", with_("dockerfile", '"python3-impacket=${IMPACKET_VERSION}"', '"python3-impacket=0.12.0-3"')
+    yield "impacket pattern no longer matches", with_("config", r"\\nARG IMPACKET_VERSION=", r"\\nARG IMPACKET_VER=")
+    yield "impacket from the wrong release", with_("config", "debian_13/python3-impacket", "debian_12/python3-impacket")
     yield "wrong release in the depName", with_("config", "debian_13_backports/samba", "debian_12_backports/samba", -1)
     yield "Renovate runs for more than the regex manager", with_("config", '"custom.regex"\n  ]', '"custom.regex", "npm"\n  ]')
     yield "LibreOffice pattern no longer matches the ARG line", with_("config", r"\\nARG LO_VERSION=", r"\\nARG LO_VER=")
