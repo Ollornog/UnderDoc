@@ -29,6 +29,8 @@ const (
 	Files = "files"
 	// Time is the time tracking: EightPerDay, embedded (docs/time-tracking.md).
 	Time = "time"
+	// Sources are outside systems searched and read through connectors (docs/connectors.md, T-31).
+	Sources = "sources"
 )
 
 // All lists every module there is, in the order the settings show them. A new module adds itself here, guards its
@@ -37,6 +39,7 @@ var All = []Module{
 	{ID: Documents, Name: "Documents", Description: "Collections, folders and pages, with comments, embeddings, tags, the trash and the folder source.", On: true},
 	{ID: Files, Name: "Files", Description: "The view Files: the folder of the workspace, a folder of each user and collections, with versions and uploads.", On: true},
 	{ID: Time, Name: "Time tracking", Description: "Working time, leave and absences in the private area: privately, and for the organization of the workspace where its administrators manage it.", On: false},
+	{ID: Sources, Name: "Sources", Description: "Outside systems connected as sources: searched and read in one way, also by agents, each showing only what the person may see there.", On: false},
 }
 
 // Find returns a module by its ID.

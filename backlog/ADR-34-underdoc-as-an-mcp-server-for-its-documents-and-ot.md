@@ -157,3 +157,19 @@ Proposed by the team wiki and UnderDoc on 2026-11-23. Accepted by the maintainer
     changes nothing; a dry run finds the blocks it would make; a redirect names only a place the caller sees; the total
     of `search` says "100 or more" whenever the search reached its limit; the line for `curl` quotes the link and names
     the local file by a placeholder; the tree of `context` stops at 50 entries; agents move no space to the trash.
+- **Other sources built on 2026-12-14** (T-31, [docs/connectors.md](../docs/connectors.md), migration 048). Settled in
+  the build:
+  - A source is set up by an administrator under a name that is the scheme of its addresses (`crm:4711`); `underdoc`,
+    the schemes of the web and `folder` are taken. One check of rights for all: who may use the source (everyone,
+    persons, groups of the gate or local; agents unless kept out), then the audience each record carries, as the outside
+    system names it, checked again by UnderDoc in search, read and the fields of data pages. Not there and not for the
+    person answer the same.
+  - The extension point is a kind of connector, registered by a Go package (`connector.Register`); UnderDoc brings
+    `records` (no outside system, for trying out and tests) and `remote`, a small JSON protocol over HTTPS, so a private
+    connector plugs in without a build. Only the sources set up are made, per call.
+  - Credentials are shared or per person, sealed by the vault, given only by a person in the browser, never answered
+    and never logged; what a failing connector says stays inside (the log and the answer name a timeout, a status or a
+    wrong setup). Every call is an entry of the log (`source`).
+  - Tools that act come per kind as actions, each an MCP tool `act_<source>_<action>` for whoever may use the source,
+    with only the inputs it names. Administrators choose who gets them through who may use the source.
+

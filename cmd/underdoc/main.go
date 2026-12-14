@@ -65,6 +65,9 @@ import (
 	"time"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
+	// The kinds of connector that come with UnderDoc register themselves (docs/connectors.md); a build of one's own
+	// imports its private kinds next to them.
+	_ "github.com/Ollornog/UnderDoc/internal/connector/builtin"
 	"github.com/Ollornog/UnderDoc/internal/db"
 	filetype "github.com/Ollornog/UnderDoc/internal/files"
 	"github.com/Ollornog/UnderDoc/internal/folder"

@@ -382,6 +382,8 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 		}
 		mux.HandleFunc("GET /api/time/absences", h.guard(module.Time, h.apiTimeAbsences))
 	}
+	// The sources of outside systems answer while their module is on (docs/connectors.md, T-31).
+	h.sourceRoutes(mux)
 	mux.HandleFunc("GET /", h.notFound)
 	return accessLog(log, secure(h.tenanted(h.signedIn(h.logged(mux))))), nil
 }
