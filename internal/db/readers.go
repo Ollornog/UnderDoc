@@ -275,7 +275,8 @@ func (db *DB) readsAgainst(ctx context.Context, accountID string, target Readers
 }
 
 // readOfBlob tells whether a read a (of agent_reads) held a blob: the version of its file that was the current one when
-// the agent read it, or an attachment its page had then (review by the team server, 2026-12-14). Older versions of a file
+// the agent read it, or an attachment its page had then (review by the team server, 2026-12-14). a.at is the last read of
+// the object, so a version current only at an earlier read does not count (B-12, docs/rights.md). Older versions of a file
 // do not count: the agent did not read them, and comparing with them would tell whether hidden versions hold a content
 // (a hash oracle). readOfBlob2 names the blob $2, readOfBlob6 $6.
 const readOfBlob = `(EXISTS (SELECT 1 FROM file_versions v WHERE v.file = a.object AND v.blob = $B

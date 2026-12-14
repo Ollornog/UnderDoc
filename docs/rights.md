@@ -261,8 +261,10 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
 
 - **Moves to another place go one after the other** in a tenant (B-8, a lock of the database), so two moves cannot close
   a loop between them. A move decides on the place its object lies in when its row is locked: one that finds it moved
-  meanwhile by someone else decides again from there, so a reordering in the old place never turns into a move back
-  without the checks of a move. Moving a whole space into private notes while someone writes in it can end in a
+  meanwhile by someone else decides again from there. It decides as well on the way up from where it goes as that is
+  under the lock (B-12): create there, something private above it, and what an agent may publish follow a folder that
+  moved meanwhile, and nothing goes into a place deleted meanwhile. A reordering that finds its object moved away
+  answers 409 and changes nothing; it never turns into a move back. Moving a whole space into private notes while someone writes in it can end in a
   deadlock, which the database breaks by refusing one of the two: the move then answers 409 *try again* and changed
   nothing. The tree stays locked `FOR UPDATE` so that nothing made below it at that moment lands in private notes.
 - **A link is a link:** "agents never publish" and the mark compare whether a live link shows an object, not which link.
@@ -320,7 +322,10 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   agents' writes. What the agent read counts and nothing else: the version of a file that was the current one when it
   read the file, and the attachments of a page it read (review by the team server); never an older version it did not
   read (that would tell whether a hidden version holds a content), never another file of the tenant; a changed byte is a
-  new file, as before.
+  new file, as before. A read is kept once per account and object, at the last time: an agent that read a file, uploaded a new
+  version of it and read it again counts the new version only, and an upload of the old content elsewhere goes unmarked
+  (B-12). The mark is **a help against exact copies, not a lock**: it shows the copies an agent makes as they are, and
+  whoever wants to get around it does, with one changed byte.
 - **The mark of agents' writes** (T-38) follows agents through MCP only, not a key through the REST API, WebDAV or Samba,
   and it fails open: when the readers or the reads cannot be told, the write goes without it (B-7,
   [mcp.md](mcp.md#who-reads-what-an-agent-writes)).
