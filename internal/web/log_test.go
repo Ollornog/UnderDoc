@@ -14,6 +14,10 @@ import (
 func TestAccessAndChangesAreLogged(t *testing.T) {
 	s := withDatabase(t)
 	s.send(http.MethodGet, "/api/state", "", plain)
+	// Reads are logged only with the access class on (T-44).
+	if got := s.send(http.MethodPut, "/api/log/settings", `{"versions":365,"audit":365,"access":90,"accessOn":true,"confirm":true}`, sameSite).Code; got != http.StatusOK {
+		t.Fatalf("reads on = %d", got)
+	}
 	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
 	page := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Plan","parent":"`+team.ID+`"}`, sameSite))
 	s.send(http.MethodPost, "/api/pages/"+page.ID+"/blocks", `{"md":"one"}`, sameSite)
@@ -63,14 +67,95 @@ func TestAccessAndChangesAreLogged(t *testing.T) {
 	if i := slices.IndexFunc(entries, func(e apiEntry) bool { return e.Action == "grant" }); i < 0 || !strings.Contains(entries[i].Detail, "1002 comment") {
 		t.Errorf("the grant says what: %+v", entries)
 	}
-	// Bob manages Team now, so he reads what happened there; carl, who manages nothing, reads what he did alone.
+	// Bob manages Team now, so he reads what happened there, not the setting of the log; carl, who manages nothing, reads
+	// what he did alone.
 	bobs := decode[[]apiEntry](t, s.send(http.MethodGet, "/api/log", "", plain))
-	if len(bobs) != len(entries) || !slices.ContainsFunc(bobs, func(e apiEntry) bool { return e.Action == "open" && e.Actor == "1002" }) {
+	if len(bobs) != len(entries)-1 || !slices.ContainsFunc(bobs, func(e apiEntry) bool { return e.Action == "open" && e.Actor == "1002" }) {
 		t.Errorf("bob reads what happened to what he manages: %d of %d", len(bobs), len(entries))
 	}
 	s.send(http.MethodGet, "/api/doc/"+page.ID, "", carlOf)
 	carls := decode[[]apiEntry](t, s.send(http.MethodGet, "/api/log", "", carlOf))
 	if len(carls) != 1 || carls[0].Actor != "1003" || carls[0].ObjectTitle != "Plan" {
 		t.Errorf("carl reads what he did: %+v", carls)
+	}
+}
+
+// TestReadsAreLoggedOnlyWhenSwitchedOn: by default nobody's read is logged; an administrator switches reads on only with
+// the confirmation that a works agreement or the information of the people is in place, and the log names who confirmed;
+// an agent's change shows the person and the agent, an agent's read is never logged (T-44).
+func TestReadsAreLoggedOnlyWhenSwitchedOn(t *testing.T) {
+	s, _ := adminSite(t)
+	s.send(http.MethodGet, "/api/state", "", plain)
+	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
+	page := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Plan","parent":"`+team.ID+`"}`, sameSite))
+	addBlocks(t, s, page.ID, "One.")
+	agent := annasAgent
+	agentRead := func() {
+		t.Helper()
+		if code := s.send(http.MethodGet, "/api/doc/"+page.ID, "", agent).Code; code != http.StatusOK {
+			t.Fatalf("anna's agent reads = %d", code)
+		}
+		readVersion(t, s, agent, page.ID)
+	}
+	reads := func() int {
+		t.Helper()
+		n := 0
+		for _, e := range decode[[]apiEntry](t, s.get("/api/log")) {
+			if e.Action == "open" {
+				n++
+				if e.Agent || e.Class != "access" {
+					t.Errorf("a read is the access class of a person: %+v", e)
+				}
+			}
+		}
+		return n
+	}
+	s.get("/api/doc/" + page.ID)
+	agentRead()
+	if n := reads(); n != 0 {
+		t.Errorf("reads off by default: %d logged", n)
+	}
+	got := decode[apiLogSettings](t, s.get("/api/log/settings"))
+	if got.AccessOn || len(got.Classes) != 3 || got.Classes[2].Name != "access" || got.Classes[2].Days != 90 || got.Classes[0].Days != 365 {
+		t.Errorf("the settings say what is kept: %+v", got)
+	}
+	const on = `{"versions":365,"audit":365,"access":30,"accessOn":true}`
+	if code := s.send(http.MethodPut, "/api/log/settings", on, sameSite).Code; code != http.StatusBadRequest {
+		t.Errorf("reads on without a confirmation = %d", code)
+	}
+	if code := s.send(http.MethodPut, "/api/log/settings", strings.Replace(on, "}", `,"confirm":true}`, 1), plain).Code; code != http.StatusForbidden {
+		t.Errorf("bob switches reads on = %d", code)
+	}
+	if code := s.send(http.MethodPut, "/api/log/settings", strings.Replace(on, "}", `,"confirm":true}`, 1), merged2(sameSite, agent)).Code; code < 400 {
+		t.Errorf("anna's agent switches reads on = %d", code)
+	}
+	if code := s.send(http.MethodPut, "/api/log/settings", `{"versions":365,"audit":365,"access":400,"accessOn":true,"confirm":true}`, sameSite).Code; code != http.StatusBadRequest {
+		t.Errorf("reads kept 400 days = %d", code)
+	}
+	got = decode[apiLogSettings](t, s.send(http.MethodPut, "/api/log/settings", strings.Replace(on, "}", `,"confirm":true}`, 1), sameSite))
+	if !got.AccessOn || got.Classes[2].Days != 30 || !strings.HasPrefix(got.AccessConfirmed, "1007 ") {
+		t.Errorf("reads on, confirmed by anna: %+v", got)
+	}
+	s.get("/api/doc/" + page.ID)
+	agentRead()
+	if n := reads(); n != 1 {
+		t.Errorf("anna's read is logged, her agent's not: %d", n)
+	}
+	entries := decode[[]apiEntry](t, s.get("/api/log"))
+	if !slices.ContainsFunc(entries, func(e apiEntry) bool {
+		return e.Action == "log kept" && strings.Contains(e.Detail, "reads off to versions 365, audit 365, access 30 days, reads on (confirmed by 1007 ")
+	}) {
+		t.Errorf("switching reads on is logged with who confirmed: %+v", entries)
+	}
+	raw, v := readVersion(t, s, agent, page.ID)
+	edited := strings.Replace(raw[strings.Index(raw, "---\n"):], "One.", "One, by an agent.", 1)
+	if got, failed := call(t, mcpSession(t, s.http, agent), "write", map[string]any{"page": page.ID, "base": v, "markdown": edited}); failed {
+		t.Fatalf("anna's agent writes: %s", got)
+	}
+	entries = decode[[]apiEntry](t, s.get("/api/log"))
+	if !slices.ContainsFunc(entries, func(e apiEntry) bool {
+		return e.Action == "change" && e.Agent && e.Actor == "1007" && e.Class == "audit" && e.Object == page.ID
+	}) {
+		t.Errorf("the change of an agent names anna and the agent, as audit: %+v", entries)
 	}
 }

@@ -3,10 +3,12 @@
 package web
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
 	"github.com/Ollornog/UnderDoc/internal/db"
@@ -17,12 +19,17 @@ import (
 // administrators and links. A log that cannot be written is reported, and the request goes on.
 
 // note writes an entry of the log in the name of whoever made the request, or of nobody for a visitor without an account.
+// An agent's entry shows the person and that an agent did it, and an agent's read is none (T-44).
 func (h *handler) note(r *http.Request, action, objectID, detail string) {
 	if h.options.DB == nil {
 		return
 	}
 	user, _ := account.From(r.Context())
-	if err := h.options.DB.Log(r.Context(), user.ID, action, objectID, detail); err != nil {
+	write := h.options.DB.Log
+	if user.Agent() {
+		write = h.options.DB.LogAgent
+	}
+	if err := write(r.Context(), user.ID, action, objectID, detail); err != nil {
 		h.log.Error("log not written", slog.String("action", action), slog.String("error", err.Error()))
 	}
 }
@@ -101,6 +108,8 @@ type apiEntry struct {
 	At          string `json:"at"`
 	Actor       string `json:"actor"`
 	ActorName   string `json:"actorName"`
+	Agent       bool   `json:"agent,omitempty"`
+	Class       string `json:"class"`
 	Action      string `json:"action"`
 	Object      string `json:"object,omitempty"`
 	ObjectTitle string `json:"objectTitle,omitempty"`
@@ -123,47 +132,97 @@ func (h *handler) apiLog(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []apiEntry{}
 	for _, e := range entries {
-		out = append(out, apiEntry{ID: e.ID, At: stamp(e.At), Actor: e.Actor, ActorName: e.ActorName, Action: e.Action, Object: e.Object,
+		out = append(out, apiEntry{ID: e.ID, At: stamp(e.At), Actor: e.Actor, ActorName: e.ActorName, Agent: e.Agent, Class: e.Class, Action: e.Action, Object: e.Object,
 			ObjectTitle: e.ObjectTitle, Detail: e.Detail})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-type apiKeep struct {
-	Days int `json:"days"`
-	Min  int `json:"min"`
-	Max  int `json:"max"`
+type apiLogClass struct {
+	Name    string `json:"name"`
+	Days    int    `json:"days"`
+	Default int    `json:"default"`
+	Min     int    `json:"min"`
+	Max     int    `json:"max"`
 }
 
-// apiLogKeep tells how many days the tenant keeps an entry of the log, and between which bounds it may be set.
-func (h *handler) apiLogKeep(w http.ResponseWriter, r *http.Request) {
+type apiLogSettings struct {
+	Classes []apiLogClass `json:"classes"`
+	// AccessOn logs who read which object; AccessConfirmed names who confirmed the works agreement or information.
+	AccessOn        bool   `json:"accessOn"`
+	AccessConfirmed string `json:"accessConfirmed,omitempty"`
+}
+
+func logSettingsOut(s db.LogSettings) apiLogSettings {
+	days := map[string]int{db.LogClassVersions: s.VersionsDays, db.LogClassAudit: s.AuditDays, db.LogClassAccess: s.AccessDays}
+	out := apiLogSettings{AccessOn: s.AccessOn, AccessConfirmed: s.AccessConfirmed}
+	for _, c := range db.LogClasses {
+		out.Classes = append(out.Classes, apiLogClass{Name: c.Name, Days: days[c.Name], Default: c.DefaultDays, Min: c.MinDays, Max: c.MaxDays})
+	}
+	return out
+}
+
+// apiLogSettings tells how long each class of the log keeps an entry, within which bounds, and whether reads are logged
+// (T-44). Everyone may read it: it is what the log keeps about them.
+func (h *handler) apiLogSettings(w http.ResponseWriter, r *http.Request) {
 	if h.options.DB == nil {
 		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "this needs the database"})
 		return
 	}
-	days, err := h.options.DB.LogKeep(r.Context())
+	s, err := h.options.DB.LogSettingsOf(r.Context())
 	if h.failed(w, err, "log") {
 		return
 	}
-	writeJSON(w, http.StatusOK, apiKeep{Days: days, Min: db.LogKeepMin, Max: db.LogKeepMax})
+	writeJSON(w, http.StatusOK, logSettingsOut(s))
 }
 
-// apiSetLogKeep sets how many days the tenant keeps an entry of the log; only administrators do, and the change is
-// logged with what it was before.
-func (h *handler) apiSetLogKeep(w http.ResponseWriter, r *http.Request) {
+// apiSetLogSettings sets the retention of the classes and whether reads are logged; only administrators do, and the change
+// is logged with what it was before. Switching reads on needs confirm: that a works agreement or the information of the
+// people is in place; the log names who confirmed it.
+func (h *handler) apiSetLogSettings(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Days int `json:"days"`
+		Versions int  `json:"versions"`
+		Audit    int  `json:"audit"`
+		Access   int  `json:"access"`
+		AccessOn bool `json:"accessOn"`
+		Confirm  bool `json:"confirm"`
 	}
 	if _, ok := h.change(w, r, 1<<10, &in); !ok || !h.adminAPI(w, r) {
 		return
 	}
-	before, err := h.options.DB.LogKeep(r.Context())
+	before, err := h.options.DB.LogSettingsOf(r.Context())
 	if h.failed(w, err, "log") {
 		return
 	}
-	if h.failed(w, h.options.DB.SetLogKeep(r.Context(), in.Days), "log") {
+	next := db.LogSettings{VersionsDays: in.Versions, AuditDays: in.Audit, AccessDays: in.Access, AccessOn: in.AccessOn}
+	if in.AccessOn {
+		next.AccessConfirmed = before.AccessConfirmed
+		// The confirmation is given when reads go on and stays until they go off.
+		if !before.AccessOn {
+			if !in.Confirm {
+				h.failed(w, db.ErrLogConfirm, "log")
+				return
+			}
+			user, _ := account.From(r.Context())
+			next.AccessConfirmed = user.ID + " " + stamp(time.Now())
+		}
+	}
+	if h.failed(w, h.options.DB.SetLogSettings(r.Context(), next), "log") {
 		return
 	}
-	h.note(r, db.LogKept, "", strconv.Itoa(before)+" days to "+strconv.Itoa(in.Days)+" days")
-	writeJSON(w, http.StatusOK, apiKeep{Days: in.Days, Min: db.LogKeepMin, Max: db.LogKeepMax})
+	h.note(r, db.LogKept, "", describeLogSettings(before)+" to "+describeLogSettings(next))
+	after, err := h.options.DB.LogSettingsOf(r.Context())
+	if h.failed(w, err, "log") {
+		return
+	}
+	writeJSON(w, http.StatusOK, logSettingsOut(after))
+}
+
+// describeLogSettings is a line of the log for a setting of the log.
+func describeLogSettings(s db.LogSettings) string {
+	reads := "reads off"
+	if s.AccessOn {
+		reads = "reads on (confirmed by " + s.AccessConfirmed + ")"
+	}
+	return fmt.Sprintf("versions %d, audit %d, access %d days, %s", s.VersionsDays, s.AuditDays, s.AccessDays, reads)
 }

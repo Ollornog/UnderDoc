@@ -4,6 +4,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -70,8 +71,8 @@ func TestAnAdministratorTransfersWhatIsLeftBehind(t *testing.T) {
 	}
 }
 
-// TestTheRetentionOfTheLog: everyone reads how long the log is kept; only administrators change it, within its bounds,
-// and the change is logged with what it was (ADR-29, 2026-11-19).
+// TestTheRetentionOfTheLog: everyone reads how long each class of the log is kept; only administrators change it, within
+// the bounds of each class, and the change is logged with what it was (ADR-29, 2026-11-19, T-44).
 func TestTheRetentionOfTheLog(t *testing.T) {
 	database, err := db.Open(context.Background(), pgtest.URL(t))
 	if err != nil {
@@ -80,23 +81,35 @@ func TestTheRetentionOfTheLog(t *testing.T) {
 	t.Cleanup(database.Close)
 	s := newSite(t, Options{DB: database}, sample)
 	s.send(http.MethodGet, "/api/state", "", plain)
-	if got := decode[apiKeep](t, s.send(http.MethodGet, "/api/log/keep", "", plain)); got.Days != 365 || got.Min != 30 || got.Max != 3650 {
-		t.Errorf("a year by default: %+v", got)
+	days := func(got apiLogSettings) string {
+		parts := []string{}
+		for _, c := range got.Classes {
+			parts = append(parts, fmt.Sprintf("%s %d (%d %d-%d)", c.Name, c.Days, c.Default, c.Min, c.Max))
+		}
+		return strings.Join(parts, ", ")
 	}
-	if got := s.send(http.MethodPut, "/api/log/keep", `{"days":30}`, plain).Code; got != http.StatusForbidden {
+	const defaults = "versions 365 (365 30-3650), audit 365 (365 30-3650), access 90 (90 7-365)"
+	if got := days(decode[apiLogSettings](t, s.send(http.MethodGet, "/api/log/settings", "", plain))); got != defaults {
+		t.Errorf("a year, a year, 90 days by default: %s", got)
+	}
+	if got := s.send(http.MethodPut, "/api/log/settings", `{"versions":30,"audit":30,"access":7}`, plain).Code; got != http.StatusForbidden {
 		t.Errorf("bob sets it = %d", got)
 	}
-	if got := s.send(http.MethodPut, "/api/log/keep", `{"days":10}`, sameSite).Code; got != http.StatusBadRequest {
-		t.Errorf("ten days = %d", got)
+	for _, bad := range []string{`{"versions":10,"audit":365,"access":90}`, `{"versions":365,"audit":3651,"access":90}`, `{"versions":365,"audit":365,"access":6}`, `{}`} {
+		if got := s.send(http.MethodPut, "/api/log/settings", bad, sameSite).Code; got != http.StatusBadRequest {
+			t.Errorf("%s = %d", bad, got)
+		}
 	}
-	if got := decode[apiKeep](t, s.send(http.MethodPut, "/api/log/keep", `{"days":730}`, sameSite)); got.Days != 730 {
-		t.Errorf("two years: %+v", got)
+	if got := days(decode[apiLogSettings](t, s.send(http.MethodPut, "/api/log/settings", `{"versions":3650,"audit":730,"access":7}`, sameSite))); !strings.HasPrefix(got, "versions 3650 (365 30-3650), audit 730 ") {
+		t.Errorf("ten years, two years: %s", got)
 	}
-	if got := decode[apiKeep](t, s.send(http.MethodGet, "/api/log/keep", "", plain)); got.Days != 730 {
-		t.Errorf("kept: %+v", got)
+	if got := days(decode[apiLogSettings](t, s.send(http.MethodGet, "/api/log/settings", "", plain))); !strings.Contains(got, "audit 730 ") {
+		t.Errorf("kept: %s", got)
 	}
 	entries := decode[[]apiEntry](t, s.send(http.MethodGet, "/api/log", "", sameSite))
-	if !slices.ContainsFunc(entries, func(e apiEntry) bool { return e.Action == db.LogKept && e.Detail == "365 days to 730 days" }) {
+	if !slices.ContainsFunc(entries, func(e apiEntry) bool {
+		return e.Action == db.LogKept && e.Class == "audit" && e.Detail == "versions 365, audit 365, access 90 days, reads off to versions 3650, audit 730, access 7 days, reads off"
+	}) {
 		t.Errorf("the change is logged: %+v", entries)
 	}
 }
