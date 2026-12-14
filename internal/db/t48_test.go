@@ -8,7 +8,23 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Ollornog/UnderDoc/internal/account"
 )
+
+// groupNamedForTest takes a group of the sign-in over by its name, as a sign-in does, and returns it.
+func (db *DB) groupNamedForTest(ctx context.Context, name string) (string, error) {
+	var id string
+	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if err := syncGroups(ctx, tx, []string{name}); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, "SELECT id FROM groups WHERE source = 'synced' AND name = $1", name).Scan(&id)
+	})
+	return id, err
+}
 
 // horizonOf returns the horizon kept on an object itself, nil for none.
 func horizonOf(t *testing.T, db *DB, ctx context.Context, id string) *time.Time {
@@ -375,5 +391,119 @@ func TestLeavingAGroupThatDeniesMovesTheHorizon(t *testing.T) {
 	}
 	if horizonOf(t, db, ctx, denied) != nil {
 		t.Error("taking out a person not in the group moved the horizon")
+	}
+}
+
+// Review of T-48 by the team server: with single sign-on a group the sign-in names is the most common way to more
+// readers, also at the first sign-in of a new account. A group named newly widens what it allows reading, one no longer
+// named what it denied; a service account, for which such an allow does not hold, widens nothing by joining. A sign-in
+// that names the same groups as before moves nothing.
+func TestGroupsOfTheSignInMoveTheHorizon(t *testing.T) {
+	db, ctx := setup(t)
+	readers, err := db.groupNamedForTest(ctx, "Sales")
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked, err := db.groupNamedForTest(ctx, "Extern")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sales, _ := db.CreateCollection(ctx, anna, "Sales", "")
+	if err := db.SetEntries(ctx, sales.ID, admin, ToGroup, readers, entries(ActRead, Allow), true); err != nil {
+		t.Fatal(err)
+	}
+	open, _ := db.CreateCollection(ctx, anna, "Open", "")
+	if err := db.SetGrant(ctx, open.ID, admin, ToTenant, "", RoleRead); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetEntries(ctx, open.ID, admin, ToGroup, blocked, entries(ActRead, Deny), true); err != nil {
+		t.Fatal(err)
+	}
+	reset := func() {
+		clearHorizon(t, db, ctx, sales.ID)
+		clearHorizon(t, db, ctx, open.ID)
+	}
+	moved := func() (bool, bool) {
+		return horizonOf(t, db, ctx, sales.ID) != nil, horizonOf(t, db, ctx, open.ID) != nil
+	}
+	lena := account.User{RemoteID: "4801", Login: "lena", Name: "Lena", Kind: account.KindPerson, AuthKind: account.AuthSession}
+	for _, step := range []struct {
+		name         string
+		groups       []string
+		auth         string
+		sales, opens bool
+	}{
+		{"first sign-in, in Sales and Extern", []string{"Sales", "Extern"}, account.AuthSession, true, false},
+		{"an API key without groups changes none", nil, account.AuthAPIKey, false, false},
+		{"the same groups again", []string{"Extern", "Sales"}, account.AuthSession, false, false},
+		{"out of Extern", []string{"Sales"}, account.AuthSession, false, true},
+		{"out of Sales, which only allowed", nil, account.AuthSession, false, false},
+		{"into Sales again", []string{"Sales"}, account.AuthSession, true, false},
+	} {
+		reset()
+		lena.Groups, lena.AuthKind = step.groups, step.auth
+		if _, err := db.BindGate(ctx, lena); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		if s, o := moved(); s != step.sales || o != step.opens {
+			t.Errorf("%s: horizon on Sales %v, on Open %v; want %v, %v", step.name, s, o, step.sales, step.opens)
+		}
+	}
+	// A service account joining Sales: an allow through a group of the sign-in does not hold for it.
+	reset()
+	if _, err := db.BindGate(ctx, account.User{RemoteID: "4802", Login: "bot", Name: "Bot", Kind: account.KindService,
+		AuthKind: account.AuthSession, Groups: []string{"Sales"}}); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := moved(); s {
+		t.Error("a service account joining a group of the sign-in moved the horizon")
+	}
+	// The older way in (SeeAccount) widens the same, at the first sign-in too.
+	reset()
+	if err := db.SeeAccount(ctx, account.User{ID: "4803", Login: "mia", Name: "Mia", Groups: []string{"Sales"}}); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := moved(); !s {
+		t.Error("the first sign-in through SeeAccount in Sales moved no horizon")
+	}
+}
+
+// A sign-in that brings a new group while a change of rights holds the lock widens all the same, without waiting and
+// without failing as busy (review of T-48 by the team server).
+func TestASignInWidensWhileTheRightsAreLocked(t *testing.T) {
+	db, ctx := setup(t)
+	readers, err := db.groupNamedForTest(ctx, "Sales")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sales, _ := db.CreateCollection(ctx, anna, "Sales", "")
+	if err := db.SetEntries(ctx, sales.ID, admin, ToGroup, readers, entries(ActRead, Allow), true); err != nil {
+		t.Fatal(err)
+	}
+	clearHorizon(t, db, ctx, sales.ID)
+	tx, err := db.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // a no-op once rolled back
+	if err := lockRights(ctx, tx); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := db.BindGate(ctx, account.User{RemoteID: "4811", Login: "lena", Name: "Lena", Kind: account.KindPerson,
+			AuthKind: account.AuthSession, Groups: []string{"Sales"}})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("the sign-in while the rights are locked: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the sign-in waited for the lock of the rights")
+	}
+	if horizonOf(t, db, ctx, sales.ID) == nil {
+		t.Error("the sign-in into Sales while the rights were locked moved no horizon")
 	}
 }
