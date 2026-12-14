@@ -1,7 +1,7 @@
 ---
 type: Bug
 title: Legacy file import gives a root without a level tenant edit rights
-status: offen
+status: erledigt
 id: B-11
 milestone: M-30
 points: 2
