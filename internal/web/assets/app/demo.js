@@ -2537,7 +2537,7 @@ async function loadAttachments(key){
 }
 function attachmentsHtml(d){
   if(!d.atts||!d.atts.length)return '';const key=Object.keys(D).find(k=>D[k]===d);
-  return `<h3>Attachments</h3>${factList(d.atts.map(a=>[fsize(a.size),`<a href="${a.url}" target="_blank" rel="noopener">${esc(a.name)}</a>${a.wider?` <span class="badge" data-variant="outline" data-att-wider>after reading what fewer may read</span>`:''}${d.canEdit?` <button type="button" class="btn" data-variant="link" data-size="sm" data-act="fatt" data-id="${key}" data-att="${a.id}" data-keep="fatt:${key}:${a.id}">Move to the files</button>`:''}${a.wider&&d.canEdit?` <button type="button" class="btn" data-variant="link" data-size="sm" data-act="acheck" data-id="${key}" data-att="${a.id}">Checked</button>`:''}`]))}`;
+  return `<h3>Attachments</h3>${factList(d.atts.map(a=>[fsize(a.size),`<a href="${a.url}" target="_blank" rel="noopener">${esc(a.name)}</a>${a.wider?` <span class="badge" data-variant="outline" data-att-wider>after reading what fewer may read</span>`:''}${d.canEdit?` <button type="button" class="btn" data-variant="link" data-size="sm" data-act="fatt" data-id="${key}" data-att="${a.id}" data-keep="fatt:${key}:${a.id}">Move to the files</button>`:''}${a.wider&&d.canEdit?` <button type="button" class="btn" data-variant="link" data-size="sm" data-act="acheck" data-id="${key}" data-att="${a.id}" data-keep="acheck:${key}:${a.id}">Checked</button>`:''}`]))}`;
 }
 async function moveAttachment(key,att){
   const sid=D[key].sid,top=COLL[key]&&D[COLL[key].id].sid;

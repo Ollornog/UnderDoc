@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Browser test for the Checked buttons on file versions and attachments
-status: offen
+status: erledigt
 sprint: S1
 id: T-50
 milestone: M-30
