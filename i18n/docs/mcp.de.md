@@ -75,7 +75,9 @@ sichtbar:
   wenn sein Objekt in den Papierkorb geht oder endgültig gelöscht wird, bis sein Fenster endet (dann nimmt ihn die
   stündliche Pflege). Ein Lesevorgang behält, ob **jede Person** ihn lesen durfte (jedes Konto, das kein Dienstkonto und
   nicht gesperrt ist), und wie viele; sonst seine Liste, einmal je Liste in `reader_sets`, mit einem Ziel per
-  Mengendifferenz verglichen (B-8; bei 2000 Konten 1,3 ms statt 0,9 s). Jede Person auf beiden Seiten ist gleich, und ein
+  Mengendifferenz verglichen (B-8; bei 2000 Konten 1,3 ms statt 0,9 s). Die Leser der gelesenen Objekte werden für alle
+  Konten auf einmal bestimmt (B-14): Die Treffer einer Suche mit 20 Treffern sind bei 2000 Konten in 35 ms vermerkt statt
+  in 10 s. Jede Person auf beiden Seiten ist gleich, und ein
   Konto, das nach einem Lesevorgang dazukam oder entsperrt wurde, zählt nicht gegen ihn. Jede Person sagt nichts über
   Dienstkonten: Ein Lesevorgang, den jede Person lesen durfte, behält seine Liste auch, wo ein Dienstkonto ihn lesen durfte,
   und ein Ziel, das ein Dienstkonto liest, das den Lesevorgang nicht lesen durfte, ist breiter (Review des Team-Servers).

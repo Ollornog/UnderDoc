@@ -73,7 +73,9 @@ the chat (T-38). So the agent learns who reads before it writes, and what it doe
   with no limit on how many, and a read stays when its object goes to the trash or is deleted for good, until its window
   ends (the hourly upkeep takes it then). A read keeps whether **every person** read it (every account that is no service
   account and not locked) and how many did; otherwise its list, once per list in `reader_sets`, compared with a
-  target by a set difference (B-8; at 2000 accounts 1.3 ms instead of 0.9 s). Every person on both sides is the same, and
+  target by a set difference (B-8; at 2000 accounts 1.3 ms instead of 0.9 s). The readers of the objects read are
+  decided for every account at once (B-14): the hits of a search with 20 hits are kept in 35 ms at 2000 accounts
+  instead of 10 s. Every person on both sides is the same, and
   an account that came in or was unlocked after a read does not count against it. Every person says nothing about
   service accounts: a read every person read keeps its list too where a service account read it, and a target a service
   account reads that did not read the read is wider (review by the team server). **Checking** a marked change in the

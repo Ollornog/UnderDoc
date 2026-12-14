@@ -1,7 +1,7 @@
 ---
 type: Bug
 title: 'Readers of an object are computed per read: about 0.4 s at 2000 accounts'
-status: offen
+status: erledigt
 sprint: S1
 id: B-14
 milestone: M-30
