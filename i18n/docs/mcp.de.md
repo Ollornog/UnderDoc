@@ -69,7 +69,7 @@ sichtbar:
   nichts las, wird genannt: Der Inhalt kann aus dem Chat kommen.
 - **Gelesenes wird behalten**, je Person **einen Arbeitstag**, 12 Stunden, wenn die Person keine andere Zeit einstellt
   (1 bis 168 Stunden, *My agents* im Reiter Rights, `PUT /api/me/agent-reads` `{"hours": 12}`, die Person im Browser):
-  gelesene Seiten, gelesene Seiten von Dateien (`read_file_page`) und Treffer einer Suche (`agent_reads`, B-7). Jeder
+  gelesene Seiten, gelesene Seiten von Dateien (`read_file_page`, auch Anhänge), Treffer einer Suche und die Seite, deren Diff ein Konflikt zeigte (`agent_reads`, B-7, T-37). Jeder
   Lesevorgang behält, **wer sein Objekt in diesem Moment lesen durfte** (und ob ein lebender Link es zeigte); ein Schreiben
   wird darum in einer Abfrage mit jedem Lesevorgang des Fensters verglichen, ohne Obergrenze, und ein Lesevorgang bleibt,
   wenn sein Objekt in den Papierkorb geht oder endgültig gelöscht wird. **Abhaken** einer markierten Änderung im Browser

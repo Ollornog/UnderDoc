@@ -76,9 +76,19 @@ func TestAgentsLearnWhoReads(t *testing.T) {
 	if failed || !strings.Contains(got, "readers: Sales (1), 1 more person") || strings.Contains(got, "Bob") {
 		t.Errorf("a page made in Sales does not name its readers:\n%s", got)
 	}
-	// Everyone reads the target, and no link: nothing new, no line.
-	got, _ = call(t, agent, "replace", map[string]any{"page": "underdoc:" + s.teamPage, "base": 0, "old": "Minutes", "new": "Notes", "dry_run": true})
-	if strings.Contains(got, "readers:") {
+	// Everyone reads the target, and no link: nothing new, no line. The page is the agent's own, so it writes against
+	// the version it made without reading anything (a conflict would show the page's changes, which counts as a read, T-37).
+	made, _ := call(t, agent, "create_page", map[string]any{"parent": "underdoc:" + s.team, "title": "Notes", "markdown": "Minutes of the day."})
+	notes := regexp.MustCompile(`Made underdoc:([0-9a-z]{10})`).FindStringSubmatch(made)
+	if notes == nil {
+		t.Fatalf("a page in Team:\n%s", made)
+	}
+	base := regexp.MustCompile(`: version (\d+)\.`).FindStringSubmatch(made)
+	if base == nil {
+		t.Fatalf("no version in:\n%s", made)
+	}
+	got, _ = call(t, agent, "replace", map[string]any{"page": "underdoc:" + notes[1], "base": must(strconv.Atoi(base[1])), "old": "Minutes", "new": "Notes", "dry_run": true})
+	if !strings.Contains(got, "Dry run") || strings.Contains(got, "readers:") {
 		t.Errorf("a target everyone reads has a line of readers:\n%s", got)
 	}
 	// Read what the same readers read, then write there: nothing new.

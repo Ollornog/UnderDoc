@@ -60,6 +60,27 @@ func TestMCPConflictCarriesTheDiff(t *testing.T) {
 	}
 }
 
+// TestMCPConflictCountsAsRead: the diff of a conflict shows what people wrote, so it counts as read (T-38): after a
+// conflict in anna's private notes, a page her agent makes in Team names its readers; without it, nothing new is said.
+func TestMCPConflictCountsAsRead(t *testing.T) {
+	s, _ := adminSite(t)
+	s.send(http.MethodGet, "/api/state", "", plain)
+	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
+	notes := decode[apiState](t, s.get("/api/state")).Collections[0]
+	diary := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Diary","parent":"`+notes.ID+`"}`, sameSite))
+	addBlocks(t, s, diary.ID, "Secret plan.")
+	agent := mcpSession(t, s.http, annasAgent)
+	if got, _ := call(t, agent, "create_page", map[string]any{"parent": team.ID, "title": "Before", "markdown": "Nothing read."}); strings.Contains(got, "readers:") {
+		t.Fatalf("a page in Team before any read names its readers:\n%s", got)
+	}
+	if got, failed := call(t, agent, "write", map[string]any{"page": diary.ID, "base": 0, "markdown": "x"}); !failed || !strings.Contains(got, "+Secret plan.") {
+		t.Fatalf("a conflict in the diary: %s", got)
+	}
+	if got, _ := call(t, agent, "create_page", map[string]any{"parent": team.ID, "title": "Plan", "markdown": "A plan."}); !strings.Contains(got, "readers: everyone") {
+		t.Errorf("the diff of a conflict does not count as read:\n%s", got)
+	}
+}
+
 // TestMCPMoveASection: an agent splits a large page by moving a whole section into another page; the old addresses lead
 // there. Attack: a section of anna's private notes moved into a shared page (publishing, B-5), and into its own page.
 func TestMCPMoveASection(t *testing.T) {

@@ -68,7 +68,7 @@ the chat (T-38). So the agent learns who reads before it writes, and what it doe
   before stays named: the content may come from the chat.
 - **Reads are kept** per person for **one working day**, 12 hours unless the person sets another time (1 to 168 hours,
   *My agents* in the tab Rights, `PUT /api/me/agent-reads` `{"hours": 12}`, the person in the browser): pages read, pages of
-  files read (`read_file_page`) and the hits of a search (`agent_reads`, B-7). Each read keeps **who read its object at
+  files read (`read_file_page`, attachments too), the hits of a search and the page whose diff a conflict showed (`agent_reads`, B-7, T-37). Each read keeps **who read its object at
   that moment** (and whether a live link showed it), so a write is compared with every read of the window in one query,
   with no limit on how many, and a read stays when its object goes to the trash or is deleted for good. **Checking** a
   marked change in the browser ends the window of whoever checks it: what their agents read before no longer counts.
