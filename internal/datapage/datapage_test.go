@@ -94,8 +94,8 @@ func TestFilter(t *testing.T) {
 // total; joined sources give one table under its own columns, a fixed text per source; what is missing is told.
 func TestBuild(t *testing.T) {
 	files := map[string]Rows{
-		"a": {Name: "geräte.csv", Head: []string{"Name", "IP", "Typ"}, Rows: [][]string{{"sw1", "10.0.0.1", "Switch"}, {"r1", "10.0.0.2", "Router"}, {"sw2", "10.0.0.3", "Switch"}}},
-		"b": {Name: "lager.csv", Head: []string{"hostname", "adresse"}, Rows: [][]string{{"ap1", "10.0.1.1"}}},
+		"a": {Name: "geräte.csv", Head: []string{"Name", "IP", "Typ"}, Rows: [][]string{{"sw1", "port-1", "Switch"}, {"r1", "port-2", "Router"}, {"sw2", "port-3", "Switch"}}},
+		"b": {Name: "lager.csv", Head: []string{"hostname", "adresse"}, Rows: [][]string{{"ap1", "port-9"}}},
 	}
 	read := func(source string) (Rows, error) {
 		if r, ok := files[source]; ok {
@@ -105,7 +105,7 @@ func TestBuild(t *testing.T) {
 	}
 	spec, _ := Parse("```data\nsource: a\ntitle: Switches\nfilter: Typ=Switch\ncolumns: Name, IP\n```")
 	got := Build(spec, read, 1)
-	if got.Title != "Switches" || !slices.Equal(got.Head, []string{"Name", "IP"}) || got.Total != 2 || len(got.Rows) != 1 || !slices.Equal(got.Rows[0], []string{"sw1", "10.0.0.1"}) || len(got.Notes) != 0 {
+	if got.Title != "Switches" || !slices.Equal(got.Head, []string{"Name", "IP"}) || got.Total != 2 || len(got.Rows) != 1 || !slices.Equal(got.Rows[0], []string{"sw1", "port-1"}) || len(got.Notes) != 0 {
 		t.Errorf("one source: %+v", got)
 	}
 	spec, _ = Parse("```data\nsource: a\n```")
@@ -114,8 +114,8 @@ func TestBuild(t *testing.T) {
 	}
 	spec, _ = Parse("```data\ncolumns: Name, Adresse, Lager\nsources:\n  - source: a\n    filter: Typ=Router\n    columns: Name, IP, \"Haus\"\n  - source: b\n    columns: hostname, adresse, \"Keller\"\n```")
 	got = Build(spec, read, 0)
-	if !slices.Equal(got.Head, []string{"Name", "Adresse", "Lager"}) || got.Total != 2 || !slices.Equal(got.Rows[0], []string{"r1", "10.0.0.2", "Haus"}) ||
-		!slices.Equal(got.Rows[1], []string{"ap1", "10.0.1.1", "Keller"}) {
+	if !slices.Equal(got.Head, []string{"Name", "Adresse", "Lager"}) || got.Total != 2 || !slices.Equal(got.Rows[0], []string{"r1", "port-2", "Haus"}) ||
+		!slices.Equal(got.Rows[1], []string{"ap1", "port-9", "Keller"}) {
 		t.Errorf("joined: %+v", got)
 	}
 	spec, _ = Parse("```data\nsource: a\nfilter: Farbe=rot\ncolumns: Name, Ort, inventar:raum\n```")

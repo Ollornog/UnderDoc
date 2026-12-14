@@ -49,7 +49,7 @@ func TestDataPages(t *testing.T) {
 	}
 	csv.WriteString("r1;Haus | C;Router\n")
 	devices := decode[finished](t, s.put(nil, `"parent":"`+files.ID+`"`, "geraete.csv", []byte(csv.String()), 1<<16)).ID
-	latin := decode[finished](t, s.put(nil, `"parent":"`+files.ID+`"`, "lager.csv", []byte("hostname,adresse\nap-k\xfcche,10.0.1.1\n"), 1<<16)).ID
+	latin := decode[finished](t, s.put(nil, `"parent":"`+files.ID+`"`, "lager.csv", []byte("hostname,adresse\nap-k\xfcche,port-9\n"), 1<<16)).ID
 	mine := s.root(nil, "user")
 	secret := decode[finished](t, s.put(nil, `"parent":"`+mine.ID+`"`, "gehalt.csv", []byte("Name,Gehalt\nAnna,5000\n"), 1<<16)).ID
 
