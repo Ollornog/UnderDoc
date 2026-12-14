@@ -35,19 +35,32 @@ var (
 )
 
 // WikiOptions names a single space for ReadWiki, where the directory has no WikiManifest: its title, by which name other
-// spaces link to it, and whether it is archived.
+// spaces link to it, and whether it is archived. Person finds the account bound to a lasting ID of the gate, for the
+// rights of a wiki with a manifest.
 type WikiOptions struct {
 	Title    string
 	Ref      string
 	Archived bool
+	Person   Person
+}
+
+// WikiImport is a wiki read for db.ImportAll, with what the import names: warnings, the accounts the rights lock, and the
+// lasting IDs they name administrators, which only a person makes so (underdoc admin grant).
+type WikiImport struct {
+	Set      db.ImportSet
+	Warnings []string
+	Locked   []string
+	Admins   []string
 }
 
 // wikiArea is a space while it is read.
 type wikiArea struct {
-	meta  wikiAreaMeta
+	meta  wikiSpaceMeta
 	src   areaSource
 	top   *db.Node
+	repo  string
 	pages map[string]*wikiPage // by path, lower case
+	nodes map[string]*db.Node  // folders and pages by path, lower case, for the rules of the rights
 	moves map[string]string
 }
 
@@ -80,79 +93,119 @@ func (r *wikiReader) warn(name, message string) {
 // the repository, the directory .git aside, is kept as it is in the record of its space. Each page keeps the record of how
 // it was written, and the import checks that the export would write it back the same; the warnings name each page where
 // not, and every link and embedding that finds nothing.
-func ReadWiki(fsys fs.FS, opts WikiOptions) ([]db.Top, []string, error) {
+func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
+	var out WikiImport
 	r := &wikiReader{fsys: fsys, byRef: map[string]*wikiArea{}, byWikiID: map[string][]*wikiPage{}}
+	var rights *rightsReader
 	data, err := fs.ReadFile(fsys, WikiManifest)
 	switch {
 	case err == nil:
 		var m wikiManifest
 		if err := yaml.Unmarshal(data, &m); err != nil {
-			return nil, nil, fmt.Errorf("%s: %w", WikiManifest, err)
+			return out, fmt.Errorf("%s: %w", WikiManifest, err)
 		}
 		if m.Format != 1 {
-			return nil, nil, fmt.Errorf("%s: format %d is not known, only 1", WikiManifest, m.Format)
+			return out, fmt.Errorf("%s: format %d is not known, only 1", WikiManifest, m.Format)
 		}
-		if len(m.Areas) == 0 {
-			return nil, nil, fmt.Errorf("%s names no space", WikiManifest)
+		if len(m.Spaces) == 0 {
+			return out, fmt.Errorf("%s names no space", WikiManifest)
 		}
-		for _, a := range m.Areas {
-			if !fs.ValidPath(a.Dir) || a.Dir == "." || strings.HasPrefix(a.Dir, ".") {
-				return nil, nil, fmt.Errorf("%s: %q is not a directory of a space", WikiManifest, a.Dir)
+		if data, err := fs.ReadFile(fsys, WikiRights); err == nil {
+			if rights, err = readRights(data, opts.Person); err != nil {
+				return out, err
 			}
-			r.areas = append(r.areas, &wikiArea{meta: a, src: areaSource{Ref: a.Ref, Dir: a.Dir}})
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return out, err
+		}
+		for _, s := range m.Spaces {
+			if !fs.ValidPath(s.Dir) || s.Dir == "." || strings.HasPrefix(s.Dir, ".") || strings.Contains(s.Dir, "/") {
+				return out, fmt.Errorf("%s: %q is not a directory of a space", WikiManifest, s.Dir)
+			}
+			r.areas = append(r.areas, &wikiArea{meta: s, repo: path.Join(SpacesDir, s.Dir, spaceRepo),
+				src: areaSource{Ref: s.Ref, Dir: s.Dir, Tab: s.Tab, Created: s.Created, Archived: s.Archived}})
 		}
 	case errors.Is(err, fs.ErrNotExist):
-		r.areas = append(r.areas, &wikiArea{meta: wikiAreaMeta{Dir: ".", Ref: opts.Ref, Title: opts.Title, Archived: opts.Archived},
+		archived := ""
+		if opts.Archived {
+			archived = "yes"
+		}
+		r.areas = append(r.areas, &wikiArea{meta: wikiSpaceMeta{Dir: ".", Ref: opts.Ref, Title: opts.Title, Archived: archived}, repo: ".",
 			src: areaSource{Ref: opts.Ref, Single: true}})
 	default:
-		return nil, nil, err
+		return out, err
 	}
+	var areas []*wikiArea
 	for _, a := range r.areas {
 		a.meta.Title = cleanTitle(a.meta.Title)
 		if a.meta.Title == "" {
-			return nil, nil, fmt.Errorf("the space in %q has no title", a.meta.Dir)
+			return out, fmt.Errorf("the space in %q has no title", a.meta.Dir)
+		}
+		if a.meta.Private && (rights == nil || rights.rights.Spaces[a.meta.Ref].Owner == "") {
+			// A private space without its owner would show someone's notes to whoever imports: it stays out.
+			r.warn(a.meta.Dir, "a private space whose owner the rights do not name, it was left out")
+			continue
 		}
 		if a.meta.Ref != "" {
 			if r.byRef[a.meta.Ref] != nil {
-				return nil, nil, fmt.Errorf("two spaces are named %q", a.meta.Ref)
+				return out, fmt.Errorf("two spaces are named %q", a.meta.Ref)
 			}
 			r.byRef[a.meta.Ref] = a
 		}
-		a.pages, a.moves = map[string]*wikiPage{}, map[string]string{}
-		// Not shared nor visible to anyone but the owner until rights are given: nothing is made wider to read than the
-		// wiki was (T-28).
-		a.top = &db.Node{Object: db.Object{Kind: db.KindCollection, Title: a.meta.Title, Access: db.AccessNone, Archived: a.meta.Archived}}
-		kids, err := r.dir(a, a.meta.Dir, "")
+		a.pages, a.nodes, a.moves = map[string]*wikiPage{}, map[string]*db.Node{}, map[string]string{}
+		// Visible to its owner only until rights are given: nothing is made wider to read than the wiki was.
+		a.top = &db.Node{Object: db.Object{Kind: db.KindCollection, Title: a.meta.Title, Description: strings.TrimSpace(a.meta.Description),
+			Access: db.AccessNone, Archived: a.meta.Archived != "" && !a.meta.Private, Private: a.meta.Private}}
+		kids, err := r.dir(a, a.repo, "")
 		if err != nil {
-			return nil, nil, err
+			return out, err
 		}
 		a.top.Kids = kids
 		if moves, ok := a.src.Files[wikiMoves]; ok {
 			a.readMoves(string(moves))
 		}
+		if a.repo != "." {
+			if _, err := fs.Stat(fsys, path.Join(SpacesDir, a.meta.Dir, spaceStore)); err == nil {
+				r.warn(path.Join(SpacesDir, a.meta.Dir, spaceStore), "the file store of a space is not imported yet, it was left out")
+			}
+		}
+		areas = append(areas, a)
+	}
+	r.areas = areas
+	if len(r.areas) == 0 {
+		return out, errors.New("no space to import")
 	}
 	r.indexIDs()
 	for _, p := range r.pages {
 		r.relink(p)
 	}
 	r.check()
-	var tops []db.Top
 	for _, a := range r.areas {
 		source, err := json.Marshal(wikiSource{Area: &a.src})
 		if err != nil {
-			return nil, nil, err
+			return out, err
 		}
 		a.top.Source = source
-		tops = append(tops, db.Top{Title: a.meta.Title, Node: a.top})
+		top := db.Top{Title: a.meta.Title, Node: a.top}
+		if rights != nil {
+			rights.space(a.meta.Ref, &top, a.meta.Private, a.meta.Archived != "", a.nodes)
+		}
+		out.Set.Tops = append(out.Set.Tops, top)
 	}
 	for _, p := range r.pages {
 		source, err := json.Marshal(wikiSource{Name: path.Base(p.path), Path: p.path, Title: p.title, Page: p.src})
 		if err != nil {
-			return nil, nil, err
+			return out, err
 		}
 		p.node.Source = source
 	}
-	return tops, r.warnings, nil
+	out.Warnings = r.warnings
+	if rights != nil {
+		out.Set.Groups = rights.groups()
+		out.Warnings = append(out.Warnings, rights.warnings...)
+		out.Locked, out.Admins = rights.Locked, rights.Admins
+		out.Set.Locked = rights.Locked
+	}
+	return out, nil
 }
 
 // dir reads a directory of a space: dir is its place in fsys, rel its path in the space.
@@ -190,12 +243,14 @@ func (r *wikiReader) dir(a *wikiArea, dir, rel string) ([]*db.Node, error) {
 			}
 			n := &db.Node{Object: db.Object{Kind: db.KindFolder, Title: title}, Kids: sub, Source: source}
 			kids, names[n] = append(kids, n), name
+			a.nodes[strings.ToLower(inArea)] = n
 		case e.Type().IsRegular() && path.Ext(name) == ".md" && !strings.HasPrefix(name, "."):
 			n, err := r.page(a, full, inArea)
 			if err != nil {
 				return nil, err
 			}
 			kids, names[n] = append(kids, n), name
+			a.nodes[strings.ToLower(inArea)] = n
 		case e.Type().IsRegular():
 			if err := r.keep(a, full, inArea); err != nil {
 				return nil, err

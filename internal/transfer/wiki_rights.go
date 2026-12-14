@@ -1,0 +1,445 @@
+// SPDX-License-Identifier: MIT
+
+package transfer
+
+import (
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+
+	"go.yaml.in/yaml/v4"
+
+	"github.com/Ollornog/UnderDoc/internal/db"
+)
+
+// The rights of a team wiki (T-28, docs/export.md#rights-of-a-wiki): its repositories do not hold them, so they come in
+// WikiRights beside the manifest. People are named by the code the wiki uses and bound by the lasting ID of the gate
+// (Remote-Id) alone; a name never stands in for one. Roles map onto the presets of UnderDoc (docs/rights.md): owner →
+// owner, moderators and groups that manage → Members, write → Edit, read → Read, everyone → the tenant. A rule on a path
+// stands alone, as in the wiki: the import breaks the inheritance there and writes the rights in full, from the roles of
+// the space, never from a rule further out.
+
+type wikiRights struct {
+	Format int                        `yaml:"format"`
+	People map[string]wikiPerson      `yaml:"people"`
+	Groups []wikiGroup                `yaml:"groups"`
+	Spaces map[string]wikiSpaceRights `yaml:"spaces"`
+}
+
+type wikiPerson struct {
+	ID      string `yaml:"id"`
+	Name    string `yaml:"name"`
+	Locked  bool   `yaml:"locked"`
+	Invited string `yaml:"invited"`
+	Admin   bool   `yaml:"admin"`
+}
+
+type wikiGroup struct {
+	ID       string   `yaml:"id"`
+	Name     string   `yaml:"name"`
+	Parent   string   `yaml:"parent"`
+	Leaders  []string `yaml:"leaders"`
+	Members  []string `yaml:"members"`
+	Archived string   `yaml:"archived"`
+}
+
+type wikiSpaceRights struct {
+	Owner      string           `yaml:"owner"`
+	Moderators []string         `yaml:"moderators"`
+	Write      []string         `yaml:"write"`
+	Read       []string         `yaml:"read"`
+	Groups     []wikiGroupRight `yaml:"groups"`
+	Everyone   string           `yaml:"everyone"`
+	Paths      []wikiPathRule   `yaml:"paths"`
+}
+
+type wikiGroupRight struct {
+	Group    string `yaml:"group"`
+	Role     string `yaml:"role"`
+	Subteams bool   `yaml:"subteams"`
+}
+
+// wikiPathRule is the rule of the wiki on a folder or page: only these persons see it (each with the role the space
+// gives them, nobody without one), these gain Edit ("*": everyone who reads there), these lose create, write and delete.
+type wikiPathRule struct {
+	Path     string   `yaml:"path"`
+	Only     []string `yaml:"only"`
+	Write    []string `yaml:"write"`
+	ReadOnly []string `yaml:"readonly"`
+}
+
+// Person finds the account bound to a lasting ID of the gate: its login and ID, false where none is bound.
+type Person func(remoteID string) (login, accountID string, ok bool)
+
+// roleRank orders the roles, the strongest last; a holder keeps the strongest it has.
+var roleRank = []string{"", db.RoleRead, db.RoleEdit, db.RoleMembers, db.RoleManage}
+
+func stronger(a, b string) string {
+	if slices.Index(roleRank, b) > slices.Index(roleRank, a) {
+		return b
+	}
+	return a
+}
+
+// grant is the role of one holder on an object, with what it is denied.
+type grant struct {
+	entry db.RightsEntry
+	role  string
+	deny  bool
+}
+
+// rightsReader turns the file of rights into groups, owners and entries.
+type rightsReader struct {
+	rights   wikiRights
+	person   Person
+	groupOf  map[string]string // the name in UnderDoc of each group of the wiki, by its id
+	warnings []string
+	warned   map[string]bool
+	// Locked are the accounts the file marks locked, Admins the lasting IDs it names administrators.
+	Locked, Admins []string
+}
+
+func (r *rightsReader) warn(message string) {
+	if !r.warned[message] {
+		r.warned[message] = true
+		r.warnings = append(r.warnings, "rights: "+message)
+	}
+}
+
+// readRights reads the file of rights; an unknown format stops the import, since rights read wrong could open things.
+func readRights(data []byte, person Person) (*rightsReader, error) {
+	r := &rightsReader{person: person, groupOf: map[string]string{}, warned: map[string]bool{}}
+	if err := yaml.Unmarshal(data, &r.rights); err != nil {
+		return nil, fmt.Errorf("rights: %w", err)
+	}
+	if r.rights.Format != 1 {
+		return nil, fmt.Errorf("rights: format %d is not known, only 1", r.rights.Format)
+	}
+	names := map[string]bool{}
+	for _, g := range r.rights.Groups {
+		name := strings.TrimSpace(g.Name)
+		if name == "" || names[strings.ToLower(name)] {
+			name = strings.TrimSpace(g.Name + " (" + g.ID + ")")
+		}
+		names[strings.ToLower(name)] = true
+		r.groupOf[g.ID] = name
+	}
+	for _, code := range slices.Sorted(mapKeys(r.rights.People)) {
+		p := r.rights.People[code]
+		if p.Admin {
+			r.Admins = append(r.Admins, p.ID)
+		}
+		if p.Locked {
+			if _, accountID, ok := r.account(code); ok {
+				r.Locked = append(r.Locked, accountID)
+			}
+		}
+	}
+	return r, nil
+}
+
+// account finds the account of a code of the wiki through its lasting ID; each code that finds none is named.
+func (r *rightsReader) account(code string) (string, string, bool) {
+	remote := strings.TrimSpace(r.rights.People[code].ID)
+	if remote == "" {
+		r.warn(fmt.Sprintf("%q has no id in people, it gets nothing", code))
+		return "", "", false
+	}
+	if r.person != nil {
+		if login, accountID, ok := r.person(remote); ok {
+			return login, accountID, true
+		}
+	}
+	r.warn(fmt.Sprintf("%q: no account is bound to its id, it gets nothing (underdoc account add)", code))
+	return "", "", false
+}
+
+// groups are the local groups the file names, in an order that puts each parent before its children.
+func (r *rightsReader) groups() []db.ImportedGroup {
+	byID := map[string]wikiGroup{}
+	for _, g := range r.rights.Groups {
+		byID[g.ID] = g
+	}
+	var out []db.ImportedGroup
+	done := map[string]bool{}
+	var add func(g wikiGroup, depth int)
+	add = func(g wikiGroup, depth int) {
+		if done[g.ID] || depth > len(byID) {
+			return
+		}
+		done[g.ID] = true
+		parent := ""
+		if g.Parent != "" {
+			if p, ok := byID[g.Parent]; ok {
+				add(p, depth+1)
+				parent = r.groupOf[g.Parent]
+			} else {
+				r.warn(fmt.Sprintf("group %q: its parent %q is not in the file, it goes inside nothing", g.ID, g.Parent))
+			}
+		}
+		ig := db.ImportedGroup{Name: r.groupOf[g.ID], Description: "", Parent: parent, Archived: strings.TrimSpace(g.Archived) != ""}
+		for _, list := range []struct {
+			codes []string
+			to    *[]string
+		}{{g.Leaders, &ig.Admins}, {g.Members, &ig.Members}} {
+			for _, code := range list.codes {
+				if _, accountID, ok := r.account(code); ok {
+					*list.to = append(*list.to, accountID)
+				}
+			}
+		}
+		out = append(out, ig)
+	}
+	for _, g := range r.rights.Groups {
+		add(g, 0)
+	}
+	return out
+}
+
+// inGroup tells whether a code is a leader or member of a group of the file, or, where subteams holds, of a group inside
+// it.
+func (r *rightsReader) inGroup(code, groupID string, subteams bool) bool {
+	for _, g := range r.rights.Groups {
+		switch {
+		case g.ID == groupID && (slices.Contains(g.Leaders, code) || slices.Contains(g.Members, code)):
+			return true
+		case subteams && g.Parent == groupID && g.ID != groupID && r.inGroup(code, g.ID, true):
+			return true
+		}
+	}
+	return false
+}
+
+func groupRole(role string) (string, bool) {
+	switch role {
+	case "manage":
+		return db.RoleMembers, true
+	case "write":
+		return db.RoleEdit, true
+	case "read":
+		return db.RoleRead, true
+	}
+	return "", false
+}
+
+// spaceRoles reads the roles of a space: persons by code, groups by id, and the role of everyone.
+type spaceRoles struct {
+	persons  map[string]string
+	groups   map[string]wikiGroupRight
+	everyone string
+}
+
+func (r *rightsReader) roles(key string, sr wikiSpaceRights) spaceRoles {
+	out := spaceRoles{persons: map[string]string{}, groups: map[string]wikiGroupRight{}}
+	for _, list := range []struct {
+		codes []string
+		role  string
+	}{{sr.Read, db.RoleRead}, {sr.Write, db.RoleEdit}, {sr.Moderators, db.RoleMembers}} {
+		for _, code := range list.codes {
+			out.persons[code] = stronger(out.persons[code], list.role)
+		}
+	}
+	for _, g := range sr.Groups {
+		role, ok := groupRole(g.Role)
+		if !ok || r.groupOf[g.Group] == "" {
+			r.warn(fmt.Sprintf("space %s: group %q with role %q is not a group of the file with manage, write or read, it gets nothing", key, g.Group, g.Role))
+			continue
+		}
+		g.Role = stronger(out.groups[g.Group].Role, role)
+		out.groups[g.Group] = g
+	}
+	switch strings.TrimSpace(sr.Everyone) {
+	case "":
+	case "read":
+		out.everyone = db.RoleRead
+	case "write":
+		out.everyone = db.RoleEdit
+	default:
+		r.warn(fmt.Sprintf("space %s: everyone %q is not read or write, everyone gets nothing", key, sr.Everyone))
+	}
+	return out
+}
+
+// effective is the strongest role a person has on a space: directly, through a group, or as everyone.
+func (r *rightsReader) effective(code string, roles spaceRoles) string {
+	role := stronger(roles.persons[code], roles.everyone)
+	for id, g := range roles.groups {
+		if r.inGroup(code, id, g.Subteams) {
+			role = stronger(role, g.Role)
+		}
+	}
+	return role
+}
+
+// entries writes the grants of an object as entries, persons and groups in a fixed order.
+func (r *rightsReader) entries(persons map[string]*grant, groups map[string]*grant) []db.RightsEntry {
+	var out []db.RightsEntry
+	for _, set := range []map[string]*grant{persons, groups} {
+		for _, k := range slices.Sorted(mapKeys(set)) {
+			g := set[k]
+			e := g.entry
+			if g.role != "" {
+				e.Allow = db.PresetActions(g.role)
+			}
+			if g.deny {
+				e.Allow = slices.DeleteFunc(e.Allow, func(a string) bool { return a == db.ActCreate || a == db.ActWrite || a == db.ActDelete })
+				e.Deny = []string{db.ActCreate, db.ActWrite, db.ActDelete}
+			}
+			if len(e.Allow)+len(e.Deny) > 0 {
+				out = append(out, e)
+			}
+		}
+	}
+	return out
+}
+
+// space gives a space its owner, its entries and the level of everyone, and every folder and page a rule names its own
+// rights in full. An archived space keeps its owner only: in the wiki nobody sees it.
+func (r *rightsReader) space(key string, top *db.Top, private, archived bool, byPath map[string]*db.Node) {
+	sr, ok := r.rights.Spaces[key]
+	if !ok {
+		if private {
+			r.warn(fmt.Sprintf("space %s is private and the file names no owner of it", key))
+		}
+		return
+	}
+	switch {
+	case sr.Owner == "":
+		r.warn(fmt.Sprintf("space %s names no owner, whoever imports owns it", key))
+	default:
+		if login, _, ok := r.account(sr.Owner); ok {
+			top.Owner = login
+		} else {
+			r.warn(fmt.Sprintf("space %s: its owner %q has no account, whoever imports owns it", key, sr.Owner))
+		}
+	}
+	if private || archived {
+		if len(sr.Moderators)+len(sr.Write)+len(sr.Read)+len(sr.Groups)+len(sr.Paths) > 0 || sr.Everyone != "" {
+			why := "private"
+			if !private {
+				why = "archived, and nobody sees it in the wiki"
+			}
+			r.warn(fmt.Sprintf("space %s is %s: only its owner has it, its other rights were left out", key, why))
+		}
+		return
+	}
+	roles := r.roles(key, sr)
+	base := func() (map[string]*grant, map[string]*grant) {
+		persons, groups := map[string]*grant{}, map[string]*grant{}
+		for code, role := range roles.persons {
+			if login, _, ok := r.account(code); ok {
+				persons[code] = &grant{entry: db.RightsEntry{Kind: db.ToPerson, Name: login, Subgroups: true}, role: role}
+			}
+		}
+		for id, g := range roles.groups {
+			groups[id] = &grant{entry: db.RightsEntry{Kind: db.ToGroup, Name: r.groupOf[id], Subgroups: g.Subteams}, role: g.Role}
+		}
+		return persons, groups
+	}
+	persons, groups := base()
+	top.Node.Entries = r.entries(persons, groups)
+	top.Node.Access = roles.everyone
+	if top.Node.Access == "" {
+		top.Node.Access = db.AccessNone
+	}
+	for _, rule := range sr.Paths {
+		n := byPath[strings.ToLower(path.Clean(strings.Trim(rule.Path, "/")))]
+		if n == nil {
+			r.warn(fmt.Sprintf("space %s: %q is no folder or page of the space, its rule was left out", key, rule.Path))
+			continue
+		}
+		persons, groups, everyone := r.rule(key, rule, roles, base)
+		n.Breaks = true
+		n.Entries = r.entries(persons, groups)
+		n.Access = everyone
+	}
+}
+
+// rule works out the rights of one rule on a path, from the roles of the space alone: first only, then readonly, and
+// write only for whom readonly did not take. Each list acts only on whoever has a role on the space (it narrows, or lifts
+// Read to Edit, never gives access); "*" in a list means everyone there.
+func (r *rightsReader) rule(key string, rule wikiPathRule, roles spaceRoles,
+	base func() (map[string]*grant, map[string]*grant)) (map[string]*grant, map[string]*grant, string) {
+	persons, groups := base()
+	everyone := roles.everyone
+	where := fmt.Sprintf("space %s, %s", key, rule.Path)
+	// person finds the grant of a code on this path, made from its role on the space where it has none of its own yet;
+	// nil where the code has no role there or no account.
+	person := func(code, list string) *grant {
+		if g := persons[code]; g != nil {
+			return g
+		}
+		role := r.effective(code, roles)
+		if role == "" {
+			r.warn(fmt.Sprintf("%s: %q has no role on the space, %s gives it nothing", where, code, list))
+			return nil
+		}
+		login, _, ok := r.account(code)
+		if !ok {
+			return nil
+		}
+		g := &grant{entry: db.RightsEntry{Kind: db.ToPerson, Name: login, Subgroups: true}, role: role}
+		persons[code] = g
+		return g
+	}
+	if len(rule.Only) > 0 && !slices.Contains(rule.Only, "*") {
+		// Only these persons see it, each with the role the space gives them.
+		all := persons
+		persons, groups, everyone = map[string]*grant{}, map[string]*grant{}, ""
+		for _, code := range rule.Only {
+			if g := all[code]; g != nil {
+				persons[code] = g
+				continue
+			}
+			person(code, "only")
+		}
+	}
+	inside := func(code string) bool {
+		return len(rule.Only) == 0 || slices.Contains(rule.Only, "*") || persons[code] != nil
+	}
+	// readonly marks whom it names; entries takes create, write and delete from them whatever write lifts, so readonly
+	// beats write.
+	readOnlyAll := slices.Contains(rule.ReadOnly, "*")
+	if readOnlyAll {
+		for _, set := range []map[string]*grant{persons, groups} {
+			for _, g := range set {
+				g.deny = true
+			}
+		}
+		if everyone != "" {
+			everyone = db.RoleRead
+		}
+	} else {
+		for _, code := range rule.ReadOnly {
+			if !inside(code) {
+				continue
+			}
+			if g := person(code, "readonly"); g != nil {
+				g.deny = true
+			}
+		}
+	}
+	switch {
+	case readOnlyAll:
+	case slices.Contains(rule.Write, "*"):
+		for _, set := range []map[string]*grant{persons, groups} {
+			for _, g := range set {
+				g.role = stronger(g.role, db.RoleEdit)
+			}
+		}
+		if everyone != "" {
+			everyone = stronger(everyone, db.RoleEdit)
+		}
+	default:
+		for _, code := range rule.Write {
+			if !inside(code) {
+				continue
+			}
+			if g := person(code, "write"); g != nil {
+				g.role = stronger(g.role, db.RoleEdit)
+			}
+		}
+	}
+	return persons, groups, everyone
+}

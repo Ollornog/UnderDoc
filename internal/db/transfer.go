@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Ollornog/UnderDoc/internal/account"
 	"github.com/Ollornog/UnderDoc/internal/id"
 	"github.com/Ollornog/UnderDoc/internal/pagekind"
 )
@@ -318,33 +319,158 @@ func (db *DB) Import(ctx context.Context, login, title string, top *Node) (Impor
 	return db.ImportMany(ctx, login, []Top{{Title: title, Node: top}})
 }
 
-// Top is one new collection at the top of an import: its title and its tree.
+// Top is one new collection at the top of an import: its title and its tree, and the login of its owner where it is not
+// the one of the import (T-28: the owner of a space of a team wiki).
 type Top struct {
 	Title string
 	Node  *Node
+	Owner string
+}
+
+// importGroups makes the local groups of an import in its transaction, under the lock of the groups, each once by name:
+// a name a local group has already keeps that group as it is. An archived group goes inside nothing and holds no group,
+// as B-3 keeps it; the archive comes last, after its members.
+func importGroups(ctx context.Context, tx pgx.Tx, groups []ImportedGroup, result *Imported) error {
+	if len(groups) == 0 {
+		return nil
+	}
+	if _, ok := account.From(ctx); ok {
+		return ErrSession
+	}
+	if err := lockGroups(ctx, tx); err != nil {
+		return err
+	}
+	made := map[string]string{}
+	var archive []string
+	for _, g := range groups {
+		name, description := strings.TrimSpace(g.Name), strings.TrimSpace(g.Description)
+		if n := len([]rune(name)); n < 1 || n > 200 || len([]rune(description)) > 1000 {
+			return fmt.Errorf("group %q: %w", g.Name, ErrGroupName)
+		}
+		var there string
+		err := tx.QueryRow(ctx, "SELECT id FROM groups WHERE name = $1 AND source = 'local'", name).Scan(&there)
+		if err == nil {
+			result.Skipped = append(result.Skipped, fmt.Sprintf("group %q: a local group of that name is here, it was not changed", name))
+			continue
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		var groupID string
+		if err := tx.QueryRow(ctx, "INSERT INTO groups (id, name, source, description) VALUES (new_id(), $1, 'local', $2) RETURNING id",
+			name, description).Scan(&groupID); err != nil {
+			return err
+		}
+		made[name] = groupID
+		if parent := strings.TrimSpace(g.Parent); parent != "" {
+			parentID, ok := made[parent]
+			if !ok {
+				err := tx.QueryRow(ctx, "SELECT id FROM groups WHERE name = $1 AND source = 'local' AND archived IS NULL", parent).Scan(&parentID)
+				if errors.Is(err, pgx.ErrNoRows) {
+					return fmt.Errorf("group %q: its parent %q is no local group here nor made before it", name, parent)
+				} else if err != nil {
+					return err
+				}
+			}
+			if g.Archived {
+				result.Skipped = append(result.Skipped, fmt.Sprintf("group %q is archived, so it goes inside nothing, also not %q", name, parent))
+			} else if _, err := tx.Exec(ctx, "INSERT INTO group_groups (grp, member) VALUES ($1, $2)", parentID, groupID); err != nil {
+				return fmt.Errorf("group %q inside %q: %w", name, parent, err)
+			}
+		}
+		for _, list := range []struct {
+			table    string
+			accounts []string
+		}{{"group_members", append(slices.Clone(g.Members), g.Admins...)}, {"group_admins", g.Admins}} {
+			for _, accountID := range list.accounts {
+				if _, err := tx.Exec(ctx, "INSERT INTO "+list.table+" (grp, account) VALUES ($1, $2) ON CONFLICT DO NOTHING", groupID, accountID); err != nil {
+					return fmt.Errorf("group %q: %w", name, err)
+				}
+			}
+		}
+		if g.Archived {
+			archive = append(archive, groupID)
+		}
+	}
+	for _, groupID := range archive {
+		if _, err := tx.Exec(ctx, "UPDATE groups SET archived = now() WHERE id = $1", groupID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ImportMany is Import for several new collections at once, in one transaction, so that links and embeddings between
 // them point at the objects they become (T-28: the spaces of a team wiki link each other).
 func (db *DB) ImportMany(ctx context.Context, login string, tops []Top) (Imported, error) {
+	return db.ImportAll(ctx, login, ImportSet{Tops: tops})
+}
+
+// ImportSet is what ImportAll brings in: new collections at the top and the local groups their rights name (T-28).
+type ImportSet struct {
+	Tops   []Top
+	Groups []ImportedGroup
+	// Locked are accounts the import locks, as the wiki had them locked: that only narrows.
+	Locked []string
+}
+
+// ImportedGroup is a local group an import makes: its parent a group made before it in the same import or a local group
+// that is there, its admins and members accounts by ID (an admin is a member too), archived at the end where it says so.
+type ImportedGroup struct {
+	Name, Description, Parent string
+	Admins, Members           []string
+	Archived                  bool
+}
+
+// accountOf is the account with a login, the one seen first where two share it.
+func accountOf(ctx context.Context, q execer, login string) (string, error) {
+	var id string
+	err := q.QueryRow(ctx, "SELECT id FROM accounts WHERE login = $1 ORDER BY first_seen LIMIT 1", login).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNoAccount
+	}
+	return id, err
+}
+
+// ImportAll is ImportMany with the local groups the rights of the import name (T-28), all in one transaction: first the
+// groups, then the collections, so their entries find the groups. A group whose name a local group has already is not
+// made and not changed; the entries name the one that is there, and Skipped says so. A top may name its own owner.
+func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Imported, error) {
+	tops := set.Tops
 	if len(tops) == 0 {
 		return Imported{}, errors.New("nothing to import")
 	}
-	var owner string
-	err := db.pool.QueryRow(ctx, "SELECT id FROM accounts WHERE login = $1 ORDER BY first_seen LIMIT 1", login).Scan(&owner)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Imported{}, ErrNoAccount
+	if err := noAgent(ctx); err != nil {
+		return Imported{}, err
 	}
+	owner, err := accountOf(ctx, db.pool, login)
 	if err != nil {
 		return Imported{}, err
 	}
+	owners := make([]string, len(tops))
+	for i, t := range tops {
+		owners[i] = owner
+		if t.Owner != "" {
+			if owners[i], err = accountOf(ctx, db.pool, t.Owner); err != nil {
+				return Imported{}, fmt.Errorf("the owner %q of %q: %w", t.Owner, t.Title, err)
+			}
+		}
+	}
 	result := Imported{Renamed: map[string]string{}}
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if err := importGroups(ctx, tx, set.Groups, &result); err != nil {
+			return err
+		}
+		if len(set.Locked) > 0 {
+			if _, err := tx.Exec(ctx, "UPDATE accounts SET locked = coalesce(locked, now()) WHERE id = ANY($1)", set.Locked); err != nil {
+				return err
+			}
+		}
 		// First every object, so each has its ID; then the blocks, with the links between the imported pages and their
 		// embeddings pointing at those IDs.
 		type made struct {
-			n  *Node
-			id string
+			n     *Node
+			id    string
+			owner string
 		}
 		var all []made
 		ids := map[string]string{}
@@ -375,7 +501,7 @@ func (db *DB) ImportMany(ctx context.Context, login string, tops []Top) (Importe
 				ids[n.Key] = m.ID
 			}
 			result.Objects++
-			all = append(all, made{n, m.ID})
+			all = append(all, made{n, m.ID, owner})
 			for i, k := range n.Kids {
 				if _, err := write(k, m.ID, i); err != nil {
 					return Object{}, err
@@ -391,6 +517,7 @@ func (db *DB) ImportMany(ctx context.Context, login string, tops []Top) (Importe
 		for i, t := range tops {
 			root := *t.Node
 			root.Kind, root.Title = KindCollection, t.Title
+			owner = owners[i]
 			first := len(all)
 			m, err := write(&root, "", position+i)
 			if err != nil {
@@ -431,7 +558,7 @@ func (db *DB) ImportMany(ctx context.Context, login string, tops []Top) (Importe
 				continue
 			}
 			for _, e := range a.n.Entries {
-				if why := importEntry(ctx, tx, a.id, owner, e); why != "" {
+				if why := importEntry(ctx, tx, a.id, a.owner, e); why != "" {
 					result.Skipped = append(result.Skipped, fmt.Sprintf("%s: the entry of %s was left out: %s", a.n.Title, holderName(e), why))
 				}
 			}
@@ -457,7 +584,7 @@ func (db *DB) ImportMany(ctx context.Context, login string, tops []Top) (Importe
 				if err := syncRefs(ctx, tx, a.id, b.ID, body); err != nil {
 					return err
 				}
-				if _, err := tx.Exec(ctx, "INSERT INTO block_versions (page, block, body, author) VALUES ($1, $2, $3, $4)", a.id, b.ID, body, owner); err != nil {
+				if _, err := tx.Exec(ctx, "INSERT INTO block_versions (page, block, body, author) VALUES ($1, $2, $3, $4)", a.id, b.ID, body, a.owner); err != nil {
 					return err
 				}
 			}
