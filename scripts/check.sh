@@ -42,6 +42,9 @@ step "Renovate moves the Samba pin (tests/test_renovate.py, with mutations)"
 step "Shell scripts: no grep -q behind a pipe under pipefail (tests/test_scripts.py, with mutations)"
 "$PY" tests/test_scripts.py || fail "shell scripts"
 
+step "The search engines start as long as their container runs, and are removed (tests/test_search_engines.py, with mutations)"
+"$PY" tests/test_search_engines.py || fail "search engines (scripts/search-engines.sh)"
+
 step "LibreOffice image of T-1 has an acceptance (tests/test_t1_image.py, with mutations)"
 "$PY" tests/test_t1_image.py || fail "LibreOffice image (T-1)"
 

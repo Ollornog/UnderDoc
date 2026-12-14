@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Start the search engines right before the Go tests, and give the web tests their own
-status: offen
+status: erledigt
 sprint: S1
 id: T-72
 milestone: M-30

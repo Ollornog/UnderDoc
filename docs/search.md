@@ -179,7 +179,8 @@ ports of their own, so parallel runs never meet. They start right before the tes
 directory of its package and removes them when it ends, and `scripts/browser-test.sh` runs each part the same way. So
 every package has engines of its own (`internal/web` no longer shares an OpenSearch with `internal/search/opensearch`),
 and none rests through vet, staticcheck and the race build: a resting OpenSearch was swapped out by a busy host and answered
-a test only after the 30 s of the client (T-72). Without Docker the packages fail: a skipped search test is not a green
+a test only after the 30 s of the client (T-72). The script waits for an engine as long as its container runs (300 s at
+most), not for two minutes on the clock: starting next to the race tests on a busy host takes longer. Without Docker the packages fail: a skipped search test is not a green
 one. Engines that run already can be named with `UNDERDOC_TEST_MEILISEARCH_URL` and `UNDERDOC_TEST_OPENSEARCH_URL`; to
 run a package by hand, give `go test` the same `-exec`, or `eval "$(scripts/search-engines.sh start)"` first.
 `tests/test_acceptance.py` holds the engines of each package against what its tests ask for. The images are
