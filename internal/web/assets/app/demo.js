@@ -80,12 +80,19 @@ const D = {
 };
 for (let i=0;i<11;i++) D['log'+i]={t:'page',n:'Log week '+(30+i),w:'slim',kids:[],path:`operations/site-logs/week-${30+i}.md`,by:'J. Roth',ch:'Oct',vis:'Group ops, inherited',uses:{ext:[],int:[],data:[],vals:[],db:[]},usedIn:[],doc:P('Weekly site log.',['Work','<p>Routine checks.</p>'],['Notes','<p>Nothing unusual.</p>'])};
 const C = [{id:'ops',n:'Operations',top:['net','logs','hand']},{id:'pro',n:'Projects',top:['tower','inv']},{id:'me',n:'My notes',top:['n1']}];
+/* The automatic sections of a page (T-30): who links here, where it is embedded and what it embeds, on an overview the
+   pages of its folder it does not lead to and the pages per tag. The server computes them for the reader when the page
+   loads; they are never part of its text. */
+function autoHtml(d){
+  if(!d.auto||!d.auto.length)return '';
+  return d.auto.map(s=>`<section data-auto="${s.key}"><h2>${s.name} <small class="text-muted-foreground text-xs">(automatic)</small></h2><ul class="text-sm">${s.items.map(x=>`<li><a href="${x.url}">${x.n}</a>${x.note?` <small class="text-muted-foreground">${x.note}</small>`:''}</li>`).join('')}</ul></section>`).join('');
+}
 function bodyHtml(w,i){
   if(D[w.d].t==='epd') return {h:`<div data-timeframe="${D[w.d].src}" data-win="${i}"></div>`,hs:[],to:null};
   const d=D[w.d]; let hs=d.doc?d.doc.secs.map(s=>s[0]):[],to=null;
   let h='';
   /* The contents of a page of the database are its blocks that begin with a heading (M-8), each a jump to its block. */
-  if(d.blocks){h+=blocksHtml(d,w,i);const heads=d.blocks.filter(b=>/^#{1,3} \S/.test(b.raw||''));hs=heads.map(b=>esc((b.raw||'').split('\n')[0].replace(/^#+ /,'')));to=heads.map(b=>`w${i}${b.id}`);}
+  if(d.blocks){h+=blocksHtml(d,w,i)+autoHtml(d);const heads=d.blocks.filter(b=>/^#{1,3} \S/.test(b.raw||''));hs=heads.map(b=>esc((b.raw||'').split('\n')[0].replace(/^#+ /,'')));to=heads.map(b=>`w${i}${b.id}`);}
   else if(d.doc) h+=(d.real?d.doc.intro:`<p>${d.doc.intro}</p>`)+d.doc.secs.map((s,j)=>`<h2 id="w${i}h${j}">${s[0]}</h2>${s[1]}`).join('');
   if(d.tab) h+=note(d.tab.note)+tableHtml(d.tab.head,d.tab.rows);
   if(d.t==='images'){const tones=[['oklch(45% .06 240)','Base, north'],['oklch(50% .05 150)','Foundation'],['oklch(42% .04 40)','Segment 2'],['oklch(38% .05 280)','Crane'],['oklch(48% .03 200)','Antenna'],['oklch(36% .02 100)','Gatehouse']];h+=`<div class="alert"><section>These images lie in a folder on the disk. This collection only shows them.</section></div><div class="grid grid-cols-2 gap-2 md:grid-cols-3">${tones.map(t=>`<figure class="card aspect-video items-center justify-center text-sm" data-style="background:${t[0]};color:#fff">${t[1]}</figure>`).join('')}</div>`;}
@@ -1567,7 +1574,7 @@ async function loadDoc(id){
     const a=await r.json();
     delete d.html;
     /* Names and texts from the server are escaped once, here; the rendered HTML of a page comes clean from the server. */
-    d.doc={intro:a.intro,secs:a.secs.map(x=>[esc(x[0]),x[1]])};d.desc=esc(a.desc);d.tags=a.tags.map(esc);d.path=esc(a.path);d.ch=when(a.ch);d.by=d.by||'—';d.vis=a.seenBy?a.seenBy.map(esc).join(', '):'Everyone signed in';
+    d.doc={intro:a.intro,secs:a.secs.map(x=>[esc(x[0]),x[1]])};d.desc=esc(a.desc);d.auto=(a.auto||[]).map(s=>({key:esc(s.key),name:esc(s.name),items:s.items.map(x=>({n:esc(x.n),url:esc(x.url),note:esc(x.note||'')}))}));d.tags=a.tags.map(esc);d.path=esc(a.path);d.ch=when(a.ch);d.by=d.by||'—';d.vis=a.seenBy?a.seenBy.map(esc).join(', '):'Everyone signed in';
     d.usedIn=a.usedIn.map(esc);d.uses={ext:[],int:a.links.map(esc),data:[],vals:[],db:[],emb:[]};d.loaded=true;
     /* What a page of the database embeds (M-3): a value by its name, everything else by its kind and where it lives. */
     (a.embeds||[]).forEach(e=>{const at=esc(e.title)+(e.ref.includes('#')?' #'+esc(e.ref.split('#')[1]):'');

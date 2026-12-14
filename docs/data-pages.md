@@ -1,0 +1,104 @@
+# Data pages and automatic sections
+
+A page can show the rows of CSV files and other spreadsheets of the files as a table, and every page shows what links to
+it and where it is used (T-30, ADR-27). Both are computed when the page shows, for whoever reads it, and never stored in
+its text or exported: what a reader may not read is in neither.
+
+## A data table
+
+A data table is a block of its own, a fenced code block of the language `data`. Each line is a key and its value, kept
+word for word, so an import and an export give back what they read (T-28):
+
+````markdown
+```data
+source: underdoc:7k2m9q4x1c
+title: Routers
+filter: Typ=Router | Standort Name="Haus | C" & Typ!=Switch
+columns: Name, Standort Name
+```
+````
+
+| Key | Holds |
+|---|---|
+| `source` | the file, by its address (`underdoc:<id>`, also `<id>` or `/o/<id>`); `file:<name>` is a file an import has not found yet |
+| `title` | the caption of the table |
+| `filter` | which rows show, in one line (below); all without it |
+| `columns` | the columns, apart by commas, in their order; all columns of the file without it |
+| `sources` | instead of `source`: several files joined into one table (below) |
+
+Other keys are kept as they are and written back, so a later version or an importer can add its own.
+
+**The file:** a CSV or TSV file (UTF-8 with or without a byte order mark, else Windows-1252; the separator, comma,
+semicolon or tab, from the first line), or a workbook (`.xlsx`, `.xlsm`, `.ods`): its first visible sheet, the first row
+the head ([tables.md](tables.md)). Column names are matched without regard to case or the spaces around them; names with
+spaces and umlauts work as they are.
+
+**The filter** is one line:
+
+| Condition | Holds when the cell |
+|---|---|
+| `Column=value` | is the value |
+| `Column!=value` | is not the value |
+| `Column~value` | holds the value |
+| `!Column` | is empty |
+| `Column` | is not empty |
+
+`|` is or, `&` is and, and `&` binds closer: `A=1 | B=2 & C` is `A=1`, or `B=2` and `C` not empty. Case and the spaces
+around a cell do not count. A value with `|`, `&`, `=` or `~` stands in double quotes, `""` is a quote inside them.
+
+**Columns** are names of columns of the file, a fixed text in double quotes (`"Office"`, the same in every row), or a
+field of an outside system as `<system>:<field>` (connectors, T-31; until then the column is empty and the table says
+so).
+
+**Joined files:** `columns` names the columns of the table, and each entry of `sources` names its file, its filter and
+its columns in the same order, so files with other names for the same thing make one table:
+
+````markdown
+```data
+title: All devices
+columns: Device, Address, Place
+sources:
+  - source: underdoc:7k2m9q4x1c
+    filter: Status!=retired
+    columns: Hostname, IP, "Office"
+  - source: underdoc:2b8n5r6w3d
+    columns: name, ip, "Store"
+```
+````
+
+At most 9 files join one table.
+
+**What shows:** the title, the table (at most 500 rows in a page, at most 20 through MCP), how many rows pass in all, and
+a word for what is missing: a column the file does not have, a column of an outside system, a source the reader cannot
+read. A file the reader may not read shows **no row and the same words as a file that is not there**, so a table never
+tells whether a file exists. The rows show as text, never as HTML.
+
+**An export from outside** replaces the file in place: a service account (ADR-35) that is allowed only that file uploads
+a new version of it (`POST /api/uploads` with `"file": "<id>"`). The old version stays among the versions of the file,
+and every data table that names the file shows the new rows. Allowed only the file, the account reads no page and makes
+no other file.
+
+## Automatic sections
+
+Below its text, a page shows sections the server computes for its reader, each named with *(automatic)* and left out
+when empty:
+
+| Section | Lists |
+|---|---|
+| Records that link here | pages of the kind record that link to this page: the cases of a customer or a person |
+| Links here | the other pages that link to this page |
+| Embedded in | the pages that embed this page or a part of it |
+| Embedded content | what this page embeds |
+| More pages in this folder | on a page of the kind overview: the pages beside it that it neither links to nor embeds |
+| Pages per tag | on a page of the kind overview: the pages with tags below its folder, by tag |
+
+A link is `/o/<id>` or `underdoc:<id>` in the text of a block, after a bracket, an angle bracket, a space or the start of
+a line, also with the scheme and host before `/o/` (`page_links`, migration 049). A trigger of the database keeps them for
+every way a block is written, and the migration found those of the blocks there were. A page that links to itself is
+not listed.
+
+Through MCP, `read` counts the data tables and the automatic sections of a page in one line; with `automatic: true` it
+adds them, inside the border, as they hold what people wrote, at most 20 rows or entries each ([mcp.md](mcp.md)). The
+rows of a data table read so count as read for the next write (T-38).
+
+An import drops the automatic sections a wiki wrote into its pages, and an export never writes them (T-28).

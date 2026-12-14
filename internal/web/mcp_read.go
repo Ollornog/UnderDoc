@@ -14,6 +14,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/Ollornog/UnderDoc/internal/datapage"
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/library"
 	"github.com/Ollornog/UnderDoc/internal/markdown"
@@ -181,6 +182,8 @@ func (w *treeWriter) node(o db.Object, level int) {
 
 type readIn struct {
 	Pages flexList `json:"pages" jsonschema:"addresses of 1 to 5 pages; one with #b3 reads only that block, or the section it opens"`
+	// Automatic adds the data tables and automatic sections, computed for the person (T-30); without it only their count.
+	Automatic bool `json:"automatic,omitempty" jsonschema:"also the data tables (at most 20 rows each) and the automatic sections, computed now; read counts them otherwise"`
 }
 
 // read answers pages, a section or a block as Markdown with front matter and markers, with the version a write names.
@@ -205,7 +208,7 @@ func (t *mcpTools) read(_ context.Context, _ *mcp.CallToolRequest, in readIn) (*
 		case ref.FilePage != 0:
 			return refusal(address + ": a page of a file is read with read_file_page."), nil, nil
 		default:
-			part, failed = t.readPage(ref.Address, len(in.Pages))
+			part, failed = t.readPage(ref.Address, len(in.Pages), in.Automatic)
 		}
 		if failed != nil {
 			return failed, nil, nil
@@ -216,7 +219,7 @@ func (t *mcpTools) read(_ context.Context, _ *mcp.CallToolRequest, in readIn) (*
 }
 
 // readPage is one page, block or section of the database for read.
-func (t *mcpTools) readPage(a db.Address, of int) (string, *mcp.CallToolResult) {
+func (t *mcpTools) readPage(a db.Address, of int, automatic bool) (string, *mcp.CallToolResult) {
 	ctx, database, user := t.ctx(), t.h.options.DB, t.user()
 	o, err := database.Object(ctx, a.Object, user.ID)
 	if err == nil && !db.HasBlocks(o.Kind) {
@@ -244,6 +247,13 @@ func (t *mcpTools) readPage(a db.Address, of int) (string, *mcp.CallToolResult) 
 	b.WriteString(t.writtenBy(o.ID))
 	if used := t.usedLines(o.ID, ""); used != "" {
 		b.WriteString("used in: " + used + "\n")
+	}
+	// Data tables and automatic sections are computed, never part of the text written back (T-30): counted unless asked.
+	var computed string
+	if o.Kind == db.KindPage && a.Block == "" {
+		var line string
+		line, computed = t.computed(o, blocks, automatic)
+		b.WriteString(line)
 	}
 	if a.Sub != "" && a.Sub != db.Section {
 		return "", refusal(uri(a) + ": a part is read with its block, " + uri(db.Address{Object: a.Object, Block: a.Block}) + ".")
@@ -291,7 +301,62 @@ func (t *mcpTools) readPage(a db.Address, of int) (string, *mcp.CallToolResult) 
 		return b.String(), nil
 	}
 	b.WriteString(t.wrap("page text", string(raw)))
+	b.WriteString(computed)
 	return b.String(), nil
+}
+
+// computed is what a page shows besides its text (T-30): its data tables and its automatic sections. Without automatic
+// it is one line that counts them; with it, also their content, inside the border, as it holds what people wrote.
+func (t *mcpTools) computed(o db.Object, blocks []db.Block, automatic bool) (string, string) {
+	var tables []db.Block
+	for _, x := range blocks {
+		if datapage.IsBlock(x.Body) {
+			tables = append(tables, x)
+		}
+	}
+	sections := t.h.autoSections(t.r, o)
+	if len(tables) == 0 && len(sections) == 0 {
+		return "", ""
+	}
+	var counts []string
+	if len(tables) > 0 {
+		counts = append(counts, fmt.Sprintf("data tables (%d)", len(tables)))
+	}
+	for _, s := range sections {
+		counts = append(counts, fmt.Sprintf("%s (%d)", strings.ToLower(s.Name[:1])+s.Name[1:], len(s.Items)))
+	}
+	line := "computed, not in the text: " + strings.Join(counts, ", ")
+	if !automatic {
+		return line + "; read with automatic: true to see them.\n", ""
+	}
+	var c strings.Builder
+	for _, x := range tables {
+		fmt.Fprintf(&c, "### Data table %s\n%s\n", uri(db.Address{Object: o.ID, Block: x.ID}), t.h.dataMarkdown(t.r, x.Body))
+		// The rows of its files count as read for the next write, as a page of a file does (T-38).
+		t.noteRead(dataSources(x.Body)...)
+	}
+	for _, s := range sections {
+		fmt.Fprintf(&c, "### %s (automatic)\n", s.Name)
+		for i, item := range s.Items {
+			if i == mcpMaxRows {
+				fmt.Fprintf(&c, "… %d in all.\n", len(s.Items))
+				break
+			}
+			address := item.URL
+			if id, anchor, _ := strings.Cut(strings.TrimPrefix(item.URL, "/o/"), "#"); strings.HasPrefix(item.URL, "/o/") {
+				address = uriScheme + id
+				if anchor != "" {
+					address += "#" + anchor
+				}
+			}
+			line := "- " + oneLine(item.Title, 80) + " " + address
+			if item.Note != "" {
+				line += " (" + oneLine(item.Note, 40) + ")"
+			}
+			c.WriteString(line + "\n")
+		}
+	}
+	return line + ".\n", t.wrap("computed sections", c.String())
 }
 
 // isHeading tells whether a block opens with a heading.
