@@ -138,6 +138,9 @@ address is only ever looked up by its ID: nothing in it reaches a path on a disk
 | `list_files` | The roots of the view Files, what lies in a folder, or the attachments of a page with their addresses (module Files) |
 | `read_file_page` | The text of a file or of an attachment of a page, page by page (`#page=2`); with `image`, the picture of a page of a scanned PDF (module Files) |
 | `upload_link` | A one-time link to upload a file into a folder, as a new version of a file, or to a page (module Files) |
+| `source_search` | One search over the outside systems connected as sources the person may use: "Search for: …", one line per hit with its address `<source>:<ref>`, at most 20, and a line for a source that did not answer (module Sources, [connectors.md](connectors.md)) |
+| `source_read` | One record of a source by its address, its text between the border (module Sources) |
+| `act_<source>_<action>` | An action a kind of connector brings, which changes something in its system; one tool each, for whoever may use the source (module Sources) |
 
 **Arguments are taken as agents send them** (T-37): a list as a JSON list, as one string with its elements apart by
 spaces or commas, or as a JSON list inside a string, empty elements dropped (`pages`, `types`, `tags`); the words of a
@@ -281,6 +284,5 @@ Agents never archive or restore a space.
   browser.
 - History and older versions, folders, collections and groups are not tools: people do them in the browser (ADR-34).
 - Moving a block inside a page makes no version, so it carries no hint of AI (T-20).
-- Other sources (`source_search`, `source_read`) and the tools of connectors come with T-31.
 - **No rate limit** of its own on `/mcp`: the gate limits requests per token in front of UnderDoc (B-5); an operator
   without such a gate puts a limit into the proxy.

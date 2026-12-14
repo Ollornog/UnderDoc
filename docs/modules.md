@@ -1,10 +1,10 @@
 # Modules
 
 Every module of UnderDoc can be switched on and off ([ADR-25](../backlog/ADR-25-modules-and-profiles.md)). Today there
-are three: **Documents** (collections, folders and pages with comments, embeddings, tags, attachments, the trash and the
-folder source), **Files** (the view Files of [docs/files.md](files.md): its roots, files with versions, uploads) and
-**Time tracking** (EightPerDay below `/time/`, [docs/time-tracking.md](time-tracking.md)), the only one off by
-default. The modules of the later milestones join them.
+are four: **Documents** (collections, folders and pages with comments, embeddings, tags, attachments, the trash and the
+folder source), **Files** (the view Files of [docs/files.md](files.md): its roots, files with versions, uploads),
+**Time tracking** (EightPerDay below `/time/`, [docs/time-tracking.md](time-tracking.md)) and **Sources** (outside
+systems searched and read through connectors, [docs/connectors.md](connectors.md)), the last two off by default. The modules of the later milestones join them.
 
 ## Who switches what
 

@@ -140,6 +140,9 @@ Host). Eine Adresse wird immer nur über ihre ID nachgeschlagen: Nichts davon er
 | `list_files` | Die Wurzeln der Ansicht Dateien, was in einem Ordner liegt, oder die Anhänge einer Seite mit ihren Adressen (Modul Dateien) |
 | `read_file_page` | Den Text einer Datei oder eines Anhangs einer Seite, Seite für Seite (`#page=2`); mit `image` das Bild einer Seite eines gescannten PDF (Modul Dateien) |
 | `upload_link` | Einen Einmal-Link, um eine Datei in einen Ordner, als neue Version einer Datei oder an eine Seite hochzuladen (Modul Dateien) |
+| `source_search` | Eine Suche über die als Quellen angebundenen Fremdsysteme, die die Person nutzen darf: „Search for: …“, eine Zeile je Treffer mit seiner Adresse `<quelle>:<ref>`, höchstens 20, und eine Zeile für eine Quelle, die nicht geantwortet hat (Modul Quellen, [connectors.md](../../docs/connectors.md)) |
+| `source_read` | Einen Datensatz einer Quelle über seine Adresse, sein Text zwischen der Grenze (Modul Quellen) |
+| `act_<quelle>_<aktion>` | Eine Aktion, die eine Konnektor-Art mitbringt und die in ihrem System etwas ändert; je ein Werkzeug, für wen die Quelle nutzen darf (Modul Quellen) |
 
 **Argumente werden genommen, wie Agenten sie schicken** (T-37): eine Liste als JSON-Liste, als ein String mit den
 Elementen durch Leerzeichen oder Kommas getrennt, oder als JSON-Liste in einem String, leere Elemente fallen weg (`pages`,
@@ -296,6 +299,5 @@ werden dort abgelehnt („this space is archived“). Agenten archivieren und st
 - Verlauf und ältere Versionen, Ordner, Sammlungen und Gruppen sind keine Werkzeuge: Menschen tun das im Browser
   (ADR-34).
 - Einen Block innerhalb einer Seite zu verschieben macht keine Version, also trägt es keinen KI-Hinweis (T-20).
-- Andere Quellen (`source_search`, `source_read`) und die Werkzeuge von Konnektoren kommen mit T-31.
 - **Keine eigene Ratenbegrenzung** auf `/mcp`: Die Anmeldeschranke begrenzt Anfragen je Token vor UnderDoc (B-5); wer
   ohne eine solche Schranke betreibt, setzt eine Grenze in den Proxy.

@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: MIT
+
+package remote_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Ollornog/UnderDoc/internal/connector"
+	_ "github.com/Ollornog/UnderDoc/internal/connector/remote"
+	"github.com/Ollornog/UnderDoc/internal/vault"
+)
+
+type sources []connector.Source
+
+func (s sources) Sources(context.Context) ([]connector.Source, error) { return s, nil }
+
+type secrets map[string]string
+
+func (s secrets) Use(_ context.Context, name string) (vault.Secret, error) {
+	v, ok := s[name]
+	if !ok {
+		return nil, errors.New("not found")
+	}
+	return vault.Secret(v), nil
+}
+
+// bridge is a service of one's own as docs/connectors.md describes it: it checks the token, answers search, read and
+// field, and leaves out what the person may not see, except where told to lie.
+type bridge struct {
+	token   string
+	lie     bool // answers records of others as well; UnderDoc must still keep them out
+	asked   []string
+	persons []string
+}
+
+func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Authorization") != "Bearer "+b.token {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte("token " + r.Header.Get("Authorization") + " is wrong"))
+		return
+	}
+	var in struct {
+		Query  string   `json:"query"`
+		Ref    string   `json:"ref"`
+		Field  string   `json:"field"`
+		Keys   []string `json:"keys"`
+		Person struct {
+			Login string `json:"login"`
+		} `json:"person"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	b.asked = append(b.asked, r.URL.Path)
+	b.persons = append(b.persons, in.Person.Login)
+	type rec struct {
+		Ref    string   `json:"ref"`
+		Title  string   `json:"title"`
+		Text   string   `json:"text,omitempty"`
+		Logins []string `json:"logins,omitempty"`
+	}
+	records := []rec{{Ref: "c-1", Title: "Customer One", Text: "Open since May."}, {Ref: "c-2", Title: "Customer Two", Logins: []string{"anna"}}}
+	visible := func(r rec) bool { return b.lie || len(r.Logins) == 0 || r.Logins[0] == in.Person.Login }
+	switch r.URL.Path {
+	case "/bridge/search":
+		var hits []rec
+		for _, x := range records {
+			if visible(x) && strings.Contains(strings.ToLower(x.Title), strings.ToLower(in.Query)) {
+				hits = append(hits, x)
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"hits": hits})
+	case "/bridge/read":
+		for _, x := range records {
+			if x.Ref == in.Ref && visible(x) {
+				_ = json.NewEncoder(w).Encode(x)
+				return
+			}
+		}
+		w.WriteHeader(http.StatusNotFound)
+	case "/bridge/field":
+		values := make([]map[string]any, len(in.Keys))
+		for i, k := range in.Keys {
+			values[i] = map[string]any{"value": ""}
+			for _, x := range records {
+				if x.Ref == k && visible(x) {
+					values[i] = map[string]any{"value": x.Title, "logins": x.Logins}
+				}
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"values": values})
+	case "/slow/read":
+		time.Sleep(3 * time.Second)
+	default:
+		http.Redirect(w, r, "https://example.com/elsewhere", http.StatusFound)
+	}
+}
+
+func setup(t *testing.T, b *bridge, credential string) *connector.Service {
+	t.Helper()
+	server := httptest.NewServer(b)
+	t.Cleanup(server.Close)
+	src := connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": server.URL + "/bridge"}, Everyone: true,
+		Credential: credential, Timeout: time.Second}
+	if err := src.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	return &connector.Service{Sources: sources{src}, Secrets: secrets{
+		connector.SharedSecret("crm"):         "shared-token",
+		connector.PersonSecret("crm", "1001"): "anna-token",
+	}}
+}
+
+var (
+	anna = connector.Person{ID: "1001", Login: "anna"}
+	bob  = connector.Person{ID: "1002", Login: "bob"}
+)
+
+// The protocol: search, read and field with the person and the credential as a bearer token.
+func TestTheRemoteProtocol(t *testing.T) {
+	b := &bridge{token: "shared-token"}
+	s := setup(t, b, connector.CredentialShared)
+	ctx := context.Background()
+	found, err := s.Search(ctx, anna, "customer", nil, 20)
+	if err != nil || len(found.Hits) != 2 || len(found.Problems) != 0 {
+		t.Fatalf("anna: %+v %v", found, err)
+	}
+	found, _ = s.Search(ctx, bob, "customer", nil, 20)
+	if len(found.Hits) != 1 || found.Hits[0].URI() != "crm:c-1" {
+		t.Errorf("bob: %+v", found)
+	}
+	rec, err := s.Read(ctx, bob, "crm:c-1")
+	if err != nil || rec.Title != "Customer One" || rec.Text != "Open since May." {
+		t.Errorf("read: %+v %v", rec, err)
+	}
+	if _, err := s.Read(ctx, bob, "crm:c-2"); !errors.Is(err, connector.ErrNotFound) {
+		t.Errorf("bob reads anna's customer: %v", err)
+	}
+	values, err := s.Field(ctx, bob, "crm", "title", []string{"c-1", "c-2", "c-9"})
+	if err != nil || strings.Join(values, "|") != "Customer One||" {
+		t.Errorf("fields: %q %v", values, err)
+	}
+	if strings.Join(b.asked, " ") != "/bridge/search /bridge/search /bridge/read /bridge/read /bridge/field" {
+		t.Errorf("asked: %q", b.asked)
+	}
+	if strings.Join(b.persons, " ") != "anna bob bob bob bob" {
+		t.Errorf("persons: %q", b.persons)
+	}
+}
+
+// A service that answers more than the person may see is checked again: what it names for someone else stays out.
+func TestARemoteThatShowsTooMuchIsCheckedAgain(t *testing.T) {
+	s := setup(t, &bridge{token: "shared-token", lie: true}, connector.CredentialShared)
+	ctx := context.Background()
+	found, _ := s.Search(ctx, bob, "customer", nil, 20)
+	if len(found.Hits) != 1 {
+		t.Errorf("bob finds what the service names for anna: %+v", found)
+	}
+	if _, err := s.Read(ctx, bob, "crm:c-2"); !errors.Is(err, connector.ErrNotFound) {
+		t.Errorf("bob reads it: %v", err)
+	}
+	values, _ := s.Field(ctx, bob, "crm", "title", []string{"c-2"})
+	if values[0] != "" {
+		t.Errorf("bob gets its field: %q", values)
+	}
+}
+
+// Each person's own credential goes with their calls; what the service says on refusal never comes through, the
+// credential included.
+func TestARemoteCredentialPerPerson(t *testing.T) {
+	b := &bridge{token: "anna-token"}
+	s := setup(t, b, connector.CredentialPerson)
+	ctx := context.Background()
+	if _, err := s.Read(ctx, anna, "crm:c-2"); err != nil {
+		t.Fatalf("anna with her token: %v", err)
+	}
+	if _, err := s.Read(ctx, bob, "crm:c-1"); !errors.Is(err, connector.ErrNoCredential) {
+		t.Errorf("bob without one: %v", err)
+	}
+	wrong := setup(t, &bridge{token: "other"}, connector.CredentialPerson)
+	_, err := wrong.Read(ctx, anna, "crm:c-1")
+	if err == nil || !strings.Contains(err.Error(), "answered 401") || strings.Contains(err.Error(), "anna-token") {
+		t.Errorf("a refused token: %v", err)
+	}
+}
+
+// A redirect is not followed, a slow service ends at the timeout, and the address is checked.
+func TestARemoteFollowsNoRedirectAndEnds(t *testing.T) {
+	b := &bridge{token: "shared-token"}
+	server := httptest.NewServer(b)
+	t.Cleanup(server.Close)
+	for path, want := range map[string]string{"/elsewhere": "answered 302", "/slow": "did not answer within 1s"} {
+		src := connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": server.URL + path}, Everyone: true,
+			Credential: connector.CredentialShared, Timeout: time.Second}
+		if err := src.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		s := &connector.Service{Sources: sources{src}, Secrets: secrets{connector.SharedSecret("crm"): "shared-token"}}
+		start := time.Now()
+		if _, err := s.Read(context.Background(), anna, "crm:c-1"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", path, err)
+		}
+		if time.Since(start) > 2500*time.Millisecond {
+			t.Errorf("%s: waited %s", path, time.Since(start))
+		}
+	}
+	for _, bad := range []string{"ftp://example.com", "https://user:pw@example.com", "https://example.com/?q=1", "example.com", ""} {
+		src := connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": bad}, Everyone: true}
+		if err := src.Validate(); !errors.Is(err, connector.ErrSource) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+}
