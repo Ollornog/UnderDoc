@@ -98,6 +98,12 @@ sichtbar:
   (`readers:`, `written by others:`, `page:`, `<<<` und ähnliche), einen Backslash davor, auch nach Backslashes, die sie
   schon hat. `write`, `replace` und `create_page` nehmen die Grenzzeilen und genau einen Backslash einer solchen Zeile
   wieder heraus, so bleibt gelesener und wieder geschriebener Text, wie er war (B-8).
+- **Eine gelesene und wieder hochgeladene Datei** (T-40): Ein Hochladen über einen Einmal-Link, den der Agent anforderte
+  (`upload_link`), mit einem Inhalt, den der Agent in seinem Fenster las (die beim Lesen aktuelle Version einer Datei,
+  `read_file_page`, oder einen Anhang einer gelesenen Seite), dorthin, wo mehr lesen dürfen, markiert die Version oder den
+  Anhang, den es macht; abgelehnt wird nichts. Alte Versionen von vor dem
+  Öffnen einer Seite oder Datei für mehr Leser sehen diese nicht, und ein Agent holt nichts aus dem Papierkorb zurück,
+  wo jetzt mehr lesen als beim Löschen ([rights.md](../../docs/rights.md#known-limits)).
 - **set_front_matter** erfährt die Leser vor dem Schreiben und nennt sie wie ein Schreiben (B-7); Titel und Tags tragen
   auch Inhalt. Die Markierung selbst hängt an Blöcken.
 - **Nur MCP:** Lesevorgänge, Leserzeile und Markierung gelten für Agenten über MCP. Ein Agent mit Schlüssel über die
@@ -199,7 +205,9 @@ Version als `base`:
 - **Konflikt:** Eine Seite, die sich seit dem Lesen ihrer Version geändert hat, wird abgelehnt, „page changed since you
   read it“, mit beiden Versionen und dem Diff der Blöcke zwischen gelesener Version und jetzt, innerhalb der Grenze,
   damit der Agent seine Änderung in die Seite schreibt, wie sie ist, ohne sie neu zu lesen (T-37). Nur wer die Seite
-  ändern darf, bekommt ihn, denn alte Versionen halten fest, was herausgenommen wurde. Ein Schreiben ohne `base` wird
+  ändern darf, bekommt ihn, denn alte Versionen halten fest, was herausgenommen wurde, und ein Block, dessen Fassung
+  damals älter als der Horizont der Seite ist, fehlt darin, außer die Person hinter dem Agenten verwaltet die Seite
+  (T-40). Ein Schreiben ohne `base` wird
   ebenfalls abgelehnt. Einen Block innerhalb einer Seite
   zu verschieben macht keine Version und ist kein Konflikt.
 - **Probelauf:** Das ganze Schreiben läuft in einer Transaktion, die danach zurückgenommen wird; die Antwort ist

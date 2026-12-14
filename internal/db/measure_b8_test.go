@@ -104,7 +104,7 @@ type measureQuery struct {
 var measureQueries = []measureQuery{
 	{"note one read", noteReadSQL, func(account string, pages []string, _ Readers) []any { return []any{account, pages[1:2]} }},
 	{"compare", readsAgainstSQL, func(account string, _ []string, target Readers) []any {
-		return []any{account, nonNil(target.IDs), target.Links > 0, DefaultAgentReadHours, target.Everyone}
+		return []any{account, nonNil(target.IDs), target.Links > 0, DefaultAgentReadHours, target.Everyone, ""}
 	}},
 }
 

@@ -55,7 +55,7 @@ func TestTrashThroughTheAPI(t *testing.T) {
 	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
 	a := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"A","parent":"`+team.ID+`"}`, sameSite))
 	s.send(http.MethodPost, "/api/pages", `{"title":"Kid","parent":"`+a.ID+`"}`, sameSite)
-	s.send(http.MethodPost, "/api/pages", `{"title":"B","parent":"`+team.ID+`"}`, sameSite)
+	b := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"B","parent":"`+team.ID+`"}`, sameSite))
 	titles := func() string {
 		var out string
 		for _, k := range node(t, decode[apiState](t, s.get("/api/state")).Collections, team.ID).Kids {
@@ -107,15 +107,22 @@ func TestTrashThroughTheAPI(t *testing.T) {
 	if got := titles(); got != "B A " {
 		t.Errorf("A is back at the end: %q", got)
 	}
-	// Under a parent in the trash, the answer says what to do.
+	// Under a parent in the trash: what went with it waits, and the answer says what to do; what was deleted on its own
+	// before comes back to its owner, into her private notes (T-40).
 	s.send(http.MethodDelete, "/api/objects/"+a.ID, "", sameSite)
 	s.send(http.MethodDelete, "/api/objects/"+team.ID, "", sameSite)
-	rec = s.send(http.MethodPost, "/api/trash/"+a.ID+"/restore", "", sameSite)
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "restore that first") {
-		t.Errorf("restore under a deleted parent = %d %s", rec.Code, rec.Body)
-	}
 	if trash := decode[[]apiTrashed](t, s.get("/api/trash")); len(trash) != 2 || !trash[1].PlaceDeleted {
 		t.Errorf("the list says that its place is in the trash: %+v", trash)
+	}
+	rec = s.send(http.MethodPost, "/api/trash/"+b.ID+"/restore", "", sameSite)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "restore that first") {
+		t.Errorf("restore of what went with its parent = %d %s", rec.Code, rec.Body)
+	}
+	rec = s.send(http.MethodPost, "/api/trash/"+a.ID+"/restore", "", sameSite)
+	if narrow := decode[struct {
+		Parent string `json:"parent"`
+	}](t, rec); rec.Code != http.StatusOK || narrow.Parent == "" || narrow.Parent == team.ID {
+		t.Errorf("A, deleted before its place, back to its owner = %d %s", rec.Code, rec.Body)
 	}
 	if got := s.send(http.MethodDelete, "/api/trash/"+team.ID, `{"confirm":"Team"}`, crossSite).Code; got != http.StatusForbidden {
 		t.Errorf("a purge from another site = %d", got)

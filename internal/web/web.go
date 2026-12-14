@@ -330,6 +330,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	fil("GET /api/files/{id}/pdf", h.apiFilePDF)
 	doc("GET /api/pages/{id}/attachments/{attachment}/thumb", h.apiAttachmentThumb)
 	fil("POST /api/files/{id}/versions/{n}/restore", h.apiRestoreFileVersion)
+	fil("POST /api/files/{id}/versions/{n}/check", h.apiCheckFileVersion)
 	fil("POST /api/uploads", h.apiStartUpload)
 	fil("GET /api/uploads/{id}", h.apiUploadState)
 	fil("PATCH /api/uploads/{id}", h.apiUploadChunk)
@@ -338,6 +339,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	doc("GET /api/pages/{id}/attachments", h.apiAttachments)
 	doc("GET /api/pages/{id}/attachments/{attachment}", h.apiAttachmentContent)
 	doc("POST /api/pages/{id}/attachments/{attachment}/move", h.apiMoveAttachment)
+	doc("POST /api/pages/{id}/attachments/{attachment}/check", h.apiCheckAttachment)
 	// Samba (ADR-30): the app password in the profile, the share of a collection, the Samba users for administrators.
 	mux.HandleFunc("GET /api/samba", h.apiSamba)
 	mux.HandleFunc("POST /api/samba/password", h.apiNewAppPassword)

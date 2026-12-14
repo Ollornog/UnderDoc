@@ -190,9 +190,7 @@ func TestRestore(t *testing.T) {
 	if err := db.Delete(ctx, team.ID, anna.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Restore(ctx, early.ID, anna.ID); !errors.Is(err, ErrParentDeleted) {
-		t.Errorf("restored under a parent in the trash: %v", err)
-	}
+	// (Its owner would get it back into her private notes meanwhile: TestRestoringComesBackNarrow, T-40.)
 	if _, err := db.Restore(ctx, team.ID, anna.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -323,7 +321,9 @@ var errNoApproval = errors.New("no approval")
 
 type refuseAll struct{}
 
-func (refuseAll) Approve(context.Context, string, string) error { return errNoApproval }
+func (refuseAll) Approve(context.Context, string, string) (Spent, error) {
+	return Spent{}, errNoApproval
+}
 
 func TestEmptyingAndExpiringTheTrash(t *testing.T) {
 	db := open(t)

@@ -414,9 +414,9 @@ func TestEmptyingTheTrashIsBoundToItsCutoff(t *testing.T) {
 
 type recordingApprover struct{ asked []string }
 
-func (r *recordingApprover) Approve(_ context.Context, action, subject string) error {
+func (r *recordingApprover) Approve(_ context.Context, action, subject string) (Spent, error) {
 	r.asked = append(r.asked, action+" "+subject)
-	return nil
+	return Spent{}, nil
 }
 
 // Finding 11: the rules page is no private page and none in an archived space; naming it confirms one taken over from

@@ -315,6 +315,12 @@ func (db *DB) moveOnce(ctx context.Context, objectID, viewer, parent, after stri
 		if err := holdSpace(ctx, tx, objectID, parent); err != nil {
 			return err
 		}
+		// Another place may have more readers (T-40).
+		if parent != o.Parent {
+			if err := widen(ctx, tx, objectID); err != nil {
+				return err
+			}
+		}
 		moved, err = scan(tx.QueryRow(ctx, `UPDATE objects SET parent = nullif($2, ''), position = $3, changed = now() WHERE id = $1 RETURNING `+columns,
 			objectID, parent, position))
 		if err != nil {

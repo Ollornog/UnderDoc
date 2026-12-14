@@ -292,12 +292,35 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
 - **"Agents never publish"** covers moving, copying, moving blocks and templates. An agent that reads something and
   writes it anew elsewhere is not stopped, but such a write is marked ([T-38](../backlog/T-38-attack-round-an-agent-makes-something-readable-to.md));
   what a person told it in the chat no mark can see, which is why every write names its readers.
-- **Versions** keep what was taken out of a page. Whoever gets write on it later reads them, also what was removed before
-  the page was opened up (T-38, open for the maintainer).
-- **Restoring from the trash** brings an object back where it lay, with the readers that place has now, also when they
-  grew while it lay in the trash (T-38, open for the maintainer).
-- **Files** an agent downloads and uploads again as a new file are a new file: nothing tells it apart from one written
-  anew (T-38, open for the maintainer).
+- **Versions and the horizon** (T-40): every change that may widen who reads an object (an entry that allows reading,
+  the inheritance restored, a move to another place, a link that shows it) moves its horizon. Versions of a page or a
+  file older than the latest horizon on it or above it are for its owner and whoever manages it; the current text and
+  the current version of a file are every reader's. The person who widens is asked whether the old versions go along
+  (*Give the old versions along to whoever reads it newly* in the rights dialog, `"history": true` on
+  `PUT /api/objects/<id>/grants`, `/inherit`, `POST /api/objects/<id>/move` and `/links`); the default is no. Only who
+  sees the whole history gives it along (its owner, whoever manages it, or anyone where nothing ever widened it); from
+  anyone else the wish is ignored and the horizon moves to the moment of widening (review by the team server). The horizon
+  that held for an object **travels with it**: a widening keeps on the object at least the latest horizon on it or above
+  it, so a move, with the history or without, never brings versions back that a place above held back. The text before
+  an open change of an agent is a version too: older than the horizon, its diff says so instead of showing it, and only
+  the owner or a manager takes the change back. Not a horizon: a person joining a group or a new account (the group was
+  given the rights, its history with it), a transfer of the ownership (the new owner manages it anyway). **Managers** are
+  not held by the horizon: whoever is given Manage later sees the whole history, as a new owner does (a known limit, as
+  with the transfer of the ownership).
+- **Restoring from the trash** brings an object back only where it lay (T-40). What was deleted on its own before its
+  place went into the trash comes back to its owner narrow, into their private notes, with its entries and links ended,
+  if all of it is theirs; what went with its place, something in the view Files, or something with another's below it
+  waits for the place. A person restores into a place whose readers grew since; an **agent** does not: where its place,
+  or one above it, widened after the deletion, the restore is refused (`403`).
+- **Files** an agent downloads and uploads again (T-40): nothing is refused, since a changed byte or another format would
+  get around it and a refusal would tell that the content exists. An upload by an agent (a key, OAuth, an app password,
+  or a one-time upload link it asked for) that holds the content of a file the agent read within its window, to where
+  more may read it than read that file, marks the version or the attachment *after reading what fewer may read*
+  (*Checked* takes it off, in the versions of the file and in the attachments of the page), where the space marks
+  agents' writes. What the agent read counts and nothing else: the version of a file that was the current one when it
+  read the file, and the attachments of a page it read (review by the team server); never an older version it did not
+  read (that would tell whether a hidden version holds a content), never another file of the tenant; a changed byte is a
+  new file, as before.
 - **The mark of agents' writes** (T-38) follows agents through MCP only, not a key through the REST API, WebDAV or Samba,
   and it fails open: when the readers or the reads cannot be told, the write goes without it (B-7,
   [mcp.md](mcp.md#who-reads-what-an-agent-writes)).

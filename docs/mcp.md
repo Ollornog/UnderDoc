@@ -97,6 +97,12 @@ the chat (T-38). So the agent learns who reads before it writes, and what it doe
   exactly one backslash of such a line back out, so text read and written again stays as it was (B-8).
 - **set_front_matter** learns the readers before it writes and names them like a write (B-7); title and tags carry content
   too. The mark itself is on blocks.
+- **A file read and uploaded again** (T-40): an upload through a one-time link the agent asked for (`upload_link`) that
+  holds the content the agent read within its window (the version of a file current when it read it, `read_file_page`,
+  or an attachment of a page it read), to where more may read it, marks the version or attachment it makes; nothing is
+  refused. Old versions from before a page or file was opened up to more
+  readers are not shown to them, and an agent restores nothing from the trash where more read now than at the deletion
+  ([rights.md](rights.md#known-limits)).
 - **Only MCP:** the reads, the line of readers and the mark cover agents through MCP. An agent with a key through the REST
   API, WebDAV or Samba is not followed (B-7); its writes still carry the hint of changes by agents where they are agents'.
   The mark is a hint, not a guard: when UnderDoc cannot tell the readers or the reads, it writes without it (on purpose).
@@ -195,7 +201,8 @@ the page, the newest change of its blocks. A write sends it back in the same for
 - **Conflict:** a page changed since its version was read is refused, "page changed since you read it", with both
   versions and the diff of the blocks between the version read and now, inside the border, so the agent writes its change
   into the page as it is without reading it again (T-37). Only whoever may change the page gets it, as old versions hold
-  what was taken out. A write without `base` is refused too. Moving a block inside a page makes no version and is no conflict.
+  what was taken out, and a block whose version then is older than the horizon of the page is left out of it unless
+  the person behind the agent manages the page (T-40). A write without `base` is refused too. Moving a block inside a page makes no version and is no conflict.
 - **Dry run:** the whole write runs in a transaction that is then undone; the answer is the same, with nothing saved. The
   check finds the blocks the write would make, so a link to one of them is no `LINK` (B-5).
 - **Unchanged is unchanged:** line ends become LF and blank lines at the start and end of a block go, so a page read and

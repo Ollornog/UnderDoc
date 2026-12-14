@@ -5,6 +5,7 @@ package db
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -119,6 +120,27 @@ func (db *DB) LastCheck(ctx context.Context, pageID, viewer string) (*Checked, e
 type Diff struct {
 	AIChange
 	Before, Now string
+	// Older tells that the text before is older than the horizon of the page (T-40, review by the team server): the
+	// viewer does not see it, as they do not see that version, and Before is empty.
+	Older bool
+}
+
+// ErrOlderThanHorizon is taking back a change whose text before is older than the horizon of the page: it would bring
+// back what the person does not see. Its owner or whoever manages it takes it back.
+var ErrOlderThanHorizon = fmt.Errorf("%w: what stood before is older than the horizon of the page; its owner or whoever manages it takes this back", ErrNotAllowed)
+
+// olderThanHorizon tells whether the version base of a page is older than the horizon the viewer sees it from (T-40).
+func (db *DB) olderThanHorizon(ctx context.Context, q execer, pageID, viewer string, base int64) (bool, error) {
+	if base == 0 {
+		return false, nil
+	}
+	horizon, err := db.Horizon(ctx, pageID, viewer)
+	if err != nil || horizon.IsZero() {
+		return false, err
+	}
+	var older bool
+	err = q.QueryRow(ctx, "SELECT coalesce((SELECT at < $2 FROM block_versions WHERE version = $1), false)", base, horizon).Scan(&older)
+	return older, err
 }
 
 // ChangeOf returns the open change of agents of one block with its text before and now. It shows what was taken out, so
@@ -142,6 +164,13 @@ func (db *DB) ChangeOf(ctx context.Context, pageID, blockID, viewer string) (Dif
 		d := Diff{AIChange: c}
 		err := db.pool.QueryRow(ctx, `SELECT coalesce((SELECT body FROM block_versions WHERE version = $3 AND page = $1 AND block = $2), ''),
 			coalesce((SELECT body FROM blocks WHERE page = $1 AND id = $2), '')`, pageID, blockID, c.Base).Scan(&d.Before, &d.Now)
+		if err != nil {
+			return Diff{}, err
+		}
+		// The text before is a version: older than the horizon, it is for the owner and the managers only (T-40).
+		if d.Older, err = db.olderThanHorizon(ctx, db.pool, pageID, viewer, c.Base); d.Older {
+			d.Before = ""
+		}
 		return d, err
 	}
 	return Diff{}, ErrNotFound
@@ -227,6 +256,13 @@ func (db *DB) CheckChange(ctx context.Context, pageID, blockID, viewer string, h
 // goes, and a block an agent deleted comes back where it stood. It is the viewer's own change, so the hint goes.
 func (db *DB) TakeBack(ctx context.Context, pageID, blockID, viewer string, head int64, ways map[string]Way) error {
 	return db.review(ctx, pageID, blockID, viewer, head, func(tx pgx.Tx, c AIChange, base *string) error {
+		// Taking back brings the text before back for every reader: not one the person does not see (T-40).
+		if older, err := db.olderThanHorizon(ctx, tx, pageID, viewer, c.Base); err != nil || older {
+			if err == nil {
+				err = ErrOlderThanHorizon
+			}
+			return err
+		}
 		switch {
 		case c.Moved != "":
 			return ErrMovedAway

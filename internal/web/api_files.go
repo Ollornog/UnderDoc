@@ -73,6 +73,8 @@ type apiFileVersion struct {
 	Name   string `json:"name"`
 	Author string `json:"who"`
 	At     string `json:"at"`
+	// Wider marks a version an agent uploaded with the content of a file it read, to where more may read it (T-40).
+	Wider bool `json:"wider,omitempty"`
 }
 
 type apiFile struct {
@@ -318,7 +320,7 @@ func (h *handler) apiFile(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, v := range versions {
-		out.History = append(out.History, apiFileVersion{Number: v.Number, Size: v.Size, Type: v.ContentType, Name: v.Name, Author: v.AuthorName, At: stamp(v.At)})
+		out.History = append(out.History, apiFileVersion{Number: v.Number, Size: v.Size, Type: v.ContentType, Name: v.Name, Author: v.AuthorName, At: stamp(v.At), Wider: v.Wider})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -399,6 +401,43 @@ func (h *handler) apiRestoreFileVersion(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]int{"version": made})
+}
+
+// apiCheckFileVersion takes the mark of an agent's upload off a version of a file (T-40): a person who may edit it, in
+// the browser.
+func (h *handler) apiCheckFileVersion(w http.ResponseWriter, r *http.Request) {
+	if !h.filesReady(w) {
+		return
+	}
+	user, ok := h.change(w, r, 0, nil)
+	if !ok {
+		return
+	}
+	n, err := strconv.Atoi(r.PathValue("n"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not a version"})
+		return
+	}
+	if h.filesFailed(w, h.options.DB.CheckFileVersion(r.Context(), r.PathValue("id"), user.ID, n), "check version") {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// apiCheckAttachment takes the mark of an agent's upload off an attachment (review of T-40): a person who may edit its
+// page, in the browser.
+func (h *handler) apiCheckAttachment(w http.ResponseWriter, r *http.Request) {
+	if !h.filesReady(w) {
+		return
+	}
+	user, ok := h.change(w, r, 0, nil)
+	if !ok {
+		return
+	}
+	if h.filesFailed(w, h.options.DB.CheckAttachment(r.Context(), r.PathValue("id"), r.PathValue("attachment"), user.ID), "check attachment") {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // --- Uploads in chunks
@@ -613,6 +652,9 @@ func (h *handler) completeUpload(r *http.Request, u db.Upload, user account.User
 	if err := h.options.Store.RemoveUpload(tenant, u.ID); err != nil {
 		h.log.Error("upload not removed", slog.String("error", err.Error()))
 	}
+	if done.Unmarked != nil {
+		h.log.Warn("an upload of an agent was not compared with what it read", slog.String("error", done.Unmarked.Error()))
+	}
 	h.queueText(r.Context(), user, done, sha, contentType)
 	changed := done.Page
 	if changed == "" {
@@ -669,6 +711,9 @@ type apiAttachment struct {
 	Type string `json:"type"`
 	URL  string `json:"url"`
 	At   string `json:"at"`
+	// Wider marks an attachment an agent uploaded with the content of something it read, to where more may read it
+	// (T-40), until a person checks it.
+	Wider bool `json:"wider,omitempty"`
 }
 
 func (h *handler) apiAttachments(w http.ResponseWriter, r *http.Request) {
@@ -682,7 +727,7 @@ func (h *handler) apiAttachments(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]apiAttachment, 0, len(list))
 	for _, a := range list {
-		out = append(out, apiAttachment{ID: a.ID, Name: a.Name, Size: a.Size, Type: a.ContentType, URL: db.AttachmentPath(a.Page, a.ID), At: stamp(a.At)})
+		out = append(out, apiAttachment{ID: a.ID, Name: a.Name, Size: a.Size, Type: a.ContentType, URL: db.AttachmentPath(a.Page, a.ID), At: stamp(a.At), Wider: a.Wider})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

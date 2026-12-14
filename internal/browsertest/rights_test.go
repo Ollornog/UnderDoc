@@ -196,10 +196,24 @@ func TestTheRightsDialog(t *testing.T) {
 		[...document.querySelectorAll('#udrights [data-inherited] li')].map(n => n.querySelector('svg')?.dataset.iconLu + ' ' + n.innerText.replace(/\s+/g, ' ').trim() + ' ' + [...n.querySelectorAll('.badge-split > span')].map(x => x.textContent).join('|')).join(', ')`); got != "Owner | Takes the roles from above | Agents / user Anna Berg from above manage from above|manage, globe Everyone from above read from above|read" {
 		t.Errorf("the parts of the rights dialog: %q", got)
 	}
+	// Whether the old versions go along with a change that adds readers is asked, with no as the answer given (T-40); the
+	// answer goes with the request.
+	if got := b.eval(`(() => { const c = document.querySelector('#udrights input[data-history]'); return c ? String(c.checked) : 'none'; })()`); got != "false" {
+		t.Errorf("the question about the old versions: %s", got)
+	}
+	b.eval(`(() => { window.sentBodies = []; const f = window.fetch; window.fetch = (u, o) => { if (o && o.body) window.sentBodies.push(String(o.body)); return f(u, o); }; })()`)
+	b.clickOn(`#udrights input[data-history]`, 1)
 	b.submit(`#udrights [data-rform="grant"]`, map[string]string{"who": "person:1002", "role": "comment"})
 	if !b.waitFor(`!!document.querySelector('#udrights [data-grant="person:1002"]')`) {
 		t.Fatalf("bob is granted: %s", b.eval(`document.getElementById('udrights').innerText`))
 	}
+	if got := b.eval(`window.sentBodies.filter(x => x.includes('"who":"1002"')).map(x => JSON.parse(x).history).join(',')`); got != "true" {
+		t.Errorf("the grant went with the history: %q", got)
+	}
+	if got := b.eval(`String(document.querySelector('#udrights input[data-history]')?.checked)`); got != "true" {
+		t.Errorf("the answer about the old versions is kept while the dialog is open: %s", got)
+	}
+	b.clickOn(`#udrights input[data-history]`, 1)
 	if got := b.eval(`(() => { const r = document.querySelector('#udrights [data-grant="person:1002"]'); return r.querySelector('td svg')?.dataset.iconLu + ' ' + r.querySelector('[data-ract="ungrant"]')?.getAttribute('aria-label'); })()`); got != "user Take back: Bob Kern" {
 		t.Errorf("a grant has the icon of its kind and a named take-back: %q", got)
 	}

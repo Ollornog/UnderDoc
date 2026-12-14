@@ -456,6 +456,8 @@ type apiChange struct {
 	Added   bool   `json:"added,omitempty"`
 	Deleted bool   `json:"deleted,omitempty"`
 	Moved   string `json:"moved,omitempty"`
+	// Older tells that the text before is older than the horizon of the page: not shown to the viewer (T-40).
+	Older bool `json:"older,omitempty"`
 }
 
 // apiChange answers the open change of agents of a block with its text before and now, for the diff of a check.
@@ -470,7 +472,7 @@ func (h *handler) apiChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, apiChange{Block: d.Block, Version: d.Head, By: d.By, At: stamp(d.At), Before: d.Before, Now: d.Now,
-		Added: d.Base == 0, Deleted: d.Deleted, Moved: d.Moved})
+		Added: d.Base == 0, Deleted: d.Deleted, Moved: d.Moved, Older: d.Older})
 }
 
 // apiCheckChange marks the open change of agents of a block as checked, the one the person saw ({"version": n}).
@@ -982,14 +984,15 @@ func (h *handler) apiPurge(w http.ResponseWriter, r *http.Request) {
 // apiMove puts an object into a parent, after the entry it names or first.
 func (h *handler) apiMove(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Parent string `json:"parent"`
-		After  string `json:"after"`
+		Parent  string `json:"parent"`
+		After   string `json:"after"`
+		History bool   `json:"history"`
 	}
 	user, ok := h.change(w, r, 8<<10, &in)
 	if !ok {
 		return
 	}
-	moved, err := h.options.DB.Move(r.Context(), r.PathValue("id"), user.ID, in.Parent, in.After)
+	moved, err := h.options.DB.Move(withHistory(r, in.History), r.PathValue("id"), user.ID, in.Parent, in.After)
 	if h.failed(w, err, "move") {
 		return
 	}

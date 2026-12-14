@@ -246,7 +246,7 @@ func TestApprovalAfterTheCheck(t *testing.T) {
 
 type countingApprover struct{ asked []string }
 
-func (c *countingApprover) Approve(_ context.Context, action, _ string) error {
+func (c *countingApprover) Approve(_ context.Context, action, _ string) (Spent, error) {
 	c.asked = append(c.asked, action)
-	return nil
+	return Spent{}, nil
 }

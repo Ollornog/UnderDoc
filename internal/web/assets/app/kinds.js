@@ -67,6 +67,7 @@ window.UDKinds = (() => {
     before: 'Before',
     now: 'Now',
     nothingBefore: 'The block is new.',
+    olderBefore: 'What stood before is older than the horizon of the page: only its owner and whoever manages it see it, and take this change back.',
     nothingNow: 'The block is gone.',
     check: 'Checked',
     takeBack: 'Take back',
@@ -157,7 +158,7 @@ window.UDKinds = (() => {
         : kind === 'came'
           ? `<ins data-diff="came">+ ${esc(text)}</ins>`
           : `<span data-diff="same">  ${esc(text)}</span>`;
-    const note = !c.before ? `<p class="text-xs">${esc(T.nothingBefore)}</p>` : !c.now ? `<p class="text-xs">${esc(c.moved ? T.aiMoved(c.moved) : T.nothingNow)}</p>` : '';
+    const note = c.older ? `<p class="text-xs" data-diff-older>${esc(T.olderBefore)}</p>` : !c.before ? `<p class="text-xs">${esc(T.nothingBefore)}</p>` : !c.now ? `<p class="text-xs">${esc(c.moved ? T.aiMoved(c.moved) : T.nothingNow)}</p>` : '';
     return `${note}<pre class="code-block" data-diff-view><code>${lines.map(line).join('\n')}</code></pre>`;
   }
 

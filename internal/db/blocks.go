@@ -346,7 +346,8 @@ func neighbours(ctx context.Context, tx pgx.Tx, pageID, blockID string) ([2]stri
 }
 
 // Versions returns the latest changes of a page, newest first. They hold what was taken out, so only whoever may edit
-// the page reads them (ADR-29).
+// the page reads them (ADR-29), and those from before it was opened up to more readers only its owner and its managers
+// (T-40).
 func (db *DB) Versions(ctx context.Context, pageID, viewer string, limit int) ([]Version, error) {
 	p, err := db.page(ctx, pageID, viewer)
 	if err != nil {
@@ -355,10 +356,14 @@ func (db *DB) Versions(ctx context.Context, pageID, viewer string, limit int) ([
 	if err := db.mayDo(ctx, p, viewer, ActWrite); err != nil {
 		return nil, err
 	}
+	horizon, err := db.Horizon(ctx, pageID, viewer)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := db.pool.Query(ctx, `
 		SELECT v.version, v.block, coalesce(v.body, ''), v.body IS NULL, coalesce(a.name, v.author), v.at, v.origin, v.agent
 		FROM block_versions v LEFT JOIN accounts a ON a.id = v.author
-		WHERE v.page = $1 ORDER BY v.version DESC LIMIT $2`, pageID, limit)
+		WHERE v.page = $1 AND v.at >= $3 ORDER BY v.version DESC LIMIT $2`, pageID, limit, horizon)
 	if err != nil {
 		return nil, err
 	}

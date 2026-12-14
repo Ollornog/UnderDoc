@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/gateapi"
 	"github.com/Ollornog/UnderDoc/internal/tenant"
@@ -139,8 +141,8 @@ func TestARefusedPurgeUsesNoConfirmation(t *testing.T) {
 		t.Errorf("the way back after the restore = %d %s", got.Code, got.Body.String())
 	}
 	ctx := tenant.With(context.Background(), tenant.Main)
-	if first, err := s.db.RememberJTI(ctx, a.id, time.Now().Add(time.Minute).Unix()); err != nil || !first {
-		t.Errorf("a refused purge used the confirmation: %v %v", first, err)
+	if used, err := s.db.JTISpent(ctx, a.id); err != nil || used {
+		t.Errorf("a refused purge used the confirmation: %v %v", used, err)
 	}
 	// Rejected: nothing goes.
 	other := s.trashed(space.ID, "Draft")
@@ -208,7 +210,7 @@ func TestTheApproverChecksTheConfirmation(t *testing.T) {
 	fields := map[string]any{"object": "7k2m9q4x1c", "title": "Plan"}
 	with := func(c confirmation) context.Context { return context.WithValue(ctx, confirmationKey{}, c) }
 	token := s.gate.Sign("1007", "underdoc.object.purge", fields, "nonce", "apv_direct0001")
-	if err := approver.Approve(ctx, db.ApprovePurge, "7k2m9q4x1c"); !errors.Is(err, db.ErrApproval) {
+	if _, err := approver.Approve(ctx, db.ApprovePurge, "7k2m9q4x1c"); !errors.Is(err, db.ErrApproval) {
 		t.Errorf("no confirmation: %v", err)
 	}
 	for name, c := range map[string]confirmation{
@@ -218,15 +220,31 @@ func TestTheApproverChecksTheConfirmation(t *testing.T) {
 		"another action":  {token: token, nonce: "nonce", subject: "1007", action: db.ApproveEmptyTrash, object: "7k2m9q4x1c", fields: fields},
 		"other fields":    {token: token, nonce: "nonce", subject: "1007", action: db.ApprovePurge, object: "7k2m9q4x1c", fields: map[string]any{"object": "7k2m9q4x1c", "title": "Other"}},
 	} {
-		if err := approver.Approve(with(c), c.action, "7k2m9q4x1c"); err == nil {
+		if _, err := approver.Approve(with(c), c.action, "7k2m9q4x1c"); err == nil {
 			t.Errorf("%s holds", name)
 		}
 	}
 	right := confirmation{token: token, nonce: "nonce", subject: "1007", action: db.ApprovePurge, object: "7k2m9q4x1c", fields: fields}
-	if err := approver.Approve(with(right), db.ApprovePurge, "7k2m9q4x1c"); err != nil {
-		t.Fatalf("the right confirmation: %v", err)
+	spent, err := approver.Approve(with(right), db.ApprovePurge, "7k2m9q4x1c")
+	if err != nil || spent.JTI != "apv_direct0001" || spent.Until <= time.Now().Unix() {
+		t.Fatalf("the right confirmation: %+v %v", spent, err)
 	}
-	if err := approver.Approve(with(right), db.ApprovePurge, "7k2m9q4x1c"); !errors.Is(err, errApprovalRefused) {
+	// Checking uses nothing up (T-40): it holds again until an action spends it.
+	if again, err := approver.Approve(with(right), db.ApprovePurge, "7k2m9q4x1c"); err != nil || again != spent {
+		t.Errorf("checked twice before it was spent: %+v %v", again, err)
+	}
+	conn, err := pgx.Connect(ctx, s.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	if _, err := conn.Exec(ctx, "SELECT set_config('underdoc.tenant', 'main', false)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, "INSERT INTO approval_jti (jti, until) VALUES ($1, to_timestamp($2))", spent.JTI, spent.Until); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := approver.Approve(with(right), db.ApprovePurge, "7k2m9q4x1c"); !errors.Is(err, errApprovalRefused) {
 		t.Errorf("used twice: %v", err)
 	}
 	// Signed for emptying, bound to its cutoff.
@@ -234,10 +252,10 @@ func TestTheApproverChecksTheConfirmation(t *testing.T) {
 	empty := map[string]any{"items": int64(2), "cutoff": cutoff * 1e6}
 	token = s.gate.Sign("1007", "underdoc.trash.empty", empty, "n2", "apv_direct0002")
 	c := confirmation{token: token, nonce: "n2", subject: "1007", action: db.ApproveEmptyTrash, object: strconv.FormatInt(cutoff, 10), fields: empty}
-	if err := approver.Approve(with(c), db.ApproveEmptyTrash, strconv.FormatInt(cutoff+1, 10)); err == nil {
+	if _, err := approver.Approve(with(c), db.ApproveEmptyTrash, strconv.FormatInt(cutoff+1, 10)); err == nil {
 		t.Error("another cutoff holds")
 	}
-	if err := approver.Approve(with(c), db.ApproveEmptyTrash, strconv.FormatInt(cutoff, 10)); err != nil {
+	if _, err := approver.Approve(with(c), db.ApproveEmptyTrash, strconv.FormatInt(cutoff, 10)); err != nil {
 		t.Errorf("emptying: %v", err)
 	}
 }

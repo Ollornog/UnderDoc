@@ -1173,8 +1173,9 @@ document.addEventListener('click',e=>{
     case 'aid':S.aid=!S.aid;break;
     case 'aiask':S.chat.push({q:a.id,a:aiAnswer()});break;
     case 'focus':S.focus=+a.id;break;
-    case 'fdir':case 'fopen':case 'fnewdir':case 'fup':case 'frestore':case 'ftrash':if(!filesAct(act,a))return;break;
+    case 'fdir':case 'fopen':case 'fnewdir':case 'fup':case 'frestore':case 'fcheck':case 'ftrash':if(!filesAct(act,a))return;break;
     case 'fatt':moveAttachment(a.id,a.att);break;
+    case 'acheck':fsend('/api/pages/'+encodeURIComponent(D[a.id].sid)+'/attachments/'+encodeURIComponent(a.att)+'/check','POST').then(()=>{toast('Checked.');loadAttachments(a.id);}).catch(e=>toast(e.message));break;
     case 'sambanew':case 'sambadel':case 'sambadomain':sambaAct(act);return;
     case 'tog':S.tog[a.id]=!kidsOpen(a.id);break;
     case 'open':{const d=D[a.id],fold=d.t==='folder'||d.t==='dir'||d.kids.length>0;
@@ -2314,7 +2315,7 @@ D['trash:']=fill({t:'trash',n:'Trash',w:'wide',tool:true,path:'not a file, what 
     return `<p class="text-muted-foreground text-sm">What you deleted, and what was yours. Restore puts it back where it lay, at the end. What lay in something that is in the trash too comes back after that. After 30 days it goes for good by itself.</p>
       <p class="flex flex-wrap items-center gap-2">${S.trashAsk==='all'?`<input class="input" data-keep="trconfirm-all" data-trconfirm="all" aria-label="Type Trash to empty it" placeholder="Type Trash to empty it">`:''}<button type="button" class="btn" data-variant="outline" data-size="xs" data-act="trempty" aria-pressed="${S.trashAsk==='all'}">${icon('trash')}${S.trashAsk==='all'?'Empty it for good':'Empty the trash'}</button></p>
       <div class="table-container"><table class="table"><tr><th>Name</th><th>Where it lay</th><th>Deleted</th><th>By</th><th></th></tr>${L.map(x=>`<tr data-trash="${x.id}"><td>${x.n}</td><td>${x.place||'Workspace'}${x.placeGone?' (in the trash)':''}</td><td>${x.at}</td><td>${x.who}</td>
-        <td><button type="button" class="btn" data-variant="outline" data-size="xs" data-act="trrestore" data-id="${x.id}"${x.placeGone?' title="First restore what it lay in"':''}>${icon('back')}Restore</button> ${x.purge?`<button type="button" class="btn" data-variant="outline" data-size="xs" data-act="trpurge" data-id="${x.id}" aria-pressed="${S.trashAsk===x.id}">${icon('trash')}${S.trashAsk===x.id?'Delete it for good':'Delete for good'}</button>`:''}</td></tr>${x.purge&&S.trashAsk===x.id?`<tr data-trask="${x.id}"><td colspan="5"><input class="input" data-keep="trconfirm-${x.id}" data-trconfirm="${x.id}" aria-label="Type its name to delete it for good" placeholder="Type “${x.n}” to delete it for good"></td></tr>`:''}`).join('')}</table></div>`;}});
+        <td><button type="button" class="btn" data-variant="outline" data-size="xs" data-act="trrestore" data-id="${x.id}"${x.placeGone?' title="What it lay in is in the trash: what is all yours comes back into your private notes, anything else after its place"':''}>${icon('back')}Restore</button> ${x.purge?`<button type="button" class="btn" data-variant="outline" data-size="xs" data-act="trpurge" data-id="${x.id}" aria-pressed="${S.trashAsk===x.id}">${icon('trash')}${S.trashAsk===x.id?'Delete it for good':'Delete for good'}</button>`:''}</td></tr>${x.purge&&S.trashAsk===x.id?`<tr data-trask="${x.id}"><td colspan="5"><input class="input" data-keep="trconfirm-${x.id}" data-trconfirm="${x.id}" aria-label="Type its name to delete it for good" placeholder="Type “${x.n}” to delete it for good"></td></tr>`:''}`).join('')}</table></div>`;}});
 /* The list of problems is a page of the window as well: what does not resolve in the pages one sees, and what the folder
    source ran into (M-3). A broken reference is a visible error, never a silent gap. */
 TYPE.problems=['info','Problems'];
@@ -2351,7 +2352,7 @@ async function restoreTrash(sid){
     if(a.parent&&!(D[p]&&!D[p].gone)){toast('Restored. Reload to see it where it lay.');loadTrash();return;}
     if(p){D[p].kids.push(id);S.tog[p]=true;}else C.splice(C.filter(c=>D[c.id]&&D[c.id].real).length,0,asTop({id,i:D[id].i}));
     rebuildPlaces();const top=COLL[id]?COLL[id].id:id;if(C.some(c=>c.id===top))S.open[top]=true;S.just=id;
-    toast(plain(D[id].n)+' is back.');loadTrash();}
+    toast(plain(D[id].n)+(x&&x.placeGone?' is back, in your private notes: its place is in the trash.':' is back.'));loadTrash();}
   catch(e){toast(e.message==='403'?'Others may not add there.':'It could not be restored.');}
 }
 /* Deleting for good asks for the name typed in, which the server checks (B-3): the trash's own name to empty it. A
@@ -2485,7 +2486,9 @@ async function showFile(sid){
     :f.preview==='image'?fig(`<a href="${url}" target="_blank" rel="noopener"><img class="max-w-full" src="${f.thumb}" alt="${esc(f.n)}"></a>`)
     :pdf||(f.preview==='video'?fig(`<video class="max-w-full" src="${url}" controls preload="metadata"></video>`):`<div class="alert"><section>No preview of ${esc(f.type)}. Download it to open it.</section></div>`);
   if(f.sheets&&window.UDSheets)UDSheets.forget(sid);
-  const vrows=f.history.map((v,k)=>[`${v.n}`,when(v.at),esc(v.who),fsize(v.size),`<a class="btn" data-variant="link" data-size="sm" href="${url}?v=${v.n}&amp;download=1">Download</a>`+(k&&f.canEdit?`<button type="button" class="btn" data-variant="link" data-size="sm" data-act="frestore" data-id="${sid}" data-n="${v.n}">Restore</button>`:'')]);
+  // A version an agent uploaded with the content of a file it read, to where more may read it, is marked until a person
+  // checks it (T-40, as the changes of agents after reading what fewer may read, T-38).
+  const vrows=f.history.map((v,k)=>[`${v.n}`,when(v.at),esc(v.who)+(v.wider?` <span class="badge" data-variant="outline" data-file-wider>after reading what fewer may read</span>`:''),fsize(v.size),`<a class="btn" data-variant="link" data-size="sm" href="${url}?v=${v.n}&amp;download=1">Download</a>`+(k&&f.canEdit?`<button type="button" class="btn" data-variant="link" data-size="sm" data-act="frestore" data-id="${sid}" data-n="${v.n}">Restore</button>`:'')+(v.wider&&f.canEdit?`<button type="button" class="btn" data-variant="link" data-size="sm" data-act="fcheck" data-id="${sid}" data-n="${v.n}">Checked</button>`:'')]);
   Object.assign(D[key],{usedIn:(f.usedIn||[]).map(esc),n:esc(f.n),path:esc(f.place)+' › '+esc(f.n),place:esc(f.place),by:esc(f.by||f.owner),ch:when(f.ch),created:when(f.created,false),vis:'As its folder',share:f.share||null,tags:(f.tags||[]).map(esc),stat:`${fsize(f.size)} · ${f.versions} version${f.versions===1?"":"s"}`,fparent:f.parent,
     html:`${preview}${f.share&&(f.share.open_by||[]).length?note(`Open over Samba by ${esc(f.share.open_by.join(', '))}: the web changes nothing of it until it is closed.`,' data-open-note'):''}<div class="flex flex-wrap gap-1.5" data-file-actions><a class="btn" data-variant="outline" data-size="xs" href="${dl}">${icon('down')}Download</a>${f.canEdit?`${pbtn(`data-act="fup" data-file="${sid}"`,'Upload a new version','plus')}${pbtn(`data-act="ftrash" data-id="${sid}"`,'Move to the trash','trash')}<input type="file" hidden data-fpick-file="${sid}" aria-label="New version">`:''}</div>
       <h2>Versions</h2>${f.canEdit?tableHtml(['Version','When','Who','Size',''],vrows):'<p class="text-muted-foreground text-sm">Versions are for whoever may edit this file.</p>'}
@@ -2526,7 +2529,7 @@ async function loadAttachments(key){
 }
 function attachmentsHtml(d){
   if(!d.atts||!d.atts.length)return '';const key=Object.keys(D).find(k=>D[k]===d);
-  return `<h3>Attachments</h3>${factList(d.atts.map(a=>[fsize(a.size),`<a href="${a.url}" target="_blank" rel="noopener">${esc(a.name)}</a>${d.canEdit?` <button type="button" class="btn" data-variant="link" data-size="sm" data-act="fatt" data-id="${key}" data-att="${a.id}" data-keep="fatt:${key}:${a.id}">Move to the files</button>`:''}`]))}`;
+  return `<h3>Attachments</h3>${factList(d.atts.map(a=>[fsize(a.size),`<a href="${a.url}" target="_blank" rel="noopener">${esc(a.name)}</a>${a.wider?` <span class="badge" data-variant="outline" data-att-wider>after reading what fewer may read</span>`:''}${d.canEdit?` <button type="button" class="btn" data-variant="link" data-size="sm" data-act="fatt" data-id="${key}" data-att="${a.id}" data-keep="fatt:${key}:${a.id}">Move to the files</button>`:''}${a.wider&&d.canEdit?` <button type="button" class="btn" data-variant="link" data-size="sm" data-act="acheck" data-id="${key}" data-att="${a.id}">Checked</button>`:''}`]))}`;
 }
 async function moveAttachment(key,att){
   const sid=D[key].sid,top=COLL[key]&&D[COLL[key].id].sid;
@@ -2597,6 +2600,7 @@ function filesAct(act,a){
     case 'fnewdir':FS.form=FS.form===a.id?null:a.id;break;
     case 'fup':{const pick=a.file?document.querySelector(`[data-fpick-file="${a.file}"]`):document.querySelector(`[data-fpick="${a.id}"]`);if(pick)pick.click();return false;}
     case 'frestore':fsend('/api/files/'+encodeURIComponent(a.id)+'/versions/'+encodeURIComponent(a.n)+'/restore','POST').then(()=>{toast('Restored as a new version.');openFile(a.id);}).catch(e=>toast(e.message));break;
+    case 'fcheck':fsend('/api/files/'+encodeURIComponent(a.id)+'/versions/'+encodeURIComponent(a.n)+'/check','POST').then(()=>{toast('Checked.');openFile(a.id);}).catch(e=>toast(e.message));break;
     case 'ftrash':{const key=SID[a.id],parent=D[key]&&D[key].fparent;fsend('/api/objects/'+encodeURIComponent(a.id),'DELETE').then(()=>{toast('Moved to the trash.');const w=S.wins[S.focus];if(w.tabs[0].d===key)fallback(w);if(parent)loadDir(parent);loadRoots();}).catch(e=>toast(e.message));break;}
   }
   return true;

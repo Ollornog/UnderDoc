@@ -135,9 +135,18 @@ func (db *DB) CreateLink(ctx context.Context, objectID string, actor Actor, in N
 		frozen, frozenAt = &in.Frozen, &now
 	}
 	linkID := id.New()
-	_, err = db.pool.Exec(ctx, `INSERT INTO share_links (id, object, token, mode, password, expires, created_by, frozen, frozen_at, released)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, linkID, objectID, hash, in.Mode, in.PasswordHash, expires, actor.ID, frozen, frozenAt,
-		nonNil(in.Released))
+	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO share_links (id, object, token, mode, password, expires, created_by, frozen, frozen_at, released)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, linkID, objectID, hash, in.Mode, in.PasswordHash, expires, actor.ID, frozen, frozenAt,
+			nonNil(in.Released)); err != nil {
+			return err
+		}
+		// A link that shows the object widens who reads it (T-40); one to upload shows nothing.
+		if in.Mode != LinkUpload {
+			return widen(ctx, tx, objectID)
+		}
+		return nil
+	})
 	if err != nil {
 		return Link{}, "", err
 	}

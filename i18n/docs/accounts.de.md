@@ -143,8 +143,11 @@ Mit `UNDERDOC_APPROVALS=on` brauchen endgültiges Löschen aus dem Papierkorb un
 3. Die Schranke schickt den Browser zurück an `/approvals/return`. Zurück kommt nur der Browser, der gefragt hat (ein
    Cookie mit dem Zustand, verglichen mit dem, den die Schranke zurückgibt, und dem, den UnderDoc behalten hat), nur das
    Konto, das gefragt hat, einmal.
-4. UnderDoc holt die Bestätigung ab, sperrt, was gelöscht wird, **prüft erneut**, prüft dann die Bestätigung (diese
-   Aktion, diese Felder, diese Person, dieser Browser, einmal) und löscht. Ein Löschen, das die Prüfung auf dem Rückweg
+4. UnderDoc holt die Bestätigung ab, prüft die Aktion, prüft dann die Bestätigung (diese Aktion, diese Felder, diese
+   Person, dieser Browser, noch nicht verbraucht) außerhalb jeder Transaktion, da die Schlüssel der Schranke abgerufen
+   werden können (T-40); dann sperrt es, was gelöscht wird, **prüft erneut**, löscht und verbraucht die Bestätigung in
+   derselben Transaktion: Sie ist genau dann verbraucht, wenn das Löschen festgeschrieben wird, und ein Löschen, das
+   scheitert, verbraucht nichts. Ein Löschen, das die Prüfung auf dem Rückweg
    ablehnt, verbraucht keine Bestätigung; das Leeren nimmt nur, was bis zum Stichtag gelöscht wurde, nie, was danach kam
    (B-6). Der Stichtag kommt von der Uhr der Datenbank, die auch die Löschzeitpunkte setzt, und würde mehr gelöscht, als
    die Bestätigung nennt, wird nichts gelöscht (B-7). Die Bestätigung nennt auch den Hash der IDs, die gehen (Feld `ids`,
