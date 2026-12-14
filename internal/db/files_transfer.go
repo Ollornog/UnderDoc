@@ -69,6 +69,11 @@ func (db *DB) AllFiles(ctx context.Context) ([]*FileNode, []AttachmentRecord, er
 	byID := map[string]*FileNode{}
 	for _, n := range nodes {
 		byID[n.ID] = n
+		// A root that grants the tenant nothing says so (B-11), as a collection of the documents does: an import reads a
+		// root without a level as an export from before ADR-29, which means edit, and would open it to everyone.
+		if n.Parent == "" && !n.Private && n.Access == "" {
+			n.Access = AccessNone
+		}
 	}
 	tables, err := db.tablesForExport(ctx)
 	if err != nil {

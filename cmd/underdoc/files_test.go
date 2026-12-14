@@ -185,6 +185,14 @@ func TestBackupOfTheFiles(t *testing.T) {
 	if ok, _ := second.May(ctx, tenant.ID, "u-bob", db.ActRead); !ok {
 		t.Error("bob does not read the folder of the tenant")
 	}
+	// A collection its owner never shared stays hers (B-11): the export says none, and the import gives the tenant
+	// nothing, where a root without a level would mean edit, as before ADR-29.
+	if !strings.Contains(written["files/.underdoc-files.yaml"], "title: Team\n      owner: anna\n      access: none\n") {
+		t.Errorf("the manifest does not say that Team grants the tenant nothing:\n%s", written["files/.underdoc-files.yaml"])
+	}
+	if ok, _ := second.May(ctx, team.ID, "u-bob", db.ActRead); ok {
+		t.Error("bob reads Team: a collection nobody shared came back open to the tenant")
+	}
 	if got := content(t, second, s2, "u-bob", secret.ID, 0); got != "bob only" {
 		t.Errorf("bob's file: %q", got)
 	}

@@ -484,7 +484,8 @@ GET    /s/<token>/p/<page>/attachments/<id>  an attachment the frozen page shows
 ## Export and import
 
 The export holds what the exporter may read, a deny included, and writes the preset of the tenant on an object as
-`access` (`none` on a shared collection at the top that grants the tenant nothing) and `inherit: false` where an object
+`access` (`none` on a shared collection at the top that grants the tenant nothing, among the documents and, since B-11,
+among the files too: before, a collection of Files nobody shared came back open to the whole tenant) and `inherit: false` where an object
 breaks the inheritance. ~~Entries of persons and groups, entries of the tenant that are no preset (custom) and denies are
 not written yet~~ (until 2026-11-24): every other entry goes out as `rights` (T-15, [export.md](export.md)), persons by
 login and groups by name, since IDs differ between instances; the tenant's entries that are no preset and the denies
