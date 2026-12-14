@@ -323,12 +323,20 @@ func TestConfirmationsOfARealGate(t *testing.T) {
 	if _, err := verifier.Verify(ctx, token, want, jti); !errors.Is(err, tinysesam.ErrReplay) {
 		t.Errorf("the confirmation holds twice: %v", err)
 	}
-	// Emptying the trash: integers stay integers, bound to the cutoff.
+	// Emptying the trash: integers stay integers, bound to the cutoff and to the hash of the IDs (B-8, the field ids of the
+	// type in scripts/gate/gate.py and docs/accounts.md).
 	cutoff := time.Now().Unix()
-	empty := map[string]any{"items": int64(3), "cutoff": cutoff}
+	ids := strings.Repeat("ab", 32)
+	empty := map[string]any{"items": int64(3), "cutoff": cutoff, "ids": ids}
 	token = confirmed("underdoc.trash.empty", empty, "state-2")
-	if _, err := verifier.Verify(ctx, token, tinysesam.ApprovalExpect{Type: "underdoc.trash.empty", Fields: map[string]any{"items": int64(3), "cutoff": cutoff + 1}, Subject: boss, Nonce: "state-2"}, jti); err == nil {
-		t.Error("another cutoff takes the confirmation")
+	for name, fields := range map[string]map[string]any{
+		"another cutoff":     {"items": int64(3), "cutoff": cutoff + 1, "ids": ids},
+		"other IDs":          {"items": int64(3), "cutoff": cutoff, "ids": strings.Repeat("cd", 32)},
+		"no hash of the IDs": {"items": int64(3), "cutoff": cutoff},
+	} {
+		if _, err := verifier.Verify(ctx, token, tinysesam.ApprovalExpect{Type: "underdoc.trash.empty", Fields: fields, Subject: boss, Nonce: "state-2"}, jti); err == nil {
+			t.Errorf("%s takes the confirmation", name)
+		}
 	}
 	if _, err := verifier.Verify(ctx, token, tinysesam.ApprovalExpect{Type: "underdoc.trash.empty", Fields: empty, Subject: boss, Nonce: "state-2"}, jti); err != nil {
 		t.Errorf("emptying the trash: %v (%s)", err, tinysesam.ClassOf(err))

@@ -98,19 +98,25 @@ func TestGroupAdminsManageOnlyTheirOwnPeople(t *testing.T) {
 	if m, _ := db.MayManagePerson(ctx, carl.ID, dora.ID); !m.Manages || m.Invited {
 		t.Errorf("carl and dora, in none but his group: %+v", m)
 	}
-	// Invited by carl, bob is his to manage, also in Office.
+	// Invited by carl, bob is still not his to manage while he is in Office too (B-8, review by the team server).
 	if err := db.MarkInvited(ctx, bob.ID, carl.ID); err != nil {
 		t.Fatal(err)
 	}
-	if m, _ := db.MayManagePerson(ctx, carl.ID, bob.ID); !m.Manages || !m.Invited {
-		t.Errorf("carl invited bob: %+v", m)
+	if m, _ := db.MayManagePerson(ctx, carl.ID, bob.ID); m.Manages || m.Invited {
+		t.Errorf("carl invited bob, who is in Office too: %+v", m)
 	}
-	// The inviter is kept once.
+	// The inviter is kept once: in none but carl's groups, bob is carl's invitation.
 	if err := db.MarkInvited(ctx, bob.ID, dora.ID); err != nil {
 		t.Fatal(err)
 	}
-	if m, _ := db.MayManagePerson(ctx, carl.ID, bob.ID); !m.Invited {
-		t.Error("a second invitation took the inviter over")
+	if err := db.SetMember(asPerson(anna), admin, other.ID, bob.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := db.MayManagePerson(ctx, carl.ID, bob.ID); !m.Manages || !m.Invited {
+		t.Errorf("a second invitation took the inviter over: %+v", m)
+	}
+	if err := db.SetMember(asPerson(anna), admin, other.ID, bob.ID, true); err != nil {
+		t.Fatal(err)
 	}
 	// The lock of a group admin takes the person out of his groups, not out of Office.
 	n, err := db.RemoveFromMyGroups(asPerson(carl), carlAsActor, bob.ID)

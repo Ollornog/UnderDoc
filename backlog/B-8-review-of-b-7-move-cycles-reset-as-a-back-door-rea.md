@@ -1,7 +1,7 @@
 ---
 type: Bug
 title: 'Review of B-7: move cycles, reset as a back door, read snapshots that do not scale, gate key break'
-status: offen
+status: erledigt
 sprint: S1
 points: 13
 id: B-8

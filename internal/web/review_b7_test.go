@@ -87,11 +87,29 @@ func TestGroupAdminsTakeOverNobody(t *testing.T) {
 	if got := s.send(http.MethodPut, "/api/accounts/"+mira.ID+"/lock", `{"locked":false}`, carlHeaders).Code; got != http.StatusForbidden {
 		t.Errorf("carl unlocks = %d", got)
 	}
-	// Whom carl invited is his: he gives her a new link before her first sign-in, and his lock still only removes.
+	// Whom carl invited is his while she belongs nowhere else (B-8, review by the team server): once the office takes
+	// her in too, he manages her no more, invitation or not.
 	_, out := s.invite(s.branch, `{"login":"lena"}`, carlHeaders)
 	lena := out["account"].(string)
 	if got := s.send(http.MethodPut, "/api/groups/"+s.office+"/members/"+lena, `{"member":true}`, sameSite).Code; got != http.StatusNoContent {
 		t.Fatalf("lena into the office = %d", got)
+	}
+	for name, try := range map[string][2]string{
+		"looks at her account": {http.MethodGet, "/api/accounts/" + lena},
+		"makes a sign-in link": {http.MethodPost, "/api/accounts/" + lena + "/signin-link"},
+		"locks her":            {http.MethodPut, "/api/accounts/" + lena + "/lock"},
+	} {
+		body := ""
+		if try[0] == http.MethodPut {
+			body = `{"locked":true}`
+		}
+		if got := s.send(try[0], try[1], body, carlHeaders).Code; got != http.StatusForbidden {
+			t.Errorf("carl %s, whom he invited and who is in the office too = %d", name, got)
+		}
+	}
+	// Out of the office, she is his again: a new link before her first sign-in, and his lock only removes.
+	if got := s.send(http.MethodPut, "/api/groups/"+s.office+"/members/"+lena, `{"member":false}`, sameSite).Code; got != http.StatusNoContent {
+		t.Fatalf("lena out of the office = %d", got)
 	}
 	if info := decode[apiAccountView](t, s.send(http.MethodGet, "/api/accounts/"+lena, "", carlHeaders)); !info.Link || info.Lock || !info.Remove {
 		t.Errorf("carl is offered for lena, whom he invited: %+v", info)
@@ -102,7 +120,7 @@ func TestGroupAdminsTakeOverNobody(t *testing.T) {
 	if got := decode[map[string]any](t, s.send(http.MethodPut, "/api/accounts/"+lena+"/lock", `{"locked":true}`, carlHeaders)); got["locked"] != false || got["removed"] != float64(1) {
 		t.Errorf("carl's lock of lena: %v", got)
 	}
-	if groups, _ := s.db.DirectGroupsOf(ctx, lena); len(groups) != 1 || groups[0] != s.office {
+	if groups, _ := s.db.DirectGroupsOf(ctx, lena); len(groups) != 0 {
 		t.Errorf("lena after carl's lock is in %v", groups)
 	}
 	// Still his, as he invited her, but there is nothing for him to unlock.

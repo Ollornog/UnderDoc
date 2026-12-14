@@ -37,6 +37,9 @@ var (
 	ErrArchived = fmt.Errorf("%w: this space is archived and read only until its owner or an administrator restores it", ErrNotAllowed)
 	// ErrWiden is opening up an action one does not hold oneself: allowing it, or taking back a deny of it (T-34).
 	ErrWiden = fmt.Errorf("%w: you give or open up only the actions you hold here yourself", ErrNotAllowed)
+	// ErrWidenTrash is ErrWiden where only something below in the trash holds the action back (B-8): it says so, since
+	// the trash is not shown in the tree, and the deny there counts until it is restored or deleted for good.
+	ErrWidenTrash = fmt.Errorf("%w (something below it in the trash denies it to you; it counts until it is deleted for good, at most %d days, or restored)", ErrWiden, TrashDays)
 )
 
 // LogArchive is archiving or restoring a space; its detail says which.
@@ -260,16 +263,21 @@ func (db *DB) mayOpenUp(ctx context.Context, q execer, o Object, actor Actor, op
 	if actor.Admin || len(opened) == 0 {
 		return nil
 	}
-	var shut bool
+	var shut, inTrash bool
 	if err := q.QueryRow(ctx, `WITH RECURSIVE down AS (
-			SELECT id, 0 AS depth FROM objects WHERE id = $1
-			UNION ALL SELECT c.id, down.depth + 1 FROM objects c JOIN down ON c.parent = down.id
+			SELECT id, deleted_at, 0 AS depth FROM objects WHERE id = $1
+			UNION ALL SELECT c.id, c.deleted_at, down.depth + 1 FROM objects c JOIN down ON c.parent = down.id
 				WHERE c.inherit AND NOT c.private AND down.depth < 200
-		) SELECT EXISTS (SELECT 1 FROM down CROSS JOIN unnest($3::text[]) a WHERE NOT object_may(down.id, $2, a))`,
-		o.ID, actor.ID, opened).Scan(&shut); err != nil {
+		), shut AS (
+			SELECT DISTINCT down.id, down.deleted_at FROM down CROSS JOIN unnest($3::text[]) a WHERE NOT object_may(down.id, $2, a)
+		) SELECT EXISTS (SELECT 1 FROM shut), NOT EXISTS (SELECT 1 FROM shut WHERE deleted_at IS NULL)`,
+		o.ID, actor.ID, opened).Scan(&shut, &inTrash); err != nil {
 		return err
 	}
-	if shut {
+	switch {
+	case shut && inTrash:
+		return ErrWidenTrash
+	case shut:
 		return ErrWiden
 	}
 	return nil

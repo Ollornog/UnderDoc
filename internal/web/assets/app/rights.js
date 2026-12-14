@@ -152,7 +152,8 @@ window.UDRights = (() => {
   // --- Accounts through the gate (T-33, docs/accounts.md): only where the instance has the gate's account API, only for a
   // person in the browser. The server decides who may do what; these only show it.
   const GATE = { active: "active in the gate", disabled: "locked in the gate", disabled_operator: "locked by the gate's operator", deleting: "being deleted in the gate",
-    unmanaged: "managed by the gate's operator, not by UnderDoc", unbound: "bound to no account of the gate", unknown: "the gate did not answer" };
+    unmanaged: "managed by the gate's operator, not by UnderDoc", unbound: "bound to no account of the gate", unknown: "the gate did not answer",
+    key: "the gate refuses UnderDoc's key: its operator gives UnderDoc a new one" };
   // accountButton opens what can be done with an account in the gate.
   const accountButton = (id) => (me.accounts ? small(`data-ract="account" data-id="${esc(id)}" aria-expanded="${!!st.acct[id]}"`, "Account") : "");
   // accountDetail is the state of an account in UnderDoc and the gate, with its buttons, below its entry.

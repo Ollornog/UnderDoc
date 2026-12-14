@@ -116,6 +116,10 @@ func TestTheWindowIsAWorkingDay(t *testing.T) {
 	if err := db.NoteAgentRead(ctx, anna.ID, narrow.ID); err != nil {
 		t.Fatal(err)
 	}
+	// The accounts were there before the read: one that came in after it does not count against it (B-8).
+	if _, err := db.pool.Exec(ctx, "UPDATE accounts SET first_seen = now() - interval '1 week'"); err != nil {
+		t.Fatal(err)
+	}
 	ago := func(hours int) {
 		t.Helper()
 		if _, err := db.pool.Exec(ctx, "UPDATE agent_reads SET at = now() - make_interval(hours => $2) WHERE account = $1", anna.ID, hours); err != nil {
@@ -214,13 +218,13 @@ func TestEmptyingTakesNoMoreThanSigned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, err := db.EmptyTrashSigned(person, Actor{ID: anna.ID}, TrashName, now, 1); !errors.Is(err, ErrSignedItems) || n != 0 {
+	if n, err := db.EmptyTrashSigned(person, Actor{ID: anna.ID}, TrashName, now, 1, ""); !errors.Is(err, ErrSignedItems) || n != 0 {
 		t.Errorf("two items for a confirmation of one: %d %v", n, err)
 	}
 	if list, _ := db.Trash(ctx, anna.ID); len(list) != 2 {
 		t.Errorf("a refused emptying took %d", 2-len(list))
 	}
-	if n, err := db.EmptyTrashSigned(person, Actor{ID: anna.ID}, TrashName, now, 2); err != nil || n != 2 {
+	if n, err := db.EmptyTrashSigned(person, Actor{ID: anna.ID}, TrashName, now, 2, ""); err != nil || n != 2 {
 		t.Errorf("two items for a confirmation of two: %d %v", n, err)
 	}
 }

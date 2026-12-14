@@ -82,8 +82,13 @@ var (
 	errRoleAllowlist = errors.New("a role that UnderDoc may not give")
 	errAccountLocked = errors.New("this account is locked: unlock it first")
 	errAccountLink   = errors.New("a new sign-in link signs in as the person: only who invited them, an administrator or a delegated administrator gives one")
+	errAccountReset  = errors.New("a reset ends in a sign-in link as the person: only an administrator or a delegated administrator resets an account; who invited a person gives a new link only before they signed in for the first time")
 	errAccountUnlock = errors.New("a group admin locks nobody, they take the person out of their groups: put them into the group again instead")
 )
+
+// keyRefused says that the gate refuses UnderDoc's own key (B-8): after a new key in the gate, or a break of the gate's
+// keys, until the operator gives UnderDoc the new one (docs/accounts.md).
+const keyRefused = "the gate refuses UnderDoc's key: its operator gives UnderDoc a new one (the key file of UNDERDOC_GATE_SERVICE_KEY_FILE)"
 
 // gateRefusal says a refusal of the gate in words a person can act on, with the status UnderDoc answers.
 func gateRefusal(err error) (int, string) {
@@ -110,6 +115,8 @@ func gateRefusal(err error) (int, string) {
 		return http.StatusBadRequest, "the gate does not take this mail address"
 	case errors.Is(err, &gateapi.Error{Code: "quota_reached"}):
 		return http.StatusConflict, "the gate has as many accounts of UnderDoc as it allows"
+	case errors.Is(err, gateapi.ErrKey):
+		return http.StatusBadGateway, keyRefused
 	}
 	return http.StatusBadGateway, "the gate did not do it"
 }
@@ -146,7 +153,8 @@ const (
 	asDelegate
 	// asGroupAdmin: a person in none but the actor's groups. Locking takes them out of those groups, nothing more.
 	asGroupAdmin
-	// asInviter: a group admin who invited the person, who also gives them a new sign-in link.
+	// asInviter: a group admin who invited the person, who belongs nowhere else: they also give them a new sign-in link
+	// before the person signed in for the first time, and never reset their access (B-8).
 	asInviter
 )
 
@@ -187,11 +195,13 @@ func (h *handler) mayManageAccount(ctx context.Context, user account.User, targe
 }
 
 // privileged tells whether an account is an administrator's or a delegated administrator's: by the mark of the command
-// line, the roles of its last sign-in, or the roles the gate gives it now where the gate lets UnderDoc see the account
-// (B-7). known is false when the gate did not answer.
+// line, the roles of its last sign-in (the gate's approver role among them), or the roles the gate gives it now where the
+// gate lets UnderDoc see the account (B-7). known is false when the gate did not answer or does not let UnderDoc see the
+// account (B-8): then a delegate only locks, and only an account without any of these hints.
 func (h *handler) privileged(ctx context.Context, target db.Account) (privileged, known bool) {
 	gate := h.options.GateClient
-	if target.Admin || gate.HasAdminRole(target.Groups) || gate.HasDelegateRole(target.Groups) {
+	if target.Admin || gate.HasAdminRole(target.Groups) || gate.HasDelegateRole(target.Groups) ||
+		h.accountsOn() && h.options.Gate.ApproverRole != "" && slices.Contains(target.Groups, h.options.Gate.ApproverRole) {
 		return true, true
 	}
 	if !h.accountsOn() || target.RemoteID == "" {
@@ -199,8 +209,12 @@ func (h *handler) privileged(ctx context.Context, target db.Account) (privileged
 	}
 	a, err := h.options.Gate.Client.Get(ctx, target.RemoteID)
 	switch {
-	case errors.Is(err, gateapi.ErrNotFound):
-		return false, true
+	case errors.Is(err, gateapi.ErrNotFound), errors.Is(err, gateapi.ErrShared):
+		// The gate does not let UnderDoc see this account: what roles it holds there is unknown (B-8), not none.
+		return false, false
+	case errors.Is(err, gateapi.ErrKey):
+		h.log.Error(keyRefused)
+		return false, false
 	case err != nil:
 		h.log.Warn("the gate did not answer for the roles of an account", slog.String("error", err.Error()))
 		return false, false
@@ -214,7 +228,7 @@ func (h *handler) accountFailed(w http.ResponseWriter, err error, what string) b
 	case err == nil:
 		return false
 	case errors.Is(err, errAccountSelf), errors.Is(err, errAccountOther), errors.Is(err, errAccountAdmin), errors.Is(err, errAccountSvc),
-		errors.Is(err, errAccountsAgent), errors.Is(err, errAccountLink), errors.Is(err, errAccountUnlock):
+		errors.Is(err, errAccountsAgent), errors.Is(err, errAccountLink), errors.Is(err, errAccountReset), errors.Is(err, errAccountUnlock):
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
 	case errors.Is(err, errNotBound), errors.Is(err, errAccountLocked):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
@@ -246,7 +260,8 @@ type apiAccountView struct {
 	Name   string `json:"name"`
 	Locked bool   `json:"locked"`
 	// Gate is the state of the account in the gate: active, disabled, disabled_operator, deleting; "unmanaged" where
-	// the gate does not let UnderDoc manage it, "unbound" for an account bound to none, "unknown" when it did not answer.
+	// the gate does not let UnderDoc manage it, "unbound" for an account bound to none, "unknown" when it did not answer,
+	// "key" when it refuses UnderDoc's own key (B-8).
 	Gate     string `json:"gate"`
 	SignedIn bool   `json:"signedIn"`
 	// What the viewer may do with it. A group admin removes a person from their groups instead of locking them (B-7).
@@ -267,7 +282,9 @@ func (h *handler) apiAccountInfo(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": errAccountsAgent.Error()})
 		return
 	}
-	target, how, err := h.targetAccount(r, user, false)
+	// Shown to whoever may lock it, where the gate's roles of it are unknown too (B-8); what else they may do is offered
+	// only where the gate answers for it, and refused where they ask for it.
+	target, how, err := h.targetAccount(r, user, true)
 	if h.accountFailed(w, err, "account") {
 		return
 	}
@@ -279,9 +296,12 @@ func (h *handler) apiAccountInfo(w http.ResponseWriter, r *http.Request) {
 		case err == nil:
 			out.Gate, out.SignedIn = a.State, a.SignedIn()
 			out.Link = !a.SignedIn() && a.State == gateapi.StateActive && !target.Locked && how != asGroupAdmin
-			out.Reset = a.SignedIn() && a.State == gateapi.StateActive && !target.Locked && h.mayReset(user)
+			out.Reset = a.SignedIn() && a.State == gateapi.StateActive && !target.Locked && h.mayReset(user) && !group
 		case errors.Is(err, gateapi.ErrNotFound):
 			out.Gate = "unmanaged"
+		case errors.Is(err, gateapi.ErrKey):
+			h.log.Error(keyRefused)
+			out.Gate = "key"
 		default:
 			h.log.Warn("the gate did not answer for an account", slog.String("error", err.Error()))
 			out.Gate = "unknown"
@@ -391,6 +411,18 @@ func (h *handler) apiSigninLink(w http.ResponseWriter, r *http.Request) {
 		h.accountFailed(w, errAccountLocked, "sign-in link")
 		return
 	}
+	// Who invited the person gives a link only before the person signed in for the first time (B-8). The gate refuses one
+	// after it anyway; UnderDoc does not leave that to the gate alone.
+	if how == asInviter {
+		a, err := h.options.Gate.Client.Get(r.Context(), target.RemoteID)
+		if h.accountFailed(w, err, "sign-in link") {
+			return
+		}
+		if a.SignedIn() {
+			h.accountFailed(w, errAccountReset, "sign-in link")
+			return
+		}
+	}
 	link, err := h.options.Gate.Client.SigninLink(r.Context(), user.RemoteID, target.RemoteID)
 	if h.accountFailed(w, err, "sign-in link") {
 		return
@@ -440,6 +472,9 @@ func (h *handler) apiSetLocked(w http.ResponseWriter, r *http.Request) {
 			gate = "unmanaged"
 		case errors.Is(err, gateapi.ErrOperator):
 			gate = "operator"
+		case errors.Is(err, gateapi.ErrKey):
+			h.log.Error(keyRefused)
+			gate = "key"
 		default:
 			// The lock of UnderDoc holds on its own: a gate that does not answer does not keep an account open.
 			h.log.Warn("the gate did not lock or unlock an account", slog.String("error", err.Error()))
@@ -495,9 +530,14 @@ func (h *handler) apiReset(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only a holder of the gate's approver role resets the access of an account"})
 		return
 	}
-	target, _, err := h.targetAccount(r, user, false)
+	target, how, err := h.targetAccount(r, user, false)
 	switch {
 	case h.accountFailed(w, err, "reset"):
+		return
+	case how == asGroupAdmin, how == asInviter:
+		// A reset ends in a new sign-in link, which signs in as the person after they signed in themselves: only an
+		// administrator or a delegate asks for one (B-8). Who invited them gives a link only before that.
+		h.accountFailed(w, errAccountReset, "reset")
 		return
 	case target.RemoteID == "":
 		h.accountFailed(w, errNotBound, "reset")
@@ -531,6 +571,16 @@ func (h *handler) apiWaitApproval(w http.ResponseWriter, r *http.Request) {
 		err = db.ErrNotFound
 	}
 	if h.failed(w, err, "approval") {
+		return
+	}
+	// The link goes out only to whom the person is still theirs to reset: an administrator or a delegate. A group admin
+	// gets nothing out of an approval asked before, whether or not they invited the person (B-8).
+	if target, err := h.options.DB.AccountByID(r.Context(), p.Object); h.failed(w, err, "approval") {
+		return
+	} else if how, err := h.mayManageAccount(r.Context(), user, target, false); h.accountFailed(w, err, "approval") {
+		return
+	} else if how == asGroupAdmin || how == asInviter {
+		h.accountFailed(w, errAccountReset, "approval")
 		return
 	}
 	a, err := h.options.Gate.Client.Approval(r.Context(), id, 25)
@@ -635,6 +685,11 @@ func (h *handler) askApproval(w http.ResponseWriter, r *http.Request, p db.Pendi
 	}
 	asked, err := h.options.Gate.Client.Ask(r.Context(), gateapi.Ask{Type: h.options.Gate.App + "." + action, Subject: user.RemoteID,
 		Fields: p.Fields, ReturnURL: requestOrigin(r) + approvalReturn, State: p.Nonce})
+	if errors.Is(err, gateapi.ErrKey) {
+		h.log.Error(keyRefused)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": keyRefused})
+		return
+	}
 	if err != nil {
 		h.log.Warn("the gate did not take a request for an approval", slog.String("error", err.Error()))
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "the gate did not take the request for a confirmation"})
@@ -711,7 +766,12 @@ func (h *handler) approvalBack(w http.ResponseWriter, r *http.Request) {
 				signed = int(v)
 			}
 		}
-		n, err := h.options.DB.EmptyTrashSigned(ctx, actor, db.TrashName, time.UnixMicro(cutoff), signed)
+		// The IDs the confirmation names, by their hash (B-8); one without it takes nothing.
+		hash, _ := p.Fields["ids"].(string)
+		if hash == "" {
+			hash = "none"
+		}
+		n, err := h.options.DB.EmptyTrashSigned(ctx, actor, db.TrashName, time.UnixMicro(cutoff), signed, hash)
 		if !h.purgeRefused(w, r, err, back) {
 			h.note(r, db.LogPurge, "", fmt.Sprintf("emptied the trash: %d deleted for good, confirmed in the gate", n))
 			h.message(w, http.StatusOK, message{Title: "Deleted for good", Text: strconv.Itoa(n) + " of your trash are deleted for good.", Link: "To the start"})

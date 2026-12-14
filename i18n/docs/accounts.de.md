@@ -23,7 +23,7 @@ selbst**, wer was darf, bevor es die Schranke ruft:
 |---|---|---|---|
 | **Administrator** (`UNDERDOC_ADMIN_ROLE`) | in jede lokale Gruppe | jedes Konto außer dem eigenen | jedes Konto, als Freigeber der Schranke |
 | **Delegierter Administrator** (`UNDERDOC_DELEGATE_ROLE`) | in jede lokale Gruppe | jedes Konto außer dem eines Administrators, eines anderen Delegierten oder dem eigenen | nein |
-| **Gruppen-Admin** | in die Gruppen, die er verwaltet | die Personen, die nur in seinen Gruppen sind oder die er eingeladen hat ([unten](#gruppen-admins)) | nein |
+| **Gruppen-Admin** | in die Gruppen, die er verwaltet | die Personen, die nur in seinen Gruppen sind ([unten](#gruppen-admins)); einen neuen Link nur für die, die er eingeladen hat, vor der ersten Anmeldung | nein |
 | Alle anderen | nein | nein | nein |
 
 - **Nur eine Person im Browser**, angemeldet als Sitzung (`Remote-Auth: session`): nie ein Agent, ein Schlüssel, ein
@@ -33,8 +33,10 @@ selbst**, wer was darf, bevor es die Schranke ruft:
 - **Ob ein Konto einem Administrator oder Delegierten gehört**, sagen die Markierung der Kommandozeile, die Rollen seiner
   letzten Anmeldung und die Rollen, die die Schranke ihm jetzt gibt, wo sie UnderDoc das Konto sehen lässt (B-7): Ein
   Konto aus `add` oder `adopt` oder eines, das seit seiner letzten Anmeldung befördert wurde, zählt als das, was die
-  Schranke sagt. Antwortet die Schranke nicht, handelt nur ein Administrator daran, außer beim Sperren, das auch ohne
-  Schranke geht.
+  Schranke sagt. Die Freigeber-Rolle der Schranke unter den Rollen seiner letzten Anmeldung zählt ebenfalls als Hinweis
+  (B-8). Antwortet die Schranke nicht oder lässt sie UnderDoc das Konto nicht sehen, sind seine Rollen dort unbekannt:
+  Dann handelt nur ein Administrator daran, außer beim Sperren, das auch ohne Schranke geht, und ein Delegierter sperrt
+  nur ein Konto ohne jeden dieser Hinweise.
 - **Rollen:** Eine Einladung gibt nur Rollen der Allowlist von UnderDoc (`UNDERDOC_ACCOUNTS_ROLES`), nie die Rolle eines
   Administrators, des delegierten Administrators, derer, die Bereiche anlegen, oder die Freigeber-Rolle der Schranke; der
   Start lehnt eine solche Liste ab. Die Schranke führt ihre eigene Allowlist und lehnt alles außerhalb ebenfalls ab.
@@ -44,16 +46,24 @@ selbst**, wer was darf, bevor es die Schranke ruft:
 
 Ein Gruppen-Admin kann jedes Konto in seine Gruppe aufnehmen; das allein gibt ihm also nichts über die Person. Er verwaltet:
 
-- die Personen, die **nur in seinen Gruppen** sind (lokale Gruppen; Rollen und Gruppen aus der Schranke zählen nicht),
-  und
-- die Personen, **die er eingeladen hat**: UnderDoc merkt sich, wer ein Konto eingeladen hat (`accounts.invited_by`,
-  Migration 042).
+- die Personen, die **nirgends sonst dazugehören** (B-8): in keiner lokalen Gruppe außer seinen, Admin keiner anderen
+  Gruppe, in keiner Gruppe aus der Schranke, die in UnderDoc etwas gibt (einen Eintrag an einem Objekt oder einen Platz
+  in einer lokalen Gruppe; eine Rolle, die nur die Anmeldung erlaubt, zählt nicht), ohne eigenen Eintrag an irgendeinem
+  Objekt und ohne einen Freigabelink, den sie angenommen haben, und die in einer seiner Gruppen sind oder **die er
+  eingeladen hat**: UnderDoc merkt sich, wer ein Konto eingeladen hat (`accounts.invited_by`, Migration 042).
 
-Davon bekommt einen **neuen Anmeldelink** nur, wen er eingeladen hat; Administrator und delegierter Administrator geben ihn
-jedem, den sie verwalten. Und ein Gruppen-Admin **sperrt niemanden**: **Remove from my groups** (die Sperre eines
+Einladen gibt keinen dauerhaften Zugriff auf die Person (B-8, Review des Team-Servers): Sobald sie woanders dazugehört (ein
+Administrator nimmt sie in eine andere Gruppe auf, jemand gibt ihr einen Eintrag), verwaltet sie auch der Einladende nicht
+mehr, wie jeder andere Gruppen-Admin.
+
+Von den Personen, die er verwaltet, gibt ein Gruppen-Admin einen **neuen Anmeldelink** nur denen, die er eingeladen hat,
+und nur **vor ihrer ersten Anmeldung**; danach nichts mehr: Ein neuer Link meldet als die Person an, dann helfen ihr nur
+ein Administrator oder ein Delegierter wieder hinein. Ein Gruppen-Admin **setzt nie einen Zugang zurück**, auch nicht bei
+denen, die er eingeladen hat, und auch nicht mit der Freigeber-Rolle der Schranke: Ein Zurücksetzen endet in einem
+Anmeldelink als die Person, nachdem sie sich selbst angemeldet hat. Administrator und delegierter Administrator geben einen
+Link jedem, den sie verwalten. Und ein Gruppen-Admin **sperrt niemanden**: **Remove from my groups** (die Sperre eines
 Gruppen-Admins) nimmt die Person aus jeder Gruppe, die er verwaltet, und sperrt weder das Konto in UnderDoc noch das in der
-Schranke; zu entsperren gibt es nichts, er nimmt die Person wieder in die Gruppe auf. Zugang zurücksetzen bleibt bei den
-Administratoren.
+Schranke; zu entsperren gibt es nichts, er nimmt die Person wieder in die Gruppe auf.
 
 ## Einladen
 
@@ -80,9 +90,11 @@ in UnderDoc und in der Schranke, mit dem, was der Betrachter darf:
 - **Reset access** (neues Telefon, vergessenes Passwort), nach der ersten Anmeldung: UnderDoc bittet die Schranke um ihre
   Freigabe `tinysesam.account.reset_access`, und wer gefragt hat, **bestätigt sie in der Schranke** mit dem angezeigten
   Code und einem eigenen Step-up. Die Schranke lässt nur einen Inhaber ihrer Freigeber-Rolle bestätigen, die ADR-35 auf die
-  Administratorrolle von UnderDoc setzt; deshalb wird es nur Administratoren angeboten, und diese Rolle steht nie in der
-  Allowlist. Danach sind Passwort, Faktoren, Schlüssel und Sitzungen des Kontos weg, und UnderDoc holt den neuen
-  Anmeldelink **einmal** ab und zeigt ihn dem, der gefragt hat.
+  Administratorrolle von UnderDoc setzt; deshalb wird es nur ihren Inhabern angeboten, und diese Rolle steht nie in der
+  Allowlist. Es endet in einem neuen Anmeldelink als die Person, gilt also nur für Administratoren und Delegierte, nie
+  für einen Gruppen-Admin, auch nicht für den, der die Person eingeladen hat (B-8). Danach sind Passwort, Faktoren, Schlüssel und
+  Sitzungen des Kontos weg, und UnderDoc holt den neuen Anmeldelink **einmal** ab und zeigt ihn dem, der gefragt hat,
+  nachdem es noch einmal geprüft hat, dass er ihm weiter zusteht.
 
 ## Die Sperre von UnderDoc
 
@@ -135,10 +147,29 @@ Mit `UNDERDOC_APPROVALS=on` brauchen endgültiges Löschen aus dem Papierkorb un
    Aktion, diese Felder, diese Person, dieser Browser, einmal) und löscht. Ein Löschen, das die Prüfung auf dem Rückweg
    ablehnt, verbraucht keine Bestätigung; das Leeren nimmt nur, was bis zum Stichtag gelöscht wurde, nie, was danach kam
    (B-6). Der Stichtag kommt von der Uhr der Datenbank, die auch die Löschzeitpunkte setzt, und würde mehr gelöscht, als
-   die Bestätigung nennt, wird nichts gelöscht (B-7).
+   die Bestätigung nennt, wird nichts gelöscht (B-7). Die Bestätigung nennt auch den Hash der IDs, die gehen (Feld `ids`,
+   SHA-256 der sortierten IDs): Würden andere gehen, eine zurückgeholt und eine andere inzwischen gelöscht, geht ebenfalls
+   nichts (B-8).
 
 Ohne die Einstellung bleibt endgültiges Löschen wie bisher: Besitzer oder Administrator, im Browser, mit eingetipptem
 Namen.
+
+<a id="ein-neuer-schluessel-der-schranke"></a>
+## Ein neuer Schlüssel der Schranke
+
+UnderDoc handelt in der Schranke mit dem Automationsschlüssel seines Dienstkontos. Bekommt die Schranke neue Schlüssel
+(ein neuer Schlüssel des Dienstkontos oder ein Schlüsselbruch der Schranke, TinySesam T-111 und T-72), sind der alte
+Schlüssel von UnderDoc und jeder noch nicht benutzte Anmeldelink sofort ungültig (B-8). Bis UnderDoc den neuen Schlüssel
+hat, antwortet die Schranke mit 401: Die Benutzer zeigen *the gate refuses UnderDoc's key*, ein neuer Link, eine Sperre in
+der Schranke, ein Zurücksetzen und endgültiges Löschen mit Freigabe antworten ebenso (502), und das Log von UnderDoc
+meldet es als Fehler. Das ist keine Schranke, die nicht antwortet: Erneut versuchen hilft nicht. Welche Rollen ein Konto
+in der Schranke hat, ist so lange unbekannt; Delegierte und Gruppen-Admins sperren dann nur (in UnderDoc).
+
+1. Der Betreiber erzeugt in der Schranke einen neuen Automationsschlüssel für das Dienstkonto von UnderDoc.
+2. Er legt ihn in die Datei von `UNDERDOC_GATE_SERVICE_KEY_FILE` (Modus 0600, sonst nichts darin) und startet UnderDoc neu;
+   der Start prüft ihn ([unten](#einstellungen)).
+3. Vorher ausgegebene, noch nicht benutzte Einladungen und Anmeldelinks sind ungültig: Wer sich noch nicht angemeldet hat,
+   bekommt einen neuen Link (*New sign-in link*) oder wird neu eingeladen.
 
 ## Konten, die es schon gibt
 

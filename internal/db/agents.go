@@ -190,15 +190,52 @@ func (db *DB) agentNoWider(ctx context.Context, sources []string, target string,
 // kept. A copy keeps of its original only the role it grants the whole tenant: a page readable for the tenant with a deny
 // for a person, copied into a collection of a group, would otherwise become readable for that person. A link that shows
 // a copy where none shows its original counts as readers without limit, as in agentNoWider.
-func agentCopiesNoWider(ctx context.Context, tx pgx.Tx, originals, copies []string) error {
+//
+// The accounts are narrowed first (B-8). Where no copy carries an entry or a link of its own, every copy is read by its
+// owner, the viewer, and by exactly who reads the place it went to: nothing on the way up from a copy decides for anyone
+// else before that place. So only the readers of that place count, each against each original, once, and whoever took
+// a link above it: the viewer owns the copies, so a link of theirs above may lend on a copy what it no longer lends on
+// the place, where they lost the right to share. Of the originals, only those are decided that may shut out someone who
+// reads the original above them: the top, and one with an entry, a break of the inheritance or a mark of private of its
+// own, or below a deny (a link of its own only lends more). Anyone else reads such an original wherever they read the one above it (the walk up is
+// the same from there; only the owner of the one above, decided as its owner there and by its entries here, could
+// differ, and only through a deny), so whoever it shuts out, the one above shuts out too. A copy with an
+// entry of its own (the role its original grants the tenant) is checked against every account, as before.
+func agentCopiesNoWider(ctx context.Context, tx pgx.Tx, originals, copies []string, parent, viewer string) error {
 	if !requestAgent(ctx) || len(copies) == 0 {
 		return nil
 	}
+	var own bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM grants g WHERE g.object = ANY ($1::text[]))
+		OR EXISTS (SELECT 1 FROM share_links l WHERE l.object = ANY ($1::text[]))`, copies).Scan(&own); err != nil {
+		return err
+	}
 	var wider bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM unnest($1::text[], $2::text[]) AS p(orig, copy) CROSS JOIN accounts a
-			WHERE (object_decide(p.copy, a.id, 'read', false, true)).allowed AND NOT (object_decide(p.orig, a.id, 'read', false, true)).allowed)
-		OR EXISTS (SELECT 1 FROM unnest($1::text[], $2::text[]) AS p(orig, copy) WHERE object_public(p.copy) AND NOT object_public(p.orig))`,
-		originals, copies).Scan(&wider); err != nil {
+	var err error
+	if own {
+		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM unnest($1::text[], $2::text[]) AS p(orig, copy) CROSS JOIN accounts a
+				WHERE (object_decide(p.copy, a.id, 'read', false, true)).allowed AND NOT (object_decide(p.orig, a.id, 'read', false, true)).allowed)
+			OR EXISTS (SELECT 1 FROM unnest($1::text[], $2::text[]) AS p(orig, copy) WHERE object_public(p.copy) AND NOT object_public(p.orig))`,
+			originals, copies).Scan(&wider)
+	} else {
+		err = tx.QueryRow(ctx, `WITH RECURSIVE up AS (
+				SELECT id, parent, 0 AS depth FROM objects WHERE id = $2
+				UNION ALL SELECT o.id, o.parent, up.depth + 1 FROM objects o JOIN up ON o.id = up.parent WHERE up.depth < 200
+			), readers AS MATERIALIZED (
+				(SELECT unnest(CASE WHEN $2 = '' THEN '{}'::text[] ELSE object_readers($2) END) AS id
+				 UNION SELECT u.account FROM share_link_users u JOIN share_links l ON l.id = u.link JOIN up ON up.id = l.object)
+				EXCEPT SELECT $3
+			), checked AS (
+				SELECT o.id FROM unnest($1::text[]) AS o(id) JOIN objects x ON x.id = o.id
+				WHERE x.parent IS NULL OR NOT x.parent = ANY ($1::text[]) OR NOT x.inherit OR x.private
+				   OR EXISTS (SELECT 1 FROM grants g WHERE g.object = x.id)
+				   OR EXISTS (SELECT 1 FROM grants g WHERE g.object = x.parent AND g.value = 'deny')
+			) SELECT EXISTS (SELECT 1 FROM checked o CROSS JOIN readers a
+				WHERE NOT (object_decide(o.id, a.id, 'read', false, true)).allowed)
+			OR $2 <> '' AND object_public($2) AND EXISTS (SELECT 1 FROM unnest($1::text[]) AS o(id) WHERE NOT object_public(o.id))`,
+			originals, parent, viewer).Scan(&wider)
+	}
+	if err != nil {
 		return err
 	}
 	if wider {

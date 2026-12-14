@@ -30,6 +30,10 @@ never reads who someone is, how they signed in or what kind of account they have
 | `UNDERDOC_DELEGATE_ROLE` | The role of the app in the gate whose holders are delegated administrators: the accounts of every group and archiving groups, nothing else of an administrator ([accounts.md](accounts.md#two-levels-of-administration)). Never the administrator's role or the gate's `admin` | `underdoc-delegate` |
 | `UNDERDOC_SERVICE_ACCOUNTS` | The lasting IDs (`Remote-Id`) of the service accounts allowed in, separated by commas. Any other service account is refused (403) | none |
 
+**When the gate gets new keys** (TinySesam T-111, T-72), the automation key of UnderDoc's service account and every
+sign-in link not used yet are void at once; the gate answers 401 until UnderDoc has its new key. UnderDoc says so
+instead of treating it as a gate that does not answer. What to do: [accounts.md](accounts.md#a-new-key-of-the-gate) (B-8).
+
 The names of the claims of a gate token (`ts_user`, `ts_id`, `ts_auth`, `ts_kind`, …) are fixed by the gate's
 specification. `UNDERDOC_GATE` is gone: an instance with `UNDERDOC_GATE=off` does not start, since nobody could sign in.
 

@@ -44,20 +44,26 @@ type accountsSite struct {
 // approvals is true.
 func withAccounts(t *testing.T, approvals bool) *accountsSite {
 	t.Helper()
+	return withAccountsApprover(t, approvals, "underdoc-admin")
+}
+
+// withAccountsApprover is withAccounts with another role of the gate for the approver of a reset of access.
+func withAccountsApprover(t *testing.T, approvals bool, approver string) *accountsSite {
+	t.Helper()
 	url := pgtest.URL(t)
 	database, err := db.Open(context.Background(), url)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(database.Close)
-	g := gatetest.New(t, "underdoc", []string{"underdoc-user"}, "underdoc-admin")
+	g := gatetest.New(t, "underdoc", []string{"underdoc-user"}, approver)
 	client, err := gateapi.New(gateapi.Config{URL: g.URL, KeyFile: g.KeyFile()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := &accountsSite{gate: g, db: database, url: url, site: newSite(t, Options{DB: database,
 		GateClient: gateOf(t, account.GateConfig{ServiceAccounts: []string{"4242"}}),
-		Gate:       &GateAPI{Client: client, Roles: []string{"underdoc-user"}, ApproverRole: "underdoc-admin", App: "underdoc", Approvals: approvals}}, sample)}
+		Gate:       &GateAPI{Client: client, Roles: []string{"underdoc-user"}, ApproverRole: approver, App: "underdoc", Approvals: approvals}}, sample)}
 	for _, who := range []map[string]string{gateHeaders, plain, carlHeaders, doraHeaders} {
 		if got := s.getWith("/api/state", who).Code; got != http.StatusOK {
 			t.Fatalf("%s comes in: %d", who["Remote-User"], got)
@@ -213,7 +219,11 @@ func TestANewSignInLink(t *testing.T) {
 	}
 	a, _ := s.db.AccountByID(tenant.With(context.Background(), tenant.Main), lena)
 	s.gate.SignIn(a.RemoteID)
-	if got := s.send(http.MethodPost, "/api/accounts/"+lena+"/signin-link", "", carlHeaders); got.Code != http.StatusConflict || !strings.Contains(got.Body.String(), "signed in already") {
+	// After it, whoever invited her gets nothing (B-8, review by the team server), and the gate refuses anyone else.
+	if got := s.send(http.MethodPost, "/api/accounts/"+lena+"/signin-link", "", carlHeaders); got.Code != http.StatusForbidden {
+		t.Errorf("carl's link after the first sign-in = %d %s", got.Code, got.Body.String())
+	}
+	if got := s.send(http.MethodPost, "/api/accounts/"+lena+"/signin-link", "", sameSite); got.Code != http.StatusConflict || !strings.Contains(got.Body.String(), "signed in already") {
 		t.Errorf("a link after the first sign-in = %d %s", got.Code, got.Body.String())
 	}
 	info := decode[apiAccountView](t, s.send(http.MethodGet, "/api/accounts/"+lena, "", carlHeaders))

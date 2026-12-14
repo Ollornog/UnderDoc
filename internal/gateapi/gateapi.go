@@ -88,6 +88,9 @@ var (
 	ErrNameTaken      = &Error{Code: "username_taken"}
 	ErrEmailTaken     = &Error{Code: "email_taken"}
 	ErrLimit          = &Error{Status: http.StatusTooManyRequests}
+	// ErrKey is the gate refusing the automation key of UnderDoc itself (401): a new key in the gate voids the old one
+	// (B-8), which is no network failure and does not go away by trying again.
+	ErrKey = &Error{Status: http.StatusUnauthorized}
 )
 
 // Client calls the gate with the automation key of UnderDoc's service account.

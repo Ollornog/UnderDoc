@@ -51,19 +51,28 @@ func isMeta(line string) bool {
 	return false
 }
 
-// escapeMeta puts a backslash before every line that begins like a line of UnderDoc's own.
+// escapedMeta tells whether a line, after its indentation, is a line of UnderDoc's own behind any number of backslashes,
+// none included: such a line gets one backslash more on the way out and loses exactly one on the way back (B-8), so a
+// line that began with a backslash and a prefix of UnderDoc's survives a read and a write as it was.
+func escapedMeta(trimmed string) bool {
+	return isMeta(strings.TrimLeft(trimmed, `\`))
+}
+
+// escapeMeta puts a backslash before every line that begins like a line of UnderDoc's own, after any backslashes.
 func escapeMeta(content string) string {
 	lines := strings.Split(content, "\n")
 	for i, line := range lines {
-		if isMeta(line) {
-			indent := len(line) - len(strings.TrimLeft(line, " \t"))
-			lines[i] = line[:indent] + `\` + line[indent:]
+		trimmed := strings.TrimLeft(line, " \t")
+		if escapedMeta(trimmed) {
+			indent := len(line) - len(trimmed)
+			lines[i] = line[:indent] + `\` + trimmed
 		}
 	}
 	return strings.Join(lines, "\n")
 }
 
-// unescapeMeta takes what escapeMeta did and the lines of a border back out of text an agent writes.
+// unescapeMeta takes what escapeMeta did and the lines of a border back out of text an agent writes: exactly one
+// backslash from a line that begins with one before a line of UnderDoc's own.
 func unescapeMeta(content string) string {
 	lines := strings.Split(content, "\n")
 	out := lines[:0]
@@ -72,7 +81,7 @@ func unescapeMeta(content string) string {
 			continue
 		}
 		trimmed := strings.TrimLeft(line, " \t")
-		if strings.HasPrefix(trimmed, `\`) && isMeta(trimmed[1:]) {
+		if strings.HasPrefix(trimmed, `\`) && escapedMeta(trimmed[1:]) {
 			indent := len(line) - len(trimmed)
 			line = line[:indent] + trimmed[1:]
 		}

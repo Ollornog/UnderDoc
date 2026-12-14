@@ -57,7 +57,8 @@ cfg = TinySesamConfig(
                 },
                 "underdoc.trash.empty": {
                     "fields": {"items": {"type": "integer", "min": 0, "max": 1000000},
-                               "cutoff": {"type": "integer", "min": 0, "max": 9007199254740991}},
+                               "cutoff": {"type": "integer", "min": 0, "max": 9007199254740991},
+                               "ids": {"type": "string", "max": 64}},
                     "title": {"en": "Empty the trash"},
                     "summary": {"en": "Delete {items} items of your trash for good."},
                     "irreversible": True,
