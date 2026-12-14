@@ -112,12 +112,16 @@ var ErrForeignBelow = fmt.Errorf("%w: something in it belongs to someone else, a
 // something private, and only when everything below it is theirs too; its grants and links end then, and the log keeps
 // that.
 //
-// Everything is decided on the place the object lies in when its row is locked (B-8): a move that finds it moved
-// meanwhile by someone else decides again from there, so a reordering in the old place never becomes an unchecked move
-// back. A deadlock with someone writing below is ErrTryAgain.
+// Everything is decided on the place the object lies in when its row is locked (B-8), and on the way up from where it
+// goes as it is under the lock of moves (B-12): a move that finds either changed meanwhile by someone else decides again
+// from there. A reordering that finds the object moved away answers ErrMovedElsewhere instead: done again, it would be a
+// move back, which nobody asked for (B-12). A deadlock with someone writing below is ErrTryAgain.
 func (db *DB) Move(ctx context.Context, objectID, viewer, parent, after string) (Object, error) {
 	for attempt := 0; ; attempt++ {
 		moved, err := db.moveOnce(ctx, objectID, viewer, parent, after)
+		if attempt == 0 && errors.Is(err, errReorderedAway) {
+			return Object{}, ErrMovedElsewhere
+		}
 		if errors.Is(err, errMovedMeanwhile) {
 			if attempt < 3 {
 				continue
@@ -136,8 +140,16 @@ func (db *DB) Move(ctx context.Context, objectID, viewer, parent, after string) 
 // it again works.
 var ErrTryAgain = errors.New("someone changed the same at the same moment: nothing was changed, try again")
 
-// errMovedMeanwhile is a move that found its object in another place than the one it decided on.
+// ErrMovedElsewhere is a reordering of an object that someone moved to another place meanwhile (B-12): nothing was
+// changed, and it is reordered where it lies now.
+var ErrMovedElsewhere = errors.New("someone moved it to another place meanwhile: nothing was changed; reorder it where it lies now")
+
+// errMovedMeanwhile is a move that found its object, or the way up from where it goes, in another place than the one it
+// decided on.
 var errMovedMeanwhile = errors.New("moved meanwhile")
+
+// errReorderedAway is errMovedMeanwhile for a reordering within the parent the object lay in.
+var errReorderedAway = fmt.Errorf("%w: it was to be reordered", errMovedMeanwhile)
 
 func (db *DB) moveOnce(ctx context.Context, objectID, viewer, parent, after string) (Object, error) {
 	o, err := db.Object(ctx, objectID, viewer)
@@ -199,6 +211,8 @@ func (db *DB) moveOnce(ctx context.Context, objectID, viewer, parent, after stri
 		return Object{}, err
 	}
 	intoPrivate := false
+	// The way up from where it goes, as it was decided on: where it goes first, its top last.
+	var chain []string
 	if parent != "" {
 		p, err := db.Object(ctx, parent, viewer)
 		if err != nil {
@@ -220,6 +234,7 @@ func (db *DB) moveOnce(ctx context.Context, objectID, viewer, parent, after stri
 				return Object{}, ErrPlace
 			}
 			top = x
+			chain = append(chain, x.ID)
 			if x.Parent == "" {
 				break
 			}
@@ -257,18 +272,30 @@ func (db *DB) moveOnce(ctx context.Context, objectID, viewer, parent, after stri
 			return err
 		}
 		if now != o.Parent {
+			if parent == o.Parent {
+				return errReorderedAway
+			}
 			return errMovedMeanwhile
 		}
 		if parent != "" && parent != o.Parent {
-			var below bool
+			// Create where it goes, whether that is private, and who reads it there were decided on the way up from there
+			// as it was read before; read it again (B-12). Under the lock of moves it holds until the end: every other
+			// change of parent is a move, which waits for that lock, or the return of something deleted, whose way up is
+			// deleted too, and nothing on this one may be. A deletion above waits for the row of parent, locked above.
+			var up []string
+			var gone bool
 			if err := tx.QueryRow(ctx, `WITH RECURSIVE up AS (
-					SELECT id, parent, 0 AS depth FROM objects WHERE id = $1
-					UNION ALL SELECT p.id, p.parent, up.depth + 1 FROM objects p JOIN up ON p.id = up.parent WHERE up.depth < 200
-				) SELECT EXISTS (SELECT 1 FROM up WHERE id = $2)`, parent, objectID).Scan(&below); err != nil {
+					SELECT id, parent, deleted_at, 0 AS depth FROM objects WHERE id = $1
+					UNION ALL SELECT p.id, p.parent, p.deleted_at, up.depth + 1 FROM objects p JOIN up ON p.id = up.parent WHERE up.depth < 200
+				) SELECT coalesce(array_agg(id ORDER BY depth), '{}'), coalesce(bool_or(deleted_at IS NOT NULL), false) FROM up`,
+				parent).Scan(&up, &gone); err != nil {
 				return err
 			}
-			if below {
+			if slices.Contains(up, objectID) {
 				return ErrPlace
+			}
+			if gone || !slices.Equal(up, chain) {
+				return errMovedMeanwhile
 			}
 		}
 		if intoPrivate {
