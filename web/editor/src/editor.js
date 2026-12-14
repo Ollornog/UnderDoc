@@ -11,7 +11,7 @@ import { EditorState, EditorSelection, StateEffect, StateField, Transaction, Ann
 import { Decoration, EditorView, WidgetType, keymap, drawSelection, showTooltip } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown';
-import { LanguageSupport, syntaxTree } from '@codemirror/language';
+import { LanguageSupport, syntaxTree, syntaxTreeAvailable } from '@codemirror/language';
 import { MARKER, markerLine, normalize, joinBlocks, plan, copiedInto, ORIGIN, originOf, idle, kindOf, turnInto, embedFor, inlineEmbedFor, EMBED, PART_MARKER, partsIn, stripParts, imageLine } from './blocks.js';
 import { run, Conflict } from './save.js';
 import { findPlain } from './plain.js';
@@ -1903,6 +1903,13 @@ class PageEditor {
 
   get hasFocus() {
     return this.view.hasFocus;
+  }
+
+  /** parsed tells whether the Markdown of the whole page is parsed, so the live preview draws all of it. CodeMirror
+   *  parses a first slice of 20 ms when the editor opens and the rest in the background: on a loaded machine a code
+   *  block or a table further down stays plain text for a moment. */
+  get parsed() {
+    return syntaxTreeAvailable(this.view.state);
   }
 
   /** insert puts text where the cursor is, such as the reference to a new password (ADR-7). */
