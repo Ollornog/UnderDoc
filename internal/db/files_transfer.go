@@ -39,6 +39,8 @@ type FileNode struct {
 	// Space is, on a root, the collection of the documents whose files it is (space_files); an import links the two
 	// again where that collection is there (T-56).
 	Space string
+	// Notes are the notes and the summary of a file (T-59), nil where it has none; ChangedBy holds the login.
+	Notes *FileNotes
 }
 
 // AttachmentRecord is an attachment of a page with the login of its author.
@@ -106,6 +108,23 @@ func (db *DB) AllFiles(ctx context.Context) ([]*FileNode, []AttachmentRecord, er
 		err := row.Scan(&object, &source)
 		if n := byID[object]; n != nil {
 			n.Source = source
+		}
+		return err
+	}); err != nil {
+		return nil, nil, err
+	}
+	// The notes and summaries of files (T-59).
+	notes, err := db.pool.Query(ctx, "SELECT n.file, "+fileNotesColumns+" FROM file_notes n")
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := forEach(notes, func(row pgx.CollectableRow) error {
+		var file string
+		var x FileNotes
+		err := row.Scan(&file, &x.Notes, &x.Summary, &x.SummaryAI, &x.SummaryFor, &x.NotesKept, &x.SummaryKept, &x.ChangedBy, &x.Changed)
+		if n := byID[file]; n != nil && n.Kind == KindFile {
+			x.ChangedBy = logins[x.ChangedBy]
+			n.Notes = &x
 		}
 		return err
 	}); err != nil {
@@ -301,6 +320,21 @@ func importFilesIn(ctx context.Context, tx pgx.Tx, accounts map[string]string, o
 				}
 				if _, err := tx.Exec(ctx, "INSERT INTO import_sources (object, source) VALUES ($1, $2)", made.ID, n.Source); err != nil {
 					return err
+				}
+			}
+			if n.Notes != nil && o.Kind == KindFile && !n.Notes.Empty() {
+				x := n.Notes
+				changed := x.Changed
+				if changed.IsZero() {
+					changed = time.Now()
+				}
+				by := ""
+				if x.ChangedBy != "" {
+					by = account(x.ChangedBy)
+				}
+				if _, err := tx.Exec(ctx, `INSERT INTO file_notes (file, notes, summary, summary_ai, summary_for, notes_kept, summary_kept, changed_by, changed)
+					VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, made.ID, x.Notes, x.Summary, x.SummaryAI, x.SummaryFor, x.NotesKept, x.SummaryKept, by, changed); err != nil {
+					return fmt.Errorf("%s: its notes: %w", o.Title, err)
 				}
 			}
 			if len(n.Entries) > 0 {

@@ -146,6 +146,8 @@ address is only ever looked up by its ID: nothing in it reaches a path on a disk
 | `list_files` | The roots of the view Files, what lies in a folder, or the attachments of a page with their addresses (module Files) |
 | `read_file_page` | The text of a file or of an attachment of a page, page by page (`#page=2`); with `image`, the picture of a page of a scanned PDF (module Files) |
 | `upload_link` | A one-time link to upload a file into a folder, as a new version of a file, or to a page (module Files) |
+| `file_notes` | The notes and the summary of a file, whether AI wrote the summary and whether it is for an older version (module Files, [files.md](files.md#notes-and-a-summary)) |
+| `set_file_notes` | Set the notes or the summary of a file the person may edit; a summary set by an agent is marked as written by AI, for the current version; no passwords (`plain` as in `write`) (module Files) |
 | `source_search` | One search over the outside systems connected as sources the person may use: "Search for: …", one line per hit with its address `<source>:<ref>`, at most 20, and a line for a source that did not answer (module Sources, [connectors.md](connectors.md)) |
 | `source_read` | One record of a source by its address, its text between the border (module Sources) |
 | `act_<source>_<action>` | An action a kind of connector brings, which changes something in its system; one tool each, for whoever may use the source (module Sources) |

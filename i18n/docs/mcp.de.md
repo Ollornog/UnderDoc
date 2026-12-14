@@ -148,6 +148,8 @@ Host). Eine Adresse wird immer nur über ihre ID nachgeschlagen: Nichts davon er
 | `list_files` | Die Wurzeln der Ansicht Dateien, was in einem Ordner liegt, oder die Anhänge einer Seite mit ihren Adressen (Modul Dateien) |
 | `read_file_page` | Den Text einer Datei oder eines Anhangs einer Seite, Seite für Seite (`#page=2`); mit `image` das Bild einer Seite eines gescannten PDF (Modul Dateien) |
 | `upload_link` | Einen Einmal-Link, um eine Datei in einen Ordner, als neue Version einer Datei oder an eine Seite hochzuladen (Modul Dateien) |
+| `file_notes` | Die Notizen und die Zusammenfassung einer Datei, ob KI die Zusammenfassung schrieb und ob sie zu einer älteren Version gehört (Modul Dateien, [files.md](../../docs/files.md#notes-and-a-summary)) |
+| `set_file_notes` | Notizen oder Zusammenfassung einer Datei setzen, die die Person bearbeiten darf; eine von einem Agenten gesetzte Zusammenfassung trägt die KI-Marke, für die aktuelle Version; keine Passwörter (`plain` wie bei `write`) (Modul Dateien) |
 | `source_search` | Eine Suche über die als Quellen angebundenen Fremdsysteme, die die Person nutzen darf: „Search for: …“, eine Zeile je Treffer mit seiner Adresse `<quelle>:<ref>`, höchstens 20, und eine Zeile für eine Quelle, die nicht geantwortet hat (Modul Quellen, [connectors.md](../../docs/connectors.md)) |
 | `source_read` | Einen Datensatz einer Quelle über seine Adresse, sein Text zwischen der Grenze (Modul Quellen) |
 | `act_<quelle>_<aktion>` | Eine Aktion, die eine Konnektor-Art mitbringt und die in ihrem System etwas ändert; je ein Werkzeug, für wen die Quelle nutzen darf (Modul Quellen) |

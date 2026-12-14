@@ -837,7 +837,7 @@ func TestWikiPasswords(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.ContainsFunc(read.Warnings, func(w string) bool {
-		return strings.Contains(w, "dateien/f.txt: its notes or summary hold what looks like a password")
+		return strings.Contains(w, "dateien/f.txt: its notes hold what looks like a password")
 	}) {
 		t.Errorf("warnings %v", read.Warnings)
 	}

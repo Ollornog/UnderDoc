@@ -61,8 +61,23 @@ type fileNode struct {
 	// Space is, on a root, the collection of the documents whose files it is ("files of this space").
 	Space string `yaml:"space,omitempty"`
 	// Source is where the object came from (T-28, T-56), the record of import_sources as the database keeps it.
-	Source string     `yaml:"source,omitempty"`
-	Kids   []fileNode `yaml:"kids,omitempty"`
+	Source string `yaml:"source,omitempty"`
+	// Notes are the notes and the summary of a file (T-59).
+	Notes *notesMeta `yaml:"notes,omitempty"`
+	Kids  []fileNode `yaml:"kids,omitempty"`
+}
+
+// notesMeta are the notes and the summary of a file (T-59): summary_for is the SHA-256 of the version the summary was
+// written for, and the kept marks name a field an import left in the record of its source.
+type notesMeta struct {
+	Notes       string    `yaml:"notes,omitempty"`
+	Summary     string    `yaml:"summary,omitempty"`
+	SummaryAI   bool      `yaml:"summary_ai,omitempty"`
+	SummaryFor  string    `yaml:"summary_for,omitempty"`
+	NotesKept   bool      `yaml:"notes_kept,omitempty"`
+	SummaryKept bool      `yaml:"summary_kept,omitempty"`
+	By          string    `yaml:"by,omitempty"`
+	At          time.Time `yaml:"at"`
 }
 
 // tableMeta is a table of a spreadsheet with its ID (ADR-31); where it was last found is looked for anew after import.
@@ -132,6 +147,10 @@ func WriteFiles(dir *os.Root, roots []*db.FileNode, attachments []db.AttachmentR
 		here := path.Join(at, name)
 		if n.Kind == db.KindFile {
 			out.Path = here
+			if x := n.Notes; x != nil && !x.Empty() {
+				out.Notes = &notesMeta{Notes: x.Notes, Summary: x.Summary, SummaryAI: x.SummaryAI, SummaryFor: x.SummaryFor, NotesKept: x.NotesKept,
+					SummaryKept: x.SummaryKept, By: x.ChangedBy, At: x.Changed.UTC()}
+			}
 			for _, t := range n.Tables {
 				out.Tables = append(out.Tables, tableMeta{ID: t.ID, Kind: t.Kind, Sheet: t.Sheet, SheetNumber: t.SheetNumber, Range: t.Range,
 					Name: t.Name, Head: t.Head, Anchor: t.Anchor})
@@ -283,6 +302,10 @@ func ReadFiles(dir *os.Root) (FilesToImport, error) {
 			source(v.SHA256, current)
 			n.Versions = append(n.Versions, db.FileVersion{Number: v.Number, Blob: v.SHA256, Size: v.Size, Name: v.Name, ContentType: v.Type,
 				Author: v.Author, At: v.At})
+		}
+		if x := f.Notes; x != nil && f.Kind == db.KindFile {
+			n.Notes = &db.FileNotes{Notes: x.Notes, Summary: x.Summary, SummaryAI: x.SummaryAI, SummaryFor: x.SummaryFor, NotesKept: x.NotesKept,
+				SummaryKept: x.SummaryKept, ChangedBy: x.By, Changed: x.At}
 		}
 		for _, t := range f.Tables {
 			n.Tables = append(n.Tables, db.FileTable{ID: t.ID, Kind: t.Kind, Sheet: t.Sheet, SheetNumber: t.SheetNumber, Range: t.Range,

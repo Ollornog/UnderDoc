@@ -126,6 +126,11 @@ func TestBackupOfTheFiles(t *testing.T) {
 		Anchor: []string{"Item", "Amount"}, FoundBlob: "seen"}); err != nil {
 		t.Fatal(err)
 	}
+	// The notes and the summary of a file travel with it (T-59).
+	notes, summary := "Signed copy in the safe.", "The plan of the year."
+	if _, err := first.SetFileNotes(ctx, plan.ID, anna.ID, db.NotesChange{Notes: &notes, Summary: &summary, Agent: true}); err != nil {
+		t.Fatal(err)
+	}
 
 	out := filepath.Join(t.TempDir(), "backup")
 	t.Setenv("UNDERDOC_DATABASE_URL", url)
@@ -178,6 +183,10 @@ func TestBackupOfTheFiles(t *testing.T) {
 	if table, err := second.FileTableOf(ctx, plan.ID, "x1", "u-anna"); err != nil || table.Kind != db.TableRange || table.Sheet != "Budget" ||
 		table.Range != "A1:B2" || !slices.Equal(table.Anchor, []string{"Item", "Amount"}) || table.FoundBlob != "" {
 		t.Errorf("the table of the file: %+v %v", table, err)
+	}
+	if v, err := second.FileNotes(ctx, plan.ID, "u-anna"); err != nil || v.Notes != notes || v.Summary != summary || !v.SummaryAI || v.Stale ||
+		v.ChangedBy != "u-anna" {
+		t.Errorf("the notes of the file: %+v %v", v, err)
 	}
 	if ok, _ := second.May(ctx, contracts.ID, "u-bob", db.ActRead); ok {
 		t.Error("bob reads Contracts: the deny of the export was lost")
