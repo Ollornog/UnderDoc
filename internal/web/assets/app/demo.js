@@ -511,6 +511,7 @@ function gearHtml(t,i,hasSecs){
     ${d.db&&d.blocks?prow('Passwords in the text',pbtn(`data-act="secrets" data-id="${t.d}"`,'Passwords')):''}
     ${window.UDKinds?UDKinds.kindRow(t.d,d,mayTag(t.d)):''}
     ${tagsHtml(t.d,i)}
+    ${descHtml(t.d,i)}
     ${factsHtml(d)}`,'gear',i);
 }
 /* Tags of an object of the database are kept in it: whoever may change it adds them here and takes them off with the x of
@@ -522,6 +523,21 @@ function tagsHtml(id,i){
   const add=may||!d.db&&!d.real?`<input class="input" data-size="sm" data-addtag="${i}" placeholder="Add a tag, then Enter" aria-label="Add a tag" maxlength="40">`
     :d.db?hint('Only who may change this adds tags.'):hint('Tags of the folder source come from the front matter of the file.');
   return `<h3>Tags</h3><div class="flex flex-wrap items-center gap-1" data-tags>${chips||'<span class="text-muted-foreground text-xs">No tags yet.</span>'}</div>${add}`;
+}
+/* The description of an object of the database (T-37): one line of at most 120 characters, what agents read in lists and
+   people on top of the page; whoever may change the object sets it here, Enter keeps it, empty takes it away. */
+function descHtml(id,i){
+  const d=D[id];if(!d.db)return '';
+  if(!mayTag(id))return '';
+  return `<h3>Description</h3><input class="input" data-size="sm" data-desc="${i}" value="${d.desc||''}" placeholder="What this is for, then Enter" aria-label="Description" maxlength="120">`;
+}
+async function saveDescription(id,v){
+  const d=D[id];
+  try{const r=await fetch('/api/objects/'+encodeURIComponent(d.sid)+'/description',{...same,method:'PUT',body:JSON.stringify({description:v})});
+    if(r.status===400){toast('A description is one line of at most 120 characters.');return;}
+    if(!r.ok)throw new Error(String(r.status));
+    d.desc=esc((await r.json()).description);toast(d.desc?'Description kept.':'Description taken away.');render();}
+  catch(e){toast(e.message==='403'?'Only who may change this sets its description.':'The description could not be saved.');}
 }
 /* Width and contents of a document of the database are kept with it (ADR-16, M-8); made-up content keeps them until
    reload. If the server refuses, the view goes back. */
@@ -1293,6 +1309,7 @@ document.addEventListener('keydown',e=>{
   if(x.dataset.addtag!==undefined&&x.dataset.cname===undefined){const v=x.value.trim().toLowerCase().replace(/^#/,''),id=at(+x.dataset.addtag).d,d=D[id];
     if(d.db){if(v&&!d.tags.includes(esc(v)))saveTags(id,[...d.tags.map(unesc),v]);return;}
     if(v&&!d.tags.includes(esc(v)))d.tags.push(esc(v));render();}
+  if(x.dataset.desc!==undefined){const id=at(+x.dataset.desc).d;if(D[id]&&D[id].db)saveDescription(id,x.value.trim());return;}
   if(x.dataset.addcmt!==undefined){const v=x.value.trim(),d=D[at(+x.dataset.addcmt).d];const tt=at(+x.dataset.addcmt);if(v&&tt.cb)(d.comments=d.comments||[]).push({b:tt.cb,l:tt.cbl,who:'A. Keller',when:'now',t:v});render();const n=document.querySelector('[data-addcmt]');if(n)n.focus();return;}
   if(x.dataset.addnote!==undefined&&D[at(S.focus).d].blocks){const v=x.value.trim();if(v){x.value='';addCard(at(S.focus).d,v);}return;}
   if(x.dataset.addnote!==undefined){const v=x.value.trim(),d=D[at(S.focus).d];if(v)d.notes.unshift({h:'',b:v});render();const n=document.querySelector('[data-addnote]');if(n)n.focus();}
@@ -2434,14 +2451,23 @@ async function showFile(sid){
 /* PDF, and Office files through the optional Office module, show in pdf.js, served by UnderDoc itself
    (assets/app/pdfjs). The pages are drawn once; each redraw of the window takes the same canvases again. */
 const PDFS={};
+/* A hit of the search in a PDF (#page=3) opens it at that page (T-37): the page wanted per preview, drawn at least up
+   to it, and scrolled to once it is there. */
+const PDF_AT={};
+function pdfGoto(sid,n){const url='/api/files/'+encodeURIComponent(sid)+'/pdf',p=PDFS[url];PDF_AT[url]=n;
+  if(p&&p.state==='done'&&n>p.shown&&n<=p.pages){delete PDFS[url];document.querySelectorAll('[data-pdf]').forEach(el=>{if(el.dataset.pdf===url)el.replaceChildren();});}
+  mountPDFs();}
+window.UDPdfGoto=pdfGoto;
+function pdfScroll(el,url){const n=PDF_AT[url],c=n&&el.querySelector(`canvas[data-page="${n}"]`);if(!c)return;delete PDF_AT[url];requestAnimationFrame(()=>c.scrollIntoView({block:'start'}));}
 function mountPDFs(){
   document.querySelectorAll('[data-pdf]').forEach(el=>{const url=el.dataset.pdf,p=PDFS[url];
     if(!p){PDFS[url]={state:'loading',nodes:[]};const box=document.createElement('div');
       const v=(document.querySelector('script[src*="/assets/app/demo.js"]')?.src.split('?v=')[1])||'';
-      import('/assets/app/pdfjs/viewer.mjs?v='+v).then(m=>m.show(box,url)).then(r=>{PDFS[url]={state:'done',nodes:[...box.children],pages:r.pages,shown:r.shown};render();})
+      import('/assets/app/pdfjs/viewer.mjs?v='+v).then(m=>m.show(box,url,{maxPages:Math.max(30,PDF_AT[url]||0)})).then(r=>{PDFS[url]={state:'done',nodes:[...box.children],pages:r.pages,shown:r.shown};render();})
         .catch(e=>{PDFS[url]={state:'failed',nodes:[],error:String(e)};render();});return;}
     if(p.state==='done'&&!el.querySelector('canvas')){el.replaceChildren(...p.nodes);if(p.pages>p.shown){const n=document.createElement('p');n.className='text-muted-foreground text-sm';n.textContent=`The first ${p.shown} of ${p.pages} pages. Download the file for all of them.`;el.append(n);}}
-    else if(p.state==='failed'&&!el.dataset.failed){el.dataset.failed='1';el.innerHTML='<div class="alert"><section>The preview could not be drawn. Download the file to open it.</section></div>';}});
+    else if(p.state==='failed'&&!el.dataset.failed){el.dataset.failed='1';el.innerHTML='<div class="alert"><section>The preview could not be drawn. Download the file to open it.</section></div>';}
+    if(p.state==='done')pdfScroll(el,url);});
 }
 new MutationObserver(()=>{if(document.querySelector('[data-pdf]'))mountPDFs();}).observe(document.documentElement,{childList:true,subtree:true});
 /* Attachments of a page: images pasted into it (ADR-28). They belong to the page; "Move to the files" makes one a file
@@ -2575,7 +2601,7 @@ async function boot(){
   S.booted=true;render();
   /* An address of a file opens the view Files with the file in the window. */
   /* With an anchor <sheet>!<range>, as a hit of the search in a spreadsheet carries it, the table view opens there (ADR-31). */
-  if(fileStart)fget('/api/files/'+fileStart).then(f=>{S.view='files';S.rail=true;if(location.hash&&window.UDSheets)UDSheets.goto(f.id,decodeURIComponent(location.hash.slice(1)));openFile(f.id);}).catch(()=>{});
+  if(fileStart)fget('/api/files/'+fileStart).then(f=>{S.view='files';S.rail=true;const at=decodeURIComponent(location.hash.slice(1)),page=/^page=([1-9][0-9]{0,4})$/.exec(at);if(page)pdfGoto(f.id,+page[1]);else if(at&&window.UDSheets)UDSheets.goto(f.id,at);openFile(f.id);}).catch(()=>{});
 }
 /* A link inside a page to another page opens it in the window, as a click in the list does; Ctrl or the middle button
    leave it to the browser. */

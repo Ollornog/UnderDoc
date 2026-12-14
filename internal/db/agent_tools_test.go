@@ -5,6 +5,7 @@ package db
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Ollornog/UnderDoc/internal/pagekind"
@@ -159,4 +160,42 @@ func sorted(list []string) []string {
 	out := slices.Clone(list)
 	slices.Sort(out)
 	return out
+}
+
+// TestSetDescription: whoever may change an object sets its description, one line of at most 120 characters; line
+// breaks become spaces, empty takes it away. Attack: bob, who only reads, an agent limited to reading, and a description
+// too long are refused, and nothing changes.
+func TestSetDescription(t *testing.T) {
+	db, ctx := setup(t)
+	team, _ := db.createShared(ctx, anna, "Team")
+	page, _ := db.CreatePage(ctx, anna, "Plan", team.ID)
+	o, err := db.SetDescription(ctx, page.ID, anna.ID, "  What we\nbuild next.  ")
+	if err != nil || o.Description != "What we build next." {
+		t.Fatalf("set: %q %v", o.Description, err)
+	}
+	long := strings.Repeat("ä", MaxDescription+1)
+	if _, err := db.SetDescription(ctx, page.ID, anna.ID, long); !errors.Is(err, ErrDescription) {
+		t.Errorf("121 characters: %v", err)
+	}
+	if o, err := db.SetDescription(ctx, page.ID, anna.ID, long[:2*MaxDescription]); err != nil || len([]rune(o.Description)) != MaxDescription {
+		t.Errorf("120 characters of two bytes each: %v", err)
+	}
+	if _, err := db.SetAccess(ctx, team.ID, Actor{ID: anna.ID}, "read"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SetDescription(ctx, page.ID, bob.ID, "Bob's."); !errors.Is(err, ErrNotAllowed) {
+		t.Errorf("bob, who only reads: %v", err)
+	}
+	if err := db.SetAgentLimit(ctx, anna.ID, []string{ActRead}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SetDescription(asAgent(anna), page.ID, anna.ID, "An agent's."); !errors.Is(err, ErrNotAllowed) {
+		t.Errorf("an agent limited to reading: %v", err)
+	}
+	if o, _ := db.Object(ctx, page.ID, anna.ID); o.Description != strings.Repeat("ä", MaxDescription) {
+		t.Errorf("a refused description changed it: %q", o.Description)
+	}
+	if o, err := db.SetDescription(ctx, page.ID, anna.ID, ""); err != nil || o.Description != "" {
+		t.Errorf("empty takes it away: %q %v", o.Description, err)
+	}
 }

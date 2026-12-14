@@ -170,7 +170,7 @@ func (h *handler) mcpServer(r *http.Request, cache *mcp.SchemaCache) *mcp.Server
 	mcp.AddTool(server, &mcp.Tool{Name: "replace",
 		Description: "Replace one passage of a page, which must stand there once, against the version you read; dry_run as in write."}, t.replace)
 	mcp.AddTool(server, &mcp.Tool{Name: "set_front_matter", InputSchema: frontSchema,
-		Description: "Set the title, the tags or the kind of a page."}, t.setFrontMatter)
+		Description: "Set the title, the tags, the kind or the description of a page (one line, at most 120 characters)."}, t.setFrontMatter)
 	mcp.AddTool(server, &mcp.Tool{Name: "create_page",
 		Description: "Make a page in a collection, folder or page, with its kind and, if given, its text; answers its address and the check."}, t.createPage)
 	mcp.AddTool(server, &mcp.Tool{Name: "move",
@@ -182,7 +182,7 @@ func (h *handler) mcpServer(r *http.Request, cache *mcp.SchemaCache) *mcp.Server
 			Description: "List the files of the view Files: the roots without in, or what lies in a folder; the files attached to a page with its address. At most 20 rows and the total."}, t.listFiles)
 		mcp.AddTool(server, &mcp.Tool{Name: "read_file_page", Annotations: readOnly,
 			Description: "Read the text of a file page by page: underdoc:<id>#page=2 for a page of a PDF, underdoc:<id> for the first; " +
-				"an attachment of a page as underdoc:<page>#a3 (list_files names it)."}, t.readFilePage)
+				"an attachment of a page as underdoc:<page>#a3 (list_files names it); image for the picture of a page of a scanned PDF."}, t.readFilePage)
 		mcp.AddTool(server, &mcp.Tool{Name: "upload_link",
 			Description: "Get a one-time link to upload a file into a folder, as a new version of a file, or to a page: a program sends it there with PUT, once, within 15 minutes. Never put a file into a message."}, t.uploadLink)
 	}
@@ -239,7 +239,7 @@ func (t *mcpTools) failure(err error, what string) *mcp.CallToolResult {
 	case errors.Is(err, db.ErrNotAllowed), errors.Is(err, db.ErrPrivate), errors.Is(err, db.ErrGroup), errors.Is(err, db.ErrSecretHeld):
 		return refusal("Not allowed: " + err.Error())
 	case errors.Is(err, db.ErrTitle), errors.Is(err, db.ErrKind), errors.Is(err, db.ErrBlock), errors.Is(err, db.ErrPlace), errors.Is(err, db.ErrArchivePlace),
-		errors.Is(err, db.ErrTooMany), errors.Is(err, db.ErrTag), errors.Is(err, db.ErrQuota):
+		errors.Is(err, db.ErrTooMany), errors.Is(err, db.ErrTag), errors.Is(err, db.ErrDescription), errors.Is(err, db.ErrQuota):
 		return refusal(err.Error())
 	}
 	t.h.log.Error("mcp "+what+" failed", slog.String("error", err.Error()))

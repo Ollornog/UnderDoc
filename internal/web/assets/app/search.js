@@ -129,6 +129,8 @@ const udSearch=(()=>{
   function openHit(sid,anchor,heading,snippet,q){
     const k=SID[sid];
     if(!k||!D[k]){location.href='/o/'+sid.split('/').map(encodeURIComponent).join('/')+(anchor?'#'+encodeURIComponent(anchor):'');return;}
+    /* A hit in a page of a PDF opens the file at that page (T-37). */
+    const page=/^page=([1-9][0-9]{0,4})$/.exec(anchor||'');if(page&&window.UDPdfGoto)UDPdfGoto(D[k].sid||sid,+page[1]);
     pal=null;openDoc(k);const w=S.wins[S.focus]||S.wins[0],t=w.tabs[w.a];
     if(t)t.hl={d:k,anchor,heading,terms:terms(snippet,q),scroll:true};
     render();

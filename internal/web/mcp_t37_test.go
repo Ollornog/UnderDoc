@@ -3,16 +3,21 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"image/jpeg"
 	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/files"
+	"github.com/Ollornog/UnderDoc/internal/files/pdftest"
 	"github.com/Ollornog/UnderDoc/internal/search"
 	"github.com/Ollornog/UnderDoc/internal/tenant"
 )
@@ -257,5 +262,100 @@ func TestMCPAttachmentText(t *testing.T) {
 	}
 	if got, failed := call(t, session, "read_file_page", map[string]any{"file": "underdoc:" + page.ID + "#a99"}); !failed || got != errNotFound {
 		t.Errorf("an attachment that is not there: %s", got)
+	}
+}
+
+// TestMCPPageImage: a page of a scanned PDF, as a file or attached to a page, comes as its picture, never as the bytes
+// of the file; a page of text, a file that is no PDF and a page beyond the end are refused with a word. Attack: bob's
+// agent gets no picture of anna's scan.
+func TestMCPPageImage(t *testing.T) {
+	s := withFiles(t)
+	mine := s.root(nil, "user")
+	scan := pdftest.Build([]pdftest.Page{{JPEG: pdftest.ScanJPEG(1240, 1754, 400), W: 1240, H: 1754}, {Text: "Typed"}})
+	file := decode[finished](t, s.put(nil, `"parent":"`+mine.ID+`"`, "scan.pdf", scan, 64<<10)).ID
+	text := decode[finished](t, s.put(nil, `"parent":"`+mine.ID+`"`, "notes.txt", []byte("Plain text."), 64)).ID
+	notes := decode[apiState](t, s.get("/api/state")).Collections[0]
+	page := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Receipts","parent":"`+notes.ID+`"}`, sameSite))
+	attached := decode[finished](t, s.put(nil, `"page":"`+page.ID+`"`, "receipt.pdf", scan, 64<<10)).Attach
+	session := mcpSession(t, s.http, annasAgent)
+	picture := func(session *mcp.ClientSession, ref string) (*mcp.CallToolResult, string) {
+		t.Helper()
+		result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "read_file_page", Arguments: map[string]any{"file": ref, "image": true}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var words strings.Builder
+		for _, c := range result.Content {
+			if tc, ok := c.(*mcp.TextContent); ok {
+				words.WriteString(tc.Text)
+			}
+		}
+		return result, words.String()
+	}
+	for _, ref := range []string{"underdoc:" + file, "underdoc:" + page.ID + "#" + attached} {
+		result, words := picture(session, ref)
+		if result.IsError || len(result.Content) != 2 || !strings.Contains(words, "page 1 as a picture") {
+			t.Fatalf("the picture of %s: %s", ref, words)
+		}
+		img, ok := result.Content[1].(*mcp.ImageContent)
+		if !ok || img.MIMEType != "image/jpeg" {
+			t.Fatalf("no JPEG for %s: %#v", ref, result.Content[1])
+		}
+		config, err := jpeg.DecodeConfig(bytes.NewReader(img.Data))
+		if err != nil || config.Height != files.ScanImageEdge || bytes.Contains(img.Data, []byte("%PDF")) {
+			t.Errorf("the picture of %s: %+v %v", ref, config, err)
+		}
+	}
+	for ref, want := range map[string]string{
+		"underdoc:" + file + "#page=2": "no scan",
+		"underdoc:" + file + "#page=3": "has 2 pages",
+		"underdoc:" + text:             "no PDF",
+	} {
+		if result, words := picture(session, ref); !result.IsError || !strings.Contains(words, want) {
+			t.Errorf("%s: %s", ref, words)
+		}
+	}
+	s.send(http.MethodGet, "/api/state", "", plain)
+	bobs := mcpSession(t, s.http, bobsAgent)
+	for _, ref := range []string{"underdoc:" + file, "underdoc:" + page.ID + "#" + attached} {
+		if result, words := picture(bobs, ref); !result.IsError || words != errNotFound {
+			t.Errorf("bob's agent sees anna's scan %s: %s", ref, words)
+		}
+	}
+}
+
+// TestDescriptionInTheBrowserAndThroughMCP: the description of a page has a way in the browser now, so agents set it
+// too (T-37); both read it back from the document. Attack: bob, who only reads, and a description too long.
+func TestDescriptionInTheBrowserAndThroughMCP(t *testing.T) {
+	s, _ := adminSite(t)
+	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
+	page := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Kasse","parent":"`+team.ID+`","kind":"reference"}`, sameSite))
+	got := s.send(http.MethodPut, "/api/objects/"+page.ID+"/description", `{"description":"Die Kassen im Laden."}`, sameSite)
+	if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"description":"Die Kassen im Laden."`) {
+		t.Fatalf("the browser sets it: %d %s", got.Code, got.Body)
+	}
+	if doc := decode[apiDocument](t, s.get("/api/doc/"+page.ID)); doc.Description != "Die Kassen im Laden." {
+		t.Errorf("the document: %q", doc.Description)
+	}
+	if got := s.send(http.MethodPut, "/api/objects/"+page.ID+"/description", `{"description":"`+strings.Repeat("x", 121)+`"}`, sameSite); got.Code != http.StatusBadRequest {
+		t.Errorf("121 characters = %d", got.Code)
+	}
+	session := mcpSession(t, s.http, annasAgent)
+	if got, failed := call(t, session, "set_front_matter", map[string]any{"page": page.ID, "description": "Kassen, Terminals und Bargeld."}); failed ||
+		!strings.Contains(got, `description "Kassen, Terminals und Bargeld."`) {
+		t.Errorf("an agent sets it: %s", got)
+	}
+	if got, failed := call(t, session, "set_front_matter", map[string]any{"page": page.ID, "description": strings.Repeat("x", 121)}); !failed || !strings.Contains(got, "120 characters") {
+		t.Errorf("an agent, 121 characters: %s", got)
+	}
+	s.send(http.MethodPut, "/api/objects/"+team.ID+"/grants", `{"kind":"tenant","role":"read"}`, sameSite)
+	if got := s.send(http.MethodPut, "/api/objects/"+page.ID+"/description", `{"description":"Bob's."}`, plain); got.Code != http.StatusForbidden {
+		t.Errorf("bob, who only reads = %d", got.Code)
+	}
+	if got, failed := call(t, mcpSession(t, s.http, bobsAgent), "set_front_matter", map[string]any{"page": page.ID, "description": "Bob's agent."}); !failed || !strings.Contains(got, "Not allowed") {
+		t.Errorf("bob's agent: %s", got)
+	}
+	if doc := decode[apiDocument](t, s.get("/api/doc/"+page.ID)); doc.Description != "Kassen, Terminals und Bargeld." {
+		t.Errorf("a refused description changed it: %q", doc.Description)
 	}
 }
