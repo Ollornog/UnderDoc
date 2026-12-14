@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Report live orphans in the trash once per tenant, as a warning
-status: offen
+status: erledigt
 sprint: S1
 id: T-53
 milestone: M-30

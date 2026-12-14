@@ -272,7 +272,7 @@ func serve(ctx context.Context, dir string, stdout io.Writer) error {
 		}
 		// The trash belongs to Documents: where that is off, its trash is not emptied (ADR-25). Signing in and the log
 		// expire in every tenant (ADR-29).
-		go database.KeepTrash(ctx, time.Hour, web.ModuleOn(database, options.Modules, module.Documents), func(err error) { log.Error("emptying the trash failed", slog.String("error", err.Error())) })
+		go database.KeepTrash(ctx, time.Hour, web.ModuleOn(database, options.Modules, module.Documents), trashFailure(log))
 		// What search learning keeps expires whether the module is on or not (T-25).
 		go database.KeepSearches(ctx, 5*time.Minute, func(err error) { log.Error("expiring the searches kept failed", slog.String("error", err.Error())) })
 		files, err := readFilesConfig()

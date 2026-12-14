@@ -3,12 +3,18 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
+	"github.com/Ollornog/UnderDoc/internal/db"
 )
 
 // underdoc trash repair puts a page alive below something in the trash into the trash after it (T-52); --dry-run only
@@ -62,5 +68,29 @@ func TestTrashRepair(t *testing.T) {
 	}
 	if code, stdout, _ := runCommand(t, "trash", "repair"); code != 0 || !strings.Contains(stdout, "0 objects") {
 		t.Errorf("a second repair = %d %s", code, stdout)
+	}
+}
+
+// Something alive in the trash is a warning of its own with its tenant and the way to repair it (T-53), not "emptying
+// the trash failed"; anything else still is that error.
+func TestTrashFailureTellsSomethingAliveAsAWarning(t *testing.T) {
+	var out bytes.Buffer
+	report := trashFailure(slog.New(slog.NewJSONHandler(&out, nil)))
+	report(fmt.Errorf("tenant acme: %w", &db.AliveInTrash{Tenant: "acme", IDs: []string{"x1", "y2"}}))
+	var line map[string]any
+	if err := json.Unmarshal(out.Bytes(), &line); err != nil {
+		t.Fatal(err)
+	}
+	if line["level"] != "WARN" || line["tenant"] != "acme" || !strings.Contains(line["msg"].(string), "underdoc trash --tenant <id> repair") ||
+		fmt.Sprint(line["objects"]) != "[x1 y2]" {
+		t.Errorf("something alive told as %v", line)
+	}
+	out.Reset()
+	report(errors.New("connection refused"))
+	if err := json.Unmarshal(out.Bytes(), &line); err != nil {
+		t.Fatal(err)
+	}
+	if line["level"] != "ERROR" || line["msg"] != "emptying the trash failed" {
+		t.Errorf("a failure told as %v", line)
 	}
 }

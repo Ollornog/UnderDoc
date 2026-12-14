@@ -250,7 +250,9 @@ copied: they hold as a ceiling anyway.
   Nothing alive goes for good: something alive below something in the trash (left by a deletion at the same moment as
   making or moving something into it, before that was closed) keeps what lies above it there; deleting that for good
   answers 409 and names it, emptying the trash leaves it, and the trash emptying itself after 30 days takes the rest and
-  logs the objects alive there, per tenant, for whoever runs the instance. Such objects are repaired by an administrator
+  warns of the objects alive there, per tenant, for whoever runs the instance: a log line of level `WARN` with the tenant,
+  the objects and the way to repair them, once per tenant and set of objects, again only when the set changes or comes
+  back after a repair, and once more after a restart (T-53). Such objects are repaired by an administrator
   of the tenant at `/admin/trash` (Profile, Storage and backup, *Alive in the trash*) or on the command line with
   `underdoc trash [--tenant <id>] repair [--dry-run]` (T-52): each goes into the trash with everything alive below it, as
   deleted by whoever deleted its place and at the moment of the repair, not of its place, so its owner has the full 30
