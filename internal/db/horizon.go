@@ -14,17 +14,24 @@ import (
 // horizon: versions older than the latest horizon on it or above it are for its owner and whoever manages it only. The
 // person who widens may give the history along (WithHistory); then only the moment of widening is kept, which a restore
 // by an agent compares with the moment of the deletion.
+//
+// The horizon that holds for an object travels with it (review by the team server, 2026-12-14): it is the latest one
+// on it or above it, and a move changes what is above. So every widening keeps on the object at least what held for it
+// before, and only who sees the whole history of it (its owner, whoever manages it, or anyone where nothing ever
+// widened it) gives the history along; from anyone else the wish is ignored, and the horizon moves to now.
 
 type historyKey struct{}
 
-// WithHistory marks the changes of a request as giving the history along to the new readers: old versions stay visible
-// to whoever may read them from now on. The default is no.
-func WithHistory(ctx context.Context) context.Context {
-	return context.WithValue(ctx, historyKey{}, true)
+// WithHistory marks the changes of a request as the wish of the account to give the history along to the new readers:
+// old versions stay visible to whoever may read them from now on, as far as the account sees them all. The default is
+// no.
+func WithHistory(ctx context.Context, accountID string) context.Context {
+	return context.WithValue(ctx, historyKey{}, accountID)
 }
 
-func keepsHistory(ctx context.Context) bool {
-	v, _ := ctx.Value(historyKey{}).(bool)
+// historyOf returns the account that wishes to give the history along, empty for none.
+func historyOf(ctx context.Context) string {
+	v, _ := ctx.Value(historyKey{}).(string)
 	return v
 }
 
@@ -33,10 +40,14 @@ type runner interface {
 }
 
 // widen notes that the readers of an object may have grown now: an entry that allows reading, the inheritance restored,
-// a move to another place, a link that shows it. Without the history given along, its horizon moves to now too.
+// a move to another place, a link that shows it. It runs before the change, so the horizon it keeps is the one that held
+// until then, above included (object_horizon): with the history given along by whoever sees all of it, that one;
+// otherwise now.
 func widen(ctx context.Context, q runner, objectID string) error {
-	_, err := q.Exec(ctx, "UPDATE objects SET widened = now(), horizon = CASE WHEN $2 THEN horizon ELSE now() END WHERE id = $1",
-		objectID, keepsHistory(ctx))
+	_, err := q.Exec(ctx, `UPDATE objects SET widened = now(), horizon = CASE
+			WHEN $2 <> '' AND (object_horizon($1) IS NULL OR object_may($1, $2, 'manage')) THEN object_horizon($1)
+			ELSE now() END
+		WHERE id = $1`, objectID, historyOf(ctx))
 	return err
 }
 

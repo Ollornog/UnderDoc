@@ -219,7 +219,7 @@ func TestOldVersionsStayWithTheirReaders(t *testing.T) {
 	if _, err := db.EditBlock(ctx, shared.ID, m.ID, anna.ID, "Final."); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetGrant(WithHistory(ctx), shared.ID, admin, ToPerson, carl.ID, RoleEdit); err != nil {
+	if err := db.SetGrant(WithHistory(ctx, anna.ID), shared.ID, admin, ToPerson, carl.ID, RoleEdit); err != nil {
 		t.Fatal(err)
 	}
 	if v, err := db.Versions(ctx, shared.ID, carl.ID, 50); err != nil || len(v) != 2 {

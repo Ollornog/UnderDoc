@@ -98,8 +98,9 @@ the chat (T-38). So the agent learns who reads before it writes, and what it doe
 - **set_front_matter** learns the readers before it writes and names them like a write (B-7); title and tags carry content
   too. The mark itself is on blocks.
 - **A file read and uploaded again** (T-40): an upload through a one-time link the agent asked for (`upload_link`) that
-  holds the content of a file the agent read within its window (`read_file_page`), to where more may read it, marks the
-  version or attachment it makes; nothing is refused. Old versions from before a page or file was opened up to more
+  holds the content the agent read within its window (the version of a file current when it read it, `read_file_page`,
+  or an attachment of a page it read), to where more may read it, marks the version or attachment it makes; nothing is
+  refused. Old versions from before a page or file was opened up to more
   readers are not shown to them, and an agent restores nothing from the trash where more read now than at the deletion
   ([rights.md](rights.md#known-limits)).
 - **Only MCP:** the reads, the line of readers and the mark cover agents through MCP. An agent with a key through the REST

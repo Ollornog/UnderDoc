@@ -416,6 +416,22 @@ func (h *handler) apiCheckFileVersion(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// apiCheckAttachment takes the mark of an agent's upload off an attachment (review of T-40): a person who may edit its
+// page, in the browser.
+func (h *handler) apiCheckAttachment(w http.ResponseWriter, r *http.Request) {
+	if !h.filesReady(w) {
+		return
+	}
+	user, ok := h.change(w, r, 0, nil)
+	if !ok {
+		return
+	}
+	if h.filesFailed(w, h.options.DB.CheckAttachment(r.Context(), r.PathValue("id"), r.PathValue("attachment"), user.ID), "check attachment") {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // --- Uploads in chunks
 
 // uploadBusy keeps the uploads a request is writing right now, so two requests never write the same upload at once.
@@ -687,6 +703,9 @@ type apiAttachment struct {
 	Type string `json:"type"`
 	URL  string `json:"url"`
 	At   string `json:"at"`
+	// Wider marks an attachment an agent uploaded with the content of something it read, to where more may read it
+	// (T-40), until a person checks it.
+	Wider bool `json:"wider,omitempty"`
 }
 
 func (h *handler) apiAttachments(w http.ResponseWriter, r *http.Request) {
@@ -700,7 +719,7 @@ func (h *handler) apiAttachments(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]apiAttachment, 0, len(list))
 	for _, a := range list {
-		out = append(out, apiAttachment{ID: a.ID, Name: a.Name, Size: a.Size, Type: a.ContentType, URL: db.AttachmentPath(a.Page, a.ID), At: stamp(a.At)})
+		out = append(out, apiAttachment{ID: a.ID, Name: a.Name, Size: a.Size, Type: a.ContentType, URL: db.AttachmentPath(a.Page, a.ID), At: stamp(a.At), Wider: a.Wider})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

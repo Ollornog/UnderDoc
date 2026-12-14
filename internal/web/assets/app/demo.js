@@ -1139,6 +1139,7 @@ document.addEventListener('click',e=>{
     case 'focus':S.focus=+a.id;break;
     case 'fdir':case 'fopen':case 'fnewdir':case 'fup':case 'frestore':case 'fcheck':case 'ftrash':if(!filesAct(act,a))return;break;
     case 'fatt':moveAttachment(a.id,a.att);break;
+    case 'acheck':fsend('/api/pages/'+encodeURIComponent(D[a.id].sid)+'/attachments/'+encodeURIComponent(a.att)+'/check','POST').then(()=>{toast('Checked.');loadAttachments(a.id);}).catch(e=>toast(e.message));break;
     case 'sambanew':case 'sambadel':case 'sambadomain':sambaAct(act);return;
     case 'tog':S.tog[a.id]=!kidsOpen(a.id);break;
     case 'open':{const d=D[a.id],fold=d.t==='folder'||d.t==='dir'||d.kids.length>0;
@@ -2491,7 +2492,7 @@ async function loadAttachments(key){
 }
 function attachmentsHtml(d){
   if(!d.atts||!d.atts.length)return '';const key=Object.keys(D).find(k=>D[k]===d);
-  return `<h3>Attachments</h3>${factList(d.atts.map(a=>[fsize(a.size),`<a href="${a.url}" target="_blank" rel="noopener">${esc(a.name)}</a>${d.canEdit?` <button type="button" class="btn" data-variant="link" data-size="sm" data-act="fatt" data-id="${key}" data-att="${a.id}" data-keep="fatt:${key}:${a.id}">Move to the files</button>`:''}`]))}`;
+  return `<h3>Attachments</h3>${factList(d.atts.map(a=>[fsize(a.size),`<a href="${a.url}" target="_blank" rel="noopener">${esc(a.name)}</a>${a.wider?` <span class="badge" data-variant="outline" data-att-wider>after reading what fewer may read</span>`:''}${d.canEdit?` <button type="button" class="btn" data-variant="link" data-size="sm" data-act="fatt" data-id="${key}" data-att="${a.id}" data-keep="fatt:${key}:${a.id}">Move to the files</button>`:''}${a.wider&&d.canEdit?` <button type="button" class="btn" data-variant="link" data-size="sm" data-act="acheck" data-id="${key}" data-att="${a.id}">Checked</button>`:''}`]))}`;
 }
 async function moveAttachment(key,att){
   const sid=D[key].sid,top=COLL[key]&&D[COLL[key].id].sid;

@@ -218,7 +218,7 @@ func TestVersionsAreForEditors(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Opened up to carl with the history given along (T-40); without it, he would see none of the old versions.
-	if err := db.SetGrant(WithHistory(ctx), page.ID, Actor{ID: anna.ID}, ToPerson, carl.ID, RoleRead); err != nil {
+	if err := db.SetGrant(WithHistory(ctx, anna.ID), page.ID, Actor{ID: anna.ID}, ToPerson, carl.ID, RoleRead); err != nil {
 		t.Fatal(err)
 	}
 	if v, err := db.Versions(ctx, page.ID, carl.ID, 50); !errors.Is(err, ErrNotAllowed) || len(v) != 0 {

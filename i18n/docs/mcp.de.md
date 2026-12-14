@@ -99,8 +99,9 @@ sichtbar:
   schon hat. `write`, `replace` und `create_page` nehmen die Grenzzeilen und genau einen Backslash einer solchen Zeile
   wieder heraus, so bleibt gelesener und wieder geschriebener Text, wie er war (B-8).
 - **Eine gelesene und wieder hochgeladene Datei** (T-40): Ein Hochladen über einen Einmal-Link, den der Agent anforderte
-  (`upload_link`), mit dem Inhalt einer Datei, die der Agent in seinem Fenster las (`read_file_page`), dorthin, wo mehr
-  lesen dürfen, markiert die Version oder den Anhang, den es macht; abgelehnt wird nichts. Alte Versionen von vor dem
+  (`upload_link`), mit einem Inhalt, den der Agent in seinem Fenster las (die beim Lesen aktuelle Version einer Datei,
+  `read_file_page`, oder einen Anhang einer gelesenen Seite), dorthin, wo mehr lesen dürfen, markiert die Version oder den
+  Anhang, den es macht; abgelehnt wird nichts. Alte Versionen von vor dem
   Öffnen einer Seite oder Datei für mehr Leser sehen diese nicht, und ein Agent holt nichts aus dem Papierkorb zurück,
   wo jetzt mehr lesen als beim Löschen ([rights.md](../../docs/rights.md#known-limits)).
 - **set_front_matter** erfährt die Leser vor dem Schreiben und nennt sie wie ein Schreiben (B-7); Titel und Tags tragen

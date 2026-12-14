@@ -3,9 +3,17 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Ollornog/UnderDoc/internal/db"
+	"github.com/Ollornog/UnderDoc/internal/db/pgtest"
+	"github.com/Ollornog/UnderDoc/internal/store"
 )
 
 // T-40 through the API: whoever opens a page up to more readers gives its old versions along only when they say so
@@ -89,5 +97,77 @@ func TestTheHistoryGoesAlongOnlyWhenGiven(t *testing.T) {
 		if n := versionsOfBob(id); n != want {
 			t.Errorf("linked with history %s, bob reads %d old versions, want %d", history, n, want)
 		}
+	}
+}
+
+// Review of T-40 by the team server, finding N7, through the API: the attachments of a page show the mark of an agent's
+// upload, and a person who may edit the page checks it off.
+func TestTheMarkOfAnAttachmentThroughTheAPI(t *testing.T) {
+	url := pgtest.URL(t)
+	database, err := db.Open(context.Background(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(database.Close)
+	files, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &filesSite{site: newSite(t, Options{DB: database, Store: files}, sample), db: database, store: files}
+	team := f.sharedCollection(`{"title":"Team"}`, sameSite)
+	page := decode[apiNode](t, f.send(http.MethodPost, "/api/pages", `{"title":"Plan","parent":"`+team.ID+`"}`, sameSite)).ID
+	att := decode[finished](t, f.put(nil, `"page":"`+page+`"`, "plan.pdf", []byte("%PDF-1.4 plan"), 64)).Attach
+	// The mark as an agent's upload of something it read leaves it.
+	conn, err := pgx.Connect(inMain(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(inMain()) }()
+	if tag, err := conn.Exec(inMain(), "UPDATE attachments SET wider = true WHERE page = $1 AND id = $2", page, att); err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("mark: %v", err)
+	}
+	list := func() []apiAttachment {
+		t.Helper()
+		return decode[[]apiAttachment](t, f.send(http.MethodGet, "/api/pages/"+page+"/attachments", "", sameSite))
+	}
+	if l := list(); len(l) != 1 || !l[0].Wider {
+		t.Fatalf("the attachments show %+v", l)
+	}
+	check := "/api/pages/" + page + "/attachments/" + att + "/check"
+	if got := f.send(http.MethodPost, check, "", sameSite).Code; got != http.StatusNoContent {
+		t.Errorf("anna checks the mark off = %d", got)
+	}
+	if l := list(); len(l) != 1 || l[0].Wider {
+		t.Errorf("after the check the attachments show %+v", l)
+	}
+	if got := f.send(http.MethodPost, check, "", sameSite).Code; got != http.StatusNotFound {
+		t.Errorf("checked twice = %d", got)
+	}
+}
+
+// Finding M4 through the API: the diff of an open change says that the text before is older than the horizon instead of
+// showing it to an editor who came in later, and taking it back is refused to them.
+func TestADiffOlderThanTheHorizonThroughTheAPI(t *testing.T) {
+	s := withDatabase(t)
+	s.getWith("/api/state", plain) // bob has an account
+	own := decode[apiNode](t, s.send(http.MethodPost, "/api/collections", `{"title":"Own"}`, sameSite))
+	guide := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Offer","parent":"`+own.ID+`","kind":"how-to"}`, sameSite))
+	ids := addBlocks(t, s, guide.ID, "Our lowest price is 7000.")
+	blocks := "/api/pages/" + guide.ID + "/blocks/"
+	if got := s.send(http.MethodPut, blocks+ids[0], `{"md":"Price on request."}`, asAgentOf).Code; got != http.StatusOK {
+		t.Fatalf("the agent edits = %d", got)
+	}
+	if got := s.send(http.MethodPut, "/api/objects/"+guide.ID+"/grants", `{"kind":"person","who":"1002","role":"edit"}`, sameSite).Code; got != http.StatusNoContent {
+		t.Fatalf("bob given edit = %d", got)
+	}
+	bobs := decode[apiChange](t, s.getWith(blocks+ids[0]+"/change", plain))
+	if !bobs.Older || bobs.Before != "" {
+		t.Errorf("bob's diff: %+v", bobs)
+	}
+	if got := s.send(http.MethodPost, blocks+ids[0]+"/takeback", `{"version":`+strconv.FormatInt(bobs.Version, 10)+`}`, plain).Code; got != http.StatusForbidden {
+		t.Errorf("bob takes back what he does not see = %d", got)
+	}
+	if annas := decode[apiChange](t, s.get(blocks+ids[0]+"/change")); annas.Older || annas.Before != "Our lowest price is 7000." {
+		t.Errorf("anna's diff: %+v", annas)
 	}
 }

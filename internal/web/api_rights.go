@@ -153,8 +153,8 @@ func (h *handler) apiSetAgentMark(w http.ResponseWriter, r *http.Request) {
 // withHistory is the context of a request whose person gives the old versions along to the readers a change adds
 // ("history": true, T-40); by default they stay with the owner and the managers.
 func withHistory(r *http.Request, on bool) context.Context {
-	if on {
-		return db.WithHistory(r.Context())
+	if user, ok := account.From(r.Context()); on && ok {
+		return db.WithHistory(r.Context(), user.ID)
 	}
 	return r.Context()
 }

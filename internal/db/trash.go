@@ -209,9 +209,11 @@ func (db *DB) Restore(ctx context.Context, objectID, viewer string) (Object, err
 			place = notes
 		}
 		if place != "" {
-			// The place is locked, so it cannot go into the trash while this comes back into it.
+			// The place is locked, so it cannot go into the trash while this comes back into it. FOR NO KEY UPDATE, the level
+			// a deletion takes too (B-8): FOR UPDATE would wait for a write in the place, which holds it FOR KEY SHARE, and
+			// deadlock with it (review of T-40 by the team server).
 			var gone bool
-			if err := tx.QueryRow(ctx, "SELECT deleted_at IS NOT NULL FROM objects WHERE id = $1 FOR UPDATE", place).Scan(&gone); err != nil {
+			if err := tx.QueryRow(ctx, "SELECT deleted_at IS NOT NULL FROM objects WHERE id = $1 FOR NO KEY UPDATE", place).Scan(&gone); err != nil {
 				return err
 			}
 			if gone {

@@ -1078,6 +1078,29 @@ func (db *DB) GetAttachment(ctx context.Context, pageID, attachmentID, viewer st
 	return scanAttachment(db.pool.QueryRow(ctx, `SELECT `+attachmentColumns+` FROM attachments WHERE page = $1 AND id = $2`, pageID, attachmentID))
 }
 
+// CheckAttachment takes the mark of an agent's upload off an attachment (review of T-40 by the team server): a person who
+// may edit its page, in the browser, as CheckFileVersion for a version of a file.
+func (db *DB) CheckAttachment(ctx context.Context, pageID, attachmentID, viewer string) error {
+	if err := browserSession(ctx, viewer); err != nil {
+		return err
+	}
+	p, err := db.page(ctx, pageID, viewer)
+	if err != nil {
+		return err
+	}
+	if err := db.mayDo(ctx, p, viewer, ActWrite); err != nil {
+		return err
+	}
+	tag, err := db.pool.Exec(ctx, "UPDATE attachments SET wider = false WHERE page = $1 AND id = $2 AND wider", pageID, attachmentID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // AttachmentPath is the address an attachment is shown at inside its page.
 func AttachmentPath(pageID, attachmentID string) string {
 	return "/api/pages/" + pageID + "/attachments/" + attachmentID
