@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'The horizon per account: each reader sees versions from when it may read'
-status: offen
+status: erledigt
 sprint: S1
 id: T-67
 milestone: M-30

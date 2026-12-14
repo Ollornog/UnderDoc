@@ -221,6 +221,10 @@ func TestTheRightsDialog(t *testing.T) {
 	if !b.waitFor(`document.getElementById('udrights').innerText.includes('Takes no roles from above')`) {
 		t.Errorf("the inheritance breaks: %s", b.eval(`document.getElementById('udrights').innerText`))
 	}
+	// Unticked, the request makes no choice about the history (T-67): the tenant's setting holds for later readers.
+	if got := b.eval(`window.sentBodies.filter(x => x.includes('"inherit"')).map(x => String('history' in JSON.parse(x))).join(',')`); got != "false" {
+		t.Errorf("unticked, the change carried a choice about the history: %q", got)
+	}
 	b.submit(`#udrights [data-rform="link"]`, map[string]string{"mode": "read"})
 	if !b.waitFor(`!!document.querySelector('#udrights [data-made-link] input')?.value.includes('/s/')`) {
 		t.Fatalf("a link is made and shown once: %s", b.eval(`document.getElementById('udrights').innerText`))

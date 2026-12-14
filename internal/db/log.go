@@ -46,6 +46,8 @@ const (
 	LogUnlocked   = "unlocked"
 	LogReset      = "access reset"
 	LogAccount    = "account added"
+	// LogHistorySetting is a change of the setting of the tenant for later readers (T-67), with what it was before.
+	LogHistorySetting = "history for later readers"
 )
 
 // hourly are the actions kept at most once per account, object and hour.

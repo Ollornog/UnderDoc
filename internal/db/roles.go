@@ -381,7 +381,19 @@ func (db *DB) SetEntries(ctx context.Context, objectID string, actor Actor, kind
 		if err := db.mayOpenUp(ctx, tx, o, actor, opened); err != nil {
 			return err
 		}
-		set := func() error { return setEntries(ctx, tx, objectID, kind, who, keys, actions, subgroups, actor.ID) }
+		// The choice of the giver for whoever reads through the entry later (T-67), where the request makes one: the whole
+		// history only from who manages the object.
+		stored, choose, err := storedHistory(ctx, tx, objectID)
+		if err != nil {
+			return err
+		}
+		set := func() error {
+			if err := setEntries(ctx, tx, objectID, kind, who, keys, actions, subgroups, actor.ID); err != nil || !choose {
+				return err
+			}
+			_, err := tx.Exec(ctx, "UPDATE grants SET history = $4 WHERE object = $1 AND kind = $2 AND who = $3", objectID, kind, who, stored)
+			return err
+		}
 		if len(opened) == 0 {
 			return set()
 		}

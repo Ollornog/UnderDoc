@@ -19,6 +19,7 @@
           <button class="btn" type="submit">Save</button>
         </form>
         {{range .Modules}}{{if and (eq .ID "search-learning") .On}}<p class="text-sm"><a class="underline" href="/admin/search" data-learned-link>What search learned</a></p>{{end}}{{end}}
+        <p class="text-sm"><a class="underline" href="/admin/history" data-history-link>Old versions for later readers</a></p>
         <p class="text-sm"><a class="underline" href="/profile">Back to the workspace</a></p>
       </section>
     </div>
@@ -52,6 +53,36 @@
         <p class="text-sm text-muted-foreground">Each goes into the trash as deleted now by whoever deleted what it lies in, with
           everything alive inside it, so its owner has the full 30 days to restore it. The log keeps each.</p>
         {{else}}<p class="text-sm" data-orphans-none>Nothing alive lies in the trash.</p>{{end}}
+        <p class="text-sm"><a class="underline" href="/profile">Back to the workspace</a></p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
+{{- end}}
+
+{{define "admin-history" -}}
+{{template "auth-head" .}}
+<body>
+  <main class="grid min-h-svh place-items-center p-4">
+    <div class="card w-full max-w-lg">
+      <header>
+        <h1 class="card-title">Old versions for later readers in {{.Tenant}}</h1>
+        <p class="card-description">Whoever begins to read through an entry for everyone or through a link, with nobody asked at
+          that moment (a new colleague, an account unlocked, a link taken), sees the old versions only if this says so. A
+          choice its giver kept on the entry or the link holds instead. You decide here for objects you may not manage.</p>
+      </header>
+      <section class="grid gap-6">
+        {{template "auth-alerts" .}}
+        <form class="grid gap-4" method="post" action="/admin/history">
+          <div class="field" data-orientation="horizontal">
+            <input class="input" type="checkbox" id="later_readers" name="later_readers"{{if .Setting.LaterReaders}} checked{{end}}>
+            <label for="later_readers">Later readers see the old versions<span class="block text-sm text-muted-foreground">It holds for whoever
+              begins to read from now on. Nobody who reads already gains or loses anything by a change.</span></label>
+          </div>
+          <button class="btn" type="submit">Save</button>
+        </form>
+        {{if .Setting.By}}<p class="text-sm text-muted-foreground" data-history-changed>Last changed by {{.Setting.By}}, {{.Setting.Changed.Format "2006-01-02 15:04 MST"}}. The log keeps every change.</p>{{end}}
         <p class="text-sm"><a class="underline" href="/profile">Back to the workspace</a></p>
       </section>
     </div>

@@ -394,7 +394,8 @@ window.UDRights = (() => {
   // with the owner and the managers. The answer goes with every change of this dialog that may add readers.
   const historyToggle = () =>
     `<label class="label"><input class="input" type="checkbox" data-history${dlg.history ? " checked" : ""}> Give the old versions along to whoever reads it newly</label>`;
-  const withHist = (body) => ({ ...body, history: !!dlg.history });
+  /* Unticked, no choice is sent: the entry or link keeps none, and later readers through it get what the tenant sets (T-67). */
+  const withHist = (body) => (dlg.history ? { ...body, history: true } : body);
   // nw is the dialog that makes a collection at the top: its name, and with whom it is shared from the start. It is its
   // maker's alone unless they add someone here (ADR-29, 2026-11-19).
   const nw = { title: "", url: "", onMade: null, shares: [], busy: false, done: null };
