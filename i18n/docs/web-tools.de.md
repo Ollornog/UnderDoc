@@ -59,7 +59,10 @@ eine WebRTC-Verbindung öffnen, die `connect-src` nicht erfasst. Ein Tool liest 
 in ein Tool eintippst, kann es nach außen senden: Starte nur Tools von Leuten, denen du das anvertraust. Lädt der Rahmen
 eines laufenden Tools eine zweite Seite, hält die Galerie das Tool an und sagt es, damit nichts, was dort danach
 erscheint, sich als UnderDoc ausgibt. Ein Tool, das seinen Rahmen wegführt, bevor seine erste Seite geladen ist, fällt so
-nicht auf. Der Browsertest `TestAToolThatLeavesItsFrameStops` hält diese Grenze fest.
+nicht auf. Der Browsertest `TestAToolThatLeavesItsFrameStops` hält diese Grenze fest. **Ein Tool ist eine Seite:** Der
+Halt trifft auch ein Tool, das auf eine eigene zweite HTML-Seite verlinkt, denn die Galerie kann sie nicht von einer
+Seite anderswo unterscheiden: Die Adresse eines Rahmens ohne eigenen Ursprung ist nicht lesbar. Ein Tool, das mehrere
+Ansichten braucht, zeigt sie auf seiner einen Seite, mit seinem eigenen Skript.
 
 ## Aus einem Teamwiki
 

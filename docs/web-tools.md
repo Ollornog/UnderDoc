@@ -64,7 +64,9 @@ WebRTC connection, which `connect-src` does not cover. So a tool reads nothing o
 into a tool can leave it: start only tools of people you trust with that. When the frame of a running tool loads a
 second page, the gallery stops the tool and says so, so that nothing shown there next poses as UnderDoc; a tool that
 leads its frame away before its first page has loaded is not caught that way. The browser test
-`TestAToolThatLeavesItsFrameStops` holds this limit.
+`TestAToolThatLeavesItsFrameStops` holds this limit. **A tool is one page:** the stop hits a tool that links to a second
+HTML page of its own as well, since the gallery cannot tell it from a page elsewhere: the address of a frame without an
+origin of its own cannot be read. A tool that needs more views shows them on its one page, by its own script.
 
 ## From a team wiki
 

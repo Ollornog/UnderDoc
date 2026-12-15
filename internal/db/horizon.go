@@ -498,7 +498,8 @@ func lentChange(ctx context.Context, tx pgx.Tx, maker string, change func() erro
 		return err
 	}
 	// What each who took a link of the maker on a root is given there, asked once per root after the change: the choice
-	// of the first of the links they took (object_decide takes the first as well), else the setting of the tenant.
+	// of the first of the links they took that lends reading, live and to comment or edit, as above and as object_decide
+	// takes it (review by the team server, N25), else the setting of the tenant.
 	gives := map[string]map[string]bool{}
 	return readersSettle(ctx, tx, roots, false, only, func(r int, account string) (*time.Time, error) {
 		root := roots[r]
@@ -506,7 +507,8 @@ func lentChange(ctx context.Context, tx pgx.Tx, maker string, change func() erro
 			rows, err := tx.Query(ctx, `SELECT DISTINCT ON (u.account) u.account,
 					coalesce(`+linkHistory+`, (SELECT s.later_readers FROM history_settings s), false)
 				FROM share_links l JOIN share_link_users u ON u.link = l.id
-				WHERE l.object = $1 AND l.created_by = $2 ORDER BY u.account, l.id`, root, maker)
+				WHERE l.object = $1 AND l.created_by = $2 AND l.mode IN ('comment', 'edit') AND (l.expires IS NULL OR l.expires > now())
+				ORDER BY u.account, l.id`, root, maker)
 			if err != nil {
 				return nil, err
 			}

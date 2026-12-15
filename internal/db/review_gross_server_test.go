@@ -191,3 +191,52 @@ func TestANoOnALinkHoldsWithoutManaging(t *testing.T) {
 		t.Error("dora said no on her link; carl took it after she stopped managing the page and reads it with the history")
 	}
 }
+
+// N25: the way of M8 asks the link that lends reading, as object_decide does: a live one that lends it (comment or
+// edit). Carl took two links of dora on the space; the one with the whole history has expired, or only shows (read), and
+// the one that lends reading says no. The other must not give him the history, also when it sorts first.
+func TestOnlyTheLinkThatLendsGivesHistoryWhenItsMakerReadsMore(t *testing.T) {
+	for name, set := range map[string]string{
+		"expired": "expires = now() - interval '1 hour'",
+		"read":    "mode = 'read'",
+	} {
+		t.Run(name, func(t *testing.T) {
+			db, ctx := setup(t)
+			space, _, page, _ := t67Space(t, db, ctx)
+			if err := db.SetGrant(ctx, space.ID, admin, ToPerson, dora.ID, RoleManage); err != nil {
+				t.Fatal(err)
+			}
+			g, err := db.CreateGroup(ctx, admin, "Kept", "", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := db.SetEntries(ctx, page.ID, admin, ToGroup, g.ID, entries(ActRead, Deny), true); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.SetMember(ctx, admin, g.ID, dora.ID, true); err != nil {
+				t.Fatal(err)
+			}
+			var links []string
+			for range 2 {
+				l, _, err := db.CreateLink(WithHistoryChoice(asPerson(dora), dora.ID, false), space.ID, Actor{ID: dora.ID}, NewLink{Mode: LinkComment})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := db.UseLink(ctx, l.ID, carl.ID); err != nil {
+					t.Fatal(err)
+				}
+				links = append(links, l.ID)
+			}
+			// The one that sorts first gives the whole history but lends no reading; the other lends it and says no.
+			if _, err := db.pool.Exec(ctx, "UPDATE share_links SET history = true, "+set+" WHERE id = $1", min(links[0], links[1])); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.SetMember(ctx, admin, g.ID, dora.ID, false); err != nil {
+				t.Fatal(err)
+			}
+			if !sinceNow(t, db, ctx, page.ID, carl.ID) {
+				t.Errorf("the %s link of dora with the whole history gave it to carl; the link that lends reading says no", name)
+			}
+		})
+	}
+}
