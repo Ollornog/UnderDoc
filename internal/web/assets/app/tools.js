@@ -55,9 +55,10 @@ window.UDTools = (() => {
     render();
   }
 
-  /** galleryHtml is the gallery under the overview of a collection or folder of the database. */
+  /** galleryHtml is the gallery under the overview of a collection or folder of the database. A folder of the folder
+   * source holds no tools and is not asked: without the database nothing could answer. */
   function galleryHtml(d) {
-    if (!d || !d.real || !d.sid || (d.t !== 'folder' && d.t !== 'coll')) return '';
+    if (!d || !d.real || !d.db || !d.sid || (d.t !== 'folder' && d.t !== 'coll')) return '';
     const g = G[d.sid];
     if (g === undefined) {
       load(d.sid);

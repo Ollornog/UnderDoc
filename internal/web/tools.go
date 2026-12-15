@@ -58,8 +58,21 @@ func toolRun(id string, version int, start string) string {
 	return "/tools/" + id + "/" + strconv.Itoa(version) + "/" + start
 }
 
+// toolsReady answers that web tools need the database, and reports whether it is there. On the folder source alone
+// there are none: what changes them says so through change, and runTool answers 404.
+func (h *handler) toolsReady(w http.ResponseWriter) bool {
+	if h.options.DB == nil {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "web tools need the database"})
+		return false
+	}
+	return true
+}
+
 // apiTools lists the tools of a collection or folder for its gallery, and says whether the reader may add some.
 func (h *handler) apiTools(w http.ResponseWriter, r *http.Request) {
+	if !h.toolsReady(w) {
+		return
+	}
 	ctx := r.Context()
 	user, _ := account.From(ctx)
 	tools, err := h.options.DB.Tools(ctx, r.PathValue("id"), user.ID)
@@ -147,6 +160,9 @@ func (h *handler) apiPutTool(w http.ResponseWriter, r *http.Request) {
 
 // apiTool answers a tool with its versions.
 func (h *handler) apiTool(w http.ResponseWriter, r *http.Request) {
+	if !h.toolsReady(w) {
+		return
+	}
 	ctx := r.Context()
 	user, _ := account.From(ctx)
 	t, err := h.options.DB.Tool(ctx, r.PathValue("id"), user.ID)
