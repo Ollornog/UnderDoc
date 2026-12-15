@@ -3,7 +3,7 @@ type: Task
 title: Log classes, retention, audit role and self-disclosure for co-determination and GDPR
 status: offen
 sprint: S4
-points: 13
+points: 11
 id: T-44
 milestone: M-31
 created: '2026-11-24'
@@ -26,3 +26,5 @@ Should: pseudonymised audit view by default with reveal by reason and four eyes;
 Operator docs: a page on log, works council and data protection with a checklist, a country table Germany and Austria, points for a works agreement, a DPIA threshold aid and the access process, clearly marked as not legal advice.
 
 **Moved to M-31 on 2026-11-24 (maintainer: later):** needed before the team wiki runs on UnderDoc in a company, not for M-5.
+
+**Status 2026-12-15:** part 1 is merged (#330). Remaining: audit role with logged access (5), self-disclosure export (3), notice texts and operator docs en/de/AT (3).
