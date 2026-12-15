@@ -8,7 +8,8 @@
 // The server is stopped when the test binary ends through Main. A binary that ends otherwise (killed, a timeout, a
 // panic) cannot stop it, so every folder names its test binary in a file "owner", and the next start stops the server
 // of every folder whose binary is gone and removes the folder. Only folders of this package are touched: the prefix
-// underdoc-pg-, the same user, and an owner that is not running.
+// underdoc-pg-, the same user, and an owner that is not running. Descriptors the test binary inherited (a suite lock,
+// say) are not passed on to the server, so a server left behind holds nothing of its caller.
 package pgtest
 
 import (
@@ -62,6 +63,7 @@ func start() {
 		failure = err
 		return
 	}
+	closeInherited()
 	sweep(os.TempDir(), bin)
 	// Not t.TempDir: the server outlives a single test. The folder goes when the test binary ends (Main below), or with
 	// the next start after the binary was killed (sweep).
@@ -86,6 +88,22 @@ func start() {
 	}
 	options := fmt.Sprintf("-k %s -c listen_addresses='' -c fsync=off -c synchronous_commit=off -c full_page_writes=off", cluster)
 	failure = run("pg_ctl", "-D", data, "-o", options, "-l", filepath.Join(cluster, "log"), "-w", "-t", "30", "start")
+}
+
+// closeInherited marks every descriptor above standard error close-on-exec. Go opens its own descriptors that way; one
+// without the flag came from the parent of the test binary, such as a shell's lock ("flock 9>check.lock"), and would
+// pass through pg_ctl to the server. The server outlives a killed test binary, so it would hold that lock until the
+// next start sweeps it away. Marking them only changes what children get; the test binary keeps them open.
+func closeInherited() {
+	entries, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if fd, err := strconv.Atoi(entry.Name()); err == nil && fd > 2 {
+			syscall.CloseOnExec(fd)
+		}
+	}
 }
 
 // identity returns "<pid> <start time>" of a process, or "" if it does not run. The start time tells a process from a

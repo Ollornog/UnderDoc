@@ -133,6 +133,68 @@ func TestAKilledRunLeavesNothingBehind(t *testing.T) {
 	}
 }
 
+// TestAKilledRunHoldsNoLock is the case of a suite run under "flock 9>lock": the lock descriptor is inherited by the test
+// binary, and the server it starts outlives it when it is killed. The server must not hold the lock then.
+func TestAKilledRunHoldsNoLock(t *testing.T) {
+	bin, err := binaries()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "suite.lock")
+	lock, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	child := exec.Command(os.Args[0])
+	child.Env = append(os.Environ(), childEnv+"=1", "TMPDIR="+dir)
+	child.ExtraFiles = []*os.File{lock} // descriptor 3 in the child, without close-on-exec, as a shell passes it
+	out, err := child.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	_ = lock.Close() // from here on only the child (and what it started) holds the lock
+	killed, server := false, 0
+	defer func() {
+		if !killed {
+			_ = child.Process.Kill()
+			_ = child.Wait()
+		}
+		sweep(dir, bin)
+		if server > 0 && running(server) {
+			_ = syscall.Kill(server, syscall.SIGQUIT)
+		}
+	}()
+	line, err := bufio.NewReader(out).ReadString('\n')
+	if err != nil || !strings.HasPrefix(line, "cluster ") {
+		t.Fatalf("the child did not start a server: %q, %v", line, err)
+	}
+	server = postmaster(t, strings.TrimSpace(strings.TrimPrefix(line, "cluster ")))
+	if err := child.Process.Signal(syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	_ = child.Wait()
+	killed = true
+	if !running(server) {
+		t.Fatal("the server ended with the killed binary; this test shows nothing then")
+	}
+
+	again, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = again.Close() }()
+	if err := syscall.Flock(int(again.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Errorf("the server %d of the killed binary holds the lock of its caller: %v", server, err)
+	}
+}
+
 // TestAFolderWithoutOwnerGoesWhenOld covers the folders of versions before the owner file.
 func TestAFolderWithoutOwnerGoesWhenOld(t *testing.T) {
 	bin, err := binaries()
