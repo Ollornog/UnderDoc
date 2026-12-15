@@ -62,7 +62,8 @@ the chat (T-38). So the agent learns who reads before it writes, and what it doe
 
 - **Readers in the answer:** `write`, `replace`, `create_page`, `move` and every dry run end with one short line about the
   readers of the target, such as `readers: Sales (14), 1 more person, 1 public link` (about 60 characters at most, no names
-  of persons; `readers: only you` for private notes, `readers: everyone`). `context` names the readers of each space once.
+  of persons; `readers: only you` for private notes, `readers: everyone`). A group counts whoever reads through the groups
+  inside it as its own, where its entry holds for subgroups (T-69). `context` names the readers of each space once.
   The line is left out when it says nothing new: when the agent read only what the same readers read, or when everyone
   reads the target, no link shows it and the agent read nothing fewer read. A restricted target the agent read nothing
   before stays named: the content may come from the chat.
