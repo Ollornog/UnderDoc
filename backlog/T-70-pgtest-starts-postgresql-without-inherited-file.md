@@ -1,7 +1,7 @@
 ---
 type: Task
 title: pgtest starts PostgreSQL without inherited file descriptors
-status: offen
+status: erledigt
 sprint: S1
 id: T-70
 milestone: M-30
