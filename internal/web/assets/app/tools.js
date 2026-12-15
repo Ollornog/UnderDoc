@@ -5,8 +5,8 @@
 // says the same), so it reads no cookie, reaches no API of the session and cannot move this window. It can lead its own
 // frame elsewhere, though (review by the team server, N23): the gallery then stops it and says so. Whoever may write
 // in the place adds a tool or a new version from files, renames, deletes, and makes an earlier version the newest again.
-// It uses the state and helpers of demo.js (D, render, toast, esc, hint), which loads after it and calls it while
-// drawing. Every word it shows stands in T, so a translation (T-32) finds them in one place.
+// It uses the helpers of demo.js (toast, esc, hint), which loads after it and calls it while drawing; the answer of a
+// gallery fills only its slot, never the whole workspace. Every word it shows stands in T, so a translation (T-32) finds them in one place.
 window.UDTools = (() => {
   'use strict';
 
@@ -52,19 +52,28 @@ window.UDTools = (() => {
     } catch (e) {
       G[sid] = { tools: [], canEdit: false, failed: true };
     }
-    render();
+    // Only the gallery is drawn anew, in its slot, never the whole workspace: the answer comes at any time, and a redraw
+    // then would take the focus and what is being typed, as the new name in the settings of the overview.
+    document.querySelectorAll('[data-tools-slot]').forEach((n) => {
+      if (n.dataset.toolsSlot !== sid) return;
+      n.innerHTML = innerHtml(sid);
+      n.hidden = !n.innerHTML;
+    });
   }
 
   /** galleryHtml is the gallery under the overview of a collection or folder of the database. A folder of the folder
    * source holds no tools and is not asked: without the database nothing could answer. */
   function galleryHtml(d) {
     if (!d || !d.real || !d.db || !d.sid || (d.t !== 'folder' && d.t !== 'coll')) return '';
-    const g = G[d.sid];
-    if (g === undefined) {
-      load(d.sid);
-      return '';
-    }
-    if (g === null || (!g.tools.length && !g.canEdit)) return '';
+    if (G[d.sid] === undefined) load(d.sid);
+    const inner = innerHtml(d.sid);
+    return `<div data-tools-slot="${esc(d.sid)}"${inner ? '' : ' hidden'}>${inner}</div>`;
+  }
+
+  /** innerHtml is the gallery of a place as far as its answer is there: nothing while it is asked. */
+  function innerHtml(sid) {
+    const g = G[sid];
+    if (!g || (!g.tools.length && !g.canEdit)) return '';
     const cards = g.tools
       .map(
         (t) =>
@@ -75,8 +84,8 @@ window.UDTools = (() => {
           `</footer></article>`,
       )
       .join('');
-    const add = g.canEdit ? `<button type="button" class="btn" data-variant="outline" data-size="sm" data-tool-add="${esc(d.sid)}">${esc(T.add)}</button>` : '';
-    return `<section data-tools="${esc(d.sid)}" class="grid gap-2"><h2>${esc(T.gallery)}</h2>${hint(esc(T.hint))}${
+    const add = g.canEdit ? `<button type="button" class="btn" data-variant="outline" data-size="sm" data-tool-add="${esc(sid)}">${esc(T.add)}</button>` : '';
+    return `<section data-tools="${esc(sid)}" class="grid gap-2"><h2>${esc(T.gallery)}</h2>${hint(esc(T.hint))}${
       cards ? `<div class="grid grid-cols-2 gap-2 md:grid-cols-3">${cards}</div>` : `<p class="text-sm text-muted-foreground">${esc(T.none)}</p>`
     }<div>${add}</div></section><hr class="my-4">`;
   }
