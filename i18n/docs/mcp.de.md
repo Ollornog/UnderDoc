@@ -63,7 +63,8 @@ sichtbar:
 
 - **Leser in der Antwort:** `write`, `replace`, `create_page`, `move` und jeder Probelauf enden mit einer kurzen Zeile zu den
   Lesern des Ziels, etwa `readers: Sales (14), 1 more person, 1 public link` (höchstens etwa 60 Zeichen, keine Namen von
-  Personen; `readers: only you` für private Notizen, `readers: everyone`). `context` nennt die Leser jedes Bereichs einmal.
+  Personen; `readers: only you` für private Notizen, `readers: everyone`). Eine Gruppe zählt, wer über die Gruppen in ihr
+  liest, zu sich, wo ihr Eintrag für Untergruppen gilt (T-69). `context` nennt die Leser jedes Bereichs einmal.
   Die Zeile entfällt, wenn sie nichts Neues sagt: wenn der Agent nur las, was dieselben Leser lesen, oder wenn alle das
   Ziel lesen, kein Link es zeigt und der Agent nichts las, was weniger lesen. Ein eingeschränktes Ziel, vor dem der Agent
   nichts las, wird genannt: Der Inhalt kann aus dem Chat kommen.

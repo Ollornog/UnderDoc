@@ -249,3 +249,39 @@ func TestReadersOfCountsTheMembersWhoRead(t *testing.T) {
 		t.Errorf("readers: groups %v, others %d; want Team (2) and anna as one other", r.Groups, r.Others)
 	}
 }
+
+// TestReadersOfNamesNestedReadersByTheirGroup: whoever reads through a group inside the group of an entry that holds for
+// subgroups counts for that group, at any depth and through a group taken over from the sign-in, once (T-69). Not through
+// an archived group, and not where the entry holds for the group itself only: such a person reads by an entry of their
+// own and counts as other.
+func TestReadersOfNamesNestedReadersByTheirGroup(t *testing.T) {
+	db, ctx := setup(t)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := db.pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec(`INSERT INTO accounts (id, login, name, groups) VALUES ('n1', 'n1', 'n1', '{}'), ('n2', 'n2', 'n2', '{}'),
+		('n3', 'n3', 'n3', '{DeepSync}'), ('n4', 'n4', 'n4', '{}'), ('n5', 'n5', 'n5', '{}'), ('n6', 'n6', 'n6', '{}')`)
+	exec(`INSERT INTO groups (id, name, source) VALUES ('9999999401', 'Outer', 'local'), ('9999999402', 'Inner', 'local'),
+		('9999999403', 'DeepSync', 'synced'), ('9999999404', 'Old', 'local'), ('9999999405', 'Flat', 'local'), ('9999999406', 'FlatSub', 'local')`)
+	exec(`INSERT INTO group_members (grp, account) VALUES ('9999999401', 'n1'), ('9999999401', 'n2'), ('9999999402', 'n2'),
+		('9999999404', 'n4'), ('9999999405', 'n5'), ('9999999406', 'n6')`)
+	exec(`INSERT INTO group_groups (grp, member) VALUES ('9999999401', '9999999402'), ('9999999402', '9999999403'),
+		('9999999401', '9999999404'), ('9999999405', '9999999406')`)
+	exec("UPDATE groups SET archived = now() WHERE id = '9999999404'")
+	space, _ := db.CreateCollection(ctx, anna, "Space", "")
+	page, _ := db.CreatePage(ctx, anna, "Page", space.ID)
+	exec("INSERT INTO grants (object, kind, who, action, value, subgroups) VALUES ($1, 'group', '9999999401', 'read', 'allow', true)", space.ID)
+	exec("INSERT INTO grants (object, kind, who, action, value, subgroups) VALUES ($1, 'group', '9999999405', 'read', 'allow', false)", page.ID)
+	exec("INSERT INTO grants (object, kind, who, action, value) VALUES ($1, 'person', 'n4', 'read', 'allow'), ($1, 'person', 'n6', 'read', 'allow')", page.ID)
+	r, err := db.ReadersOf(ctx, page.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []GroupReaders{{Name: "Outer", Count: 3}, {Name: "Flat", Count: 1}}
+	if !slices.Equal(r.Groups, want) || r.Others != 3 || len(r.IDs) != 7 {
+		t.Errorf("readers %v: groups %v, others %d; want %v and anna, n4, n6 as others", r.IDs, r.Groups, r.Others, want)
+	}
+}

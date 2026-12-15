@@ -1,7 +1,7 @@
 ---
 type: Task
 title: ReadersOf names readers through nested groups by their group
-status: offen
+status: erledigt
 sprint: S1
 id: T-69
 milestone: M-30

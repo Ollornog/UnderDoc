@@ -73,17 +73,25 @@ func (db *DB) ReadersOf(ctx context.Context, objectID string) (Readers, error) {
 	for _, id := range r.IDs {
 		reads[id] = true
 	}
-	// The direct members of each group, narrowed to the readers here in Go: in SQL every member against every reader
-	// took 0.1 s at 5000 accounts (B-14).
+	// The members of each group, narrowed to the readers here in Go: in SQL every member against every reader took 0.1 s
+	// at 5000 accounts (B-14). Where an entry of the group holds for subgroups, the members of the groups inside it at any
+	// depth count as its own (T-69), as object_readers lets them read: down to an archived group, not through it.
 	rows, err := db.pool.Query(ctx, `WITH RECURSIVE up AS (
 			SELECT id, parent, 0 AS depth FROM objects WHERE id = $1
 			UNION ALL SELECT o.id, o.parent, up.depth + 1 FROM objects o JOIN up ON o.id = up.parent WHERE up.depth < 200
-		) SELECT g.name, CASE WHEN g.source = 'synced' THEN
-				(SELECT coalesce(array_agg(a.id), '{}') FROM accounts a WHERE g.name = ANY (a.groups))
-			ELSE (SELECT coalesce(array_agg(m.account), '{}') FROM group_members m WHERE m.grp = g.id) END
-		FROM groups g WHERE g.archived IS NULL AND g.id IN (
-			SELECT gr.who FROM grants gr JOIN up ON up.id = gr.object WHERE gr.kind = 'group' AND gr.action = 'read' AND gr.value = 'allow')
-		ORDER BY g.name`, objectID)
+		), tops AS (
+			SELECT g.id, bool_or(gr.subgroups) AS sub FROM grants gr JOIN up ON up.id = gr.object JOIN groups g ON g.id = gr.who
+			WHERE gr.kind = 'group' AND gr.action = 'read' AND gr.value = 'allow' AND g.archived IS NULL GROUP BY g.id
+		), below AS (
+			SELECT id AS top, id AS grp FROM tops
+			UNION SELECT b.top, gg.member FROM below b JOIN tops t ON t.id = b.top AND t.sub
+				JOIN group_groups gg ON gg.grp = b.grp JOIN groups m ON m.id = gg.member AND m.archived IS NULL
+		) SELECT g.name, (SELECT coalesce(array_agg(DISTINCT x.id), '{}') FROM (
+				SELECT a.id FROM below b JOIN groups s ON s.id = b.grp AND s.source = 'synced' JOIN accounts a ON s.name = ANY (a.groups)
+				WHERE b.top = g.id
+				UNION ALL SELECT m.account FROM below b JOIN groups s ON s.id = b.grp AND s.source = 'local'
+				JOIN group_members m ON m.grp = s.id WHERE b.top = g.id) x)
+		FROM groups g WHERE g.id IN (SELECT id FROM tops) ORDER BY g.name`, objectID)
 	if err != nil {
 		return Readers{}, err
 	}
