@@ -144,4 +144,26 @@ func TestMeasureAgentCopies(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("an agent copies a folder with 20 pages into a room only its person reads: %v", time.Since(start))
+	// Pages with entries of their own: each copy keeps the role its original grants the tenant, so every copy is
+	// compared with its original, two full lists of readers each (T-71).
+	own, _ := db.CreateFolder(ctx, anna, "Own entries", space.ID)
+	if err := db.SetGrant(ctx, own.ID, admin, ToTenant, "", RoleRead); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 20 {
+		p, err := db.CreatePage(ctx, anna, fmt.Sprintf("Own %d", i), own.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i%2 == 0 {
+			if err := db.SetGrant(ctx, p.ID, admin, ToTenant, "", RoleRead); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	start = time.Now()
+	if _, err := db.Copy(asAgent(anna), own.ID, anna.ID, room.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("an agent copies a folder with 20 pages with entries of their own into a room every person reads: %v", time.Since(start))
 }

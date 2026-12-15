@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Agent copies stay fast at 10,000 accounts
-status: offen
+status: erledigt
 sprint: S1
 id: T-71
 milestone: M-30
