@@ -52,7 +52,8 @@ func TestWebToolsThroughTheAPI(t *testing.T) {
 	run := s.get(tool.Run)
 	csp := run.Header().Get("Content-Security-Policy")
 	if run.Code != http.StatusOK || !strings.HasPrefix(csp, "sandbox allow-scripts ") || strings.Contains(csp, "allow-same-origin") || strings.Contains(csp, "allow-top-navigation") ||
-		strings.Contains(csp, "allow-popups") || !strings.Contains(csp, "connect-src 'none'") || run.Header().Get("X-Frame-Options") != "" {
+		strings.Contains(csp, "allow-popups") || strings.Contains(csp, "allow-modals") || !strings.Contains(csp, "connect-src 'none'") ||
+		run.Header().Get("X-Frame-Options") != "" {
 		t.Errorf("the start of the tool: %d %q %q", run.Code, csp, run.Header().Get("X-Frame-Options"))
 	}
 	page := run.Body.String()

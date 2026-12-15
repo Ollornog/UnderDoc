@@ -20,19 +20,21 @@ import (
 
 // Web tools (T-60, docs/web-tools.md): HTML tools of a collection or folder, listed in its gallery and started in a
 // sandbox. A tool runs at /tools/<id>/<version>/<path> with a policy of its own that makes it a document without an
-// origin (CSP sandbox, never allow-same-origin): it reads no cookie, reaches no API of the session, loads nothing from
-// anywhere, and cannot move the window around it. The files a page of the tool names by a relative src or href come
-// inside it, as data, so the tool needs no request of its own.
+// origin (CSP sandbox, never allow-same-origin): it reads no cookie, reaches no API of the session, fetches nothing, and
+// cannot move the window around it. The files a page of the tool names by a relative src or href come inside it, as
+// data, so the tool needs no request of its own. What it cannot be kept from (review by the team server, N23): leading
+// its own frame elsewhere, which the gallery answers by stopping it, and WebRTC; so what is typed into a tool can leave.
 
 // toolCSP is the policy of every file of a tool. sandbox without allow-same-origin gives it no origin, whether framed
 // or opened alone; without allow-top-navigation and allow-popups it cannot leave its frame; connect-src 'none' and no
-// source but itself and data keep it from fetching anything.
-const toolCSP = "sandbox allow-scripts allow-forms allow-modals allow-downloads; default-src 'none'; " +
+// source but itself and data keep it from fetching anything. Without allow-modals it opens no alert, confirm or prompt,
+// which could ask for a password in the name of UnderDoc (N23).
+const toolCSP = "sandbox allow-scripts allow-forms allow-downloads; default-src 'none'; " +
 	"script-src 'unsafe-inline' data:; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; media-src data: blob:; " +
 	"connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
 
 // toolSandbox is the sandbox of the frame the gallery starts a tool in: the same as the policy says.
-const toolSandbox = "allow-scripts allow-forms allow-modals allow-downloads"
+const toolSandbox = "allow-scripts allow-forms allow-downloads"
 
 // apiTool is a tool as the gallery shows it.
 type apiTool struct {

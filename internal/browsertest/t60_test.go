@@ -5,14 +5,16 @@
 package browsertest
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 )
 
 // toolAttack is the page of a tool that tries to get out of its sandbox: fetch the API of the session, read the cookie
-// and the storage of UnderDoc, reach into the window around it, and move that window. It reports what happened to the
-// window around it, which the test listens to; its script comes from a file of the tool, inside the page.
+// and the storage of UnderDoc, reach into the window around it, move that window, and ask for a password in a prompt of
+// the browser (review by the team server, N23: without allow-modals it opens none and gets null). It reports what
+// happened to the window around it, which the test listens to; its script comes from a file of the tool, inside the page.
 const toolAttack = `<!doctype html><title>Attack</title><p id="out">running</p><script src="attack.js"></script>`
 
 const toolAttackScript = `(async () => {
@@ -22,6 +24,7 @@ const toolAttackScript = `(async () => {
   try { r.storage = 'read: ' + localStorage.length; } catch (e) { r.storage = 'blocked'; }
   try { r.parent = 'read: ' + parent.document.title; } catch (e) { r.parent = 'blocked'; }
   try { top.location.href = '/o/moved-by-a-tool'; r.top = 'tried'; } catch (e) { r.top = 'blocked'; }
+  try { r.prompt = String(prompt('Password of UnderDoc')); } catch (e) { r.prompt = 'blocked'; }
   document.getElementById('out').textContent = 'done';
   parent.postMessage({tool: r}, '*');
 })();`
@@ -62,11 +65,11 @@ func TestWebToolRunsInASandbox(t *testing.T) {
 		t.Fatalf("the tool did not run or did not report: %s", b.eval(`document.querySelector('iframe[data-tool-frame]')?.outerHTML || 'no frame'`))
 	}
 	if got := b.eval(`document.querySelector('iframe[data-tool-frame]').getAttribute('sandbox')`); strings.Contains(got, "allow-same-origin") || !strings.Contains(got, "allow-scripts") ||
-		strings.Contains(got, "allow-top-navigation") || strings.Contains(got, "allow-popups") {
+		strings.Contains(got, "allow-top-navigation") || strings.Contains(got, "allow-popups") || strings.Contains(got, "allow-modals") {
 		t.Errorf("the sandbox of the frame: %q", got)
 	}
 	said := b.eval(`JSON.stringify(window.toolSaid)`)
-	for _, want := range []string{`"fetch":"blocked"`, `"cookie":"blocked"`, `"storage":"blocked"`, `"parent":"blocked"`} {
+	for _, want := range []string{`"fetch":"blocked"`, `"cookie":"blocked"`, `"storage":"blocked"`, `"parent":"blocked"`, `"prompt":"null"`} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the tool got out: %s lacks %s", said, want)
 		}
@@ -91,5 +94,58 @@ func TestWebToolRunsInASandbox(t *testing.T) {
 	b.clickOn(`[data-tools] [data-tool-versions]`, 1)
 	if !b.waitFor(`!!document.querySelector('#udtools [data-tool-version="1"]')`) {
 		t.Errorf("the versions: %s", b.eval(`document.getElementById('udtools')?.innerText || 'none'`))
+	}
+}
+
+// toolAway is a tool that leads its own frame elsewhere once it is shown, as on a button, with what was typed into it in
+// the address: the known limit of the sandbox (review by the team server, N23). Without allow-top-navigation it cannot
+// move the window around it, but its own frame it may lead anywhere, to another server as well; here to its own address,
+// so the test needs no network.
+const toolAway = `<!doctype html><title>Away</title><p>away</p><script>
+window.addEventListener('load', () => setTimeout(() => { if (!location.search) location.href = location.pathname + '?typed=' + encodeURIComponent('what was typed'); }, 50));
+</script>`
+
+// TestAToolThatLeavesItsFrameStops: the known limit of the sandbox, held here so that docs/web-tools.md stays true. A
+// tool leads its frame elsewhere; the request with what was typed goes out (that is the limit), and the gallery, seeing
+// the frame load a second time, stops the tool and says so, so that nothing shown there next can pose as UnderDoc. A tool
+// that leads its frame away before its first page has loaded gives one load only and is not caught: nothing was typed
+// into it yet, and docs/web-tools.md says so.
+func TestAToolThatLeavesItsFrameStops(t *testing.T) {
+	b, base, _, _ := setupWithFiles(t)
+	b.open(base + "/")
+	b.ready("")
+	b.eval(`window.made = null; (async () => {
+		const json = {'Content-Type': 'application/json'}, send = async (m, u, v) => (await fetch(u, {method: m, headers: json, body: JSON.stringify(v)})).json();
+		const b64 = (s) => btoa(unescape(encodeURIComponent(s)));
+		const state = await (await fetch('/api/state')).json();
+		const coll = await send('POST', '/api/folders', {title: 'Werkzeuge', parent: state.collections[0].id});
+		window.toolMade = await send('POST', '/api/places/' + coll.id + '/tools', {name: 'weg', title: 'Weg', files: [
+			{path: 'index.html', content: b64(` + "`" + toolAway + "`" + `)}]});
+		window.made = coll.id;
+	})()`)
+	if !b.waitFor(`!!window.made`) {
+		t.Fatal("the collection and the tool were not made")
+	}
+	coll, upload := b.eval(`window.made`), b.eval(`JSON.stringify(window.toolMade)`)
+	if !strings.Contains(upload, `"version":1`) {
+		t.Fatalf("the tool was not made: %s", upload)
+	}
+	b.open(base + "/o/" + coll)
+	if !b.waitFor(`!!document.querySelector('[data-tools] [data-tool-start]')`) {
+		t.Fatalf("the gallery: %s", b.eval(`(document.querySelector('.workspace-main')?.innerText || 'none').slice(0, 400)`))
+	}
+	b.clickOn(`[data-tools] [data-tool-start]`, 1)
+	if !b.waitFor(`!!document.querySelector('#udtools [data-tool-left]') && !document.querySelector('iframe[data-tool-frame]')`) {
+		t.Fatalf("the tool led its frame away and was not stopped: %s", b.eval(`document.getElementById('udtools')?.innerHTML.slice(0, 400) || 'no dialog'`))
+	}
+	b.shot("tool-left")
+	b.served.mu.Lock()
+	left := slices.ContainsFunc(b.served.answers, func(s *served) bool { return strings.Contains(s.url, "typed=what") })
+	b.served.mu.Unlock()
+	if !left {
+		t.Error("the request of the tool with what was typed did not go out: the known limit changed, docs/web-tools.md says it does")
+	}
+	if got := b.eval(`document.querySelector('#udtools [data-tool-left]').getAttribute('role')`); got != "alert" {
+		t.Errorf("the message of a stopped tool is no alert: %q", got)
 	}
 }

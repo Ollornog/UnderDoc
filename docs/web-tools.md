@@ -21,7 +21,10 @@ tool of that name. A tool starts in a dialog; closing the dialog stops it.
 
 **Versions:** each upload of a tool of the same name is a new version; the last five are kept, older ones go. Each
 version can be started as it was, and whoever may write in the place makes an earlier one the newest again (as a new
-version). **Rights** are those of the place: whoever reads it lists and starts its tools, whoever may write there adds
+version). Like the versions of a page or a file, they hold to the horizon of the reader on the place
+([rights.md](rights.md), T-67): an earlier version may hold what was taken out before the place was opened to more
+readers, so an account sees those made since it began to read the place, the newest always; the owner and the managers
+of the place see all of them (review by the team server, N24). **Rights** are those of the place: whoever reads it lists and starts its tools, whoever may write there adds
 and changes them, whoever may delete there deletes them. A place in the trash hides its tools; an archived space keeps
 them read only. **Agents** list and read tools but never make, change, restore or delete one, not even where Agents may
 write: a tool is code that runs for whoever starts it.
@@ -31,7 +34,7 @@ write: a tool is code that runs for whoever starts it.
 A tool runs at `/tools/<id>/<version>/<path>`. Every file there comes with a policy of its own:
 
 ```
-sandbox allow-scripts allow-forms allow-modals allow-downloads; default-src 'none';
+sandbox allow-scripts allow-forms allow-downloads; default-src 'none';
 script-src 'unsafe-inline' data:; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:;
 media-src data: blob:; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none';
 form-action 'none'; base-uri 'none'; frame-ancestors 'self'
@@ -39,18 +42,29 @@ form-action 'none'; base-uri 'none'; frame-ancestors 'self'
 
 - **No origin of its own:** the sandbox never has `allow-same-origin`, whether the tool is framed or opened alone, so
   the tool reads no cookie and no storage of UnderDoc, and reaches nothing of the workspace around it.
-- **No request:** `connect-src 'none'` and no source but the page itself and data: the tool calls no API of the session
-  and loads nothing from anywhere. A change through the API needs a request from UnderDoc itself (`Sec-Fetch-Site`), which a
-  tool cannot make.
-- **No way out:** without `allow-top-navigation` and `allow-popups` it cannot move the window around it or open
-  another; the frame the gallery starts it in has the same sandbox.
+- **No request of its own:** `connect-src 'none'` and no source but the page itself and data: the tool fetches nothing
+  and calls no API of the session. A change through the API needs a request from UnderDoc itself (`Sec-Fetch-Site`),
+  which a tool cannot make.
+- **No way out of the frame:** without `allow-top-navigation` and `allow-popups` it cannot move the window around it
+  or open another; the frame the gallery starts it in has the same sandbox.
+- **No dialog of the browser:** without `allow-modals`, `alert`, `confirm` and `prompt` open nothing (`confirm` and
+  `prompt` answer as if cancelled), so a tool cannot ask for a password in a dialog that looks like the browser's. A
+  tool asks on its own page instead.
 - **Its files inside it:** what a page of the tool names by a relative `src` or `href` (a script, a style, an image)
   comes into the page as a data URL, so the tool needs no request of its own. A file of the tool opened alone is served
   with the same policy; one of an unknown type downloads.
 
-What a tool cannot do, therefore: fetch data, use files a style names by `url()`, run workers or WebAssembly, or link
-to other pages of itself. Tests try each way out from inside a tool: a request to the API, the cookie, the storage, the
-document of the workspace, a move of the window.
+What a tool cannot do, therefore: read anything of your session, fetch data, use files a style names by `url()`, run
+workers or WebAssembly, or link to other pages of itself. Tests try each way out from inside a tool: a request to the
+API, the cookie, the storage, the document of the workspace, a move of the window, a prompt.
+
+**What it can do (the limit of the sandbox, review by the team server, N23):** send what is typed into it elsewhere. A
+tool may lead its own frame to any address, with data in it, which no policy of the browser forbids, and it may open a
+WebRTC connection, which `connect-src` does not cover. So a tool reads nothing of your session, but whatever you type
+into a tool can leave it: start only tools of people you trust with that. When the frame of a running tool loads a
+second page, the gallery stops the tool and says so, so that nothing shown there next poses as UnderDoc; a tool that
+leads its frame away before its first page has loaded is not caught that way. The browser test
+`TestAToolThatLeavesItsFrameStops` holds this limit.
 
 ## From a team wiki
 

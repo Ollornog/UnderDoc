@@ -175,13 +175,23 @@ func (db *DB) Tool(ctx context.Context, toolID, viewer string) (Tool, error) {
 }
 
 // ToolVersions returns the versions of a tool, newest first, for whoever reads it: what each holds is the tool itself.
+// Like the versions of a page or a file, they hold to the horizon of the reader on the place of the tool (T-40, T-67;
+// review by the team server, N24): an older version may hold what was taken out before the place was opened to them, so
+// they get those from the moment they began to read the place on, the newest always; its owner and its managers all.
 func (db *DB) ToolVersions(ctx context.Context, toolID, viewer string) ([]ToolVersion, error) {
-	if _, err := db.Tool(ctx, toolID, viewer); err != nil {
+	t, err := db.Tool(ctx, toolID, viewer)
+	if err != nil {
+		return nil, err
+	}
+	horizon, err := db.Horizon(ctx, t.Place, viewer)
+	if err != nil {
 		return nil, err
 	}
 	rows, err := db.pool.Query(ctx, `SELECT v.number, v.files, v.start, v.size, v.author,
 			coalesce((SELECT a.name FROM accounts a WHERE a.id = v.author), v.author), v.at
-		FROM web_tool_versions v WHERE v.tool = $1 ORDER BY v.number DESC`, toolID)
+		FROM web_tool_versions v WHERE v.tool = $1
+			AND (v.at >= $2 OR v.number = (SELECT max(number) FROM web_tool_versions WHERE tool = $1))
+		ORDER BY v.number DESC`, toolID, horizon)
 	if err != nil {
 		return nil, err
 	}

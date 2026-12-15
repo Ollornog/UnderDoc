@@ -223,3 +223,54 @@ func TestWebToolVersionsSideBySide(t *testing.T) {
 		t.Errorf("versions side by side: newest %d, kept %d", tools[0].Version, len(versions))
 	}
 }
+
+// TestWebToolVersionsHoldToTheHorizon (review by the team server, N24): an older version of a tool may hold what was
+// taken out before its place was opened to more readers. carl, who begins to read the place after two versions, gets
+// the newest and those made after; with the history given along, all of them; anna, who owns the place, all of them.
+func TestWebToolVersionsHoldToTheHorizon(t *testing.T) {
+	db, ctx := setup(t)
+	team, err := db.CreateCollection(ctx, anna, "Team", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := range 2 {
+		if _, err := db.PutTool(ctx, anna.ID, toolIn(team.ID, "rechner", n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tools := must(db.Tools(ctx, team.ID, anna.ID))
+	numbers := func(viewer string) []int {
+		t.Helper()
+		var out []int
+		for _, v := range must(db.ToolVersions(ctx, tools[0].ID, viewer)) {
+			out = append(out, v.Number)
+		}
+		return out
+	}
+	time.Sleep(5 * time.Millisecond)
+	if err := db.SetGrant(ctx, team.ID, admin, ToPerson, carl.ID, RoleRead); err != nil {
+		t.Fatal(err)
+	}
+	if got := numbers(carl.ID); !slices.Equal(got, []int{2}) {
+		t.Errorf("carl began to read the place after two versions and gets %v, want the newest alone", got)
+	}
+	if _, err := db.ToolVersion(ctx, tools[0].ID, 1, carl.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("carl starts the first version: %v", err)
+	}
+	time.Sleep(5 * time.Millisecond)
+	if _, err := db.PutTool(ctx, anna.ID, toolIn(team.ID, "rechner", 2)); err != nil {
+		t.Fatal(err)
+	}
+	if got := numbers(carl.ID); !slices.Equal(got, []int{3}) {
+		t.Errorf("carl gets %v, want the version made after he began to read and not the one before", got)
+	}
+	if got := numbers(anna.ID); !slices.Equal(got, []int{3, 2, 1}) {
+		t.Errorf("anna, who owns the place, gets %v", got)
+	}
+	if err := db.SetGrant(WithHistory(ctx, anna.ID), team.ID, admin, ToPerson, dora.ID, RoleRead); err != nil {
+		t.Fatal(err)
+	}
+	if got := numbers(dora.ID); !slices.Equal(got, []int{3, 2, 1}) {
+		t.Errorf("anna gave dora the history along, and dora gets %v", got)
+	}
+}
