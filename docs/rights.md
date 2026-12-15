@@ -538,7 +538,10 @@ Who reads an object (`object_readers`: the readers an agent is told, what a read
 moves and copies by agents) is decided for every account in one query by the same rules, not by asking `object_decide`
 once per account (B-14): at 2000 accounts 3 ms instead of 0.5 s per object, at 10 000 accounts 9 ms instead of 2.3 s. Two tests hold
 both to the same answer, for every account and object of randomly built trees and in the corners such trees rarely
-reach; nothing is cached, so no change of rights can meet an old answer.
+reach; nothing is cached, so no change of rights can meet an old answer. The checks of agents compare two such lists by
+a set difference (`readers_within`, migration 057), not with `<@`, which compares every entry of the one with the
+entries of the other: an agent's copy of 20 pages with entries of their own took 9.4 s at 10 000 accounts and takes 0.4
+to 0.8 s (T-71).
 
 The search index keeps who may read a record as levels (`object_access`, search source version 6): the owner, who always
 finds it, then, from the record up, each object with entries on read and the tokens allowed and denied there (`all` for

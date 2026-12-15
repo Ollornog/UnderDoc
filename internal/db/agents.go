@@ -168,7 +168,7 @@ func (db *DB) agentNoWider(ctx context.Context, sources []string, target string,
 	var wider bool
 	// The readers of each are decided for every account at once (object_readers, B-14), not once per account.
 	if err := db.pool.QueryRow(ctx, `WITH t AS MATERIALIZED (SELECT object_readers($2) AS ids)
-		SELECT EXISTS (SELECT 1 FROM t, unnest($1::text[]) s WHERE NOT t.ids <@ object_readers(s))
+		SELECT EXISTS (SELECT 1 FROM t, unnest($1::text[]) s WHERE NOT readers_within(t.ids, object_readers(s)))
 		OR (object_public($2) AND EXISTS (SELECT 1 FROM unnest($1::text[]) s WHERE NOT object_public(s)))
 		OR ($3 AND EXISTS (WITH RECURSIVE down AS (
 				SELECT id FROM objects WHERE id = ANY ($1::text[])
@@ -215,7 +215,7 @@ func agentCopiesNoWider(ctx context.Context, tx pgx.Tx, originals, copies []stri
 	var err error
 	if own {
 		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM unnest($1::text[], $2::text[]) AS p(orig, copy)
-				WHERE NOT object_readers(p.copy) <@ object_readers(p.orig))
+				WHERE NOT readers_within(object_readers(p.copy), object_readers(p.orig)))
 			OR EXISTS (SELECT 1 FROM unnest($1::text[], $2::text[]) AS p(orig, copy) WHERE object_public(p.copy) AND NOT object_public(p.orig))`,
 			originals, copies).Scan(&wider)
 	} else {
@@ -233,7 +233,7 @@ func agentCopiesNoWider(ctx context.Context, tx pgx.Tx, originals, copies []stri
 				   OR EXISTS (SELECT 1 FROM grants g WHERE g.object = x.parent AND g.value = 'deny')
 			), wanted AS MATERIALIZED (
 				SELECT coalesce(array_agg(id), '{}') AS ids FROM readers
-			) SELECT EXISTS (SELECT 1 FROM checked o, wanted w WHERE NOT w.ids <@ object_readers(o.id))
+			) SELECT EXISTS (SELECT 1 FROM checked o, wanted w WHERE NOT readers_within(w.ids, object_readers(o.id)))
 			OR $2 <> '' AND object_public($2) AND EXISTS (SELECT 1 FROM unnest($1::text[]) AS o(id) WHERE NOT object_public(o.id))`,
 			originals, parent, viewer).Scan(&wider)
 	}

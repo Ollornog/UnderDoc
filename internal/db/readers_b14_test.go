@@ -285,3 +285,34 @@ func TestReadersOfNamesNestedReadersByTheirGroup(t *testing.T) {
 		t.Errorf("readers %v: groups %v, others %d; want %v and anna, n4, n6 as others", r.IDs, r.Groups, r.Others, want)
 	}
 }
+
+// TestReadersWithinIsContainment holds readers_within, the set difference the checks of agents compare lists of readers
+// with (T-71), to <@ for random lists: empty ones, repeated ids, equal, wider and narrower ones.
+func TestReadersWithinIsContainment(t *testing.T) {
+	db, ctx := setup(t)
+	rng := rand.New(rand.NewPCG(71, 71))
+	list := func() []string {
+		out := []string{}
+		for range rng.IntN(6) {
+			out = append(out, fmt.Sprintf("a%d", rng.IntN(5)))
+		}
+		return out
+	}
+	within := 0
+	for range 300 {
+		a, b := list(), list()
+		var got, want bool
+		if err := db.pool.QueryRow(ctx, "SELECT readers_within($1, $2), $1::text[] <@ $2::text[]", a, b).Scan(&got, &want); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("readers_within(%v, %v) = %v, <@ says %v", a, b, got, want)
+		}
+		if got {
+			within++
+		}
+	}
+	if within == 0 || within == 300 {
+		t.Fatalf("the random lists tell nothing: %d of 300 within", within)
+	}
+}
