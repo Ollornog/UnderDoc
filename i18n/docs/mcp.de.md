@@ -157,7 +157,8 @@ Host). Eine Adresse wird immer nur über ihre ID nachgeschlagen: Nichts davon er
 
 **Argumente werden genommen, wie Agenten sie schicken** (T-37): eine Liste als JSON-Liste, als ein String mit den
 Elementen durch Leerzeichen oder Kommas getrennt, oder als JSON-Liste in einem String, leere Elemente fallen weg (`pages`,
-`types`, `tags`); die Wörter einer Suche auch als `q`, `text`, `suche` oder `begriff`. Eine Suche ohne Wörter und ohne
+`types`, `tags`, die `sources` von `source_search`, T-62); die Wörter von `search` und `source_search` auch als `q`,
+`text`, `suche` oder `begriff`. Eine Suche ohne Wörter und ohne
 Filter wird mit einem Beispiel abgelehnt, denn sie würde die neuesten Seiten liefern, als wären es Treffer; mit Filter und
 ohne Wörter sagt sie `Search for: (no words: newest first)`.
 

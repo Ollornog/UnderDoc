@@ -154,8 +154,8 @@ address is only ever looked up by its ID: nothing in it reaches a path on a disk
 | `act_<source>_<action>` | An action a kind of connector brings, which changes something in its system; one tool each, for whoever may use the source (module Sources) |
 
 **Arguments are taken as agents send them** (T-37): a list as a JSON list, as one string with its elements apart by
-spaces or commas, or as a JSON list inside a string, empty elements dropped (`pages`, `types`, `tags`); the words of a
-search also as `q`, `text`, `suche` or `begriff`. A search with neither words nor a filter is refused with an example, as
+spaces or commas, or as a JSON list inside a string, empty elements dropped (`pages`, `types`, `tags`, the `sources` of
+`source_search`, T-62); the words of `search` and `source_search` also as `q`, `text`, `suche` or `begriff`. A search with neither words nor a filter is refused with an example, as
 it would list the newest pages as if they were hits; with a filter and no words it says `Search for: (no words: newest
 first)`.
 

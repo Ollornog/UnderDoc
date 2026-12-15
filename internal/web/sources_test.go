@@ -282,6 +282,31 @@ func TestSourcesThroughMCP(t *testing.T) {
 	}
 }
 
+// source_search takes its arguments as agents send them, as search does (T-62): the words also as q, text, suche or
+// begriff, the sources as a list, a string of names or a JSON list in a string, empty names dropped. A source the
+// person may not use stays refused in every form.
+func TestSourceSearchTakesArgumentsAsAgentsSend(t *testing.T) {
+	s := withSources(t, "documents,files,sources")
+	if r := s.send(http.MethodPut, "/api/sources/crm", strings.Replace(crmSetup, `"groups": ["editors"]`, `"everyone": true`, 1), sameSite); r.Code != http.StatusNoContent {
+		t.Fatalf("set up: %d %s", r.Code, r.Body)
+	}
+	session := mcpSession(t, s.http, bobsAgent)
+	for _, args := range []map[string]any{
+		{"q": "pump"}, {"text": "pump"}, {"suche": "pump"}, {"begriff": "pump"},
+		{"query": "pump", "sources": []string{"crm"}}, {"query": "pump", "sources": "crm"},
+		{"query": "pump", "sources": `["crm"]`}, {"query": "pump", "sources": "crm, "}, {"query": "pump", "sources": ""},
+	} {
+		if out, isErr := call(t, session, "source_search", args); isErr || !strings.HasPrefix(out, "Search for: pump\n") || !strings.Contains(out, "crm:4711") {
+			t.Errorf("source_search %v: %s", args, out)
+		}
+	}
+	for _, sources := range []any{"crm other", []string{"other"}, `["crm","other"]`} {
+		if out, isErr := call(t, session, "source_search", map[string]any{"query": "pump", "sources": sources}); !isErr || !strings.Contains(out, "sources:") {
+			t.Errorf("a source bob may not use, as %#v: %s", sources, out)
+		}
+	}
+}
+
 // Switched off, the module leaves no route and no tool, and its sources stay as they were (ADR-25).
 func TestSourcesOff(t *testing.T) {
 	s := withSources(t, "documents,files,sources:off")

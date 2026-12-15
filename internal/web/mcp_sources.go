@@ -3,6 +3,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -37,7 +38,7 @@ func (h *handler) addSourceTools(server *mcp.Server, t *mcpTools, r *http.Reques
 		names[i] = u.Name
 	}
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
-	mcp.AddTool(server, &mcp.Tool{Name: "source_search", Annotations: readOnly,
+	mcp.AddTool(server, &mcp.Tool{Name: "source_search", Annotations: readOnly, InputSchema: sourceSearchSchema,
 		Description: "Search the outside systems connected as sources (" + strings.Join(names, ", ") + "): one line per hit with " +
 			"its address <source>:<ref>, at most 20 hits. Only what the person may see there."}, t.sourceSearch)
 	mcp.AddTool(server, &mcp.Tool{Name: "source_read", Annotations: readOnly,
@@ -91,8 +92,22 @@ func (t *mcpTools) sourceAct(source, action string) mcp.ToolHandlerFor[sourceAct
 }
 
 type sourceSearchIn struct {
-	Query   string   `json:"query" jsonschema:"the words to find"`
-	Sources []string `json:"sources,omitempty" jsonschema:"only these sources, by name; all you may use without"`
+	Query string `json:"query,omitempty" jsonschema:"the words to find"`
+	// Q, Text, Suche and Begriff are other names of query that agents send, as in search (T-62, T-37); the first one
+	// given counts.
+	Q       string   `json:"q,omitempty" jsonschema:"the same as query"`
+	Text    string   `json:"text,omitempty" jsonschema:"the same as query"`
+	Suche   string   `json:"suche,omitempty" jsonschema:"the same as query"`
+	Begriff string   `json:"begriff,omitempty" jsonschema:"the same as query"`
+	Sources flexList `json:"sources,omitempty" jsonschema:"only these sources, by name; all you may use without"`
+}
+
+// sourceSearchSchema is the input schema of source_search, with sources as a list or a string (T-62), made once.
+var sourceSearchSchema = inputSchema[sourceSearchIn]()
+
+// words is the query under whichever name the agent sent it.
+func (in sourceSearchIn) words() string {
+	return strings.TrimSpace(cmp.Or(in.Query, in.Q, in.Text, in.Suche, in.Begriff))
 }
 
 type sourceReadIn struct {
@@ -102,7 +117,7 @@ type sourceReadIn struct {
 // sourceSearch answers "Search for: …", one line per hit with its source, title, address and excerpt, a line for each
 // source that did not answer, and the count.
 func (t *mcpTools) sourceSearch(_ context.Context, _ *mcp.CallToolRequest, in sourceSearchIn) (*mcp.CallToolResult, any, error) {
-	query := strings.TrimSpace(in.Query)
+	query := in.words()
 	if query == "" {
 		return refusal(`query: say what to find, such as {"query": "pump offer"}.`), nil, nil
 	}
