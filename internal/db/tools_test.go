@@ -143,6 +143,11 @@ func TestWebTools(t *testing.T) {
 			t.Errorf("anna's agent %s a tool: %v", name, err)
 		}
 	}
+	// An agent is refused before anything is looked up, also for a version that is not there: PutTool, which refuses
+	// agents too, is never reached then (T-60 tests).
+	if _, err := db.RestoreToolVersion(agent, tool.ID, 99, anna.ID); !errors.Is(err, ErrAgent) {
+		t.Errorf("anna's agent restores a missing version of a tool: %v", err)
+	}
 	// An archived space is read only.
 	if err := db.SetArchived(asPerson(anna), ops.ID, Actor{ID: anna.ID}, true); err != nil {
 		t.Fatal(err)
