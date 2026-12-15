@@ -2,7 +2,8 @@
 
 // Web tools (T-60, docs/web-tools.md): the gallery of the HTML tools of a collection or folder, under its overview. A
 // tool starts in a dialog, in a frame sandboxed without an origin of its own (the server gives its files a policy that
-// says the same), so it reads no cookie, reaches no API of the session and cannot move this window. Whoever may write
+// says the same), so it reads no cookie, reaches no API of the session and cannot move this window. It can lead its own
+// frame elsewhere, though (review by the team server, N23): the gallery then stops it and says so. Whoever may write
 // in the place adds a tool or a new version from files, renames, deletes, and makes an earlier version the newest again.
 // It uses the state and helpers of demo.js (D, render, toast, esc, hint), which loads after it and calls it while
 // drawing. Every word it shows stands in T, so a translation (T-32) finds them in one place.
@@ -12,7 +13,8 @@ window.UDTools = (() => {
   const T = {
     gallery: 'Web tools',
     none: 'No web tools here yet.',
-    hint: 'HTML tools of this place. Each runs in a sandbox: it reads nothing of your session and loads nothing from elsewhere.',
+    hint: 'HTML tools of this place. Each runs in a sandbox: it reads nothing of your session, but what you type into a tool can leave it.',
+    left: 'The tool left its own page and was stopped: what it would show now could come from anywhere.',
     start: 'Start',
     versions: 'Versions',
     del: 'Delete',
@@ -114,6 +116,18 @@ window.UDTools = (() => {
     const frame = d.querySelector('iframe');
     frame.setAttribute('sandbox', f.sandbox || 'allow-scripts');
     frame.setAttribute('referrerpolicy', 'no-referrer');
+    // The first load is the tool; a second one is its frame led elsewhere, which the sandbox cannot forbid: what shows
+    // there next could pose as UnderDoc, so the tool stops.
+    let loads = 0;
+    frame.addEventListener('load', () => {
+      loads += 1;
+      if (loads < 2) return;
+      const p = document.createElement('p');
+      p.setAttribute('role', 'alert');
+      p.dataset.toolLeft = '';
+      p.textContent = T.left;
+      frame.replaceWith(p);
+    });
     frame.src = run || f.tool.run;
     if (!d.open) d.showModal();
   }

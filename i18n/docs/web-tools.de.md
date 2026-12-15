@@ -21,7 +21,10 @@ neue Fassung des Tools mit diesem Namen. Ein Tool startet in einem Dialog. Schli
 
 **Versionen:** Jedes Hochladen eines Tools mit demselben Namen ist eine neue Version. Die letzten fünf bleiben, ältere
 entfallen. Jede Version lässt sich so starten, wie sie war. Wer am Ort schreiben darf, macht eine frühere wieder zur
-neuesten, als neue Version. **Rechte** sind die des Orts: Wer ihn liest, listet und startet seine Tools. Wer dort
+neuesten, als neue Version. Wie die Versionen einer Seite oder Datei folgen sie dem Horizont des Lesers am Ort (T-67):
+Eine frühere Version kann enthalten, was herausgenommen wurde, bevor der Ort für mehr Leser geöffnet wurde. Ein Konto
+sieht daher die Versionen, die entstanden sind, seit es den Ort liest, die neueste immer; Besitzer und Verwalter des Orts
+sehen alle (Review des Teamservers, N24). **Rechte** sind die des Orts: Wer ihn liest, listet und startet seine Tools. Wer dort
 schreiben darf, fügt sie hinzu und ändert sie. Wer dort löschen darf, löscht sie. Ein Ort im Papierkorb verbirgt seine
 Tools. Ein archivierter Bereich hält sie nur lesbar. **Agenten** listen und lesen Tools, machen, ändern, stellen und
 löschen aber keins, auch nicht dort, wo Agenten schreiben dürfen: Ein Tool ist Code, der bei dem läuft, der es startet.
@@ -33,18 +36,30 @@ Wortlaut steht in der [englischen Fassung](../../docs/web-tools.md#the-sandbox))
 
 - **Kein eigener Ursprung:** Die Sandbox hat nie `allow-same-origin`, ob das Tool im Rahmen läuft oder allein geöffnet
   wird. Das Tool liest kein Cookie und keinen Speicher von UnderDoc und erreicht nichts vom Arbeitsbereich um es herum.
-- **Keine Anfrage:** `connect-src 'none'`, und außer der Seite selbst und Daten ist keine Quelle erlaubt. Das Tool ruft
-  keine API der Sitzung auf und lädt nichts von irgendwo. Eine Änderung über die API braucht eine Anfrage von UnderDoc
-  selbst (`Sec-Fetch-Site`), die ein Tool nicht stellen kann.
-- **Kein Ausweg:** Ohne `allow-top-navigation` und `allow-popups` kann es das Fenster um sich herum nicht wegsteuern und
-  kein anderes öffnen. Der Rahmen, in dem die Galerie es startet, hat dieselbe Sandbox.
+- **Keine eigene Anfrage:** `connect-src 'none'`, und außer der Seite selbst und Daten ist keine Quelle erlaubt. Das
+  Tool ruft nichts ab und keine API der Sitzung auf. Eine Änderung über die API braucht eine Anfrage von UnderDoc selbst
+  (`Sec-Fetch-Site`), die ein Tool nicht stellen kann.
+- **Kein Ausweg aus dem Rahmen:** Ohne `allow-top-navigation` und `allow-popups` kann es das Fenster um sich herum nicht
+  wegsteuern und kein anderes öffnen. Der Rahmen, in dem die Galerie es startet, hat dieselbe Sandbox.
+- **Kein Dialog des Browsers:** Ohne `allow-modals` öffnen `alert`, `confirm` und `prompt` nichts (`confirm` und `prompt`
+  antworten wie abgebrochen). Ein Tool kann so nicht in einem Dialog, der wie der des Browsers aussieht, nach einem
+  Passwort fragen. Ein Tool fragt stattdessen auf seiner eigenen Seite.
 - **Seine Dateien in ihm:** Was eine Seite des Tools über ein relatives `src` oder `href` nennt (ein Skript, ein Stil,
   ein Bild), kommt als Data-URL in die Seite. So braucht das Tool keine eigene Anfrage. Eine Datei des Tools, die man
   allein öffnet, kommt mit derselben Richtlinie. Eine Datei unbekannter Art wird heruntergeladen.
 
-Was ein Tool deshalb nicht kann: Daten abrufen, Dateien nutzen, die ein Stil über `url()` nennt, Worker oder WebAssembly
-ausführen, oder auf andere Seiten von sich selbst verlinken. Tests versuchen jeden Ausweg aus einem Tool heraus: eine
-Anfrage an die API, das Cookie, den Speicher, das Dokument des Arbeitsbereichs, ein Wegsteuern des Fensters.
+Was ein Tool deshalb nicht kann: etwas aus deiner Sitzung lesen, Daten abrufen, Dateien nutzen, die ein Stil über
+`url()` nennt, Worker oder WebAssembly ausführen, oder auf andere Seiten von sich selbst verlinken. Tests versuchen jeden
+Ausweg aus einem Tool heraus: eine Anfrage an die API, das Cookie, den Speicher, das Dokument des Arbeitsbereichs, ein
+Wegsteuern des Fensters, ein `prompt`.
+
+**Was es kann (die Grenze der Sandbox, Review des Teamservers, N23):** weitergeben, was man in es eintippt. Ein Tool darf
+seinen eigenen Rahmen zu jeder Adresse führen, mit Daten darin, was keine Richtlinie des Browsers verbietet, und es darf
+eine WebRTC-Verbindung öffnen, die `connect-src` nicht erfasst. Ein Tool liest also nichts aus deiner Sitzung, aber was du
+in ein Tool eintippst, kann es nach außen senden: Starte nur Tools von Leuten, denen du das anvertraust. Lädt der Rahmen
+eines laufenden Tools eine zweite Seite, hält die Galerie das Tool an und sagt es, damit nichts, was dort danach
+erscheint, sich als UnderDoc ausgibt. Ein Tool, das seinen Rahmen wegführt, bevor seine erste Seite geladen ist, fällt so
+nicht auf. Der Browsertest `TestAToolThatLeavesItsFrameStops` hält diese Grenze fest.
 
 ## Aus einem Teamwiki
 
