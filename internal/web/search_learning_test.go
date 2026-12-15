@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -170,8 +171,9 @@ func TestSearchLearningIsNoOracle(t *testing.T) {
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "falcon → falke") || !strings.Contains(page.Body.String(), "learned, not checked") {
 		t.Fatalf("the administrator sees the synonym: %d %s", page.Code, page.Body.String())
 	}
+	shown := withoutAssetVersions(page.Body.String())
 	for _, login := range []string{"carl", "dora", "emil", "1003"} {
-		if strings.Contains(page.Body.String(), login) {
+		if strings.Contains(shown, login) {
 			t.Errorf("the page names nobody: %s", login)
 		}
 	}
@@ -216,6 +218,30 @@ func TestSearchLearningIsNoOracle(t *testing.T) {
 	}
 	if related, _ := s.related("falcon", carl); len(related) != 0 {
 		t.Errorf("forgotten is forgotten: %v", related)
+	}
+}
+
+// assetVersion is the version of the release in the URL of an asset (/assets/app/theme.js?v=1c2651003392).
+var assetVersion = regexp.MustCompile(`(/assets/[^"'?\s]+)\?v=[0-9a-f]+`)
+
+// withoutAssetVersions takes the versions of the assets out of a page: a hash of the release, which may hold the digits
+// of an account's ID by chance (B-16), and nothing a person wrote. Everything else of the page stays as it is.
+func withoutAssetVersions(page string) string {
+	return assetVersion.ReplaceAllString(page, "$1")
+}
+
+// TestWithoutAssetVersionsKeepsWhatNamesSomeone: the hash goes, an ID anywhere else in the page stays, also in an
+// attribute or in a link that is no asset (B-16).
+func TestWithoutAssetVersionsKeepsWhatNamesSomeone(t *testing.T) {
+	page := `<link rel="stylesheet" href="/assets/c22/css/c22-underdoc.css?v=1c2651003392"><script src="/assets/app/theme.js?v=1c2651003392"></script>`
+	if got := withoutAssetVersions(page); strings.Contains(got, "1003") || !strings.Contains(got, `src="/assets/app/theme.js"`) {
+		t.Errorf("the versions of the assets stay: %s", got)
+	}
+	for _, named := range []string{`<td>1003</td>`, `<a href="/admin/accounts?v=1003">`, `<tr data-account="1003">`, `<a href="/assets/app/theme.js?v=1c26">1003</a>`,
+		`<a href="/assets/app/theme.js?v=1c26&amp;for=1003">`} {
+		if got := withoutAssetVersions(page + named); !strings.Contains(got, "1003") {
+			t.Errorf("an ID outside the version of an asset went: %s", named)
+		}
 	}
 }
 
