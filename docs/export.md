@@ -371,8 +371,10 @@ members and the day of their archive, the locked accounts and the owners of the 
   each person the rights name, and for whoever administers the tenant also every person the wiki had and every locked
   account. `admin` is set where the account is an administrator here.
 - **Groups**: every local group the exporter administers, with the id the wiki gave it (else its name in lower case
-  with hyphens), its first parent (more parents are named), its admins as `leaders` and the others as `members`, and
-  `archived` as the day in Berlin. The import keeps that day too.
+  with hyphens), its first parent (more parents are named), its admins who are in it as `leaders` and the others as
+  `members`, and `archived` as the day in Berlin. The import keeps that day too. An admin who is not in the group is
+  named and left out: a leader comes in as admin and member and would read what the group reads (review by the team
+  server, M9).
 - **A space** gives its owner, its persons and groups with the strongest preset whose actions they hold (Members
   `moderators`, Edit `write`, Read `read`), and `everyone` from the role of the tenant. **A rule on a path** is written
   for each folder, page or file (`ablage/<folder>/<name>`) whose rights differ from what it would inherit there; the

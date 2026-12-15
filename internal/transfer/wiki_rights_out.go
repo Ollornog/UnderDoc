@@ -310,10 +310,21 @@ func (w *rightsWriter) groups() {
 				w.warn(fmt.Sprintf("group %q is inside %d groups, the file holds one: %q", g.Name, len(parents), parents[0]))
 			}
 		}
+		// A leader of the file is an admin and a member (the import makes it both); an admin who is not in the group
+		// reads nothing through it, and as a leader would read all of it after a round trip (review by the team server,
+		// M9). The file has no such role: they stay out, named.
+		var leaders []string
+		for _, id := range g.Admins {
+			if slices.Contains(g.Members, id) {
+				leaders = append(leaders, id)
+			} else if code := w.code[id]; code != "" {
+				w.warn(fmt.Sprintf("group %q: %s administers it without being in it, which the file cannot say; left out", g.Name, code))
+			}
+		}
 		for _, list := range []struct {
 			accounts []string
 			to       *[]string
-		}{{g.Admins, &wg.Leaders}, {without(g.Members, g.Admins), &wg.Members}} {
+		}{{leaders, &wg.Leaders}, {without(g.Members, leaders), &wg.Members}} {
 			for _, id := range list.accounts {
 				if code := w.code[id]; code != "" {
 					*list.to = append(*list.to, w.use(code))

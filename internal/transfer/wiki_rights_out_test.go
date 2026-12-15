@@ -216,7 +216,8 @@ func TestWikiRightsNarrower(t *testing.T) {
 	if _, err := first.CreatePage(ctx, ab, "Of AB", wikiTop(t, first, "Company")); err != nil {
 		t.Fatal(err)
 	}
-	// A deny of a group holds for anyone in it: Sales may not write the empty page, so CD, its leader, may not.
+	// A deny of a group holds for anyone in it: Sales may not write the empty page, so CD, its leader, may not. QR
+	// administers Sales without being in it (M9): a leader of the file would be both, and read what Sales reads.
 	groups, err := first.Groups(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -224,6 +225,7 @@ func TestWikiRightsNarrower(t *testing.T) {
 	for _, g := range groups {
 		if g.Name == "Sales" {
 			must(first.SetEntries(ctx, at["team/Wiki/empty.md"], admin, db.ToGroup, g.ID, map[string]string{db.ActWrite: db.Deny}, true))
+			must(first.SetGroupAdmin(ctx, admin, g.ID, ids1["QR"], true))
 		}
 	}
 	// A page below the notes, which everyone only reads: it goes into a directory beside the notes, which inherits
@@ -240,6 +242,7 @@ func TestWikiRightsNarrower(t *testing.T) {
 		"space Company, start.md: the denies on Agents are not in the file",
 		"space Company, README.md: 1 share links are not in the file",
 		"space Company, of-ab.md: owned by uab",
+		`group "Sales": UQR administers it without being in it`,
 	} {
 		if !slices.ContainsFunc(written.Warnings, func(w string) bool { return strings.Contains(w, want) }) {
 			t.Errorf("no warning %q in %q", want, written.Warnings)
@@ -269,6 +272,9 @@ func TestWikiRightsNarrower(t *testing.T) {
 		if after[k] {
 			t.Errorf("%s is wider", k)
 		}
+	}
+	if s := groupState(t, second, ids2)["Sales"]; strings.Contains(s, "QR") {
+		t.Errorf("QR administered Sales without being in it; after the export: %s", s)
 	}
 	if ok, err := first.May(ctx, child.ID, ids1["CD"], db.ActWrite); err != nil || ok {
 		t.Fatalf("CD writes the child before: %v %v", ok, err)
