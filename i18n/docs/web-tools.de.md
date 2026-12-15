@@ -4,7 +4,9 @@
 
 Eine Sammlung oder ein Ordner der Dokumente kann **Web-Tools** enthalten: kleine HTML-Anwendungen wie einen Rechner oder
 eine Checkliste, jede mit eigenen Dateien (T-60, Migration 067). Sie sind keine Seiten und keine Dateien. Sie haben eine
-eigene Ablage und eine eigene Galerie unter der Übersicht ihres Orts, und sie starten nur in einer Sandbox.
+eigene Ablage und eine eigene Galerie unter der Übersicht ihres Orts, und sie starten nur in einer Sandbox. Sie liegen in
+der Datenbank: Ein Ordner der Ordnerquelle hat keine und zeigt keine Galerie, und ohne Datenbank antwortet die API der
+Web-Tools mit 501.
 
 ## Die Galerie
 

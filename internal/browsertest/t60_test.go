@@ -149,3 +149,33 @@ func TestAToolThatLeavesItsFrameStops(t *testing.T) {
 		t.Errorf("the message of a stopped tool is no alert: %q", got)
 	}
 }
+
+// TestTheGalleryKeepsWhatIsTyped: the answer of the gallery comes at any time and fills only its slot. It drew the whole
+// workspace anew before, which took the focus and the new name typed into the settings of the overview
+// (TestSettingsInTheOverview failed 2 of 10 times).
+func TestTheGalleryKeepsWhatIsTyped(t *testing.T) {
+	b, base := setupWithDatabase(t)
+	b.open(base + "/o/plan")
+	b.ready("Network plan")
+	team := makeTeam(b)
+	b.open(base + "/o/" + team)
+	b.ready("Team")
+	if !b.waitFor(`!!document.querySelector('[data-tools-slot] [data-tools] [data-tool-add]')`) {
+		t.Fatalf("the gallery of Team: %s", b.eval(`(document.querySelector('.workspace-main')?.innerText || 'none').slice(0, 400)`))
+	}
+	b.eval(`(() => { const n = document.getElementById('cname'); n.focus(); n.select(); })()`)
+	b.typeText("Team space")
+	b.eval(`window.again = null; UDTools.reload(` + strconv.Quote(team) + `).then(() => { window.again = 'ok'; }, (e) => { window.again = String(e); })`)
+	if !b.waitFor(`window.again !== null`) {
+		t.Fatal("the gallery did not answer again")
+	}
+	if got := b.eval(`window.again`); got != "ok" {
+		t.Errorf("the answer of the gallery failed: %s", got)
+	}
+	if got := b.eval(`document.activeElement?.id + ' ' + document.activeElement?.value`); got != "cname Team space" {
+		t.Errorf("the answer of the gallery took what was typed: %q", got)
+	}
+	if !b.exists(`[data-tools-slot] [data-tools] [data-tool-add]`) {
+		t.Error("the gallery is gone after its answer")
+	}
+}

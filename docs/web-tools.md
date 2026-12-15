@@ -4,7 +4,8 @@
 
 A collection or folder of the documents can hold **web tools**: small HTML applications, such as a calculator or a
 checklist, each with files of its own (T-60, migration 067). They are no pages and no files: they have their own store,
-their own gallery under the overview of their place, and they start only in a sandbox.
+their own gallery under the overview of their place, and they start only in a sandbox. They live in the database: a
+folder of the folder source has none and shows no gallery, and without a database the API of web tools answers 501.
 
 ## The gallery
 
