@@ -81,10 +81,16 @@ func storedHistory(ctx context.Context, q pgx.Tx, objectID string) (*bool, bool,
 	return &manages, true, nil
 }
 
+// linkHistory is the choice kept on a link l that holds when an account begins to read through it (T-67): no always,
+// since it only narrows (review by the team server, N21); yes only while its maker still manages the object; NULL where
+// none holds, and the setting of the tenant decides.
+const linkHistory = `CASE WHEN l.history = false THEN false
+	WHEN l.history AND (object_decide(l.object, l.created_by, 'manage', false, false)).allowed THEN true END`
+
 // laterReader resolves, for an account that begins to read through an entry of the tenant or a link without anyone
 // asked at that moment, whether it gets the history (T-67, decided by the maintainer): the choice kept on the entry or
-// the link, a link's only while its maker still manages the object, else the setting of the tenant. Resolved now and
-// written, so a later change of either gives nothing back. A value of NULL from the change itself stays.
+// the link (linkHistory), else the setting of the tenant. Resolved now and written, so a later change of either gives
+// nothing back. A value of NULL from the change itself stays.
 func laterReader(ctx context.Context, tx pgx.Tx, value func(d readerDecision) (*time.Time, error)) func(d readerDecision) (*time.Time, error) {
 	return func(d readerDecision) (*time.Time, error) {
 		v, err := value(d)
@@ -95,8 +101,7 @@ func laterReader(ctx context.Context, tx pgx.Tx, value func(d readerDecision) (*
 		if err := tx.QueryRow(ctx, `SELECT coalesce(CASE $2
 				WHEN 'tenant' THEN (SELECT g.history FROM grants g
 					WHERE g.object = $1 AND g.kind = 'tenant' AND g.action = 'read' AND g.value = 'allow')
-				ELSE (SELECT l.history FROM share_links l
-					WHERE l.id = $3 AND (object_decide(l.object, l.created_by, 'manage', false, false)).allowed) END,
+				ELSE (SELECT `+linkHistory+` FROM share_links l WHERE l.id = $3) END,
 				(SELECT s.later_readers FROM history_settings s), false)`, d.level, d.kind, d.who).Scan(&give); err != nil {
 			return nil, err
 		}
@@ -293,6 +298,20 @@ func readersChange(ctx context.Context, tx pgx.Tx, roots []string, whole bool, v
 	if len(roots) == 0 {
 		return change()
 	}
+	rootValues := make([]*time.Time, len(roots))
+	for i, r := range roots {
+		var err error
+		if rootValues[i], err = values(r); err != nil {
+			return err
+		}
+	}
+	return readersSettle(ctx, tx, roots, whole, nil, func(r int, _ string) (*time.Time, error) { return rootValues[r], nil }, change)
+}
+
+// readersSettle is readersChange for sorted roots: value gives what an account beginning to read is given at the root
+// of index r, asked after the change; only, where not nil, are the accounts it settles (others are settled elsewhere).
+func readersSettle(ctx context.Context, tx pgx.Tx, roots []string, whole bool, only map[string]bool, value func(r int, account string) (*time.Time, error),
+	change func() error) error {
 	// The levels: the roots, and below them every object where who reads may differ from its place (an entry, a link,
 	// another owner, a private level, a break of the inheritance) or where a row is kept. Every other object reads as its
 	// place does and is told what its place is told.
@@ -322,12 +341,6 @@ func readersChange(ctx context.Context, tx pgx.Tx, roots []string, whole bool, v
 	ids := make([]string, len(levels))
 	for i, l := range levels {
 		ids[i] = l.id
-	}
-	rootValues := make([]*time.Time, len(roots))
-	for i, r := range roots {
-		if rootValues[i], err = values(r); err != nil {
-			return err
-		}
 	}
 	for i := range levels {
 		levels[i].root = slices.Index(roots, rootOf[i])
@@ -393,11 +406,26 @@ func readersChange(ctx context.Context, tx pgx.Tx, roots []string, whole bool, v
 	// The accounts to settle: those that begin to read a level, and where the levels of rows of a level changed (a move,
 	// the inheritance restored), everyone who reads it, whose nearest row may be another one now.
 	accounts := map[string]bool{}
+	type rootKey struct {
+		root    int
+		account string
+	}
+	values := map[rootKey]*time.Time{}
 	for i, l := range levels {
 		moved := !slices.Equal(l.before, l.after)
 		for a := range after[i] {
+			if only != nil && !only[a] {
+				continue
+			}
 			if moved || !before[i][a] {
 				accounts[a] = true
+			}
+			if k := (rootKey{l.root, a}); !before[i][a] && l.root >= 0 {
+				if _, ok := values[k]; !ok {
+					if values[k], err = value(l.root, a); err != nil {
+						return err
+					}
+				}
 			}
 		}
 	}
@@ -407,11 +435,7 @@ func readersChange(ctx context.Context, tx pgx.Tx, roots []string, whole bool, v
 	}
 	slices.Sort(list)
 	grew, err := settleReads(ctx, tx, levels, list, func(a string, i int) (bool, bool, *time.Time) {
-		var value *time.Time
-		if r := levels[i].root; r >= 0 {
-			value = rootValues[r]
-		}
-		return before[i][a], after[i][a], value
+		return before[i][a], after[i][a], values[rootKey{levels[i].root, a}]
 	})
 	if err != nil {
 		return err
@@ -430,9 +454,81 @@ type readerDecision struct {
 // sign-in, a link taken, an unlock, a service account turned into a person, a new account), and settles read_since for
 // it alone (T-67): object_decide on the levels where something decides for it, before and after. roots are the levels
 // the change touches that it may not decide on yet (the objects with entries of a group it joins); fresh is an account
-// that read nothing before. value gives what it is given where it begins to read, by how it reads there. It needs no
-// lock of the rights: it changes rows of this account only.
+// that read nothing before. value gives what it is given where it begins to read, by how it reads there. It takes no
+// lock of the rights itself: the callers hold what they need.
+//
+// What the account may read is also what its links lend (object_decide checks their maker): whoever took one of them may
+// begin to read more as well, which lentChange settles (review by the team server, M8).
 func readerChange(ctx context.Context, tx pgx.Tx, account string, roots []string, fresh bool, value func(d readerDecision) (*time.Time, error), change func() error) error {
+	if change == nil {
+		return accountChange(ctx, tx, account, roots, fresh, value, nil)
+	}
+	return lentChange(ctx, tx, account, func() error { return accountChange(ctx, tx, account, roots, fresh, value, change) })
+}
+
+// lentChange runs change, a change of what one account may read, and settles read_since for whoever took a link it made
+// and begins to read through it (review by the team server, M8): the link lends what its maker may read and share, so
+// leaving a group that denies a page below the object of the link opens the page to them. The levels are those of
+// readersChange below the objects of its living links that someone took, ending where the inheritance is broken, as the
+// links do; the accounts only those who took one, each given what the link gives a later reader (laterReader).
+func lentChange(ctx context.Context, tx pgx.Tx, maker string, change func() error) error {
+	rows, err := tx.Query(ctx, `SELECT DISTINCT l.object, u.account FROM share_links l JOIN share_link_users u ON u.link = l.id
+		WHERE l.created_by = $1 AND u.account <> $1 AND l.mode IN ('comment', 'edit') AND (l.expires IS NULL OR l.expires > now())
+		ORDER BY 1, 2`, maker)
+	if err != nil {
+		return err
+	}
+	var roots []string
+	only := map[string]bool{}
+	var object, taker string
+	if _, err := pgx.ForEachRow(rows, []any{&object, &taker}, func() error {
+		if len(roots) == 0 || roots[len(roots)-1] != object {
+			roots = append(roots, object)
+		}
+		only[taker] = true
+		return nil
+	}); err != nil {
+		return err
+	}
+	if len(roots) == 0 {
+		return change()
+	}
+	now, err := txNow(ctx, tx)
+	if err != nil {
+		return err
+	}
+	// What each who took a link of the maker on a root is given there, asked once per root after the change: the choice
+	// of the first of the links they took (object_decide takes the first as well), else the setting of the tenant.
+	gives := map[string]map[string]bool{}
+	return readersSettle(ctx, tx, roots, false, only, func(r int, account string) (*time.Time, error) {
+		root := roots[r]
+		if gives[root] == nil {
+			rows, err := tx.Query(ctx, `SELECT DISTINCT ON (u.account) u.account,
+					coalesce(`+linkHistory+`, (SELECT s.later_readers FROM history_settings s), false)
+				FROM share_links l JOIN share_link_users u ON u.link = l.id
+				WHERE l.object = $1 AND l.created_by = $2 ORDER BY u.account, l.id`, root, maker)
+			if err != nil {
+				return nil, err
+			}
+			gives[root] = map[string]bool{}
+			var a string
+			var give bool
+			if _, err := pgx.ForEachRow(rows, []any{&a, &give}, func() error {
+				gives[root][a] = give
+				return nil
+			}); err != nil {
+				return nil, err
+			}
+		}
+		if gives[root][account] {
+			return nil, nil
+		}
+		return &now, nil
+	}, change)
+}
+
+// accountChange is readerChange for the account alone.
+func accountChange(ctx context.Context, tx pgx.Tx, account string, roots []string, fresh bool, value func(d readerDecision) (*time.Time, error), change func() error) error {
 	rows, err := tx.Query(ctx, `SELECT DISTINCT x FROM (
 			SELECT g.object FROM grants g WHERE g.action = 'read' AND (g.kind = 'tenant' OR (g.kind = 'person' AND g.who = $1)
 				OR (g.kind = 'group' AND g.who = ANY (account_groups($1))))

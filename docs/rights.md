@@ -349,7 +349,10 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   made: whoever reads through a link without an account reads no versions), a person or a group put into a group that
   reads it, a group back from the archive, a person or a group taken out of a group that denies it (M7), a sign-in that
   names a group newly or no longer, the first sign-in of a new account, an account unlocked, and a service account
-  turned into a person. Each such change compares who reads before and after it, set-based like `object_readers`
+  turned into a person. Since a link lends what its maker may read and share, a change of the maker's own account among
+  these (a group joined or left, a sign-in, an unlock, a service account turned into a person) is settled for whoever
+  took one of its links as well, below the objects of the links down to where the inheritance is broken, and gives them
+  what the link gives a later reader (review by the team server, M8). Each such change compares who reads before and after it, set-based like `object_readers`
   (B-14): an account that begins to read gets the moment of the change; one that read before keeps its moment, also
   where a row written above for the change would hide it (a row is written on that level with what it held), and also
   through a move, where the moment travels with the object; rows are written only where the nearest row would say
@@ -366,7 +369,8 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   maintainer, 2026-12-14): a choice kept on the entry or the link by whoever gave it holds instead, where there is one.
   The rights dialog keeps the choice where it is made (`"history": true` or `false` on `PUT /api/objects/<id>/grants`
   and `POST /api/objects/<id>/links`; without it nothing is kept); only the owner or a manager of the object keeps yes,
-  and on a link it holds only while its maker still manages the object when the link is taken. Both are resolved when
+  and on a link yes holds only while its maker still manages the object when the link is taken; a no holds always, as it
+  only narrows (review by the team server, N21). Both are resolved when
   the account begins to read and written into `read_since`: changing the setting or the choice later gives nothing back
   to whoever reads already and takes nothing away. **The setting of the tenant is a deliberate exception:** an
   administrator decides there for objects they may not manage, against the rule that only who sees the whole history

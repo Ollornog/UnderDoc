@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -171,6 +172,17 @@ func readSinceModel(t *testing.T, seed uint64, steps int) {
 		began[p] = nil
 	}
 	links := []string{}
+	// The makers of links taken: the changes of one account pick one of them every other time, so that whoever took a
+	// link sees what its maker's change lends (M8).
+	var makers []string
+	subject := func(list []string) string {
+		if len(makers) > 0 && rng.IntN(2) == 0 {
+			if m := pick(makers); slices.Contains(list, m) {
+				return m
+			}
+		}
+		return pick(list)
+	}
 	history := func(c context.Context) context.Context {
 		if rng.IntN(3) == 0 {
 			return WithHistory(c, anna.ID)
@@ -200,8 +212,13 @@ func readSinceModel(t *testing.T, seed uint64, steps int) {
 			case 3:
 				kind, who, v = ToAgents, "", pick([]string{Deny, Inherit})
 			}
+			e := entries(a, v)
+			if kind != ToAgents && v != Deny && rng.IntN(3) == 0 {
+				// What a link of its own needs (M8): reading, commenting and sharing.
+				a, e = "read+comment+share", entries(ActRead, v, ActComment, v, ActShare, v)
+			}
 			what = fmt.Sprintf("entry %s %s %s=%s on %s", kind, who, a, v, o)
-			err = db.SetEntries(c, o, admin, kind, who, entries(a, v), rng.IntN(2) == 0)
+			err = db.SetEntries(c, o, admin, kind, who, e, rng.IntN(2) == 0)
 		case 2:
 			o := pick(objects[1:])
 			c := history(ctx)
@@ -216,7 +233,7 @@ func readSinceModel(t *testing.T, seed uint64, steps int) {
 			what = fmt.Sprintf("move %s into %s", o, to)
 			_, err = db.Move(c, o, anna.ID, to, "")
 		case 4, 5:
-			g, a, on := pick(groups[:4]), pick(accounts), rng.IntN(3) > 0
+			g, a, on := pick(groups[:4]), subject(accounts), rng.IntN(3) > 0
 			c := history(ctx)
 			gave = c != ctx
 			what = fmt.Sprintf("member %s in %s: %v", a, g, on)
@@ -237,7 +254,7 @@ func readSinceModel(t *testing.T, seed uint64, steps int) {
 				err = db.RestoreGroup(ctx, admin, g)
 			}
 		case 8:
-			a := pick(accounts[:11])
+			a := subject(accounts[:11])
 			var gs []string
 			for _, name := range []string{"Sync0", "Sync1"} {
 				if rng.IntN(2) == 0 {
@@ -247,13 +264,28 @@ func readSinceModel(t *testing.T, seed uint64, steps int) {
 			what = fmt.Sprintf("sign-in of %s with %v", a, gs)
 			err = db.SeeAccount(ctx, account.User{ID: a, Login: a, Name: a, Groups: gs})
 		case 9:
-			o := pick(objects)
+			// Links of anna, and of the accounts whose rights the steps change (review by the team server, M8): a link
+			// lends what its maker may read, so a group its maker leaves opens to whoever took it what the group was
+			// denied. Where no account may make one, the step changes nothing.
+			o, maker, mode := pick(objects), anna.ID, pick([]string{LinkComment, LinkEdit})
 			var l Link
-			l, _, err = db.CreateLink(ctx, o, Actor{ID: anna.ID}, NewLink{Mode: pick([]string{LinkComment, LinkEdit})})
+			if rng.IntN(3) > 0 {
+				// One of the accounts that may make it, if any.
+				for _, i := range rng.Perm(len(accounts)) {
+					maker = accounts[i]
+					if l, _, err = db.CreateLink(ctx, o, Actor{ID: maker}, NewLink{Mode: LinkComment}); err == nil {
+						break
+					}
+				}
+			} else {
+				l, _, err = db.CreateLink(ctx, o, Actor{ID: maker}, NewLink{Mode: mode})
+			}
+			what = fmt.Sprintf("link of %s on %s", maker, o)
 			if err == nil {
 				links = append(links, l.ID)
+				makers = append(makers, maker)
 				a := pick(accounts)
-				what = fmt.Sprintf("link on %s taken by %s", o, a)
+				what = fmt.Sprintf("link of %s on %s taken by %s", maker, o, a)
 				err = db.UseLink(ctx, l.ID, a)
 			}
 		case 10:
@@ -270,7 +302,7 @@ func readSinceModel(t *testing.T, seed uint64, steps int) {
 				err = db.UseLink(ctx, l, a)
 			}
 		case 11:
-			a, lock := pick(accounts), rng.IntN(2) == 0
+			a, lock := subject(accounts), rng.IntN(2) == 0
 			what = fmt.Sprintf("%s locked %v", a, lock)
 			_, err = db.SetLocked(ctx, a, lock, anna.ID)
 		case 12:
@@ -293,7 +325,7 @@ func readSinceModel(t *testing.T, seed uint64, steps int) {
 				what = "service accounts turned into persons"
 				err = db.SetServiceAccounts(ctx, nil)
 			} else {
-				a := pick(accounts[:11])
+				a := subject(accounts[:11])
 				what = a + " made a service account"
 				exec("UPDATE accounts SET service = true WHERE id = $1", a)
 			}
