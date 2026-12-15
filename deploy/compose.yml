@@ -63,7 +63,7 @@ services:
   # Catches every mail UnderDoc sends, for development and tests (M-7, M-22): SMTP on 1025, the web view on 8025. Never
   # in front of real people: it delivers nothing.
   mailpit:
-    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    image: axllent/mailpit:v1.35.0@sha256:e8e223dffcee725fc0e54371980e4c640a8994bcc38426a381f71988ef0749ec
     restart: unless-stopped
     environment:
       MP_MAX_MESSAGES: "5000"
