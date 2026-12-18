@@ -1,7 +1,7 @@
 github.com/Ollornog/EightPerDay v0.0.0-20261120205811-50e51209e223 h1:fi0yTcEtYOdYBv8bQTJ8etIFGLpOcN8xjo2YA2lVAHA=
 github.com/Ollornog/EightPerDay v0.0.0-20261120205811-50e51209e223/go.mod h1:OEC6no4mphqASY8axaKvVotRpoi+dbE5IQnXkOn76oQ=
-github.com/Ollornog/TinySesam/clients/go v0.38.0 h1:OmP6b1T5ZeQFKI+MaCokj6qEk+BI62q/YKbFplb0N1w=
-github.com/Ollornog/TinySesam/clients/go v0.38.0/go.mod h1:4VcqUwgkE2ioOmP6QRON69mX1yicqFIcCtCRrmxFydg=
+github.com/Ollornog/TinySesam/clients/go v0.38.1 h1:fsjmV/a5ZoQX9KB7/XUVCJT3bCtFdS5Rw0ejdH2NKDk=
+github.com/Ollornog/TinySesam/clients/go v0.38.1/go.mod h1:4VcqUwgkE2ioOmP6QRON69mX1yicqFIcCtCRrmxFydg=
 github.com/boombuler/barcode v1.0.1-0.20190219062509-6c824513bacc h1:biVzkmvwrH8WK8raXaxBx6fRVTlJILwEwQGL1I/ByEI=
 github.com/boombuler/barcode v1.0.1-0.20190219062509-6c824513bacc/go.mod h1:paBWMcWSl3LHKBqUq+rly7CNSldXjb2rDl3JlRe0mD8=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
