@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/Ollornog/EightPerDay v0.0.0-20261120205811-50e51209e223
-	github.com/Ollornog/TinySesam/clients/go v0.38.0
+	github.com/Ollornog/TinySesam/clients/go v0.38.1
 	github.com/Ollornog/gridport v0.0.0
 	github.com/google/jsonschema-go v0.4.4
 	github.com/jackc/pgx/v5 v5.13.0
