@@ -44,7 +44,7 @@ jobs:
     timeout-minutes: 30
     permissions: {}
     env:
-      RENOVATE_IMAGE: ghcr.io/renovatebot/renovate:45.3.2@sha256:d0358088501c7665688673c8932474b02517941703a16e970e8b4fcf235299cb
+      RENOVATE_IMAGE: ghcr.io/renovatebot/renovate:45.45.2@sha256:3daff37a86a67195061d33b473b0b7d5dadc654e8fd9dd4936b0e565bafc88d0
     steps:
       - name: Get the app token (this repository only, only these rights)
         id: app
