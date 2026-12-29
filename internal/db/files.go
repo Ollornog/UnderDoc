@@ -406,15 +406,18 @@ func (db *DB) SpaceFiles(ctx context.Context, spaceID, viewer string) (Root, err
 
 // --- Quotas
 
-// used is what the files below a root take: every version of every file, the trash included, and the declared size of
-// every upload into it that runs.
+// used is what the files below a root take: every version of every file, the trash included, the declared size of
+// every upload into it that runs, and the bytes of every file or version an agent proposed there while it waits (M13,
+// T-124): an upload that ends as a proposal leaves uploads and enters proposals in one transaction, so the count never
+// loses it. One statement reads them all, so it sees the bytes on one side or the other, never on neither.
 func used(ctx context.Context, q execer, rootID string) (int64, error) {
 	var n int64
 	err := q.QueryRow(ctx, `WITH RECURSIVE down AS (
 			SELECT id FROM objects WHERE id = $1
 			UNION ALL SELECT c.id FROM objects c JOIN down ON c.parent = down.id
 		) SELECT coalesce((SELECT sum(v.size) FROM file_versions v WHERE v.file IN (SELECT id FROM down)), 0)
-			+ coalesce((SELECT sum(u.size) FROM uploads u WHERE u.root = $1), 0)`, rootID).Scan(&n)
+			+ coalesce((SELECT sum(u.size) FROM uploads u WHERE u.root = $1), 0)
+			+ coalesce((SELECT sum(p.size) FROM proposals p WHERE p.object IN (SELECT id FROM down)), 0)`, rootID).Scan(&n)
 	return n, err
 }
 
@@ -470,11 +473,13 @@ func (db *DB) RootRoom(ctx context.Context, rootID string) (Room, error) {
 	return room, nil
 }
 
-// tenantUsed is what all files, versions, attachments, running uploads and versions of web tools of the tenant take.
+// tenantUsed is what all files, versions, attachments, running uploads, versions of web tools and the proposed files,
+// versions and attachments that wait (M13, T-124) of the tenant take.
 func tenantUsed(ctx context.Context, q execer) (int64, error) {
 	var n int64
 	err := q.QueryRow(ctx, `SELECT coalesce((SELECT sum(size) FROM file_versions), 0) + coalesce((SELECT sum(size) FROM attachments), 0)
-		+ coalesce((SELECT sum(size) FROM uploads), 0) + coalesce((SELECT sum(size) FROM web_tool_versions), 0)`).Scan(&n)
+		+ coalesce((SELECT sum(size) FROM uploads), 0) + coalesce((SELECT sum(size) FROM web_tool_versions), 0)
+		+ coalesce((SELECT sum(size) FROM proposals), 0)`).Scan(&n)
 	return n, err
 }
 

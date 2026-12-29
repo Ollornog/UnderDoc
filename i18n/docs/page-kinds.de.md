@@ -252,8 +252,11 @@ Dateien frei zu lassen hätte einen Agenten über die Anhänge ändern lassen, w
 - **Wo die Bytes liegen.** In der Inhaltsablage der Dateien, unter ihrem Hash, wie die Bytes jeder Version: Der Vorschlag
   nennt sie (`proposals.blob`, mit `size`, `name`, `content_type`) und hält sie in `blobs`, so behält das Aufräumen der
   Ablage (B-18, `blobRefs`) sie, solange er wartet, und gibt sie frei, sobald er zurückgenommen ist. Sie zählen zum
-  Speicher des Mandanten (`tenant_storage`, der Trigger aus Migration 088, erweitert durch 123), und die Grenze der
-  Wurzel der Dateien wird beim Annehmen erneut geprüft. Keine zweite Ablage, keine Kopie.
+  Speicher des Mandanten (`tenant_storage`, der Trigger aus Migration 088, erweitert durch 123) und, solange sie warten,
+  in der Quote der Wurzel der Dateien, in die sie gehen, und in der Quote des ganzen Mandanten (`UNDERDOC_FILES_QUOTA`),
+  wie ein laufendes Hochladen: Ein Agent füllt einen geprüften Ordner nicht weiter als jeden anderen (M13). Das Annehmen
+  prüft die Wurzel erneut; der Vorschlag verlässt die Zählung vorher, er zählt also nicht doppelt. Keine zweite Ablage,
+  keine Kopie.
 - **Was wartet.** Eine neue Datei in einem Ordner (`file`, ein Vorschlag des Ordners; eine mit gleichem Namen wird ein
   Vorschlag einer neuen `version` dieser Datei), eine neue Version einer Datei (`version`), ein Anhang einer Seite der
   Doku für Menschen (`attach`, mit der ID, die er haben wird, `a<n>`), Notizen und Zusammenfassung einer Datei (`notes`).

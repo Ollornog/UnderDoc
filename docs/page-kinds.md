@@ -232,8 +232,10 @@ free would have let an agent change what a reviewed page shows through its attac
 - **Where the bytes are.** In the content store the files use, under their hash, as the bytes of any version: the
   proposal names them (`proposals.blob`, with `size`, `name`, `content_type`) and holds them in `blobs`, so the cleaning
   of the store (B-18, `blobRefs`) keeps them while it waits and frees them once it is taken back. They count in the
-  storage of the tenant (`tenant_storage`, the trigger of migration 088 extended by 123), and the limit of the root of
-  the files is checked again on accept. No second store, no copy.
+  storage of the tenant (`tenant_storage`, the trigger of migration 088 extended by 123) and, while they wait, in the
+  quota of the root of the files they go into and in the quota of the whole tenant (`UNDERDOC_FILES_QUOTA`), as a
+  running upload does: an agent fills a reviewed folder no further than any other (M13). Accepting checks the root
+  again; the proposal leaves the count first, so it is not counted twice. No second store, no copy.
 - **What waits.** A new file in a folder (`file`, a proposal of the folder; one of the same name becomes a proposal of a
   new `version` of that file), a new version of a file (`version`), an attachment of a page of human documentation
   (`attach`, with the ID it will have, `a<n>`), the notes and summary of a file (`notes`). The upload through MCP's
