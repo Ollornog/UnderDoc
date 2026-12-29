@@ -65,6 +65,16 @@ asked then.
 | 429 | the hour of the person or the day of the workspace is used up |
 | 502 | the model failed, said in one sentence (*did not answer in time*, *answered with an error (503)*, *not allowed*) |
 
+## In the search
+
+With the module on and a model set up, the results page of the search has a button above its hits, **Ask the AI about
+“…”**: nothing is asked before it is pressed, since every use counts against the hour. The answer shows as text, with a
+hint to check it, and its sources below it, each opening its page where the hit pointed, marked *cited* where the answer
+names it. A search without hits has **Ask the AI for other searches** instead, and each suggestion that finds something
+is a button that searches it. The script of the module (`internal/web/modassets/ai/script.js`) is in the page only
+while the module is on and not hidden for the person ([docs/modules.md](modules.md#the-script-of-a-module)).
+Administrators reach the setup of the model at Administration › AI.
+
 ## Suggestions for a search without hits
 
 ```text
@@ -88,5 +98,5 @@ Setting the model up, changing and removing it is logged in the class `audit`, t
 
 ## Not yet
 
-The answer box and the suggestions in the search of the workspace, files and other kinds of
+Files and other kinds of
 objects as sources, and an MCP tool for AI: agents ask through the same API.

@@ -147,8 +147,9 @@ the test instance has no model until the maintainer names one.
   the page `/admin/ai`. Tests hold that a page denied to the person, a space with no agents, the trash and a page of
   another tenant reach the model neither as text nor as title nor as source nor in a count, also from an index that
   finds them all, for a person, a member of a group and an agent; that no password reaches it, inside code neither; and
-  that of eight questions at once only the limit goes out. Not yet: the answer in the search of the workspace (T-113),
-  suggestions (T-64). A proposal of an agent in a reviewed folder (T-35) never reaches the model, for a person nor
+  that of eight questions at once only the limit goes out. A proposal of an agent in a reviewed folder (T-35) never reaches the model, for a person nor
   their agent (`TestAProposalIsNeverASource`).
+- **In the search, 2026-12-29** (T-113): a button above the hits asks, the answer is drawn as text with its sources;
+  the script is the built-in module script of `ai` (ADR-38), in the page only while the module is on.
 - **Suggestions, 2026-12-29** (T-64): the purpose `suggest` sends the search alone; the server searches each suggestion
   with the rights of the person and keeps those that find something, without a count.

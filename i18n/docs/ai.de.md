@@ -67,6 +67,17 @@ nur Verborgenes. Dann wird kein Modell gefragt.
 | 429 | die Stunde der Person oder der Tag des Arbeitsbereichs ist aufgebraucht |
 | 502 | das Modell ist gescheitert, gesagt in einem Satz (*did not answer in time*, *answered with an error (503)*, *not allowed*) |
 
+## In der Suche
+
+Ist das Modul an und ein Modell eingerichtet, hat die Ergebnisseite der Suche über den Treffern einen Knopf **Ask the AI
+about „…“**: Vor dem Drücken wird nichts gefragt, denn jede Nutzung zählt gegen die Stunde. Die Antwort erscheint als
+Text, mit dem Hinweis, sie zu prüfen, darunter ihre Quellen. Jede öffnet ihre Seite dort, wo der Treffer hinzeigte, und
+ist als *cited* markiert, wenn die Antwort sie nennt. Eine Suche ohne Treffer hat stattdessen **Ask the AI for other
+searches**, und jeder Vorschlag, der etwas findet, ist ein Knopf, der ihn sucht. Das Skript des Moduls
+(`internal/web/modassets/ai/script.js`) steht nur in der Seite, solange das Modul an und für die Person nicht versteckt
+ist ([docs/modules.md](../../docs/modules.md#the-script-of-a-module)). Administratoren erreichen die Einrichtung des
+Modells unter Administration › AI.
+
 ## Vorschläge für eine Suche ohne Treffer
 
 ```text
@@ -92,5 +103,5 @@ Das Einrichten, Ändern und Entfernen des Modells wird in der Klasse `audit` pro
 
 ## Noch nicht
 
-Der Antwortkasten und die Vorschläge in der Suche des Arbeitsbereichs, Dateien und andere
+Dateien und andere
 Objektarten als Quellen sowie ein MCP-Werkzeug für KI: Agenten fragen über dieselbe API.
