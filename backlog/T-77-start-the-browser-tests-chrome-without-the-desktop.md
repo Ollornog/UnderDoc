@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Start the browser tests' Chrome without the desktop D-Bus session
-status: offen
+status: erledigt
 sprint: S2
 id: T-77
 milestone: M-30

@@ -107,6 +107,23 @@ func (w *tail) String() string {
 	return string(w.buf)
 }
 
+// withoutDesktop is the environment without the desktop the tests run on. A headless Chrome needs none of it, but asks
+// the session bus for the portal, the keyring and more, connects to the system bus, the accessibility bus and the
+// display, and holds its requests until they answer, which on a loaded desktop took longer than a test waits (T-73,
+// TestChromeAsksNothingOfTheDesktop). The buses get an address Chrome cannot read, not none: without one the D-Bus
+// library looks for the session bus itself.
+func withoutDesktop(environ []string) []string {
+	var out []string
+	for _, entry := range environ {
+		switch name, _, _ := strings.Cut(entry, "="); name {
+		case "DISPLAY", "AT_SPI_BUS_ADDRESS":
+		default:
+			out = append(out, entry)
+		}
+	}
+	return append(out, "DBUS_SESSION_BUS_ADDRESS=disabled:", "DBUS_SYSTEM_BUS_ADDRESS=disabled:") // the last value counts
+}
+
 func start(t *testing.T) *browser {
 	t.Helper()
 	toChrome, weWrite, err := os.Pipe()
@@ -126,6 +143,7 @@ func start(t *testing.T) *browser {
 		"--no-default-browser-check", "--disable-gpu", "--disable-extensions", "--disable-sync",
 		"--disable-background-networking", "--disable-component-update", "--no-sandbox",
 		"--user-data-dir="+profile, "--window-size=1280,900", "about:blank")
+	cmd.Env = withoutDesktop(os.Environ())
 	cmd.ExtraFiles = []*os.File{toChrome, chromeWrites} // Chrome reads fd 3 and writes fd 4
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stderr := &tail{}
