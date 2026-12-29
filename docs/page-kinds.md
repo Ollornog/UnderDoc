@@ -246,8 +246,8 @@ export names those it leaves out ([export.md](export.md#import)).
   sets the proposed value over what a person may have set meanwhile.
 - Files saved over the Samba share (ADR-30, T-125) come in as the person who saved them, since people use the share:
   a reviewed place takes them at once. A service account is an agent wherever it writes, so in a reviewed place its
-  save, new file, rename, move or deletion over SMB is refused and put back on disk ([samba.md](samba.md#the-working-copy)),
-  not proposed.
+  changes over SMB are refused, not proposed: a save, a rename, a move and a deletion go back on disk, a new file or
+  folder stays there without becoming an object ([samba.md](samba.md#the-working-copy)).
 - Agents reach no password of a page at all; the guard of the database also holds `page_secrets` and their versions and
   readers.
 - An attachment, a move across the border, the move of a block between pages and bringing something back from the trash
@@ -281,9 +281,11 @@ the changes of agents to check and the unread notices. It has three sections, ne
   only of pages they still see. Opening one marks it read.
 
 Each entry opens its page; the decision happens there, as always. The workspace reads the list when it starts, every
-minute after and after each own action. The inbox is the person's own: only in their browser session, never for an
-agent, a key or an app password (403), and it names only what the person may read and change. Each list shows at
-most 200 entries; the counts say how many there are.
+minute after, and after the person checks, takes back, accepts or drops something or opens a notice. The inbox is the
+person's own: only in their browser session, never for an agent, a key or an app password (403, `GET /api/notices` as
+well), and it names only what the person may read and change. It belongs to the documents: with Documents off for the
+tenant its paths answer 404 and nav1 shows no entry. Each list shows at most 200 entries; the counts say how many there
+are.
 
 | Door | What |
 |---|---|

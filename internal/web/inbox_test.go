@@ -51,6 +51,12 @@ func TestTheInboxThroughTheAPI(t *testing.T) {
 			t.Errorf("%s has an inbox in the state", name)
 		}
 	}
+	// The old list of notices answers a person in the browser alone too.
+	for name, headers := range map[string]map[string]string{"anna's agent": merged2(annasAgent, sameSite), "anna's key": key} {
+		if got := s.send(http.MethodGet, "/api/notices", "", headers); got.Code != http.StatusForbidden {
+			t.Errorf("%s lists the notices = %d %s", name, got.Code, got.Body.String())
+		}
+	}
 	var notice int64
 	// A notice as the deletion of an embedded block leaves it (TestTheEndOfSomethingInUse), for anna about her guide.
 	if err := raw.QueryRow(t.Context(), "INSERT INTO notices (tenant, account, kind, page, ref, by) VALUES ('main', $1, 'copy', $2, 'Plan', $1) RETURNING id",
@@ -65,6 +71,9 @@ func TestTheInboxThroughTheAPI(t *testing.T) {
 	}
 	if in := decode[apiInbox](t, s.get("/api/inbox")); in.Counts.Unread != 1 || len(in.Notices) != 1 || in.Notices[0].Read {
 		t.Fatalf("an unread notice: %+v", in.Notices)
+	}
+	if got := decode[[]apiNotice](t, s.get("/api/notices")); len(got) != 1 || got[0].ID != notice {
+		t.Errorf("anna's notices: %+v", got)
 	}
 	if got := s.send(http.MethodPost, read, "", sameSite); got.Code != http.StatusOK {
 		t.Fatalf("anna marks it = %d %s", got.Code, got.Body.String())

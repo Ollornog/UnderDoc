@@ -52,11 +52,11 @@ func TestModulesSwitchOffWithoutLoss(t *testing.T) {
 	}
 	for _, c := range []*client{admin, other} {
 		st := stateOf(t, c)
-		if len(st.Collections) != 0 || st.CanCreate || documents(st.Modules).On {
+		if len(st.Collections) != 0 || st.CanCreate || documents(st.Modules).On || st.User.Inbox {
 			t.Errorf("entries of Documents while off: %+v", st)
 		}
 	}
-	for _, target := range []string{"/o/" + plan.ID, "/api/doc/" + plan.ID, "/api/trash", "/api/search?q=kept", "/o/start", "/f/ops", "/files/ops/net/map.png", "/d/" + plan.ID} {
+	for _, target := range []string{"/o/" + plan.ID, "/api/doc/" + plan.ID, "/api/trash", "/api/search?q=kept", "/o/start", "/f/ops", "/files/ops/net/map.png", "/d/" + plan.ID, "/api/inbox", "/api/notices"} {
 		if got := admin.get(target); got.Code != http.StatusNotFound {
 			t.Errorf("%s while off: %d", target, got.Code)
 		}

@@ -45,7 +45,7 @@ type apiUser struct {
 	Reset    bool `json:"reset"`
 	// Auditor tells that the gate makes this person an auditor, who reads the whole log (T-44); never an agent.
 	Auditor bool `json:"auditor"`
-	// Inbox tells that this person has an inbox (T-97): signed in as a session, with the database.
+	// Inbox tells that this person has an inbox (T-97): signed in as a session, with the database and Documents on.
 	Inbox bool `json:"inbox,omitempty"`
 }
 
@@ -190,7 +190,7 @@ func (h *handler) apiState(w http.ResponseWriter, r *http.Request) {
 		User: apiUser{ID: user.ID, Login: user.Login, Name: user.Name, Email: user.Email, Groups: user.Groups, Initials: user.Initials(),
 			Admin: user.Admin, Agent: user.Agent(), Delegate: user.Delegate && user.Has(account.PermAccounts),
 			Accounts: h.accountsOn() && personAtWork(user), Reset: h.mayReset(user), Auditor: user.Has(account.PermAudit),
-			Inbox: h.options.DB != nil && user.AuthKind == account.AuthSession && !user.Agent()},
+			Inbox: h.options.DB != nil && documents && user.AuthKind == account.AuthSession && !user.Agent()},
 		CanCreate: h.options.DB != nil && documents,
 		CanSpaces: h.options.DB != nil && documents && (user.Admin || user.Spaces) && !user.Agent(),
 		Problems:  len(lib.Problems()),

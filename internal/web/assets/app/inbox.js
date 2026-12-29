@@ -4,7 +4,8 @@
 // the proposals of agents in reviewed places to decide (T-35), the changes of agents to human documentation nobody
 // checked yet (T-36), and the notices about pages of theirs. Each entry opens its page, where the proposal or the change
 // is decided as always; a notice is marked as read when it is opened. The lists come from /api/inbox, read when the
-// workspace starts, every minute after, and after each own action; the count in nav1 answers from that memory. It is a
+// workspace starts, every minute after, after a notice is opened, and when kinds.js has checked, taken back, accepted
+// or dropped something (UDInbox.load); the count in nav1 answers from that memory. It is a
 // part of the core and draws through the register of modules (docs/modules.md#the-script-of-a-module). Every word it
 // shows stands in T, so a translation finds them in one place.
 (function () {
@@ -24,7 +25,7 @@
     unread: '● ',
   };
 
-  // Reading the list again: once a minute, and right after the person acted.
+  // Reading the list again: once a minute, and right after the person acted (see above).
   const every = 60 * 1000;
   let box = { notices: [], toCheck: [], proposals: [], counts: { notices: 0, unread: 0, toCheck: 0, proposals: 0 } };
   let helpers = null;

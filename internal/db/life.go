@@ -724,11 +724,13 @@ type Notice struct {
 	Read                   bool
 }
 
-// Notices returns the latest notices of an account, newest first.
+// Notices returns the latest notices of an account about pages it still sees (or about none), newest first: a notice
+// never names the title of a page the account lost (T-97). The list of a person is NoticesOf; an agent learns only how
+// many are unread (MCP).
 func (db *DB) Notices(ctx context.Context, account string, limit int) ([]Notice, error) {
 	rows, err := db.pool.Query(ctx, `SELECT n.id, n.kind, n.page, n.block, n.ref, coalesce(a.name, n.by), coalesce(o.title, ''), n.at, n.read_at IS NOT NULL
 		FROM notices n LEFT JOIN accounts a ON a.id = n.by LEFT JOIN objects o ON o.id = n.page
-		WHERE n.account = $1 ORDER BY n.at DESC, n.id DESC LIMIT $2`, account, limit)
+		WHERE `+noticeSeen+` ORDER BY n.at DESC, n.id DESC LIMIT $2`, account, limit)
 	if err != nil {
 		return nil, err
 	}

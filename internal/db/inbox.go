@@ -78,18 +78,17 @@ func (db *DB) inboxNotices(ctx context.Context, viewer string) ([]Notice, int, i
 		Scan(&total, &unread); err != nil {
 		return nil, 0, 0, err
 	}
-	rows, err := db.pool.Query(ctx, `SELECT n.id, n.kind, n.page, n.block, n.ref, coalesce(a.name, n.by), coalesce(p.title, ''), n.at, n.read_at IS NOT NULL
-		FROM notices n LEFT JOIN accounts a ON a.id = n.by LEFT JOIN objects p ON p.id = n.page
-		WHERE `+noticeSeen+` ORDER BY n.at DESC, n.id DESC LIMIT $2`, viewer, inboxLimit)
-	if err != nil {
-		return nil, 0, 0, err
-	}
-	notices, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Notice, error) {
-		var n Notice
-		err := r.Scan(&n.ID, &n.Kind, &n.Page, &n.Block, &n.Ref, &n.By, &n.PageTitle, &n.At, &n.Read)
-		return n, err
-	})
+	notices, err := db.Notices(ctx, viewer, inboxLimit)
 	return notices, total, unread, err
+}
+
+// NoticesOf returns the notices of the viewer, in their browser session only (T-97): an agent, a key or an app password
+// gets no list.
+func (db *DB) NoticesOf(ctx context.Context, viewer string, limit int) ([]Notice, error) {
+	if err := browserSession(ctx, viewer); err != nil {
+		return nil, err
+	}
+	return db.Notices(ctx, viewer, limit)
 }
 
 // ReadNotice marks a notice of the viewer as read, in their browser session.

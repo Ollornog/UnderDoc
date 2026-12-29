@@ -265,6 +265,7 @@ window.UDKinds = (() => {
     const d = D[rv.key];
     d.loaded = false;
     await loadDoc(rv.key);
+    inboxAgain();
   }
 
   document.addEventListener('click', (e) => {
@@ -459,6 +460,11 @@ window.UDKinds = (() => {
     render();
   }
 
+  // After a check, a take back, an accept or a drop the inbox reads its list again (T-97), so its count follows at once.
+  const inboxAgain = () => {
+    if (window.UDInbox) window.UDInbox.load();
+  };
+
   // The dialog of the proposals of one object, each with its diff and its own Checked and Take back.
   const pv = { sid: '', el: null, error: '' };
 
@@ -553,6 +559,7 @@ window.UDKinds = (() => {
       await loadDoc(key);
     }
     fetchReview(pv.sid);
+    inboxAgain();
   }
 
   document.addEventListener('click', (e) => {

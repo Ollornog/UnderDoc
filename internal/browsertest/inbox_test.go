@@ -60,6 +60,18 @@ func TestTheInboxWithTheMouse(t *testing.T) {
 	if !b.waitFor(`(document.querySelector('[data-ud-proposals]')?.textContent || '') === '✦ 1 proposal by an agent waits'`) {
 		t.Fatalf("the entry opens the page with its proposal: %s", b.eval(`document.querySelector('.workspace-main')?.innerText.slice(0, 300)`))
 	}
+	// Checked on the page: the count follows at once, not after the next minute.
+	b.clickOn(`[data-ud-proposals]`, 1)
+	if !b.waitFor(`document.querySelectorAll('#udproposals[open] [data-proposal]').length === 1`) {
+		t.Fatalf("the proposal did not open: %s", b.eval(`document.getElementById('udproposals')?.innerText`))
+	}
+	b.eval(`window.acceptedAt = Date.now(); 1`)
+	b.clickOn(`#udproposals [data-prop-act="accept"]`, 1)
+	if !b.waitFor(`document.querySelector('`+inbox+` [data-count]')?.textContent === '1'`) ||
+		b.eval(`String(Date.now() - window.acceptedAt < 30000)`) != "true" {
+		t.Fatalf("the count after Checked: %s", b.eval(`document.querySelector('`+inbox+`')?.textContent`))
+	}
+	b.eval(`document.getElementById('udproposals')?.close(); 1`)
 	b.clickOn(inbox, 1)
 	b.clickOn(probe(b, `[aria-label=Nav2] [data-act="sec"]`, "To check (1)"), 1)
 	if !b.waitFor(`(document.querySelector('[aria-label=Nav3]')?.textContent || '').includes('Runbook: changed by an agent for Anna Berg')`) {

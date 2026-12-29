@@ -265,8 +265,9 @@ entschieden wurde, nie nach dem Umschalten.
   inzwischen gesetzt haben mag.
 - Über die Samba-Freigabe gespeicherte Dateien (ADR-30, T-125) kommen als die Person herein, die sie gespeichert hat,
   denn die Freigabe benutzen Menschen: Ein geprüfter Ort nimmt sie sofort. Ein Dienstkonto ist überall ein Agent, wo es
-  schreibt; an einem geprüften Ort wird sein Speichern, seine neue Datei, sein Umbenennen, Verschieben oder Löschen über
-  SMB abgelehnt und auf der Platte zurückgesetzt ([samba.de.md](samba.de.md#die-arbeitskopie)), nicht vorgeschlagen.
+  schreibt; an einem geprüften Ort werden seine Änderungen über SMB abgelehnt, nicht vorgeschlagen: Speichern,
+  Umbenennen, Verschieben und Löschen werden auf der Platte zurückgesetzt, eine neue Datei oder ein neuer Ordner bleibt
+  dort, ohne ein Objekt zu werden ([samba.de.md](samba.de.md#die-arbeitskopie)).
 - Agenten erreichen überhaupt kein Passwort einer Seite; die Wache der Datenbank schützt auch `page_secrets` und deren
   Versionen und Leser.
 - Ein Anhang, eine Verschiebung über die Grenze, das Verschieben eines Blocks zwischen Seiten und das Zurückholen aus dem
@@ -303,9 +304,11 @@ zuerst:
   eingebetteter Block weg), nur zu Seiten, die sie noch sieht. Öffnen markiert ihn als gelesen.
 
 Jeder Eintrag öffnet seine Seite; entschieden wird dort, wie immer. Der Arbeitsbereich liest die Liste beim Start,
-danach jede Minute und nach jeder eigenen Aktion. Die Inbox gehört der Person allein: nur in ihrer Browsersitzung, nie
-für einen Agenten, einen Schlüssel oder ein App-Passwort (403), und sie nennt nur, was die Person lesen und ändern darf.
-Jede Liste zeigt höchstens 200 Einträge; die Zahlen sagen, wie viele es sind.
+danach jede Minute und nachdem die Person etwas geprüft, zurückgenommen, angenommen oder verworfen oder einen Hinweis
+geöffnet hat. Die Inbox gehört der Person allein: nur in ihrer Browsersitzung, nie für einen Agenten, einen Schlüssel
+oder ein App-Passwort (403, ebenso `GET /api/notices`), und sie nennt nur, was die Person lesen und ändern darf. Sie
+gehört zu den Dokumenten: Ist Documents für den Mandanten aus, antworten ihre Pfade mit 404, und nav1 zeigt keinen
+Eintrag. Jede Liste zeigt höchstens 200 Einträge; die Zahlen sagen, wie viele es sind.
 
 | Zugang | Was |
 |---|---|

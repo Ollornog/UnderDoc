@@ -205,7 +205,7 @@ func (h *handler) apiNotices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, _ := account.From(r.Context())
-	notices, err := h.options.DB.Notices(r.Context(), user.ID, 100)
+	notices, err := h.options.DB.NoticesOf(r.Context(), user.ID, 100)
 	if h.failed(w, err, "notices") {
 		return
 	}

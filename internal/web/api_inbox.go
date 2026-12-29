@@ -13,9 +13,10 @@ import (
 // decide, in one answer with counts. Only a person in the browser gets it; an agent, a key or an app password never.
 
 // inboxRoutes registers the routes of the inbox.
-func (h *handler) inboxRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/inbox", h.apiInbox)
-	mux.HandleFunc("POST /api/inbox/notices/{notice}/read", h.apiReadNotice)
+// It belongs to the documents: with Documents off for the tenant, its paths answer 404 like theirs (ADR-25).
+func (h *handler) inboxRoutes(route func(string, http.HandlerFunc)) {
+	route("GET /api/inbox", h.apiInbox)
+	route("POST /api/inbox/notices/{notice}/read", h.apiReadNotice)
 }
 
 type apiInboxChange struct {

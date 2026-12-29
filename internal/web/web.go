@@ -474,7 +474,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	h.reviewRoutes(mux)
 	// AI answers while its module is on and a model is set up (docs/ai.md, ADR-39).
 	h.aiRoutes(routes(module.AI))
-	h.inboxRoutes(mux)
+	h.inboxRoutes(doc)
 	// The modules of the binary (ADR-38).
 	h.plugins(mux, off)
 	off.register(mux, h.moduleOff)
