@@ -13,6 +13,7 @@ import (
 	"math"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -62,9 +63,14 @@ func export(ctx context.Context, dir string, stdout, stderr io.Writer) error {
 		return err
 	}
 	defer func() { _ = root.Close() }()
+	backup, err := backupOf(ctx, database)
+	if err != nil {
+		return err
+	}
 	files := 0
-	// A backup keeps where objects came from, so a wiki comes back as it was after it (T-56).
-	warnings, err := transfer.Write(transfer.Tree{Shared: shared, Private: private, Sources: true}, func(name string, data []byte) error {
+	// A backup keeps where objects came from, so a wiki comes back as it was after it (T-56), and the owners and the
+	// groups, so the rights come back with them (T-75).
+	warnings, err := transfer.Write(transfer.Tree{Shared: shared, Private: private, Sources: true, Backup: backup}, func(name string, data []byte) error {
 		if parent := path.Dir(name); parent != "." {
 			if err := root.MkdirAll(parent, 0o755); err != nil {
 				return err
@@ -81,6 +87,64 @@ func export(ctx context.Context, dir string, stdout, stderr io.Writer) error {
 	}
 	fmt.Fprintf(stdout, "exported %d collections and the private notes of %d accounts as %d files to %s\n", len(shared), accounts(private), files, dir)
 	return exportFiles(ctx, database, root, stdout)
+}
+
+// backupOf reads what only the backup of the command line carries (T-75): the logins of the accounts and the groups.
+// Whoever runs the command line runs the server, so RightsOut hands over every group with its members.
+func backupOf(ctx context.Context, database *db.DB) (*transfer.Backup, error) {
+	rights, err := database.RightsOut(ctx)
+	if err != nil {
+		return nil, err
+	}
+	b := &transfer.Backup{Logins: map[string]string{}, Groups: rights.Groups}
+	for _, a := range rights.Accounts {
+		b.Logins[a.ID] = a.Login
+	}
+	return b, nil
+}
+
+// importBackup brings a whole export of `underdoc export` back (T-75, docs/export.md#a-whole-backup): the groups and
+// every collection for its owner and the private notes in one transaction, then the files below files/ where there are
+// some. --owner gets what belongs to an account that is not here; private notes of such an account are left out.
+func importBackup(ctx context.Context, owner, dir string, stdout, stderr io.Writer) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	_, statErr := root.Stat(transfer.FilesDir)
+	hasFiles := statErr == nil
+	if hasFiles {
+		// Without the store the files cannot come, and half a backup is not taken: say so before anything changes.
+		if config, err := readFilesConfig(); err != nil {
+			return err
+		} else if config.Dir == "" {
+			return errors.New("the backup holds files/, but there is no content store: set UNDERDOC_STORE_DIR")
+		}
+	}
+	database, err := openDatabase(ctx)
+	if err != nil {
+		return err
+	}
+	done, err := transfer.Restore(ctx, database, root.FS(), owner)
+	database.Close()
+	if err != nil {
+		return err
+	}
+	for _, w := range done.Warnings {
+		fmt.Fprintln(stderr, "warning:", w)
+	}
+	for _, old := range slices.Sorted(maps.Keys(done.Renamed)) {
+		fmt.Fprintf(stderr, "new id: %s was taken or not valid, it is %s now\n", old, done.Renamed[old])
+	}
+	for _, skipped := range done.Skipped {
+		fmt.Fprintf(stderr, "rights: %s\n", skipped)
+	}
+	fmt.Fprintf(stdout, "imported %d collections with %d objects, %d got a new id\n", len(done.Tops), done.Objects, len(done.Renamed))
+	if !hasFiles {
+		return nil
+	}
+	return importFiles(ctx, owner, filepath.Join(dir, transfer.FilesDir), stdout, stderr)
 }
 
 // exportFiles writes the view Files and the attachments of pages below files/, with their content from the store: a

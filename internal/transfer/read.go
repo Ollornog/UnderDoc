@@ -354,7 +354,7 @@ func rightsIn(in []rightsEntry) ([]db.RightsEntry, []string) {
 			got = append(got, db.RightsEntry{Kind: db.ToPerson, Name: e.Person, Subgroups: true})
 		}
 		if e.Group != "" {
-			got = append(got, db.RightsEntry{Kind: db.ToGroup, Name: e.Group, Subgroups: e.Subgroups == nil || *e.Subgroups})
+			got = append(got, db.RightsEntry{Kind: db.ToGroup, Name: e.Group, Subgroups: e.Subgroups == nil || *e.Subgroups, Synced: e.Synced})
 		}
 		if e.Everyone {
 			got = append(got, db.RightsEntry{Kind: db.ToTenant, Subgroups: true})
@@ -567,7 +567,8 @@ func (r *reader) meta(dir string) dirMeta {
 
 func (r *reader) dir(dir, name string) (*db.Node, error) {
 	m := r.meta(dir)
-	n := &db.Node{Object: db.Object{ID: m.ID, Kind: db.KindFolder, Title: cleanTitle(m.Title), Description: strings.TrimSpace(m.Description), Private: m.Private, Tags: r.tags(path.Join(dir, MetaFile), m.Tags)}}
+	n := &db.Node{Object: db.Object{ID: m.ID, Kind: db.KindFolder, Title: cleanTitle(m.Title), Description: strings.TrimSpace(m.Description), Private: m.Private, Tags: r.tags(path.Join(dir, MetaFile), m.Tags)},
+		OwnerLogin: strings.TrimSpace(m.Owner)}
 	if m.Kind == db.KindCollection {
 		n.Kind = db.KindCollection
 	}
@@ -690,7 +691,8 @@ func (r *reader) page(file, name string) (*db.Node, error) {
 	for _, w := range p.Warnings {
 		r.warn(file, w)
 	}
-	n := &db.Node{Object: db.Object{ID: p.Meta.ID, Kind: db.KindPage, Title: p.Title, Description: strings.TrimSpace(p.Meta.Description), Tags: r.tags(file, p.Meta.Tags)}, Blocks: p.Blocks, NextBlock: p.Next}
+	n := &db.Node{Object: db.Object{ID: p.Meta.ID, Kind: db.KindPage, Title: p.Title, Description: strings.TrimSpace(p.Meta.Description), Tags: r.tags(file, p.Meta.Tags)}, Blocks: p.Blocks, NextBlock: p.Next,
+		OwnerLogin: strings.TrimSpace(p.Meta.Owner)}
 	r.pages = append(r.pages, readPage{file: file, node: n, title: p.TitleHeading, marked: p.Marked})
 	if p.Meta.Fields != nil {
 		n.Fields = *p.Meta.Fields

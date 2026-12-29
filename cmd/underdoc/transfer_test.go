@@ -33,6 +33,7 @@ func runCommand(t *testing.T, args ...string) (int, string, string) {
 func TestTransferUsage(t *testing.T) {
 	for _, args := range [][]string{{"export"}, {"export", "a", "b"}, {"import"}, {"import", "--owner", "anna", "dir"},
 		{"import", "dir", "title"}, {"import", "--owner"}, {"import", "--bogus", "x", "dir", "title"}, {"import", "--owner", "anna", "a", "b", "c"},
+		{"import", "--backup", "dir"}, {"import", "--backup", "--owner", "anna"}, {"import", "--backup", "--owner", "anna", "a", "b"},
 		{"export", "--tenant"}, {"export", "--tenant", "Bad", "dir"}, {"import", "--tenant", "-x", "--owner", "anna", "d", "t"}, {"tenant", "add", "x"}} {
 		if code, _, errOut := runCommand(t, args...); code != 2 || !strings.Contains(errOut, "usage:") {
 			t.Errorf("%v: exit %d, stderr %q", args, code, errOut)
@@ -151,6 +152,101 @@ func TestExportAndImport(t *testing.T) {
 			t.Errorf("%s after the round trip:\n%s\nwant\n%s", name, back[name], want)
 		}
 	}
+}
+
+// A whole backup comes back with one command (T-75): the groups and every collection for its owner, in an empty
+// database the same files come out of the export again; without a store, a backup with files is refused before anything
+// changes.
+func TestImportBackup(t *testing.T) {
+	ctx := inMain()
+	first, url := database(t)
+	anna := account.User{ID: "u-anna", Login: "anna"}
+	bob := account.User{ID: "u-bob", Login: "bob", Name: "Bob"}
+	if err := first.SeeAccount(ctx, bob); err != nil {
+		t.Fatal(err)
+	}
+	team, _ := first.CreateCollection(ctx, anna, "Team", "")
+	if _, err := first.CreateCollection(ctx, bob, "Bob's", ""); err != nil {
+		t.Fatal(err)
+	}
+	group, err := first.CreateGroup(ctx, db.Actor{ID: anna.ID, Admin: true}, "Ops", "Operations", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.SetMember(ctx, db.Actor{ID: anna.ID, Admin: true}, group.ID, bob.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.SetEntries(ctx, team.ID, db.Actor{ID: anna.ID}, db.ToGroup, group.ID, map[string]string{db.ActRead: db.Allow}, true); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "export")
+	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	if code, _, errOut := runCommand(t, "export", out); code != 0 {
+		t.Fatalf("export: %q", errOut)
+	}
+	exported := files(t, out)
+	if !strings.Contains(exported[".underdoc-groups.yaml"], "- name: Ops\n      description: Operations\n") || !strings.Contains(exported["Bob's/.underdoc.yaml"], "owner: bob") {
+		t.Fatalf("the backup lacks the groups or the owner: %q", exported)
+	}
+
+	second, other := database(t)
+	if err := second.SeeAccount(ctx, bob); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("UNDERDOC_DATABASE_URL", other)
+	if code, _, errOut := runCommand(t, "import", "--backup", "--owner", "nobody", out); code != 1 || !strings.Contains(errOut, "nobody") {
+		t.Errorf("an unknown owner: exit %d, %q", code, errOut)
+	}
+	code, stdout, errOut := runCommand(t, "import", "--backup", "--owner", "anna", out)
+	// Both accounts signed in once, so each has its private notes already; those of the backup come beside them.
+	if code != 0 || !strings.Contains(stdout, "imported 4 collections") || !strings.Contains(errOut, `anna has private notes "My notes" already`) {
+		t.Fatalf("import --backup: exit %d, %q %q", code, stdout, errOut)
+	}
+	again := filepath.Join(t.TempDir(), "again")
+	if code, _, errOut := runCommand(t, "export", again); code != 0 {
+		t.Fatalf("export again: %q", errOut)
+	}
+	back := files(t, again)
+	for name, want := range exported {
+		if !strings.HasPrefix(name, "private/") && back[name] != want {
+			t.Errorf("%s after the round trip:\n%s\nwant\n%s", name, back[name], want)
+		}
+	}
+	if _, private, err := second.Everything(ctx); err != nil || len(private) != 4 {
+		t.Errorf("private collections after the restore: %d, %v", len(private), err)
+	}
+	if ok, err := second.May(ctx, mustTop(t, second, "Team"), bob.ID, db.ActRead); err != nil || !ok {
+		t.Errorf("bob reads the team through Ops after the restore: %v %v", ok, err)
+	}
+
+	// files/ without a store: refused, nothing imported.
+	third, thirdURL := database(t)
+	if err := os.MkdirAll(filepath.Join(out, "files"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("UNDERDOC_DATABASE_URL", thirdURL)
+	t.Setenv("UNDERDOC_STORE_DIR", "")
+	if code, _, errOut := runCommand(t, "import", "--backup", "--owner", "anna", out); code != 1 || !strings.Contains(errOut, "UNDERDOC_STORE_DIR") {
+		t.Errorf("files without a store: exit %d, %q", code, errOut)
+	}
+	if shared, _, err := third.Everything(ctx); err != nil || len(shared) != 0 {
+		t.Errorf("after the refusal %d collections, %v", len(shared), err)
+	}
+}
+
+func mustTop(t *testing.T, database *db.DB, title string) string {
+	t.Helper()
+	shared, _, err := database.Everything(inMain())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range shared {
+		if s.Title == title {
+			return s.ID
+		}
+	}
+	t.Fatalf("no collection %q", title)
+	return ""
 }
 
 // Links between imported pages point at the pages they became: relative links to Markdown files and [[links]] by ID,

@@ -10,6 +10,7 @@ export UNDERDOC_DATABASE_URL=postgres://underdoc@db/underdoc
 underdoc export ./backup                               # a new or empty directory, nothing is overwritten
 underdoc import --owner anna ./backup/Team "Team"      # a new collection owned by the account with the login anna
 underdoc import --archived --owner anna ./old "Old"    # the same, archived (docs/rights.md#archived-spaces)
+underdoc import --backup --owner anna ./backup         # the whole export back: groups, owners, private notes, files
 ```
 
 The web offers the same files for one collection, folder or page as a zip: "Export as files" in the right click menu of a
@@ -20,8 +21,9 @@ collection, or `GET /api/objects/{id}/export`. It holds only what the viewer see
 ```text
 backup/
   .underdoc.yaml                format, and the order of the collections at the top
+  .underdoc-groups.yaml         the groups, only in the export of the command line (T-75)
   Team/                         a collection
-    .underdoc.yaml              id, kind, title, description, access, and the order of what lies in it
+    .underdoc.yaml              id, kind, title, description, access, owner, and the order of what lies in it
     .underdoc-sources.json      where its objects came from, only where an import kept it (T-56)
     Network plan.md             a page
     Network plan/               the children of that page, beside it under the same name
@@ -102,6 +104,31 @@ backup/
   the server, where whoever runs it can read the database anyway, so a full export takes the private notes of every
   account into `private/<login>/`, to keep a backup whole. Guard that directory like the database. The zip of the web
   holds only what the viewer sees, which never includes someone else's private notes.
+- **Owners and groups** (T-75) go only into the export of the command line, which backs everything up: each collection
+  says `owner: <login>`, and a folder or page whose owner is not the owner of what holds it says so too. The file
+  `.underdoc-groups.yaml` at the top holds every local group with its description, the groups it lies in, its admins
+  and members by login and the time of its archive, and each group taken over from the sign-in that lies in a local
+  group, with those groups only (`synced: true`; who is in it the sign-in says). An entry of `rights` for such a group
+  says `synced: true`, so it never lands on a local group of the same name. The zip of the web names no owner and no
+  group.
+
+  ```yaml
+  format: 1
+  groups:
+      - name: All
+        description: Everyone of the team
+      - name: Ops
+        parents: [All, Sales]
+        admins: [carl]
+        members: [bob]
+      - name: Old
+        members: [bob]
+        archived: "2026-12-01T09:30:00Z"
+      - name: Sales
+        synced: true
+        parents: [All]
+  ```
+
 - What lies in the trash is not exported. Versions of blocks are not exported either: an export is the current state.
 - **Passwords in the text never leave** ([secrets.md](secrets.md), ADR-7): a page keeps its references
   `::secret{id="…"}`, and no value is written. Imported, a reference shows "not available here", since a secret belongs to
@@ -145,7 +172,31 @@ backup/
 - The title of a page is its `title`, else its first heading of level 1, else its file name. Tags come from `tags` in the
   front matter or the `.underdoc.yaml`, as a list or a line with commas, and are kept as the database keeps them; tags it
   cannot keep are named in the warnings and left out. The export writes them the same way (2026-11-09).
-- The whole import is one transaction: it comes in whole or not at all.
+- The whole import is one transaction: it comes in whole or not at all. The import of one collection gives everything to
+  the account of `--owner`, whatever owners the files name.
+
+## A whole backup
+
+`underdoc import --backup --owner <login> <dir>` brings back what `underdoc export <dir>` wrote (T-75), in this order:
+
+1. The groups of `.underdoc-groups.yaml`, every collection in the order of the root `.underdoc.yaml`, and the private
+   notes below `private/<login>/`, all in one transaction. Each collection and object belongs to the owner it names.
+2. The files below `files/` ([files.md](files.md#backup)), with `UNDERDOC_STORE_DIR`. A backup that has `files/` is
+   refused before anything changes when there is no store.
+
+- **People** are found by login: their accounts must be there before, as for every import (signed in once, or made with
+  `underdoc account add`). What belongs to an account that is not here belongs to the account of `--owner`, and the
+  command names each; the private notes of such an account are left out and named, never given to someone else. An admin
+  or member of a group who is not here is left out and named.
+- **Groups** come back as they were: a group in each group it lay in, its admins as admins only (an admin is no member
+  unless the file says so, review M9), its archive at its time. An archived group is archived at the end, after the
+  entries of rights, so its denies keep holding and none of its entries is lost. A local group of the same name that is
+  here already stays as it is, and the command names it. A group of the sign-in is never made: it goes into its groups
+  where the sign-in brought it already, and the command names it where not.
+- Private notes that an account got at its first sign-in stay as they are; those of the backup come beside them, and the
+  command names it.
+- Everything else is as in the import of one collection: IDs are kept where they are free, entries whose holder is not
+  here are left out and named (`rights: …`).
 - The export warns about a block that would not come back exactly, for example one that holds a line like a marker or a
   code fence it never closes.
 

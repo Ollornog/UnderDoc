@@ -91,7 +91,8 @@ take a snapshot of the volume first ([Updating Meilisearch](docs/services.md#upd
 **Export and import** need the database and work on one tenant, Main unless `--tenant <id>` names another.
 `underdoc export <dir>` writes every collection as normal files: directories,
 Markdown files with front matter, and a hidden comment before each block that keeps its ID. `underdoc import --owner <login>
-<dir> <title>` reads such a tree, or any folder of Markdown files, into a new collection. A team wiki kept as Markdown in
+<dir> <title>` reads such a tree, or any folder of Markdown files, into a new collection, and `underdoc import --backup
+--owner <login> <dir>` brings a whole export back with its groups and owners. A team wiki kept as Markdown in
 Git comes in with `underdoc import --wiki` and goes out with `underdoc export --wiki` byte for byte as it was. The layout
 and the rules are in [docs/export.md](docs/export.md).
 

@@ -44,6 +44,8 @@ type Tree struct {
 	Shared  []*db.Node
 	Private []db.Owned
 	Sources bool
+	// Backup, only from the command line, adds the owners of the objects and the groups (T-75).
+	Backup *Backup
 }
 
 type dirMeta struct {
@@ -56,6 +58,9 @@ type dirMeta struct {
 	// Inherit is false where the object breaks the inheritance of roles (ADR-29), and absent otherwise.
 	Inherit *bool `yaml:"inherit,omitempty"`
 	Private bool  `yaml:"private,omitempty"`
+	// Owner is the login of its owner, in the backup of the command line only (T-75): at the top, and below where it is
+	// not the owner of what holds it.
+	Owner string `yaml:"owner,omitempty"`
 	// Archived marks an archived space (T-34): an import makes it archived again.
 	Archived bool          `yaml:"archived,omitempty"`
 	Tags     markdown.Tags `yaml:"tags,omitempty,flow"`
@@ -68,13 +73,15 @@ type dirMeta struct {
 // tenant, where its entries are no preset) or Agents, with the actions it allows and denies. A group holds for the groups
 // inside it unless subgroups is false.
 type rightsEntry struct {
-	Person    string   `yaml:"person,omitempty"`
-	Group     string   `yaml:"group,omitempty"`
-	Everyone  bool     `yaml:"everyone,omitempty"`
-	Agents    bool     `yaml:"agents,omitempty"`
-	Subgroups *bool    `yaml:"subgroups,omitempty"`
-	Allow     []string `yaml:"allow,omitempty,flow"`
-	Deny      []string `yaml:"deny,omitempty,flow"`
+	Person    string `yaml:"person,omitempty"`
+	Group     string `yaml:"group,omitempty"`
+	Everyone  bool   `yaml:"everyone,omitempty"`
+	Agents    bool   `yaml:"agents,omitempty"`
+	Subgroups *bool  `yaml:"subgroups,omitempty"`
+	// Synced names a group taken over from the sign-in, never a local group of the same name (T-75).
+	Synced bool     `yaml:"synced,omitempty"`
+	Allow  []string `yaml:"allow,omitempty,flow"`
+	Deny   []string `yaml:"deny,omitempty,flow"`
 }
 
 // rightsOut is how an export writes the entries of rights of an object.
@@ -86,7 +93,7 @@ func rightsOut(entries []db.RightsEntry) []rightsEntry {
 		case db.ToPerson:
 			r.Person = e.Name
 		case db.ToGroup:
-			r.Group = e.Name
+			r.Group, r.Synced = e.Name, e.Synced
 			if !e.Subgroups {
 				no := false
 				r.Subgroups = &no
@@ -125,6 +132,9 @@ type pageMeta struct {
 	Contents string `yaml:"contents,omitempty"`
 	// Template tells that the page is offered as a template for new pages (M-8).
 	Template bool `yaml:"template,omitempty"`
+	// Owner is the login of its owner where it is not the owner of what holds it, in the backup of the command line only
+	// (T-75).
+	Owner string `yaml:"owner,omitempty"`
 	// Rights are the entries beyond the role of the tenant (T-15).
 	Rights []rightsEntry `yaml:"rights,omitempty"`
 	// Fields are the fields of the page (T-65, T-66), where it has some.
@@ -146,12 +156,28 @@ func marker(b db.Block) string {
 type writer struct {
 	put      Put
 	warnings []string
+	// backup and owners are the owners of a backup (T-75): the logins, and the owner of each object written.
+	backup *Backup
+	owners map[string]string
+}
+
+// ownerOf is the login a backup names as the owner of an object: at the top always, below only where it is not the
+// owner of what holds it; nothing outside a backup.
+func (w *writer) ownerOf(n *db.Node) string {
+	if w.backup == nil {
+		return ""
+	}
+	w.owners[n.ID] = n.Owner
+	if parent, ok := w.owners[n.Parent]; ok && n.Parent != "" && parent == n.Owner {
+		return ""
+	}
+	return w.backup.Logins[n.Owner]
 }
 
 // Write writes a tree through put and returns warnings about what will not come back exactly as it is. The root gets a
 // MetaFile with the format and the order of the shared collections; private notes go to private/<login>/.
 func Write(t Tree, put Put) ([]string, error) {
-	w := &writer{put: put}
+	w := &writer{put: put, backup: t.Backup, owners: map[string]string{}}
 	names := newNamer(PrivateDir, FilesDir)
 	root := dirMeta{Format: Format}
 	for _, n := range t.Shared {
@@ -168,6 +194,11 @@ func Write(t Tree, put Put) ([]string, error) {
 	}
 	if err := w.meta("", root); err != nil {
 		return nil, err
+	}
+	if t.Backup != nil {
+		if err := w.writeGroups(t.Backup); err != nil {
+			return nil, err
+		}
 	}
 	if len(t.Private) == 0 {
 		return w.warnings, nil
@@ -258,7 +289,7 @@ func (w *writer) node(dir string, names *namer, n *db.Node) (entry, error) {
 	case db.KindPage, db.KindNotes:
 		stem := names.take(n.Title)
 		file := path.Join(dir, stem+".md")
-		text, err := pageText(n)
+		text, err := pageText(n, w.ownerOf(n))
 		if err != nil {
 			return entry{}, err
 		}
@@ -280,12 +311,13 @@ func (w *writer) node(dir string, names *namer, n *db.Node) (entry, error) {
 	default:
 		stem := names.take(n.Title)
 		sub := path.Join(dir, stem)
+		owner := w.ownerOf(n)
 		order, err := w.children(sub, n.Kids)
 		if err != nil {
 			return entry{}, err
 		}
 		m := dirMeta{ID: n.ID, Kind: n.Kind, Title: n.Title, Description: n.Description, Access: n.Access, Inherit: inheritOf(n.Object), Private: n.Private,
-			Archived: n.Archived && n.Parent == "", Tags: n.Tags, Rights: rightsOut(n.Entries), Order: order}
+			Owner: owner, Archived: n.Archived && n.Parent == "", Tags: n.Tags, Rights: rightsOut(n.Entries), Order: order}
 		return entry{Name: stem}, w.meta(sub, m)
 	}
 }
@@ -313,12 +345,13 @@ func trimBody(body string) string { return strings.Trim(body, "\r\n") }
 
 // PageMarkdown is the Markdown file of one page as an export writes it: front matter, then each block after its marker.
 // Pages below it are not part of it.
-func PageMarkdown(n *db.Node) ([]byte, error) { return pageText(n) }
+func PageMarkdown(n *db.Node) ([]byte, error) { return pageText(n, "") }
 
-// pageText is the Markdown file of a page: front matter, then each block after its marker, one blank line apart.
-func pageText(n *db.Node) ([]byte, error) {
+// pageText is the Markdown file of a page: front matter, then each block after its marker, one blank line apart; owner
+// is the login a backup names as its owner, or "".
+func pageText(n *db.Node, owner string) ([]byte, error) {
 	m := pageMeta{ID: n.ID, Kind: kindOfPage(n.Object), Title: n.Title, Description: n.Description, Access: n.Access, Inherit: inheritOf(n.Object), Tags: n.Tags, Width: n.Width, Contents: n.Contents, Template: n.Template,
-		Rights: rightsOut(n.Entries)}
+		Owner: owner, Rights: rightsOut(n.Entries)}
 	if !n.Fields.Empty() {
 		m.Fields = &n.Fields
 	}

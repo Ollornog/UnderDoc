@@ -34,6 +34,7 @@
 //	underdoc export [--tenant <id>] <dir>                          every collection as normal files, private notes under private/<login>/
 //	underdoc import [--tenant <id>] --owner <login> <dir> <title>  a folder of Markdown files as a new collection of that account
 //	underdoc import [--tenant <id>] --files --owner <login> <dir>  the files/ of an export, with UNDERDOC_STORE_DIR (docs/files.md)
+//	underdoc import [--tenant <id>] --backup --owner <login> <dir> a whole export back: groups, collections with their owners, private notes, files
 //	underdoc tenant add <id> <name>                                a new, empty tenant, reached at <id>.<domain>
 //	underdoc account [--tenant <id>] list                         every account, with the lasting ID of the gate it is bound to
 //	underdoc account [--tenant <id>] bind <key|login> <remote-id> an account made before ADR-32 bound to its person in the gate
@@ -85,7 +86,7 @@ import (
 )
 
 const (
-	usage             = "usage: underdoc serve [folder] | underdoc export [--tenant <id>] <dir> | underdoc import [--tenant <id>] [--archived] --owner <login> <dir> <title> | underdoc import [--tenant <id>] --files --owner <login> <dir> | underdoc export [--tenant <id>] --wiki <dir> | underdoc import [--tenant <id>] --wiki [--archived] [--ref <name>] --owner <login> <dir> [<title>] |underdoc tenant add <id> <name> | underdoc account [--tenant <id>] list | underdoc account [--tenant <id>] bind <key|login> <remote-id> | underdoc account [--tenant <id>] add <remote-id> <login> <name> | underdoc account [--tenant <id>] adopt [--dry-run] | underdoc admin [--tenant <id>] grant|revoke <remote-id> | underdoc reindex [--tenant <id>] | underdoc samba-users [--tenant <id>] remove | underdoc trash [--tenant <id>] repair [--dry-run] | underdoc rekey | underdoc probe | underdoc version"
+	usage             = "usage: underdoc serve [folder] | underdoc export [--tenant <id>] <dir> | underdoc import [--tenant <id>] [--archived] --owner <login> <dir> <title> | underdoc import [--tenant <id>] --files --owner <login> <dir> | underdoc import [--tenant <id>] --backup --owner <login> <dir> | underdoc export [--tenant <id>] --wiki <dir> | underdoc import [--tenant <id>] --wiki [--archived] [--ref <name>] --owner <login> <dir> [<title>] |underdoc tenant add <id> <name> | underdoc account [--tenant <id>] list | underdoc account [--tenant <id>] bind <key|login> <remote-id> | underdoc account [--tenant <id>] add <remote-id> <login> <name> | underdoc account [--tenant <id>] adopt [--dry-run] | underdoc admin [--tenant <id>] grant|revoke <remote-id> | underdoc reindex [--tenant <id>] | underdoc samba-users [--tenant <id>] remove | underdoc trash [--tenant <id>] repair [--dry-run] | underdoc rekey | underdoc probe | underdoc version"
 	defaultAddr       = "127.0.0.1:8080"
 	defaultHealthAddr = "127.0.0.1:8081"
 )
@@ -114,6 +115,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		defer stop()
 		err = serve(ctx, dir, stdout)
+	case args[0] == "import" && slices.Contains(args, "--backup"):
+		// UnderDoc's own backup as a whole (T-75): the groups, every collection for its owner, the private notes, the files.
+		ctx, rest, terr := tenantFlag(context.Background(), slices.DeleteFunc(slices.Clone(args[1:]), func(a string) bool { return a == "--backup" }))
+		owner, rest, ok := ownerFlag(rest)
+		if terr != nil || !ok || len(rest) != 1 {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		err = importBackup(ctx, owner, rest[0], stdout, stderr)
 	case args[0] == "import" && slices.Contains(args, "--files"):
 		ctx, rest, terr := tenantFlag(context.Background(), slices.DeleteFunc(slices.Clone(args[1:]), func(a string) bool { return a == "--files" }))
 		owner, rest, ok := ownerFlag(rest)

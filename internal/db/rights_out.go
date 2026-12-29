@@ -30,11 +30,11 @@ type RightsOut struct {
 // GroupOut is a group as an export of rights names it: its parents by name, its admins and the persons in it directly
 // (the admins among them) by account ID, the time it was archived, and whether the exporter administers it.
 type GroupOut struct {
-	ID, Name, Source string
-	Parents          []string
-	Admins, Members  []string
-	Archived         time.Time
-	Managed          bool
+	ID, Name, Source, Description string
+	Parents                       []string
+	Admins, Members               []string
+	Archived                      time.Time
+	Managed                       bool
 }
 
 // RightsOut reads what an export of rights needs, for the request in ctx: everything for whoever runs the server (no
@@ -84,7 +84,7 @@ func (db *DB) RightsOut(ctx context.Context) (RightsOut, error) {
 		out.Manages = func(objectID string) bool { return managed[objectID] }
 	}
 	out.Admin = admin
-	rows, err := db.pool.Query(ctx, `SELECT g.id, g.name, g.source, coalesce(g.archived, 'epoch'::timestamptz), g.archived IS NOT NULL,
+	rows, err := db.pool.Query(ctx, `SELECT g.id, g.name, g.source, g.description, coalesce(g.archived, 'epoch'::timestamptz), g.archived IS NOT NULL,
 			coalesce((SELECT array_agg(p.name ORDER BY lower(p.name), p.id) FROM group_groups x JOIN groups p ON p.id = x.grp WHERE x.member = g.id), '{}'),
 			coalesce((SELECT array_agg(a.account ORDER BY a.account) FROM group_admins a WHERE a.grp = g.id), '{}'),
 			coalesce((SELECT array_agg(m.account ORDER BY m.account) FROM group_members m WHERE m.grp = g.id), '{}')
@@ -96,7 +96,7 @@ func (db *DB) RightsOut(ctx context.Context) (RightsOut, error) {
 		var g GroupOut
 		var archived time.Time
 		var isArchived bool
-		err := row.Scan(&g.ID, &g.Name, &g.Source, &archived, &isArchived, &g.Parents, &g.Admins, &g.Members)
+		err := row.Scan(&g.ID, &g.Name, &g.Source, &g.Description, &archived, &isArchived, &g.Parents, &g.Admins, &g.Members)
 		if isArchived {
 			g.Archived = archived
 		}

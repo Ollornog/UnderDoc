@@ -44,6 +44,9 @@ type Node struct {
 	CheckedAt   time.Time
 	// Fields are the fields of a page (T-65, T-66), kept with it through an export and an import.
 	Fields Fields
+	// OwnerLogin is the login of the owner of the object in UnderDoc's own backup (T-75); an import with
+	// ImportSet.Owners gives it to that account where it is here, else it belongs to the owner of what holds it.
+	OwnerLogin string
 }
 
 // MaxSource is the largest record of a source an object keeps (T-28).
@@ -55,6 +58,9 @@ type RightsEntry struct {
 	Kind, Name  string
 	Subgroups   bool
 	Allow, Deny []string
+	// Synced tells that the group is one taken over from the sign-in, so an import finds that one and never a local
+	// group of the same name (T-75).
+	Synced bool
 }
 
 // Owned is a private collection with the login of the account it belongs to.
@@ -177,7 +183,8 @@ func (db *DB) fillEntries(ctx context.Context, byID map[string]*Node) error {
 	}
 	rows, err := db.pool.Query(ctx, `SELECT g.object, g.kind, g.who, g.action, g.value, g.subgroups,
 			coalesce(CASE g.kind WHEN 'person' THEN (SELECT login FROM accounts a WHERE a.id = g.who)
-				WHEN 'group' THEN (SELECT name FROM groups r WHERE r.id = g.who) END, '')
+				WHEN 'group' THEN (SELECT name FROM groups r WHERE r.id = g.who) END, ''),
+			g.kind = 'group' AND EXISTS (SELECT 1 FROM groups r WHERE r.id = g.who AND r.source = 'synced')
 		FROM grants g WHERE g.object = ANY ($1::text[]) ORDER BY g.object, g.kind, g.who`, ids)
 	if err != nil {
 		return err
@@ -190,13 +197,13 @@ func (db *DB) fillEntries(ctx context.Context, byID map[string]*Node) error {
 		for rows.Next() {
 			var k key
 			var action, value, name string
-			var subgroups bool
-			if err := rows.Scan(&k.object, &k.kind, &k.who, &action, &value, &subgroups, &name); err != nil {
+			var subgroups, synced bool
+			if err := rows.Scan(&k.object, &k.kind, &k.who, &action, &value, &subgroups, &name, &synced); err != nil {
 				return err
 			}
 			e := found[k]
 			if e == nil {
-				e = &RightsEntry{Kind: k.kind, Name: name, Subgroups: subgroups}
+				e = &RightsEntry{Kind: k.kind, Name: name, Subgroups: subgroups, Synced: synced}
 				found[k] = e
 				order = append(order, k)
 			}
@@ -346,26 +353,56 @@ type Top struct {
 // importGroups makes the local groups of an import in its transaction, under the lock of the groups, each once by name:
 // a name a local group has already keeps that group as it is. An archived group goes inside nothing and holds no group,
 // as B-3 keeps it; the archive comes last, after its members.
-func importGroups(ctx context.Context, tx pgx.Tx, groups []ImportedGroup, result *Imported) error {
+func importGroups(ctx context.Context, tx pgx.Tx, groups []ImportedGroup, result *Imported) ([]groupArchive, error) {
 	if len(groups) == 0 {
-		return nil
+		return nil, nil
 	}
 	if _, ok := account.From(ctx); ok {
-		return ErrSession
+		return nil, ErrSession
 	}
 	if err := lockGroups(ctx, tx); err != nil {
-		return err
+		return nil, err
 	}
 	made := map[string]string{}
-	type archiving struct {
-		id string
-		on time.Time
+	var archive []groupArchive
+	// parentOf is a local group by name: made before in this import, else one that is here and not archived.
+	parentOf := func(name, parent string) (string, error) {
+		if id, ok := made[parent]; ok {
+			return id, nil
+		}
+		var id string
+		err := tx.QueryRow(ctx, "SELECT id FROM groups WHERE name = $1 AND source = 'local' AND archived IS NULL", parent).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", fmt.Errorf("group %q: its parent %q is no local group here nor made before it", name, parent)
+		}
+		return id, err
 	}
-	var archive []archiving
 	for _, g := range groups {
 		name, description := strings.TrimSpace(g.Name), strings.TrimSpace(g.Description)
+		if g.Synced {
+			var id string
+			err := tx.QueryRow(ctx, "SELECT id FROM groups WHERE name = $1 AND source = 'synced'", name).Scan(&id)
+			if errors.Is(err, pgx.ErrNoRows) {
+				if len(g.Parents) > 0 {
+					result.Skipped = append(result.Skipped, fmt.Sprintf("group %q of the sign-in is not here yet, it was not put inside %s", name, strings.Join(g.Parents, ", ")))
+				}
+				continue
+			} else if err != nil {
+				return nil, err
+			}
+			for _, parent := range g.Parents {
+				parentID, err := parentOf(name, parent)
+				if err != nil {
+					return nil, err
+				}
+				if _, err := tx.Exec(ctx, "INSERT INTO group_groups (grp, member) VALUES ($1, $2) ON CONFLICT DO NOTHING", parentID, id); err != nil {
+					return nil, fmt.Errorf("group %q inside %q: %w", name, parent, err)
+				}
+			}
+			continue
+		}
 		if n := len([]rune(name)); n < 1 || n > 200 || len([]rune(description)) > 1000 {
-			return fmt.Errorf("group %q: %w", g.Name, ErrGroupName)
+			return nil, fmt.Errorf("group %q: %w", g.Name, ErrGroupName)
 		}
 		var there string
 		err := tx.QueryRow(ctx, "SELECT id FROM groups WHERE name = $1 AND source = 'local'", name).Scan(&there)
@@ -373,44 +410,66 @@ func importGroups(ctx context.Context, tx pgx.Tx, groups []ImportedGroup, result
 			result.Skipped = append(result.Skipped, fmt.Sprintf("group %q: a local group of that name is here, it was not changed", name))
 			continue
 		} else if !errors.Is(err, pgx.ErrNoRows) {
-			return err
+			return nil, err
 		}
 		var groupID string
 		if err := tx.QueryRow(ctx, "INSERT INTO groups (id, name, source, description) VALUES (new_id(), $1, 'local', $2) RETURNING id",
 			name, description).Scan(&groupID); err != nil {
-			return err
+			return nil, err
 		}
 		made[name] = groupID
 		if parent := strings.TrimSpace(g.Parent); parent != "" {
-			parentID, ok := made[parent]
-			if !ok {
-				err := tx.QueryRow(ctx, "SELECT id FROM groups WHERE name = $1 AND source = 'local' AND archived IS NULL", parent).Scan(&parentID)
-				if errors.Is(err, pgx.ErrNoRows) {
-					return fmt.Errorf("group %q: its parent %q is no local group here nor made before it", name, parent)
-				} else if err != nil {
-					return err
-				}
+			parentID, err := parentOf(name, parent)
+			if err != nil {
+				return nil, err
 			}
 			if g.Archived {
 				result.Skipped = append(result.Skipped, fmt.Sprintf("group %q is archived, so it goes inside nothing, also not %q", name, parent))
 			} else if _, err := tx.Exec(ctx, "INSERT INTO group_groups (grp, member) VALUES ($1, $2)", parentID, groupID); err != nil {
-				return fmt.Errorf("group %q inside %q: %w", name, parent, err)
+				return nil, fmt.Errorf("group %q inside %q: %w", name, parent, err)
 			}
+		}
+		// The groups of a backup: every one it lay in, also for an archived group, which is archived only at the end.
+		for _, parent := range g.Parents {
+			parentID, err := parentOf(name, strings.TrimSpace(parent))
+			if err != nil {
+				return nil, err
+			}
+			if _, err := tx.Exec(ctx, "INSERT INTO group_groups (grp, member) VALUES ($1, $2) ON CONFLICT DO NOTHING", parentID, groupID); err != nil {
+				return nil, fmt.Errorf("group %q inside %q: %w", name, parent, err)
+			}
+		}
+		members := append(slices.Clone(g.Members), g.Admins...)
+		if g.Exact {
+			members = g.Members
 		}
 		for _, list := range []struct {
 			table    string
 			accounts []string
-		}{{"group_members", append(slices.Clone(g.Members), g.Admins...)}, {"group_admins", g.Admins}} {
+		}{{"group_members", members}, {"group_admins", g.Admins}} {
 			for _, accountID := range list.accounts {
 				if _, err := tx.Exec(ctx, "INSERT INTO "+list.table+" (grp, account) VALUES ($1, $2) ON CONFLICT DO NOTHING", groupID, accountID); err != nil {
-					return fmt.Errorf("group %q: %w", name, err)
+					return nil, fmt.Errorf("group %q: %w", name, err)
 				}
 			}
 		}
 		if g.Archived {
-			archive = append(archive, archiving{groupID, g.ArchivedOn})
+			archive = append(archive, groupArchive{groupID, g.ArchivedOn})
 		}
 	}
+	return archive, nil
+}
+
+// groupArchive is a group an import archives at its end, after the entries of rights, so that the entries a group held
+// before its archive come back with it: its denies keep holding (migration 035), and none is dropped as an entry of an
+// archived group.
+type groupArchive struct {
+	id string
+	on time.Time
+}
+
+// archiveGroups archives the groups of an import, each since its day where it has one, else since now.
+func archiveGroups(ctx context.Context, tx pgx.Tx, archive []groupArchive) error {
 	for _, a := range archive {
 		on := &a.on
 		if a.on.IsZero() {
@@ -437,6 +496,9 @@ type ImportSet struct {
 	Locked []string
 	// Have tells whether the content store holds a blob, for the files of the tops (Top.Files).
 	Have func(sha string) bool
+	// Owners gives each object to the account its Node.OwnerLogin names, where that is here (T-75: UnderDoc's own
+	// backup); without it everything belongs to the owner of its top.
+	Owners bool
 }
 
 // ImportedGroup is a local group an import makes: its parent a group made before it in the same import or a local group
@@ -447,6 +509,15 @@ type ImportedGroup struct {
 	Admins, Members           []string
 	Archived                  bool
 	ArchivedOn                time.Time
+	// Parents are more groups it lies in, by name: local groups made before it in the same import or there. Unlike
+	// Parent they hold for an archived group too, which keeps the groups it lay in (T-75: UnderDoc's own backup).
+	Parents []string
+	// Exact takes Admins and Members as they are: an admin is no member unless Members names them (T-75), so a restore
+	// lets nobody read what they could not read before (review M9).
+	Exact bool
+	// Synced marks a group taken over from the sign-in: none is made, it only goes into its Parents where a group of
+	// the sign-in of that name is here, and the import names it where not (T-75).
+	Synced bool
 }
 
 // accountOf is the account with a login, the one seen first where two share it.
@@ -485,7 +556,8 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 	}
 	result := Imported{Renamed: map[string]string{}}
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
-		if err := importGroups(ctx, tx, set.Groups, &result); err != nil {
+		archive, err := importGroups(ctx, tx, set.Groups, &result)
+		if err != nil {
 			return err
 		}
 		if len(set.Locked) > 0 {
@@ -527,9 +599,24 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 		}
 		var all []made
 		ids := map[string]string{}
+		var byLogin map[string]string
+		if set.Owners {
+			if byLogin, err = accountsByLogin(ctx, tx); err != nil {
+				return err
+			}
+		}
 		var write func(n *Node, parent string, position int) (Object, error)
 		write = func(n *Node, parent string, position int) (Object, error) {
 			o := n.Object
+			// An owner of its own, in a backup (T-75); what it holds belongs to it in turn.
+			if login := strings.TrimSpace(n.OwnerLogin); set.Owners && login != "" {
+				if id, ok := byLogin[login]; ok {
+					defer func(before string) { owner = before }(owner)
+					owner = id
+				} else {
+					result.Skipped = append(result.Skipped, fmt.Sprintf("%s: its owner %s has no account here, it belongs to the owner of what holds it", n.Title, login))
+				}
+			}
 			o.Owner, o.Parent, o.Position = owner, parent, position
 			o.Private = o.Private && parent == ""
 			if IsDivider(o.Kind) {
@@ -645,6 +732,9 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 				}
 			}
 		}
+		if err := archiveGroups(ctx, tx, archive); err != nil {
+			return err
+		}
 		for _, a := range all {
 			next := max(a.n.NextBlock, 1)
 			for i, b := range a.n.Blocks {
@@ -704,8 +794,9 @@ func importEntry(ctx context.Context, tx pgx.Tx, objectID, by string, e RightsEn
 	case ToGroup:
 		// As everywhere a group is named (groupNamed): the local one, else the one taken over from the sign-in; none is
 		// made, and an archived one gets no new entries.
-		err := tx.QueryRow(ctx, `SELECT id FROM groups WHERE name = $1 AND archived IS NULL
-			ORDER BY source = 'local' DESC LIMIT 1`, e.Name).Scan(&who)
+		// An entry of a group of the sign-in finds only such a group (T-75).
+		err := tx.QueryRow(ctx, `SELECT id FROM groups WHERE name = $1 AND archived IS NULL AND (NOT $2 OR source = 'synced')
+			ORDER BY source = 'local' DESC LIMIT 1`, e.Name, e.Synced).Scan(&who)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "there is no such group here"
 		} else if err != nil {
