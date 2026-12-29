@@ -362,11 +362,26 @@ type TitleHit struct {
 	Top    Object
 }
 
+// TitleFilter narrows SearchTitles before its limit, so that what it leaves out takes no place in it.
+type TitleFilter struct {
+	// NotKinds leaves out these kinds, those of a module that is off (ADR-38).
+	NotKinds []string
+	// NotTops leaves out what lies in one of these trees, named by their tops: the archived spaces, the files of a module
+	// that is off. The top is the real one, also where the viewer may not see it.
+	NotTops []string
+	// Only limits the search to these objects; nil does not limit, an empty list finds nothing.
+	Only []string
+}
+
 // SearchTitles finds the collections, folders, pages, files and objects of the kinds of modules the viewer may see whose
 // title contains the text and that carry every one of the tags, the closest first: the whole title, then a title that
-// starts with it, then the rest, the newer before the older. Without text, it lists what carries the tags. Kinds in except
-// are left out before the limit, so those of a module that is off take no place (ADR-38).
-func (db *DB) SearchTitles(ctx context.Context, text, viewer string, tags []string, limit int, except ...string) ([]TitleHit, error) {
+// starts with it, then the rest, the newer before the older. Without text, it lists what carries the tags. A filter
+// applies before the limit.
+func (db *DB) SearchTitles(ctx context.Context, text, viewer string, tags []string, limit int, filter ...TitleFilter) ([]TitleHit, error) {
+	var leave TitleFilter
+	if len(filter) > 0 {
+		leave = filter[0]
+	}
 	text = strings.TrimSpace(text)
 	if text == "" && len(tags) == 0 {
 		return nil, nil
@@ -375,9 +390,14 @@ func (db *DB) SearchTitles(ctx context.Context, text, viewer string, tags []stri
 	found, err := db.list(ctx, `SELECT `+columns+` FROM objects o
 		WHERE (o.title ILIKE $2 OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(o.fields -> 'search_terms') t WHERE t ILIKE $2)) AND o.tags @> $6
 			AND (o.area = 'docs' AND o.kind NOT IN ('line', 'space', 'file') OR o.area = 'files' AND o.kind = 'file')
-			AND o.kind <> ALL($7) AND `+alive+` AND `+visible+`
+			AND o.kind <> ALL($7) AND ($9::text[] IS NULL OR o.id = ANY($9))
+			AND (cardinality($8::text[]) = 0 OR NOT EXISTS (WITH RECURSIVE up(id, parent) AS (
+					SELECT o.id, o.parent
+					UNION ALL SELECT p.id, p.parent FROM objects p JOIN up ON p.id = up.parent)
+				SELECT 1 FROM up WHERE parent IS NULL AND id = ANY($8)))
+			AND `+alive+` AND `+visible+`
 		ORDER BY lower(o.title) = lower($3) DESC, o.title ILIKE $4 DESC, o.changed DESC, o.id LIMIT $5`,
-		viewer, "%"+escaped+"%", text, escaped+"%", limit, nonNil(tags), nonNil(except))
+		viewer, "%"+escaped+"%", text, escaped+"%", limit, nonNil(tags), nonNil(leave.NotKinds), nonNil(leave.NotTops), leave.Only)
 	if err != nil {
 		return nil, err
 	}

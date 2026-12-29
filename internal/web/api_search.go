@@ -321,8 +321,11 @@ type titleFallback struct {
 	store *library.Store
 }
 
-func (f titleFallback) Titles(ctx context.Context, text, viewer string, tags, notTypes []string, limit int) ([]search.Hit, error) {
-	found, err := f.db.SearchTitles(ctx, text, viewer, tags, limit, notTypes...)
+// Titles applies what it can of the filters (tags, kinds, trees and objects) before its limit.
+func (f titleFallback) Titles(ctx context.Context, text, viewer string, filters search.Filters, limit int) ([]search.Hit, error) {
+	tags := filters.Tags
+	found, err := f.db.SearchTitles(ctx, text, viewer, tags, limit,
+		db.TitleFilter{NotKinds: filters.NotTypes, NotTops: filters.NotCollections, Only: filters.Objects})
 	if err != nil {
 		return nil, err
 	}
@@ -337,13 +340,15 @@ func (f titleFallback) Titles(ctx context.Context, text, viewer string, tags, no
 		return hits, nil
 	}
 	lib := f.store.Library()
-	if id, _ := tenant.From(ctx); lib == nil || id != tenant.Main {
+	if id, _ := tenant.From(ctx); lib == nil || id != tenant.Main ||
+		slices.Contains(filters.NotTypes, search.TypePage) || slices.Contains(filters.NotCollections, library.FolderCollection) {
 		return hits, nil
 	}
 	folded := strings.ToLower(text)
 	var docs []*document.Document
 	for _, doc := range lib.Documents() {
-		if strings.Contains(strings.ToLower(doc.Title), folded) && !slices.ContainsFunc(tags, func(t string) bool { return !slices.Contains(doc.Tags, t) }) {
+		if (filters.Objects == nil || slices.Contains(filters.Objects, string(doc.ID))) &&
+			strings.Contains(strings.ToLower(doc.Title), folded) && !slices.ContainsFunc(tags, func(t string) bool { return !slices.Contains(doc.Tags, t) }) {
 			docs = append(docs, doc)
 		}
 	}

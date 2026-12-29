@@ -279,6 +279,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- **The title search without a search service limits after its filters (T-137, [docs/search.md](docs/search.md#what-is-found)).** It cut to its limit first and then left out the archived spaces, the files of a module that is off and what a filter of the database did not name, so a search could show too few hits or none while matches existed. The database now applies these before the limit, against the real top of a tree, also where the reader may not see it.
 - `scripts/check-samba.sh` no longer goes red at random (main red 2026-12-02: "the second companion joined again", although `joined=before` stood in the log of the healthy companion). The cause was `docker logs … | grep -q` under `pipefail`: grep ends at the first hit, `docker logs` is still writing, gets SIGPIPE, and the pipeline reports 141 although the line is there (about 2 of 100 reads on a quiet host, 4 of 200 under CPU load). The same toss made the check "the password stands in no log / no process" blind on a hit. The script now reads the output first and searches a copy (`has`), and a failing command is loud. `tests/test_scripts.py` forbids `| grep -q` behind a pipe in every script that sets `pipefail`; 5 mutations turn it red (`check.sh` runs it).
 
 - The LibreOffice pin of the T-1 image moves to 4:26.8.3.1-3~bpo13+1: Debian backports had dropped 4:26.8.2.2, so the image no longer built (found by the new acceptance on its first run).

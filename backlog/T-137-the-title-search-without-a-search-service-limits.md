@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The title search without a search service limits after the filters
-status: offen
+status: erledigt
 id: T-137
 milestone: M-14
 points: 2

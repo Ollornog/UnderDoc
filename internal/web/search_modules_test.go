@@ -268,3 +268,36 @@ func TestTheTitleSearchFindsObjectsOfModulesWhileTheyAreOn(t *testing.T) {
 	}
 	check("documents hidden", "Quitten", []string{card})
 }
+
+// TestTheTitleSearchKeepsItsLimitForWhatItShows (T-137): without a search service, what an archived space or a module
+// that is off holds takes no place of the limit, though it is newer and would come first.
+func TestTheTitleSearchKeepsItsLimitForWhatItShows(t *testing.T) {
+	s := withFiles(t)
+	s.send(http.MethodGet, "/api/state", "", plain)
+	create := func(parent string) string {
+		t.Helper()
+		return decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Pumpe","parent":"`+parent+`"}`, sameSite)).ID
+	}
+	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
+	old := s.sharedCollection(`{"title":"Old"}`, sameSite)
+	page := create(team.ID)
+	for range 3 {
+		create(old.ID)
+	}
+	if got := archive(s.site, old.ID, true, sameSite); got != http.StatusNoContent {
+		t.Fatalf("archive = %d", got)
+	}
+	if got := foundIDs(t, s.site, "Pumpe&limit=1", sameSite); !slices.Equal(got, []string{page}) {
+		t.Errorf("the archived pages fill the limit: %q, want %q", got, page)
+	}
+	offers := decode[struct{ ID string }](t, s.send(http.MethodPost, "/api/files/collections", `{"title":"Angebote"}`, sameSite)).ID
+	for i, name := range []string{"Pumpe 1.txt", "Pumpe 2.txt", "Pumpe 3.txt"} {
+		s.put(nil, `"parent":"`+offers+`"`, name, []byte{'a' + byte(i)}, 1<<16)
+	}
+	if err := s.db.SetTenantModules(inMain(), []string{module.Documents}); err != nil {
+		t.Fatal(err)
+	}
+	if got := foundIDs(t, s.site, "Pumpe&limit=1", sameSite); !slices.Equal(got, []string{page}) {
+		t.Errorf("the files of the module that is off fill the limit: %q, want %q", got, page)
+	}
+}
