@@ -26,6 +26,10 @@ var ErrStale = errors.New("this is not the open change of the block: open it aga
 // ErrMovedAway is the taking back of a block an agent moved to another page: it is moved back from there.
 var ErrMovedAway = errors.New("an agent moved this block to another page: move it back from there")
 
+// ErrMovedHere is the taking back of a block that came into its page by a move within the open change (T-149): taking it
+// back would delete the only text of it or bring back an embedding that leads to itself. It is checked, or moved back.
+var ErrMovedHere = errors.New("this block was moved here: mark it checked, or move it back to where it came from")
+
 // noteChange keeps the hint of a change of a block that was just written, with its version: a change by an agent of
 // human documentation opens or extends the hint, a person's change ends it. near are the blocks before and after one that
 // was deleted.
@@ -51,6 +55,25 @@ func noteChange(ctx context.Context, tx pgx.Tx, pageID, blockID string, near [2]
 	// A block an agent made and took out again before anyone checked it changed nothing people wrote.
 	_, err = tx.Exec(ctx, `DELETE FROM ai_changes c WHERE c.page = $1 AND c.block = $2 AND c.base IS NULL
 		AND EXISTS (SELECT 1 FROM block_versions v WHERE v.version = c.head AND v.body IS NULL)`, pageID, blockID)
+	return err
+}
+
+// carryHints gives a block that just took over content of other blocks the open hints of changes by agents those had:
+// a copy into a use (T-150), a move into another page and a new master (T-149). Copying and moving are no check (T-110,
+// T-127). The hint keeps for whom the agent worked, when, and the mark of narrower reading; its text before is what the
+// block held before it took the content over, nothing where the block is new. A hint the block had itself keeps its
+// text before. As noteChange, it shows on human documentation, elsewhere only with the mark.
+func carryHints(ctx context.Context, tx pgx.Tx, fromPage string, fromBlocks []string, toPage, toBlock string) error {
+	_, err := tx.Exec(ctx, `
+		INSERT INTO ai_changes (page, block, base, head, wider, at, author)
+		SELECT $3, $4, (SELECT max(version) FROM block_versions WHERE page = $3 AND block = $4 AND version < h.v), h.v, s.wider, s.at, s.author
+		FROM (SELECT max(version) AS v FROM block_versions WHERE page = $3 AND block = $4) h,
+			(SELECT bool_or(c.wider) AS wider, max(c.at) AS at, (array_agg(coalesce(nullif(c.author, ''), v.author) ORDER BY c.at DESC))[1] AS author
+			FROM ai_changes c JOIN block_versions v ON v.version = c.head WHERE c.page = $1 AND c.block = ANY($2)) s
+		WHERE h.v IS NOT NULL AND s.at IS NOT NULL
+			AND (s.wider OR EXISTS (SELECT 1 FROM objects WHERE id = $3 AND kind = 'page' AND page_kind = ANY($5)))
+		ON CONFLICT (tenant, page, block) DO UPDATE SET head = EXCLUDED.head, wider = ai_changes.wider OR EXCLUDED.wider`,
+		fromPage, fromBlocks, toPage, toBlock, pagekind.PeopleKinds)
 	return err
 }
 
@@ -263,9 +286,17 @@ func (db *DB) TakeBack(ctx context.Context, pageID, blockID, viewer string, head
 			}
 			return err
 		}
+		// A block that came here by a move within the open change has nothing to go back to here (T-149).
+		var movedIn bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM block_versions WHERE page = $1 AND block = $2
+			AND version > $3 AND version <= $4 AND origin LIKE 'moved from %')`, pageID, blockID, c.Base, c.Head).Scan(&movedIn); err != nil {
+			return err
+		}
 		switch {
 		case c.Moved != "":
 			return ErrMovedAway
+		case movedIn:
+			return ErrMovedHere
 		case c.Deleted && base != nil:
 			return restoreBlock(ctx, tx, pageID, blockID, c.Near, *base, viewer)
 		case base == nil:

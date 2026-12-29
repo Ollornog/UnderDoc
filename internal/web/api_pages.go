@@ -160,7 +160,7 @@ func (h *handler) failed(w http.ResponseWriter, err error, what string) bool {
 	case errors.Is(err, db.ErrMovedElsewhere):
 		// The browser tells this one apart by its code, not by the words (review of B-15 by the team server).
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": codeMovedElsewhere})
-	case errors.Is(err, db.ErrStale), errors.Is(err, db.ErrMovedAway), errors.Is(err, db.ErrTryAgain), errors.Is(err, db.ErrAliveInTrash):
+	case errors.Is(err, db.ErrStale), errors.Is(err, db.ErrMovedAway), errors.Is(err, db.ErrMovedHere), errors.Is(err, db.ErrTryAgain), errors.Is(err, db.ErrAliveInTrash):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 	case errors.Is(err, db.ErrHasReplies):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})

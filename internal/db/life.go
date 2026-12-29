@@ -322,17 +322,42 @@ func rewriteBlock(ctx context.Context, tx pgx.Tx, page, block, viewer, origin st
 // copyInto writes a copy of what is in use into a block in place of its embeddings, as a version that says "copy of
 // <address>". Copying is no check, and a copy an agent writes is a write of an agent (T-128): it carries the hint of a
 // change by an agent and the mark of reading narrower content as any other, where the block really changed. A person's
-// copy leaves the hints of the block as they are.
-func copyInto(ctx context.Context, tx pgx.Tx, page, block, viewer, ref string, change func(string) string) error {
+// copy leaves the hints of the block as they are. Whoever copies, an open hint of the blocks copied from (from, of the
+// page fromPage) goes along into the block (T-150), where the block really changed.
+func copyInto(ctx context.Context, tx pgx.Tx, page, block, viewer, ref, fromPage string, from []string, change func(string) string) error {
 	changed := false
 	if err := rewriteBlock(ctx, tx, page, block, viewer, "copy of "+ref, func(body string) string {
 		next := change(body)
 		changed = next != body
 		return next
-	}); err != nil || !changed || !requestAgent(ctx) {
+	}); err != nil || !changed {
 		return err
 	}
-	return noteChange(ctx, tx, page, block, [2]string{})
+	return tookOver(ctx, tx, fromPage, from, page, block)
+}
+
+// blockIDs are the IDs of blocks.
+func blockIDs(blocks []Block) []string {
+	ids := make([]string, len(blocks))
+	for i, b := range blocks {
+		ids[i] = b.ID
+	}
+	return ids
+}
+
+// tookOver keeps the hints of a block that just took over content of other blocks (from, of the page fromPage, none for
+// what has no blocks any more): a copy into a use (T-150), a move or a new master (T-149). A write of an agent opens or
+// extends its hint as any other, and an open hint of the blocks it came from goes along, whoever wrote it.
+func tookOver(ctx context.Context, tx pgx.Tx, fromPage string, from []string, page, block string) error {
+	if requestAgent(ctx) {
+		if err := noteChange(ctx, tx, page, block, [2]string{}); err != nil {
+			return err
+		}
+	}
+	if len(from) == 0 {
+		return nil
+	}
+	return carryHints(ctx, tx, fromPage, from, page, block)
 }
 
 // copyEverywhere turns every embedding the viewer may change into a copy; every other one keeps a placeholder, and the
@@ -358,7 +383,7 @@ func (db *DB) copyEverywhere(ctx context.Context, tx pgx.Tx, page, viewer string
 			}
 			continue
 		}
-		if err := copyInto(ctx, tx, u.page, u.block, viewer, ref, func(body string) string {
+		if err := copyInto(ctx, tx, u.page, u.block, viewer, ref, page, blockIDs(l.blocks), func(body string) string {
 			body = line.ReplaceAllLiteralString(body, text)
 			return inline.ReplaceAllString(body, "${1}"+strings.ReplaceAll(strings.ReplaceAll(text, "$", "$$"), "\n", " "))
 		}); err != nil {
@@ -435,6 +460,10 @@ func (db *DB) newMaster(ctx context.Context, tx pgx.Tx, page, viewer string, l l
 		if !placed {
 			return nil, ErrWay
 		}
+		// The new master is a write there, and moving is no check (T-149).
+		if err := tookOver(ctx, tx, page, []string{l.blocks[0].ID}, at.Object, at.Block); err != nil {
+			return nil, err
+		}
 	} else {
 		var body string
 		if err := tx.QueryRow(ctx, "SELECT body FROM blocks WHERE page = $1 AND id = $2", at.Object, at.Block).Scan(&body); err != nil {
@@ -452,12 +481,21 @@ func (db *DB) newMaster(ctx context.Context, tx pgx.Tx, page, viewer string, l l
 			if err := rewriteBlock(ctx, tx, at.Object, at.Block, viewer, origin, func(string) string { return blocks[0].Body }); err != nil {
 				return nil, err
 			}
+			// Each block of the new master is a write there, and moving is no check (T-149).
+			if err := tookOver(ctx, tx, page, []string{blocks[0].ID}, at.Object, at.Block); err != nil {
+				return nil, err
+			}
 			ids = append(ids, at.Block)
 			blocks = blocks[1:]
-		} else if err := rewriteBlock(ctx, tx, at.Object, at.Block, viewer, origin, func(body string) string {
-			return strings.TrimSpace(body[:loc[0]]) + "\n\n" + strings.TrimSpace(body[loc[1]:])
-		}); err != nil {
-			return nil, err
+		} else {
+			if err := rewriteBlock(ctx, tx, at.Object, at.Block, viewer, origin, func(body string) string {
+				return strings.TrimSpace(body[:loc[0]]) + "\n\n" + strings.TrimSpace(body[loc[1]:])
+			}); err != nil {
+				return nil, err
+			}
+			if err := tookOver(ctx, tx, page, nil, at.Object, at.Block); err != nil {
+				return nil, err
+			}
 		}
 		for _, b := range blocks {
 			if len(ids) > 0 {
@@ -465,6 +503,9 @@ func (db *DB) newMaster(ctx context.Context, tx pgx.Tx, page, viewer string, l l
 			}
 			id, err := insertBlock(ctx, tx, at.Object, after, b.Body, viewer, origin)
 			if err != nil {
+				return nil, err
+			}
+			if err := tookOver(ctx, tx, page, []string{b.ID}, at.Object, id); err != nil {
 				return nil, err
 			}
 			ids = append(ids, id)
@@ -478,10 +519,18 @@ func (db *DB) newMaster(ctx context.Context, tx pgx.Tx, page, viewer string, l l
 		}
 		// The rest of a section goes from its old page with it.
 		for _, b := range l.blocks[1:] {
+			near, err := neighbours(ctx, tx, page, b.ID)
+			if err != nil {
+				return nil, err
+			}
 			if _, err := tx.Exec(ctx, "DELETE FROM blocks WHERE page = $1 AND id = $2", page, b.ID); err != nil {
 				return nil, err
 			}
 			if _, err := tx.Exec(ctx, "INSERT INTO block_versions (page, block, body, author, origin) VALUES ($1, $2, NULL, $3, $4)", page, b.ID, viewer, "moved to "+moved[b.ID].String()); err != nil {
+				return nil, err
+			}
+			// What an agent takes out of human documentation stays visible there (ADR-33), as for the first block.
+			if err := noteChange(ctx, tx, page, b.ID, near); err != nil {
 				return nil, err
 			}
 		}
@@ -732,7 +781,8 @@ func (db *DB) KeepCopy(ctx context.Context, id int64, page, viewer string) error
 			return err
 		}
 		for _, b := range blocks {
-			if err := copyInto(ctx, tx, page, b, viewer, ref, copied); err != nil {
+			// What was removed has no hints any more: they ended with its blocks.
+			if err := copyInto(ctx, tx, page, b, viewer, ref, "", nil, copied); err != nil {
 				return err
 			}
 		}
@@ -1033,6 +1083,11 @@ func moveBlockTx(ctx context.Context, tx pgx.Tx, pageID, blockID, viewer, toPage
 		if _, err := tx.Exec(ctx, "UPDATE blocks SET align = $3 WHERE page = $1 AND id = $2", toPage, id, b.Align); err != nil {
 			return "", err
 		}
+	}
+	// What an agent moves into a page is a write of an agent there (T-149), and moving is no check: an open hint of the
+	// block goes along, before the source ends it.
+	if err := tookOver(ctx, tx, pageID, []string{blockID}, toPage, id); err != nil {
+		return "", err
 	}
 	moved := map[string]Address{
 		blockID:                 {Object: toPage, Block: id},

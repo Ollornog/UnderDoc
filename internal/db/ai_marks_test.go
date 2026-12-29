@@ -4,6 +4,8 @@ package db
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -193,5 +195,169 @@ func TestACopyInEveryUseByAnAgentCarriesTheHint(t *testing.T) {
 	}
 	if changes, _ := db.AIChanges(ctx, keep(asPerson(anna), "Person").ID, anna.ID); len(changes) != 0 {
 		t.Errorf("a copy a person kept: %+v", changes)
+	}
+}
+
+// TestAMoveCarriesTheHint: a block an agent moves into another page is a write of an agent there (T-149), and moving is
+// no check: a person's move takes the open hint of the block along, for whom and when it was, and a plain block stays
+// plain. Taking back a block that was moved in is refused, since it would delete its only text; checking it works.
+func TestAMoveCarriesTheHint(t *testing.T) {
+	db := open(t)
+	ctx := inMain()
+	team, _ := db.createShared(ctx, anna, "Team")
+	from, _ := db.CreatePage(ctx, anna, "From", team.ID)
+	to, _ := db.CreatePage(ctx, anna, "To", team.ID)
+	if _, err := db.AddBlock(ctx, to.ID, anna.ID, "", "Kept here."); err != nil {
+		t.Fatal(err)
+	}
+	add := func(body string) Block {
+		t.Helper()
+		b, err := db.AddBlock(ctx, from.ID, anna.ID, "", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+
+	// An agent moves a person's block: the hint opens at the target, as a block the agent put there.
+	moved, err := db.MoveBlockTo(asAgent(bob), from.ID, add("Step one.").ID, bob.ID, to.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	changes, _ := db.AIChanges(ctx, to.ID, anna.ID)
+	c := changeOf(t, changes, moved)
+	if len(changes) != 1 || c == nil || c.Base != 0 || c.By != "Bob" {
+		t.Fatalf("the block an agent moved in: %+v", changes)
+	}
+	if err := db.TakeBack(asPerson(anna), to.ID, moved, anna.ID, c.Head, nil); !errors.Is(err, ErrMovedHere) {
+		t.Errorf("taking back a block moved in: %v", err)
+	}
+	if blocks, _ := db.Blocks(ctx, to.ID, anna.ID); len(blocks) != 2 {
+		t.Errorf("the target after the refused taking back: %+v", blocks)
+	}
+	if err := db.CheckChange(asPerson(anna), to.ID, moved, anna.ID, c.Head); err != nil {
+		t.Errorf("checking a block moved in: %v", err)
+	}
+
+	// A person moves a block an agent changed: the hint goes along with whom and when.
+	edited := add("Step two.")
+	if _, err := db.EditBlock(WithWider(asAgent(anna)), from.ID, edited.ID, anna.ID, "Step two, done."); err != nil {
+		t.Fatal(err)
+	}
+	then := time.Date(2025, 3, 4, 5, 6, 7, 0, time.UTC)
+	if _, err := db.pool.Exec(ctx, "UPDATE ai_changes SET at = $2 WHERE page = $1", from.ID, then); err != nil {
+		t.Fatal(err)
+	}
+	carried, err := db.MoveBlockTo(asPerson(bob), from.ID, edited.ID, bob.ID, to.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	changes, _ = db.AIChanges(ctx, to.ID, anna.ID)
+	if c := changeOf(t, changes, carried); len(changes) != 1 || c == nil || c.By != "Anna Berg" || !c.At.Equal(then) || !c.Wider || c.Base != 0 {
+		t.Errorf("the hint a person's move took along: %+v", changes)
+	}
+	if left, _ := db.AIChanges(ctx, from.ID, anna.ID); changeOf(t, left, edited.ID) != nil {
+		t.Errorf("the source after a person's move: %+v", left)
+	}
+
+	// A plain block a person moves stays plain.
+	plain, err := db.MoveBlockTo(asPerson(bob), from.ID, add("Step three.").ID, bob.ID, to.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changes, _ := db.AIChanges(ctx, to.ID, anna.ID); changeOf(t, changes, plain) != nil {
+		t.Errorf("a person's move of a plain block: %+v", changes)
+	}
+}
+
+// TestANewMasterCarriesTheHint: deleting a section in use with a new master moves its blocks into the page of a use
+// (ADR-22). By an agent that is a write of an agent there (T-149), and the blocks of the section an agent takes out of
+// the old page stay visible there; a person's new master takes the open hints along.
+func TestANewMasterCarriesTheHint(t *testing.T) {
+	db := open(t)
+	ctx := inMain()
+	team, _ := db.createShared(ctx, anna, "Team")
+	section := func(title string) (src, user Object) {
+		t.Helper()
+		src, _ = db.CreatePage(ctx, anna, title+" source", team.ID)
+		user, _ = db.CreatePage(ctx, anna, title+" use", team.ID)
+		head, _ := db.AddBlock(ctx, src.ID, anna.ID, "", "## Restore")
+		if _, err := db.AddBlock(ctx, src.ID, anna.ID, head.ID, "Open the backup."); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.AddBlock(ctx, user.ID, anna.ID, "", `::embed{ref="`+src.ID+`#b1.section"}`); err != nil {
+			t.Fatal(err)
+		}
+		return src, user
+	}
+	master := func(by context.Context, src, user Object) {
+		t.Helper()
+		if err := db.DeleteBlockWays(by, src.ID, "b1", anna.ID, map[string]Way{"*": {Way: WayMaster, Master: user.ID + "#b1"}}); err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := db.Blocks(ctx, user.ID, anna.ID); len(b) != 2 || !strings.HasPrefix(b[1].Body, "Open the ") {
+			t.Fatalf("the new master: %+v", b)
+		}
+	}
+
+	src, user := section("Agent")
+	master(asAgent(bob), src, user)
+	if changes, _ := db.AIChanges(ctx, user.ID, anna.ID); len(changes) != 2 {
+		t.Errorf("the new master an agent made: %+v", changes)
+	}
+	left, _ := db.AIChanges(ctx, src.ID, anna.ID)
+	if c := changeOf(t, left, "b2"); c == nil || c.Moved == "" {
+		t.Errorf("the rest of the section an agent moved, in the old page: %+v", left)
+	}
+
+	src, user = section("Person")
+	if _, err := db.EditBlock(asAgent(anna), src.ID, "b2", anna.ID, "Open the newest backup."); err != nil {
+		t.Fatal(err)
+	}
+	master(asPerson(bob), src, user)
+	changes, _ := db.AIChanges(ctx, user.ID, anna.ID)
+	if len(changes) != 1 || changes[0].Block == "b1" || changes[0].By != "Anna Berg" {
+		t.Errorf("the new master a person made of a block with a hint: %+v", changes)
+	}
+}
+
+// TestACopyInEveryUseCarriesTheOpenHint: the copy in every use a person makes carries the open hint of the block it
+// copies (T-150): what an agent wrote stays unchecked in the use, for whom and when, with the embedding as the text
+// before. A block without a hint gives none.
+func TestACopyInEveryUseCarriesTheOpenHint(t *testing.T) {
+	db := open(t)
+	ctx := inMain()
+	team, _ := db.createShared(ctx, anna, "Team")
+	copied := func(title string, agent bool) Object {
+		t.Helper()
+		src, _ := db.CreatePage(ctx, anna, title+" source", team.ID)
+		user, _ := db.CreatePage(ctx, anna, title+" use", team.ID)
+		if _, err := db.AddBlock(ctx, src.ID, anna.ID, "", "Shared step."); err != nil {
+			t.Fatal(err)
+		}
+		if agent {
+			if _, err := db.EditBlock(WithWider(asAgent(anna)), src.ID, "b1", anna.ID, "Shared step, by AI."); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := db.AddBlock(ctx, user.ID, anna.ID, "", `::embed{ref="`+src.ID+`#b1"}`); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.DeleteBlockWays(asPerson(bob), src.ID, "b1", bob.ID, map[string]Way{"*": {Way: WayCopies}}); err != nil {
+			t.Fatal(err)
+		}
+		return user
+	}
+	user := copied("Agent", true)
+	changes, _ := db.AIChanges(ctx, user.ID, anna.ID)
+	if len(changes) != 1 || changes[0].Block != "b1" || changes[0].Base == 0 || changes[0].By != "Anna Berg" || !changes[0].Wider {
+		t.Fatalf("the copy of a block with an open hint: %+v", changes)
+	}
+	diff, err := db.ChangeOf(ctx, user.ID, "b1", anna.ID)
+	if err != nil || !strings.Contains(diff.Before, "::embed") || diff.Now != "Shared step, by AI." {
+		t.Errorf("the text before and now of the copy: %+v %v", diff, err)
+	}
+	if changes, _ := db.AIChanges(ctx, copied("Person", false).ID, anna.ID); len(changes) != 0 {
+		t.Errorf("the copy of a block without a hint: %+v", changes)
 	}
 }

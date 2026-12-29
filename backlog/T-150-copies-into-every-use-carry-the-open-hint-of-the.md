@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Copies into every use carry the open hint of the source block
-status: offen
+status: erledigt
 id: T-150
 milestone: M-6
 points: 2

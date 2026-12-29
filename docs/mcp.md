@@ -115,6 +115,12 @@ the chat (T-38). So the agent learns who reads before it writes, and what it doe
   block of a copied page of human documentation is a block the agent made (**Take back** removes it from the copy), and
   the block of a use shows the embedding as the text before. A hint the original had keeps for whom and when. A
   person's copy adds no hint and ends none.
+- **Moves carry the hint** (T-149, T-150): a block an agent moves into another page, and a new master an agent makes
+  (ADR-22), carry the hint of changes by agents there as any block the agent writes; what an agent takes out of the old
+  page stays visible there, the rest of a section too. Moving is no check: when a person moves a block, makes a new
+  master or a copy in every use, an open hint of what goes along goes into the blocks it lands in, for whom and when, with
+  the mark. A block that came in by a move is not taken back (it would delete its only text): a person marks it
+  **Checked** or moves it back.
 - **A file read and uploaded again** (T-40): an upload through a one-time link the agent asked for (`upload_link`) that
   holds the content the agent read within its window (the version of a file current when it read it, `read_file_page`,
   or an attachment of a page it read), to where more may read it, marks the version or attachment it makes; nothing is

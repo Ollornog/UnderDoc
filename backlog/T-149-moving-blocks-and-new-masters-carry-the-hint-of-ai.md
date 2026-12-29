@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Moving blocks and new masters carry the hint of AI
-status: offen
+status: erledigt
 id: T-149
 milestone: M-6
 points: 2

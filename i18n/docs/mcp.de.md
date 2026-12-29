@@ -126,6 +126,13 @@ sichtbar:
   ist ein Block, den der Agent anlegte (**Take back** entfernt ihn aus der Kopie), und der Block einer Verwendung zeigt die
   Einbettung als Text davor. Ein Hinweis, den das Original hatte, behält, für wen und wann. Die Kopie einer Person fügt
   keinen Hinweis hinzu und beendet keinen.
+- **Verschieben trägt den Hinweis** (T-149, T-150): Ein Block, den ein Agent in eine andere Seite verschiebt, und ein neuer
+  Master, den ein Agent anlegt (ADR-22), tragen dort den Hinweis auf Änderungen durch Agenten wie jeder Block, den der
+  Agent schreibt; was ein Agent aus der alten Seite nimmt, bleibt dort sichtbar, auch der Rest eines Abschnitts.
+  Verschieben ist kein Prüfen: Verschiebt eine Person einen Block, legt sie einen neuen Master oder eine Kopie in jeder
+  Verwendung an, geht ein offener Hinweis dessen, was mitgeht, in die Blöcke, in denen es landet, mit für wen und wann und
+  der Markierung. Ein hereinverschobener Block wird nicht zurückgenommen (das löschte seinen einzigen Text): Eine Person
+  markiert ihn **Checked** oder verschiebt ihn zurück.
 - **Nur MCP:** Lesevorgänge, Leserzeile und Markierung gelten für Agenten über MCP. Ein Agent mit Schlüssel über die
   REST-API, WebDAV oder Samba wird nicht verfolgt (B-7); seine Änderungen tragen weiterhin den Hinweis auf Änderungen
   durch Agenten, wo sie von Agenten stammen. Die Markierung ist ein Hinweis, keine Schranke: Kann UnderDoc Leser oder
