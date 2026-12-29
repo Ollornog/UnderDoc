@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -117,18 +118,29 @@ func logPath(p string) string {
 	return p
 }
 
-// Health answers 200 while ready returns true, and 503 otherwise.
-func Health(ready func() bool) http.Handler {
+// Build is what runs, as the health endpoint names it, so an old binary or a database not migrated shows from outside
+// (T-93). Neither is a secret or a path.
+type Build struct {
+	Revision string // of the source the binary was built from
+	Schema   int    // the last migration of the database, 0 without one
+}
+
+// Health answers 200 while ready returns true, and 503 otherwise, and names the build below.
+func Health(ready func() bool, build Build) http.Handler {
+	lines := "revision " + build.Revision + "\n"
+	if build.Schema > 0 {
+		lines += "schema " + strconv.Itoa(build.Schema) + "\n"
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+healthPath, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		if !ready() {
 			w.WriteHeader(http.StatusServiceUnavailable)
-			_, _ = w.Write([]byte("not ready\n"))
+			_, _ = w.Write([]byte("not ready\n" + lines))
 			return
 		}
-		_, _ = w.Write([]byte("ok\n"))
+		_, _ = w.Write([]byte("ok\n" + lines))
 	})
 	return mux
 }

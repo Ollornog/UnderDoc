@@ -179,6 +179,14 @@ func (db *DB) Healthy(ctx context.Context) bool {
 	return db.pool.Ping(ctx) == nil
 }
 
+// SchemaVersion is the number of the last migration of UnderDoc applied to the database. The versions of the time
+// tracking stand from timeVersions on and are left out: the highest of them would hide an unmigrated database.
+func (db *DB) SchemaVersion(ctx context.Context) (int, error) {
+	var version int
+	err := db.pool.QueryRow(ctx, "SELECT coalesce(max(version), 0) FROM schema_migrations WHERE version < $1", timeVersions).Scan(&version)
+	return version, err
+}
+
 // migrate applies every migration not applied yet, in the order of their numbers, each in its own transaction, up to
 // the number upTo, or all with 0. An advisory lock keeps two starting instances from doing it at once.
 func migrate(ctx context.Context, conn *pgx.Conn, upTo int) error {

@@ -641,24 +641,31 @@ func TestAssetsOfThisReleaseAreKept(t *testing.T) {
 
 func TestHealth(t *testing.T) {
 	ready := false
-	handler := Health(func() bool { return ready })
-	ask := func() int {
+	ask := func(build Build) (int, string) {
 		recorder := httptest.NewRecorder()
-		handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, healthPath, nil))
-		return recorder.Code
+		Health(func() bool { return ready }, build).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, healthPath, nil))
+		return recorder.Code, recorder.Body.String()
 	}
-	if ask() != http.StatusServiceUnavailable {
-		t.Error("not ready should be 503")
-	}
-	ready = true
-	if ask() != http.StatusOK {
-		t.Error("ready should be 200")
+	for name, c := range map[string]struct {
+		ready bool
+		build Build
+		code  int
+		body  string
+	}{
+		"not ready":        {false, Build{Revision: "0123abc", Schema: 67}, http.StatusServiceUnavailable, "not ready\nrevision 0123abc\nschema 67\n"},
+		"ready":            {true, Build{Revision: "0123abc", Schema: 67}, http.StatusOK, "ok\nrevision 0123abc\nschema 67\n"},
+		"without database": {true, Build{Revision: "0123abc"}, http.StatusOK, "ok\nrevision 0123abc\n"},
+	} {
+		ready = c.ready
+		if code, body := ask(c.build); code != c.code || body != c.body {
+			t.Errorf("%s: %d %q, want %d %q", name, code, body, c.code, c.body)
+		}
 	}
 }
 
 func TestProbe(t *testing.T) {
 	ready := true
-	server := httptest.NewServer(Health(func() bool { return ready }))
+	server := httptest.NewServer(Health(func() bool { return ready }, Build{}))
 	defer server.Close()
 	addr := server.Listener.Addr().String()
 	if err := Probe(context.Background(), addr); err != nil {

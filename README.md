@@ -62,7 +62,7 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 |---|---|---|
 | `UNDERDOC_DIR` | The folder, or the argument of `serve` | none |
 | `UNDERDOC_ADDR` | Address of the wiki | `127.0.0.1:8080`, in the container `:8080` |
-| `UNDERDOC_HEALTH_ADDR` | Address of `GET /healthz` | `127.0.0.1:8081` |
+| `UNDERDOC_HEALTH_ADDR` | Address of `GET /healthz`: `ok` or `not ready`, then the revision of the source and the last migration of the database, so an old binary shows from outside | `127.0.0.1:8081` |
 | `UNDERDOC_SCAN_INTERVAL` | How often the folder is checked | `2s` |
 | `UNDERDOC_DEV_UI` | `1` shows all components at `/dev/ui` | off |
 | `UNDERDOC_ADMIN_ROLE` | The role of the app in the gate whose holders administer UnderDoc ([docs/sign-in.md](docs/sign-in.md#the-gate)) | `underdoc-admin` |

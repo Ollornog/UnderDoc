@@ -276,6 +276,7 @@ func serve(ctx context.Context, dir string, stdout io.Writer) error {
 		return err
 	}
 	healthy := lib.Healthy
+	build := web.Build{Revision: version.Rev()}
 	if url := os.Getenv("UNDERDOC_DATABASE_URL"); url != "" {
 		database, err := db.Open(ctx, url)
 		if err != nil {
@@ -283,6 +284,9 @@ func serve(ctx context.Context, dir string, stdout io.Writer) error {
 		}
 		defer database.Close()
 		options.DB = database
+		if build.Schema, err = database.SchemaVersion(ctx); err != nil {
+			return fmt.Errorf("database: %w", err)
+		}
 		healthy = func() bool { return lib.Healthy() && database.Healthy(context.Background()) }
 		// The service accounts an administrator allowed are marked before the first request (B-3), so every decision
 		// about them holds, also one about an account that has not signed in since.
@@ -363,10 +367,10 @@ func serve(ctx context.Context, dir string, stdout io.Writer) error {
 		return err
 	}
 	go lib.Run(ctx, interval)
-	log.Info("start", slog.String("version", version.Version))
+	log.Info("start", slog.String("version", version.Version), slog.String("revision", build.Revision), slog.Int("schema", build.Schema))
 	return web.Serve(ctx, log,
 		web.NewServer(env("UNDERDOC_ADDR", defaultAddr), handler, log),
-		web.NewServer(env("UNDERDOC_HEALTH_ADDR", defaultHealthAddr), web.Health(healthy), log))
+		web.NewServer(env("UNDERDOC_HEALTH_ADDR", defaultHealthAddr), web.Health(healthy, build), log))
 }
 
 func env(name, fallback string) string {

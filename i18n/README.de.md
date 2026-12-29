@@ -54,7 +54,7 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 |---|---|---|
 | `UNDERDOC_DIR` | Der Ordner, oder das Argument von `serve` | keine |
 | `UNDERDOC_ADDR` | Adresse des Wikis | `127.0.0.1:8080`, im Container `:8080` |
-| `UNDERDOC_HEALTH_ADDR` | Adresse von `GET /healthz` | `127.0.0.1:8081` |
+| `UNDERDOC_HEALTH_ADDR` | Adresse von `GET /healthz`: `ok` oder `not ready`, danach die Revision des Quellstands und die letzte Migration der Datenbank, damit ein altes Programm von außen auffällt | `127.0.0.1:8081` |
 | `UNDERDOC_SCAN_INTERVAL` | Wie oft der Ordner geprüft wird | `2s` |
 | `UNDERDOC_DEV_UI` | `1` zeigt alle Bausteine unter `/dev/ui` | aus |
 
