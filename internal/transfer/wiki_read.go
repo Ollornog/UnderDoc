@@ -518,7 +518,7 @@ func (r *wikiReader) history(a *wikiArea, dir string, now time.Time) error {
 			came[strings.ToLower(to)] = append(came[strings.ToLower(to)], from)
 		}
 	}
-	h, err := readGitHistory(context.Background(), dir, paths, func(to string) []string { return came[strings.ToLower(to)] })
+	h, err := readGitHistory(context.Background(), dir, paths, func(to string) []string { return came[strings.ToLower(to)] }, r.rights.sameRules(a.meta.Ref))
 	if err != nil || h == nil {
 		return err
 	}

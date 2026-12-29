@@ -331,16 +331,17 @@ func TestFilesAreFoundThroughTheService(t *testing.T) {
 // search service, a hit names its sheet and opens the range of its rows; hidden sheets, rows and columns are not found,
 // the addresses of cells are no codes, and whoever may not read the file finds nothing of it.
 func TestSpreadsheetsAreFoundByTheirCells(t *testing.T) {
-	engines := map[string]func() search.Engine{
-		"meilisearch": func() search.Engine { return meiliEngine(t) },
-		"opensearch": func() search.Engine {
+	// Each engine is made with the t of its subtest, so a missing engine fails that subtest alone.
+	engines := map[string]func(t *testing.T) search.Engine{
+		"meilisearch": func(t *testing.T) search.Engine { return meiliEngine(t) },
+		"opensearch": func(t *testing.T) search.Engine {
 			return opensearch.New(searchtest.URL(t, searchtest.EnvOpenSearch), "", "", searchtest.Prefix())
 		},
 	}
 	for name, make := range engines {
 		t.Run(name, func(t *testing.T) {
 			f := withFiles(t)
-			engine := make()
+			engine := make(t)
 			log := slog.New(slog.DiscardHandler)
 			options := Options{DB: f.db, Store: f.store}
 			options.Sheets = sheet.NewCache(f.store, log)
@@ -390,16 +391,17 @@ func TestSpreadsheetsAreFoundByTheirCells(t *testing.T) {
 // search service, named by where they stand; whoever may not read the file finds nothing, and what is taken out of them
 // is no longer found.
 func TestFileNotesAreFoundThroughTheService(t *testing.T) {
-	engines := map[string]func() search.Engine{
-		"meilisearch": func() search.Engine { return meiliEngine(t) },
-		"opensearch": func() search.Engine {
+	// Each engine is made with the t of its subtest, so a missing engine fails that subtest alone.
+	engines := map[string]func(t *testing.T) search.Engine{
+		"meilisearch": func(t *testing.T) search.Engine { return meiliEngine(t) },
+		"opensearch": func(t *testing.T) search.Engine {
 			return opensearch.New(searchtest.URL(t, searchtest.EnvOpenSearch), "", "", searchtest.Prefix())
 		},
 	}
 	for name, make := range engines {
 		t.Run(name, func(t *testing.T) {
 			f := withFiles(t)
-			engine := make()
+			engine := make(t)
 			log := slog.New(slog.DiscardHandler)
 			options := Options{DB: f.db, Store: f.store}
 			f.site = newSite(t, options, sample)

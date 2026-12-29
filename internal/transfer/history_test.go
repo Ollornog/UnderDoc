@@ -713,3 +713,86 @@ func TestWikiAuthors(t *testing.T) {
 		t.Errorf("the export writes what named nobody:\n%s", files[WikiRights])
 	}
 }
+
+// TestHistoryStopsAtTheBorderOfPathRules (review of T-109): a page that git moved out from under a rule of paths, here
+// `only: [AN]` with a secret in it, to where every reader of the space sees it, brings its history only from the move
+// on: before it, its versions would show bob what only AN saw. The import names where it was cut. A page moved within
+// the same rule keeps its whole history.
+func TestHistoryStopsAtTheBorderOfPathRules(t *testing.T) {
+	ctx := tenant.With(context.Background(), tenant.Main)
+	root := t.TempDir()
+	dir := filepath.Join(root, "spaces", "team", "repo")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repo, err := git.PlainInit(dir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := func(m, d int) time.Time { return time.Date(2025, time.Month(m), d, 9, 0, 0, 0, time.UTC) }
+	keep := strings.Repeat("the plan of the network as it stands, ", 8)
+	commit(t, repo, dir, map[string]string{
+		"Wiki/geheim/plan.md": "# Plan\n\n" + keep + "\n\nThe password of the router is hunter2-SECRET.\n",
+		"Wiki/geheim/old.md":  "# Keys\n\n" + keep + "\n\nThe key is kept-INSIDE.\n",
+		"Wiki/start.md":       "# Start\n\nwelcome\n",
+	}, nil, "Anna Alt", day(1, 1))
+	commit(t, repo, dir, map[string]string{
+		"Wiki/plan.md":       "# Plan\n\n" + keep + "\n",
+		"Wiki/geheim/new.md": "# Keys\n\n" + keep + "\n",
+	}, []string{"Wiki/geheim/plan.md", "Wiki/geheim/old.md"}, "Anna Alt", day(2, 1))
+	manifest := "format: 1\nspaces:\n    - dir: team\n      ref: team\n      title: Team\n"
+	rights := "format: 1\npeople:\n    BO: {id: \"9\"}\n    AN: {id: \"8\"}\nspaces:\n    team:\n        owner: AN\n        write: [BO]\n" +
+		"        paths:\n            - {path: Wiki/geheim/, only: [AN]}\n"
+	for name, text := range map[string]string{"underdoc-wiki.yaml": manifest, "underdoc-rights.yaml": rights} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read, err := ReadWiki(os.DirFS(root), historyOptions(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(read.Warnings, func(w string) bool {
+		return strings.Contains(w, "Wiki/plan.md: its history before commit ") && strings.Contains(w, "it lay at Wiki/geheim/plan.md under other rules of paths")
+	}) {
+		t.Errorf("warnings %q", read.Warnings)
+	}
+	if slices.ContainsFunc(read.Warnings, func(w string) bool { return strings.Contains(w, "Wiki/geheim/new.md: its history") }) {
+		t.Errorf("a move within the rule was cut: %q", read.Warnings)
+	}
+	database := open(t)
+	done, err := database.ImportAll(ctx, "anna", read.Set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := map[string]string{}
+	var walk func(id string)
+	walk = func(id string) {
+		for _, o := range must[[]db.Object](t)(database.Children(ctx, id, anna.ID)) {
+			pages[o.Title] = o.ID
+			walk(o.ID)
+		}
+	}
+	walk(done.Top.ID)
+	if pages["Plan"] == "" || pages["Keys"] == "" {
+		t.Fatalf("pages %v", pages)
+	}
+	if _, err := database.Object(ctx, pages["Plan"], bob.ID); err != nil {
+		t.Fatalf("bob does not read the page where it lies today: %v", err)
+	}
+	for _, u := range []account.User{anna, bob} {
+		for _, v := range must[[]db.Version](t)(database.Versions(ctx, pages["Plan"], u.ID, 100)) {
+			if strings.Contains(v.Body, "hunter2-SECRET") {
+				t.Errorf("%s reads the secret of Wiki/geheim/ in the history of Wiki/plan.md: version %d", u.Login, v.Number)
+			}
+		}
+	}
+	// Within the rule the history follows the move: anna reads what stood there before.
+	inside := false
+	for _, v := range must[[]db.Version](t)(database.Versions(ctx, pages["Keys"], anna.ID, 100)) {
+		inside = inside || strings.Contains(v.Body, "kept-INSIDE")
+	}
+	if !inside {
+		t.Error("the history of a move within the rule was cut")
+	}
+}

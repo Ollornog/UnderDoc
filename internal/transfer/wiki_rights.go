@@ -198,6 +198,31 @@ func (r *rightsReader) readAuthors() {
 	}
 }
 
+// sameRules tells for a space whether two of its paths lie under the same rule of paths (review of T-109): the
+// deepest rule that holds for each, a folder for what lies below it, a page for itself, or none for both. A history
+// follows a page only so, so no version reaches readers the rule where it lay kept it from. Without rights every path
+// lies under the same rules.
+func (r *rightsReader) sameRules(space string) func(a, b string) bool {
+	var rules []string
+	if r != nil {
+		for _, rule := range r.rights.Spaces[space].Paths {
+			if at := strings.ToLower(path.Clean(strings.Trim(rule.Path, "/"))); at != "." && at != "" {
+				rules = append(rules, at)
+			}
+		}
+	}
+	under := func(p string) string {
+		p, deepest := strings.ToLower(path.Clean(p)), ""
+		for _, at := range rules {
+			if (p == at || strings.HasPrefix(p, at+"/")) && len(at) > len(deepest) {
+				deepest = at
+			}
+		}
+		return deepest
+	}
+	return func(a, b string) bool { return under(a) == under(b) }
+}
+
 // authorName is the name a version of the Git history shows for its author: the one the map of authors gives its mail
 // address, else its name in Git.
 func (r *rightsReader) authorName(gitName, mail string) string {
