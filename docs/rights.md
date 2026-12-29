@@ -544,8 +544,13 @@ action is an entry of the person it acts for, marked as an agent's (`via = 'agen
 `audit`; an agent's read is never an entry, only the state of what it read (`agent_reads`, T-38).
 
 Administrators read the whole log in the tab Rights (and under Audit log in the administration of the profile), everyone
-else what they did and what happened to what they manage. `GET /api/log[?object=<id>&actor=<id>&before=<entry>&limit=<n>]`
-answers the newest entries first, each with its `class`.
+else what they did and what happened to what they manage. `GET /api/log[?object=<id>&actor=<id>&before=<entry>&limit=<n>&reason=<text>]`
+answers the newest entries first, each with its `class`. **Reading the log of others is logged** (T-44): each reading
+of an administrator is an entry `log read` of the class `audit`, with its filter (`all`, `actor <id>`, `before <entry>`)
+and its object; a reading by another person (`actor=` someone else) needs `reason=` (at most 200 characters, else 400),
+which the entry keeps. What someone reads of their own entries is not logged. The entry is written after the reading
+(it is not in its own answer), and where it cannot be written there is no answer; administrators and who read see it,
+the managers of the object whose log was read do not.
 
 **Retention:** each tenant keeps the entries of each class as long as the table says (with one tenant: the instance).
 Administrators set the days in the section Log of the tab Rights; the change is logged (`log kept`, with the settings

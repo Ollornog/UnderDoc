@@ -309,7 +309,7 @@ window.UDRights = (() => {
 
   const ACTION = { open: "opened", change: "changed", grant: "role", inherit: "inheritance", owner: "owner", group: "group", member: "member", admin: "administrator",
     "link made": "link made", "link revoked": "link revoked", "link renewed": "link renewed", "link history": "old versions of a link", "link opened": "link opened", "link used": "link used",
-    "link wrong password": "✗ wrong password of a link", "link upload": "upload through a link", "log kept": "log kept", "log expired": "log expired" };
+    "link wrong password": "✗ wrong password of a link", "link upload": "upload through a link", "log kept": "log kept", "log expired": "log expired", "log read": "log read" };
   // named turns the IDs of accounts and groups in a line of the log into their names, where they are known.
   function named(text) {
     const p = st.people || { people: [], groups: [] };

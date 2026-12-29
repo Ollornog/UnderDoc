@@ -50,6 +50,8 @@ const (
 	LogUnlocked   = "unlocked"
 	LogReset      = "access reset"
 	LogAccount    = "account added"
+	// LogRead is a reading of the log of others (T-44): who read, by which filter and why; each kept.
+	LogRead = "log read"
 	// LogHistorySetting is a change of the setting of the tenant for later readers (T-67), with what it was before.
 	LogHistorySetting = "history for later readers"
 )
@@ -124,28 +126,48 @@ type LogFilter struct {
 	Object, Actor string
 	Before        int64
 	Limit         int
+	// Reason says why the log of another person is read (T-44); a query by person needs one.
+	Reason string
 }
 
+// ErrLogReason is a query of the log by another person without a reason, or with one longer than 200 characters.
+var ErrLogReason = errors.New("reading the log of another person needs a reason, at most 200 characters")
+
 // LogEntries returns the newest entries first. Administrators read the whole log; everyone else what they did themselves
-// and what happened to the objects they manage (ADR-29).
+// and what happened to the objects they manage (ADR-29). Reading the log of others is logged itself (T-44, action
+// "log read", with the filter and the reason): an administrator's query, and one by another person needs a reason.
+// Such an entry is read by administrators and by who read, not by the managers of the object whose log was read.
 func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry, error) {
 	if f.Limit <= 0 || f.Limit > 500 {
 		f.Limit = 100
 	}
+	f.Reason = strings.TrimSpace(f.Reason)
+	if actor.Admin {
+		if len([]rune(f.Reason)) > 200 || f.Actor != "" && f.Actor != actor.ID && f.Reason == "" {
+			return nil, ErrLogReason
+		}
+	}
 	rows, err := db.pool.Query(ctx, `SELECT l.id, l.at, l.actor, coalesce(a.name, l.actor), l.via = 'agent', l.class, l.action, l.object, coalesce(o.title, ''), l.detail
 		FROM audit_log l LEFT JOIN accounts a ON a.id = l.actor LEFT JOIN objects o ON o.id = l.object
 		WHERE ($2 = '' OR l.object = $2) AND ($3 = '' OR l.actor = $3) AND ($4 = 0 OR l.id < $4)
-		  AND ($5 OR l.actor = $1 OR (l.object <> '' AND object_may(l.object, $1, 'manage')))
+		  AND ($5 OR l.actor = $1 OR (l.object <> '' AND l.action <> $7 AND object_may(l.object, $1, 'manage')))
 		  AND (l.object = '' OR o.id IS NULL OR NOT object_private(l.object) OR object_may(l.object, $1, 'read'))
-		ORDER BY l.id DESC LIMIT $6`, actor.ID, f.Object, f.Actor, f.Before, actor.Admin, f.Limit)
+		ORDER BY l.id DESC LIMIT $6`, actor.ID, f.Object, f.Actor, f.Before, actor.Admin, f.Limit, LogRead)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Entry, error) {
+	entries, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Entry, error) {
 		var e Entry
 		err := row.Scan(&e.ID, &e.At, &e.Actor, &e.ActorName, &e.Agent, &e.Class, &e.Action, &e.Object, &e.ObjectTitle, &e.Detail)
 		return e, err
 	})
+	// The reading is written after it, so that it is not in its own answer; without its entry there is no answer.
+	if err == nil && actor.Admin && f.Actor != actor.ID {
+		if err := db.Log(ctx, actor.ID, LogRead, f.Object, logReadDetail(f)); err != nil {
+			return nil, err
+		}
+	}
+	return entries, err
 }
 
 // LogSettings are how long each class of the log keeps an entry, in days, and whether reads are logged at all (T-44).
@@ -258,4 +280,24 @@ func (db *DB) ExpireLog(ctx context.Context, now time.Time) (int64, error) {
 // Private tells whether an object lies in something private.
 func (db *DB) Private(ctx context.Context, objectID string) (bool, error) {
 	return isPrivate(ctx, db.pool, objectID)
+}
+
+// logReadDetail says the filter of a reading of the log in words, for its entry: "actor <id>, object <id>, before
+// <entry>: <reason>", or "all" for the newest entries of everyone.
+func logReadDetail(f LogFilter) string {
+	var parts []string
+	if f.Actor != "" {
+		parts = append(parts, "actor "+f.Actor)
+	}
+	if f.Before != 0 {
+		parts = append(parts, fmt.Sprintf("before %d", f.Before))
+	}
+	out := strings.Join(parts, ", ")
+	if out == "" {
+		out = "all"
+	}
+	if f.Reason != "" {
+		out += ": " + f.Reason
+	}
+	return out
 }

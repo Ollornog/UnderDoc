@@ -117,7 +117,8 @@ type apiEntry struct {
 }
 
 // apiLog answers the log: administrators read all of it, everyone else what they did and what happened to what they
-// manage. ?object=, ?actor= and ?before= narrow it.
+// manage. ?object=, ?actor= and ?before= narrow it; an administrator's reading is logged, and ?actor= of another person
+// needs ?reason= (T-44).
 func (h *handler) apiLog(w http.ResponseWriter, r *http.Request) {
 	if h.options.DB == nil {
 		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "this needs the database"})
@@ -126,7 +127,8 @@ func (h *handler) apiLog(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	before, _ := strconv.ParseInt(q.Get("before"), 10, 64)
 	limit, _ := strconv.Atoi(q.Get("limit"))
-	entries, err := h.options.DB.LogEntries(r.Context(), h.actor(r), db.LogFilter{Object: q.Get("object"), Actor: q.Get("actor"), Before: before, Limit: limit})
+	entries, err := h.options.DB.LogEntries(r.Context(), h.actor(r), db.LogFilter{Object: q.Get("object"), Actor: q.Get("actor"), Before: before, Limit: limit,
+		Reason: q.Get("reason")})
 	if h.failed(w, err, "log") {
 		return
 	}
