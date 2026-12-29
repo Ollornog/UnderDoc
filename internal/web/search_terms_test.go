@@ -3,8 +3,10 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -104,4 +106,74 @@ func foundByTerm(t *testing.T, s *site, query string, headers map[string]string)
 func accountOf(t *testing.T, s *site) string {
 	t.Helper()
 	return decode[struct{ User struct{ ID string } }](t, s.get("/api/state")).User.ID
+}
+
+// TestSearchTermsOfAReviewedPage (T-63, T-35): no door of an agent changes the terms of a page in a reviewed place: it
+// refuses, or the change waits as a proposal.
+func TestSearchTermsOfAReviewedPage(t *testing.T) {
+	s, database := dbSite(t, Options{})
+	s.send(http.MethodGet, "/api/state", "", plain)
+	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
+	page := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Restore","parent":"`+team.ID+`"}`, sameSite)).ID
+	me := accountOf(t, s)
+	if _, err := database.SetSearchTerms(inMain(), page, me, []string{"keep"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.send(http.MethodPut, "/api/objects/"+team.ID+"/reviewed", `{"reviewed":true}`, sameSite); got.Code != http.StatusNoContent {
+		t.Fatalf("switching the mode = %d %s", got.Code, got.Body)
+	}
+	unchanged := func(door string) {
+		t.Helper()
+		f, err := database.PageFields(inMain(), page, me)
+		if err != nil || !slices.Equal(f.SearchTerms, []string{"keep"}) || f.Status != "" {
+			t.Errorf("%s: the page was changed: %+v %v", door, f, err)
+		}
+	}
+	session := mcpSession(t, s.http, annasAgent)
+	if got, failed := call(t, session, "set_front_matter", map[string]any{"page": page, "search_terms": []string{"agent"}}); !failed || !strings.Contains(got, "reviewed") {
+		t.Errorf("the terms alone are refused: %v %s", failed, got)
+	}
+	unchanged("set_front_matter with search_terms")
+	for door, args := range map[string]map[string]any{
+		"set_front_matter with the terms among the fields": {"page": page, "fields": map[string]any{"search_terms": []string{"agent"}}},
+		"set_front_matter with fields and terms":           {"page": page, "fields": map[string]any{"status": "done"}, "search_terms": []string{"agent"}},
+	} {
+		if got, failed := call(t, session, "set_front_matter", args); failed || !strings.Contains(got, "Proposed, not saved: fields") {
+			t.Errorf("%s: it waits as a proposal: %v %s", door, failed, got)
+		}
+		unchanged(door)
+	}
+	read, _ := call(t, session, "read", map[string]any{"pages": []string{"underdoc:" + page}})
+	_, version, _ := strings.Cut(read, "version: ")
+	version, _, _ = strings.Cut(version, " ")
+	base, err := strconv.Atoi(version)
+	if err != nil {
+		t.Fatalf("read: %s", read)
+	}
+	call(t, session, "write", map[string]any{"page": "underdoc:" + page, "base": base, "markdown": "---\nsearch_terms: [agent]\n---\n\nNew text."})
+	unchanged("write with a front matter")
+	// The browser API as an agent: the fields wait, and an import is closed to agents.
+	over := merged2(annasAgent, sameSite)
+	if got := s.send(http.MethodPut, "/api/pages/"+page+"/fields", `{"search_terms":["agent"]}`, over); got.Code != http.StatusAccepted {
+		t.Errorf("PUT fields by an agent = %d %s", got.Code, got.Body)
+	}
+	unchanged("PUT /api/pages/{id}/fields")
+	if got := s.send(http.MethodPost, "/api/objects/"+team.ID+"/import-zip", "", over); got.Code != http.StatusForbidden {
+		t.Errorf("import-zip by an agent = %d %s", got.Code, got.Body)
+	}
+	unchanged("import-zip")
+	// What waits carries the terms, so the person sees them and gets them only by accepting.
+	var waiting []apiProposal
+	for _, p := range decode[[]apiProposal](t, s.get("/api/objects/"+page+"/proposals")) {
+		if p.Op == "fields" {
+			waiting = append(waiting, p)
+		}
+	}
+	if len(waiting) != 1 || !strings.Contains(waiting[0].Value, `"agent"`) {
+		t.Fatalf("waiting = %+v", waiting)
+	}
+	got := s.send(http.MethodPost, fmt.Sprintf("/api/proposals/%d/accept", waiting[0].ID), fmt.Sprintf(`{"version":%d}`, waiting[0].Version), sameSite)
+	if f, err := database.PageFields(inMain(), page, me); got.Code >= 300 || err != nil || !slices.Equal(f.SearchTerms, []string{"agent"}) {
+		t.Errorf("accepted by a person = %d %s, the page has %+v %v", got.Code, got.Body, f, err)
+	}
 }

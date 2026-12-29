@@ -90,6 +90,10 @@ func TestSearchTermsInAReviewedPlace(t *testing.T) {
 	if f := must(db.PageFields(inMain(), guide.ID, anna.ID)); len(f.SearchTerms) != 0 {
 		t.Errorf("and they are stored: %+v", f)
 	}
+	// The database refuses them on its own (UD035), so a door the application forgets cannot set them.
+	if _, err := db.pool.Exec(asAgent(anna), `UPDATE objects SET fields = '{"search_terms": ["door"]}' WHERE id = $1`, guide.ID); !errors.Is(Refusal(err), ErrReviewed) {
+		t.Errorf("the database lets an agent set terms in a reviewed place: %v", err)
+	}
 	if _, err := db.SetSearchTerms(asPerson(anna), guide.ID, anna.ID, []string{"restore"}); err != nil {
 		t.Errorf("anna herself: %v", err)
 	}
