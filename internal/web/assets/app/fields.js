@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 // The fields of a page (T-65, T-66, docs/network-plans.md, docs/data-pages.md): category, by, plus and status, which the
-// tables of ideas and projects on an overview list, and the files of a network plan, which its automatic section shows.
+// tables of ideas and projects on an overview list, the files of a network plan, which its automatic section shows, and
+// the search terms, the spellings and abbreviations the page is also found by (T-63).
 // This part draws them under the title of a page and lets whoever may change the page set them in its settings. It uses
 // the state and helpers of demo.js (D, render, toast, esc, hint), which loads after it and calls it while drawing. Every
 // word it shows stands in T, so a translation (T-32) finds them in one place.
@@ -18,16 +19,18 @@ window.UDFields = (() => {
       status: 'Status',
       netplan: 'Network plan (actual)',
       netplan_target: 'Network plan (target)',
+      search_terms: 'Search terms',
     },
+    terms: 'Other spellings and abbreviations the search finds this page by, apart by commas.',
     save: 'Keep the fields',
     saved: 'Fields kept.',
-    invalid: 'A field is one line: category, by and status at most 80 characters, plus a count from 0, a file by its address.',
+    invalid: 'A field is one line: category, by and status at most 80 characters, plus a count from 0, a file by its address, at most 20 search terms of at most 80 characters.',
     notAllowed: 'Only who may change this page sets its fields.',
     failed: 'The fields could not be saved.',
   };
 
   // The fields in the order they show; the files of a plan show in its section, not under the title.
-  const KEYS = ['category', 'by', 'plus', 'status', 'netplan', 'netplan_target'];
+  const KEYS = ['category', 'by', 'plus', 'status', 'netplan', 'netplan_target', 'search_terms'];
   const SHOWN = ['category', 'by', 'plus', 'status'];
 
   /** head shows the fields of a page under its title, as outline badges with their names in words. */
@@ -45,11 +48,13 @@ window.UDFields = (() => {
     if (!d || !d.db || !d.blocks || d.t === 'notes' || !may) return '';
     const f = d.fields || {};
     const inputs = KEYS.map((k) => {
-      const v = f[k] === undefined ? '' : String(f[k]);
+      const v = f[k] === undefined ? '' : [].concat(f[k]).join(', ');
       const type = k === 'plus' ? ' type="number" min="0" step="1"' : ' type="text"';
-      const max = k === 'plus' ? '' : ` maxlength="${k.startsWith('netplan') ? 300 : 80}"`;
+      // The list of search terms is checked by the server, term by term.
+      const max = k === 'plus' || k === 'search_terms' ? '' : ` maxlength="${k.startsWith('netplan') ? 300 : 80}"`;
       const id = `udfield-${k}`;
-      return `<div class="field"><label class="label" for="${id}">${esc(T.names[k])}</label><input class="input" id="${id}" data-size="sm"${type}${max} data-fieldin="${k}" data-keep="udfield:${esc(key)}:${k}" value="${esc(v)}"></div>`;
+      const about = k === 'search_terms' ? hint(esc(T.terms)) : '';
+      return `<div class="field"><label class="label" for="${id}">${esc(T.names[k])}</label><input class="input" id="${id}" data-size="sm"${type}${max} data-fieldin="${k}" data-keep="udfield:${esc(key)}:${k}" value="${esc(v)}">${about}</div>`;
     }).join('');
     return `<h3>${esc(T.fields)}</h3><div class="grid gap-2" data-fieldform="${esc(key)}">${inputs}<button type="button" class="btn" data-variant="outline" data-size="sm" data-fieldsave="${esc(key)}">${esc(T.save)}</button></div>${hint(esc(T.hint))}`;
   }
@@ -62,6 +67,11 @@ window.UDFields = (() => {
     for (const k of KEYS) {
       const x = form.querySelector(`[data-fieldin="${k}"]`);
       const v = x ? x.value.trim() : '';
+      // The list of search terms is always named: the server keeps one that is not, and an emptied input removes it.
+      if (k === 'search_terms') {
+        body[k] = v.split(',').map((t) => t.trim()).filter(Boolean);
+        continue;
+      }
       if (v === '') continue;
       body[k] = k === 'plus' ? Number(v) : v;
     }

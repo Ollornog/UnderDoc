@@ -4,6 +4,7 @@ package db
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -26,7 +27,7 @@ func TestPageFields(t *testing.T) {
 	if f := must(db.PageFields(ctx, page.ID, bob.ID)); f.Category != "tools" || f.By != "AB" || f.Plus == nil || *f.Plus != 3 || f.Status != "open" || f.NetPlan != "underdoc:x" {
 		t.Errorf("bob reads the fields: %+v", f)
 	}
-	if f := must(db.SetPageFields(ctx, page.ID, anna.ID, Fields{Status: "done"})); f != (Fields{Status: "done"}) {
+	if f := must(db.SetPageFields(ctx, page.ID, anna.ID, Fields{Status: "done"})); !reflect.DeepEqual(f, Fields{Status: "done"}) {
 		t.Errorf("all fields at once: %+v", f)
 	}
 	for name, f := range map[string]Fields{

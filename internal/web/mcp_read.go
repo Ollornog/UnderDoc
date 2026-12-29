@@ -288,7 +288,14 @@ func (t *mcpTools) readPage(a db.Address, of int, automatic bool) (string, *mcp.
 		b.WriteString(t.wrap("page text", part.String()))
 		return b.String(), nil
 	}
-	raw, err := transfer.PageMarkdown(&db.Node{Object: o, Blocks: blocks})
+	// The fields belong to the front matter: set_front_matter sets them as a whole, so an agent sees what is there.
+	node := &db.Node{Object: o, Blocks: blocks}
+	if o.Kind == db.KindPage {
+		if node.Fields, err = database.PageFields(ctx, o.ID, user.ID); err != nil {
+			return "", t.failure(err, "read")
+		}
+	}
+	raw, err := transfer.PageMarkdown(node)
 	if err != nil {
 		return "", t.failure(err, "read")
 	}

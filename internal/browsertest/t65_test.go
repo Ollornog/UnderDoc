@@ -6,6 +6,7 @@ package browsertest
 
 import (
 	"testing"
+	"time"
 )
 
 // The network plan of a page (T-65): its fields, set in the settings of the page, name the YAML files of the actual and
@@ -77,4 +78,35 @@ func TestNetworkPlanSection(t *testing.T) {
 		t.Fatalf("the section of the plan: %s", b.eval(`(document.querySelector('article.typeset [data-auto="netplan"]')?.innerText || 'none').slice(0, 600)`))
 	}
 	b.shot("network-plan")
+
+	// The search terms (T-63): typed apart by commas, kept as a list beside the other fields, and removed by emptying.
+	stored := func(terms string) bool {
+		t.Helper()
+		var result struct{ Result struct{ Value any } }
+		b.call("Runtime.evaluate", map[string]any{"expression": `fetch('/api/doc/` + page + `').then((r) => r.json()).then((d) => (d.fields.search_terms || []).join('|') + ' ' + d.fields.status)`,
+			"awaitPromise": true, "returnByValue": true}, &result)
+		return result.Result.Value == terms+" active"
+	}
+	keep := func(typed, want string) {
+		t.Helper()
+		b.eval(`(() => { const x = document.querySelector('[data-fieldin="search_terms"]'); x.value = ''; return 1; })()`)
+		b.typeInto(`[data-fieldin="search_terms"]`, typed)
+		b.pressOn(`[data-fieldsave]`)
+		for deadline := time.Now().Add(evalPatience); !stored(want); time.Sleep(50 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("the search terms %q are not kept as %q", typed, want)
+			}
+		}
+	}
+	b.open(base + "/o/" + page)
+	b.ready("Netz")
+	b.clickOn(`[data-win="0"] [data-act="gear"]`, 1)
+	keep("Netzplan ,  NWP,", "Netzplan|NWP")
+	b.open(base + "/o/" + page)
+	b.ready("Netz")
+	b.clickOn(`[data-win="0"] [data-act="gear"]`, 1)
+	if got := b.eval(`document.querySelector('[data-fieldin="search_terms"]')?.value`); got != "Netzplan, NWP" {
+		t.Errorf("the search terms in the settings: %q", got)
+	}
+	keep("", "")
 }

@@ -81,7 +81,8 @@ A page is Markdown in blocks, each after a marker line <!-- block b3 -->. read g
 Audiences: reference and agent-notes are the agent side, write them short and dense. How-to, explanation and tutorial ` +
 	`are for people: an opening sentence, numbered steps with the why, values embedded from a reference, never copied. ` +
 	`Your changes there show as "written by AI, not checked" until a person checks them. Structure kinds (overview, ` +
-	`register, record, plan, source) hold structure.
+	`register, record, plan, source) hold structure. Where readers may type other words for what a page says, ` +
+	`as abbreviations or spellings, name them as its search_terms (set_front_matter).
 
 Readers: every write ends with who reads the target, such as "readers: Sales (14), 1 public link", when it says ` +
 	`something new; context names the readers of each space. Put confidential content only where its readers fit, never ` +
@@ -170,7 +171,7 @@ func (h *handler) mcpServer(r *http.Request, cache *mcp.SchemaCache) *mcp.Server
 	mcp.AddTool(server, &mcp.Tool{Name: "replace",
 		Description: "Replace one passage of a page, which must stand there once, against the version you read; dry_run as in write."}, t.replace)
 	mcp.AddTool(server, &mcp.Tool{Name: "set_front_matter", InputSchema: frontSchema,
-		Description: "Set the title, the tags, the kind or the description of a page (one line, at most 120 characters), or the tags of a file."}, t.setFrontMatter)
+		Description: "Set the title, the tags, the kind, the description (one line, at most 120 characters) or the search terms of a page, or the tags of a file."}, t.setFrontMatter)
 	mcp.AddTool(server, &mcp.Tool{Name: "create_page",
 		Description: "Make a page in a collection, folder or page, with its kind and, if given, its text; answers its address and the check."}, t.createPage)
 	mcp.AddTool(server, &mcp.Tool{Name: "move",

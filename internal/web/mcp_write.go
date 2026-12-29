@@ -127,6 +127,8 @@ type frontIn struct {
 	Description *string `json:"description,omitempty" jsonschema:"one line of at most 120 characters saying what the page is for; empty removes it"`
 	// Fields have a way in the browser since T-65, so agents set them too.
 	Fields *db.Fields `json:"fields,omitempty" jsonschema:"all fields of the page at once (category, by, plus, status, netplan, netplan_target as underdoc:<id> of a YAML file); an empty one removes it"`
+	// SearchTerms are what an agent that writes a page knows readers may type instead of its words (T-63).
+	SearchTerms flexList `json:"search_terms,omitempty" jsonschema:"other spellings and abbreviations the page is also found by, at most 20, as a whole list; an empty list removes them"`
 }
 
 // setFrontMatter sets what the front matter of a page holds: title, tags, kind and description (the description since
@@ -139,8 +141,8 @@ func (t *mcpTools) setFrontMatter(_ context.Context, _ *mcp.CallToolRequest, in 
 	if a.Block != "" {
 		return refusal("page: front matter belongs to the page, not to a block."), nil, nil
 	}
-	if in.Title == nil && in.Tags == nil && in.Kind == nil && in.Description == nil && in.Fields == nil {
-		return refusal("Name title, tags, kind, description or fields."), nil, nil
+	if in.Title == nil && in.Tags == nil && in.Kind == nil && in.Description == nil && in.Fields == nil && in.SearchTerms == nil {
+		return refusal("Name title, tags, kind, description, fields or search_terms."), nil, nil
 	}
 	ctx, database, user := t.ctx(), t.h.options.DB, t.user()
 	o, err := database.Object(ctx, a.Object, user.ID)
@@ -151,7 +153,7 @@ func (t *mcpTools) setFrontMatter(_ context.Context, _ *mcp.CallToolRequest, in 
 	if err != nil {
 		return t.failure(err, "set the front matter"), nil, nil
 	}
-	if o.Kind == db.KindFile && (in.Title != nil || in.Kind != nil || in.Description != nil || in.Fields != nil) {
+	if o.Kind == db.KindFile && (in.Title != nil || in.Kind != nil || in.Description != nil || in.Fields != nil || in.SearchTerms != nil) {
 		return refusal("A file takes tags only here: nothing was changed."), nil, nil
 	}
 	// A title or tags carry content too: the agent learns the readers before it writes, as for blocks (B-7).
@@ -198,6 +200,9 @@ func (t *mcpTools) setFrontMatter(_ context.Context, _ *mcp.CallToolRequest, in 
 	}
 	if in.Fields != nil {
 		f := *in.Fields
+		if in.SearchTerms != nil {
+			f.SearchTerms = in.SearchTerms
+		}
 		for _, v := range []*string{&f.NetPlan, &f.NetPlanTarget} {
 			if *v, err = planAddress(*v); err != nil {
 				return refusal("fields: " + err.Error() + "."), nil, nil
@@ -205,6 +210,13 @@ func (t *mcpTools) setFrontMatter(_ context.Context, _ *mcp.CallToolRequest, in 
 		}
 		_, err := database.SetPageFields(ctx, a.Object, user.ID, f)
 		if failed := set("fields", db.Object{}, err); failed != nil {
+			return failed, nil, nil
+		}
+	}
+	// Terms alone leave the other fields as they are.
+	if in.Fields == nil && in.SearchTerms != nil {
+		_, err := database.SetSearchTerms(ctx, a.Object, user.ID, in.SearchTerms)
+		if failed := set("search terms", db.Object{}, err); failed != nil {
 			return failed, nil, nil
 		}
 	}

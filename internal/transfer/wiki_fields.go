@@ -5,6 +5,7 @@ package transfer
 import (
 	"fmt"
 	"path"
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -87,7 +88,7 @@ func (r *renderer) fieldsOut(front string, now db.Fields, was *db.Fields, self *
 	if was != nil {
 		before = *was
 	}
-	if now == before {
+	if reflect.DeepEqual(now, before) {
 		return front
 	}
 	for _, w := range wikiFields {

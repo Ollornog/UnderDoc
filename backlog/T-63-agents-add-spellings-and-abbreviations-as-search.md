@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Agents add spellings and abbreviations as search terms when writing
-status: offen
+status: erledigt
 sprint: S4
 id: T-63
 milestone: M-12

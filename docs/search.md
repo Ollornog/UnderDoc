@@ -172,8 +172,22 @@ Administrators review it under **Profile › Modules › Switch modules › What
 synonym (a discarded one is not learned again), delete an entry (it can be learned again), or forget everything with all
 searches kept. The page shows what was learned and how often, never who.
 
-Not yet: proposals of an AI model for searches without hits (M-13), and an agent adding spellings and abbreviations as
-search terms when it writes a page (ADR-33, ADR-34).
+Not yet: proposals of an AI model for searches without hits (M-13).
+
+## Search terms of a page
+
+A page can name further **spellings and abbreviations** it should be found by (T-63), so the search finds it before
+anything is learned: a page "Point of sale" is also found by "POS". An agent that writes a page names them with
+`set_front_matter` (`search_terms`, [mcp.md](mcp.md)); whoever may change the page sees, changes and removes them in the
+settings of the page, apart by commas. At most 20 terms of at most 80 characters.
+
+- They belong to the page like its other fields: they are in the backup and the Markdown export, and whoever reads the
+  page reads them. A term is found only by who may read the page.
+- A search service ranks them below the title and above the headings, and reads error codes in them as whole codes.
+  Without a search service the title search matches them too.
+- In a [reviewed place](page-kinds.md#reviewed-folders) an agent cannot set them on a page for people: they would reach
+  the search before a person has seen them. A person sets them there, or accepts them as part of a proposal of all
+  fields.
 
 ## Tests
 

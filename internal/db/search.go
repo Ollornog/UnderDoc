@@ -108,8 +108,8 @@ func (objectSource) Name() string { return SourceObjects }
 // the names of levels not every reader sees (ADR-29), 5 the cells of spreadsheets by sheet and range (ADR-31), 6 the
 // levels of entries on read with their denies and the denies on Agents (ADR-36), 7 the pages of a PDF as records of their
 // own (ADR-34), 8 the text of a merged area of a spreadsheet whose first cell is hidden, and rows hidden by default (B-2),
-// 9 the summaries and notes of files (T-87).
-func (objectSource) Version() string { return "9" }
+// 9 the summaries and notes of files (T-87), 10 the search terms of pages (T-63).
+func (objectSource) Version() string { return "10" }
 
 // Keys lists every object there is to find, outside the trash: the documents, the objects of the kinds of modules by
 // their title and tags, typed with their kind, which a query leaves out while their module is off (ADR-38), and the files
@@ -192,6 +192,17 @@ func (s objectSource) Docs(ctx context.Context, objectID string) ([]search.Doc, 
 		Collection: top.id, CollectionName: topName, Author: self.owner, AuthorName: self.ownerName,
 		Changed: self.changed.Unix(), Readers: access.always, NoAgents: access.noAgents}
 	base.SetLevels(access.levels)
+	if self.kind == KindPage {
+		var raw []byte
+		if err := s.db.pool.QueryRow(ctx, `SELECT fields FROM objects WHERE id = $1`, objectID).Scan(&raw); err != nil {
+			return nil, err
+		}
+		f, err := decodeFields(raw)
+		if err != nil {
+			return nil, err
+		}
+		base.Terms = f.SearchTerms
+	}
 	if self.kind == KindFile {
 		base.Type = search.TypeFile
 		docs, err := s.fileDocs(ctx, base, objectID)
@@ -362,8 +373,9 @@ func (db *DB) SearchTitles(ctx context.Context, text, viewer string, tags []stri
 	}
 	escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text)
 	found, err := db.list(ctx, `SELECT `+columns+` FROM objects o
-		WHERE o.title ILIKE $2 AND o.tags @> $6 AND (o.area = 'docs' AND o.kind NOT IN ('line', 'space', 'file')
-			OR o.area = 'files' AND o.kind = 'file') AND o.kind <> ALL($7) AND `+alive+` AND `+visible+`
+		WHERE (o.title ILIKE $2 OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(o.fields -> 'search_terms') t WHERE t ILIKE $2)) AND o.tags @> $6
+			AND (o.area = 'docs' AND o.kind NOT IN ('line', 'space', 'file') OR o.area = 'files' AND o.kind = 'file')
+			AND o.kind <> ALL($7) AND `+alive+` AND `+visible+`
 		ORDER BY lower(o.title) = lower($3) DESC, o.title ILIKE $4 DESC, o.changed DESC, o.id LIMIT $5`,
 		viewer, "%"+escaped+"%", text, escaped+"%", limit, nonNil(tags), nonNil(except))
 	if err != nil {

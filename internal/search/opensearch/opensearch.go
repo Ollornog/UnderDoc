@@ -19,7 +19,7 @@ import (
 
 // version changes whenever the mapping or the analysis changes: OpenSearch cannot change them in place, so the index is
 // made anew and filled again from the queue.
-const version = "opensearch-2"
+const version = "opensearch-3"
 
 // Engine is one OpenSearch.
 type Engine struct {
@@ -124,7 +124,7 @@ func mapping() map[string]any {
 			"dynamic": "strict",
 			"properties": map[string]any{
 				"id": keyword, "source": keyword, "key": keyword, "object": keyword, "anchor": stored, "rank": map[string]any{"type": "integer"},
-				"type": keyword, "title": text(), "heading": text(), "body": text(),
+				"type": keyword, "title": text(), "heading": text(), "body": text(), "terms": text(),
 				"tags":  map[string]any{"type": "keyword", "fields": map[string]any{"text": map[string]any{"type": "text", "analyzer": "de"}}},
 				"codes": keyword, "code_parts": keyword, "title_codes": keyword, "heading_codes": keyword,
 				"path": stored, "collection": keyword, "collection_name": stored, "author": keyword, "author_name": stored,
@@ -277,9 +277,9 @@ func (e *Engine) Search(ctx context.Context, tenant string, q search.Query) (sea
 		body["query"] = map[string]any{"bool": map[string]any{"filter": filter}}
 	case q.Phrase:
 		body["query"] = map[string]any{"bool": map[string]any{"filter": filter, "must": map[string]any{"multi_match": map[string]any{
-			"query": text, "type": "phrase", "fields": []string{"title^8", "heading^4", "tags.text^3", "body"}}}}}
+			"query": text, "type": "phrase", "fields": []string{"title^8", "terms^6", "heading^4", "tags.text^3", "body"}}}}}
 	default:
-		fields := []string{"title^8", "heading^4", "tags.text^3", "body"}
+		fields := []string{"title^8", "terms^6", "heading^4", "tags.text^3", "body"}
 		should := []any{
 			// Every word, as written (after stemming): the strongest.
 			map[string]any{"multi_match": map[string]any{"query": text, "type": "best_fields", "fields": fields, "operator": "and", "boost": 4}},
@@ -287,13 +287,13 @@ func (e *Engine) Search(ctx context.Context, tenant string, q search.Query) (sea
 			map[string]any{"multi_match": map[string]any{"query": text, "type": "best_fields", "fields": fields, "boost": 2}},
 			// With a typing error: one in four letters and more, two in nine and more, as Meilisearch does.
 			// On the words as written, since a stem can be too short for one ("Wafen" for "Wagen").
-			map[string]any{"multi_match": map[string]any{"query": text, "type": "best_fields", "fields": []string{"title.plain^8", "heading.plain^4", "body.plain"},
+			map[string]any{"multi_match": map[string]any{"query": text, "type": "best_fields", "fields": []string{"title.plain^8", "terms.plain^6", "heading.plain^4", "body.plain"},
 				"fuzziness": "AUTO:4,9", "prefix_length": 1, "boost": 0.5}},
 			// The last word as the start of a word, while typing.
-			map[string]any{"multi_match": map[string]any{"query": text, "type": "bool_prefix", "fields": []string{"title^8", "heading^4", "body"}}},
+			map[string]any{"multi_match": map[string]any{"query": text, "type": "bool_prefix", "fields": []string{"title^8", "terms^6", "heading^4", "body"}}},
 			// Parts of words, for compounds.
 			map[string]any{"multi_match": map[string]any{"query": text, "type": "best_fields",
-				"fields": []string{"title.parts^8", "heading.parts^4", "body.parts"}, "minimum_should_match": "60%", "boost": 0.5}},
+				"fields": []string{"title.parts^8", "terms.parts^6", "heading.parts^4", "body.parts"}, "minimum_should_match": "60%", "boost": 0.5}},
 		}
 		body["query"] = map[string]any{"bool": map[string]any{"filter": filter, "should": should, "minimum_should_match": 1}}
 		body["highlight"] = map[string]any{"pre_tags": []string{search.MarkStart}, "post_tags": []string{search.MarkEnd},

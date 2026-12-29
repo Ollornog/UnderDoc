@@ -17,7 +17,8 @@ import (
 // Fields are the fields of a page (T-65, T-66, migration 066): short facts it holds besides its text, as a team wiki
 // keeps them in its front matter. Category, By, Plus and Status make the tables of ideas and projects on overviews;
 // NetPlan and NetPlanTarget name the YAML files of a network plan, the actual one and the target, by their address
-// (`underdoc:<id>`, or `file:<name>` for a file an import has not found). Each is one line.
+// (`underdoc:<id>`, or `file:<name>` for a file an import has not found). Each is one line. SearchTerms are further
+// spellings and abbreviations the search also finds the page by (T-63), as who writes it adds them.
 type Fields struct {
 	Category      string `json:"category,omitempty" yaml:"category,omitempty"`
 	By            string `json:"by,omitempty" yaml:"by,omitempty"`
@@ -25,21 +26,27 @@ type Fields struct {
 	Status        string `json:"status,omitempty" yaml:"status,omitempty"`
 	NetPlan       string `json:"netplan,omitempty" yaml:"netplan,omitempty"`
 	NetPlanTarget string `json:"netplan_target,omitempty" yaml:"netplan_target,omitempty"`
+	// Nil is a list that is not named, which keeps the stored one; an empty list removes it.
+	SearchTerms []string `json:"search_terms,omitzero" yaml:"search_terms,omitempty"`
 }
 
 // Limits of the fields, in characters.
 const (
 	maxFieldText = 80
 	maxFieldFile = 300
+	// MaxSearchTerms is the most search terms a page has; each is one line of at most 80 characters.
+	MaxSearchTerms = 20
 	// MaxPlus is the highest count of plus.
 	MaxPlus = 1_000_000
 )
 
 // ErrFields is a field that is not one line within its limit, or a count of plus out of its range.
-var ErrFields = errors.New("a field is one line: category, by and status of at most 80 characters, a network plan file of at most 300, plus a count from 0 to 1000000")
+var ErrFields = errors.New("a field is one line: category, by and status of at most 80 characters, a network plan file of at most 300, plus a count from 0 to 1000000, at most 20 search terms of at most 80 characters")
 
 // Empty tells that a page holds no field.
-func (f Fields) Empty() bool { return f == (Fields{}) }
+func (f Fields) Empty() bool {
+	return f.Category == "" && f.By == "" && f.Plus == nil && f.Status == "" && f.NetPlan == "" && f.NetPlanTarget == "" && len(f.SearchTerms) == 0
+}
 
 // Listed tells that a page holds a field the tables of ideas and projects show.
 func (f Fields) Listed() bool {
@@ -67,7 +74,36 @@ func (f Fields) clean() (Fields, error) {
 	if f.Plus != nil && (*f.Plus < 0 || *f.Plus > MaxPlus) {
 		return Fields{}, ErrFields
 	}
-	return f, nil
+	var err error
+	f.SearchTerms, err = cleanTerms(f.SearchTerms)
+	return f, err
+}
+
+// cleanTerms trims the search terms, drops the empty ones and those that stand twice, however they are written, and
+// checks the limits. Nil stays nil.
+func cleanTerms(terms []string) ([]string, error) {
+	if terms == nil {
+		return nil, nil
+	}
+	out, seen := []string{}, map[string]bool{}
+	for _, t := range terms {
+		if strings.ContainsAny(t, "\r\n\x00") || !utf8.ValidString(t) {
+			return nil, ErrFields
+		}
+		t = strings.Join(strings.Fields(t), " ")
+		if t == "" || seen[strings.ToLower(t)] {
+			continue
+		}
+		if utf8.RuneCountInString(t) > maxFieldText {
+			return nil, ErrFields
+		}
+		seen[strings.ToLower(t)] = true
+		out = append(out, t)
+	}
+	if len(out) > MaxSearchTerms {
+		return nil, ErrFields
+	}
+	return out, nil
 }
 
 // CheckFields gives the fields as they are kept, trimmed, or ErrFields: what an import checks before it keeps them.
@@ -104,7 +140,7 @@ func (db *DB) PageFields(ctx context.Context, objectID, viewer string) (Fields, 
 }
 
 // SetPageFields sets all fields of a page the viewer may change, in the browser and through MCP alike; empty fields
-// remove them. Only a page has fields.
+// remove them, but the search terms stay unless the list is named. Only a page has fields.
 func (db *DB) SetPageFields(ctx context.Context, objectID, viewer string, f Fields) (Fields, error) {
 	raw, err := f.stored()
 	if err != nil {
@@ -123,8 +159,41 @@ func (db *DB) SetPageFields(ctx context.Context, objectID, viewer string, f Fiel
 	if err := db.mayDo(ctx, o, viewer, ActWrite); err != nil {
 		return Fields{}, err
 	}
-	if _, err := db.pool.Exec(ctx, `UPDATE objects SET fields = $2, changed = now() WHERE id = $1`, objectID, raw); err != nil {
+	var stored []byte
+	if err := db.pool.QueryRow(ctx, `UPDATE objects SET fields = CASE WHEN $3 AND fields ? 'search_terms'
+		THEN $2::jsonb || jsonb_build_object('search_terms', fields -> 'search_terms') ELSE $2::jsonb END, changed = now()
+		WHERE id = $1 RETURNING fields`, objectID, raw, f.SearchTerms == nil).Scan(&stored); err != nil {
 		return Fields{}, err
+	}
+	return decodeFields(stored)
+}
+
+// SetSearchTerms sets the spellings and abbreviations a page is also found by (T-63) and leaves its other fields as they
+// are; an empty list removes them. Who may change the page may set them. In a reviewed place an agent may not
+// (ErrReviewed): the terms would reach the search before a person has seen them.
+func (db *DB) SetSearchTerms(ctx context.Context, objectID, viewer string, terms []string) (Fields, error) {
+	terms, err := cleanTerms(terms)
+	if err != nil {
+		return Fields{}, err
+	}
+	o, err := db.Object(ctx, objectID, viewer)
+	if err != nil {
+		return Fields{}, err
+	}
+	if o.Kind != KindPage {
+		return Fields{}, ErrPlace
+	}
+	if err := db.mayDo(ctx, o, viewer, ActWrite); err != nil {
+		return Fields{}, err
+	}
+	patch := map[string]any{}
+	if len(terms) > 0 {
+		patch["search_terms"] = terms
+	}
+	var raw []byte
+	if err := db.pool.QueryRow(ctx, `UPDATE objects SET fields = (fields - 'search_terms') || $2::jsonb, changed = now()
+		WHERE id = $1 RETURNING fields`, objectID, patch).Scan(&raw); err != nil {
+		return Fields{}, Refusal(err)
 	}
 	return decodeFields(raw)
 }

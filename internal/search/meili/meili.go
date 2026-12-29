@@ -20,7 +20,7 @@ import (
 
 // version changes whenever the shape of the records or the settings change in a way that needs every record again: 2 the
 // levels of entries on read and the denies on Agents (ADR-36).
-const version = "meilisearch-2"
+const version = "meilisearch-3"
 
 // settings of every index, chosen by measuring the German corpus (docs/search.md). Title before headings before text
 // (attributeRank), exact words before typing errors (typo), newer only to break a tie (changed:desc last). Title, headings
@@ -28,7 +28,7 @@ const version = "meilisearch-2"
 // written, where a typing error in a whole word is still found. Numbers never take a typing error, and codes are not
 // searched as text at all but through their fields (search.Service).
 var settings = map[string]any{
-	"searchableAttributes": []string{"title", "title_words", "heading", "heading_words", "tags", "body"},
+	"searchableAttributes": []string{"title", "title_words", "terms", "heading", "heading_words", "tags", "body"},
 	"filterableAttributes": []string{"readers", "l0a", "l0d", "l1a", "l1d", "l2a", "l2d", "l3a", "l3d", "l4a", "l4d", "l5a", "l5d", "no_agents", "type", "collection", "author", "tags", "changed", "object", "source", "key",
 		search.FieldCodes, search.FieldCodeParts, search.FieldTitleCodes, search.FieldHeadingCodes},
 	"sortableAttributes": []string{"changed"},

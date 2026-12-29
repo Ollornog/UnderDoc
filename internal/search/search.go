@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -100,6 +101,8 @@ type Doc struct {
 	Heading string   `json:"heading"`
 	Body    string   `json:"body"`
 	Tags    []string `json:"tags"`
+	// Terms are further spellings and abbreviations the object is found by (T-63).
+	Terms []string `json:"terms"`
 	// Codes holds the canonical codes of title, heading and body as a whole, CodeParts their parts, and TitleCodes and
 	// HeadingCodes the whole codes of the title and the heading. Prepare fills them.
 	Codes        []string `json:"codes"`
@@ -146,7 +149,7 @@ func (d *Doc) Prepare() {
 	for _, field := range []struct {
 		codes *[]string
 		text  string
-	}{{&d.TitleCodes, d.Title}, {&d.HeadingCodes, d.Heading}, {&d.Codes, d.Body}} {
+	}{{&d.TitleCodes, d.Title}, {&d.HeadingCodes, d.Heading}, {&d.Codes, d.Body}, {&d.Codes, strings.Join(d.Terms, "\n")}} {
 		for _, token := range FindCodes(field.text) {
 			*field.codes = appendNew(*field.codes, token.Code)
 			d.Codes = appendNew(d.Codes, token.Code)
@@ -157,6 +160,12 @@ func (d *Doc) Prepare() {
 	}
 	if d.Tags == nil {
 		d.Tags = []string{}
+	}
+	if d.Terms == nil {
+		d.Terms = []string{}
+	}
+	for i, t := range d.Terms {
+		d.Terms[i] = dropMarks(t)
 	}
 	if d.Readers == nil {
 		d.Readers = []string{}
