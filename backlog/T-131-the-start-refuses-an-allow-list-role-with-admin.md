@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The start refuses an allow-list role with admin rights
-status: offen
+status: erledigt
 id: T-131
 milestone: M-32
 points: 2

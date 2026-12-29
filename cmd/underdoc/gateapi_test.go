@@ -103,6 +103,25 @@ func TestTheStartChecksThePermissionAPI(t *testing.T) {
 	if _, err := readGateAPI(context.Background(), gate, log); err == nil || !strings.Contains(err.Error(), "permissions:read") {
 		t.Errorf("without the scope: %v", err)
 	}
+	// A role of the allowlist that carries a permission of administrators in the gate stops the start (T-131); one
+	// that carries none, or only the auditor's, does not.
+	g.SetPermissionScopes("permissions:read")
+	g.SetRolePermissions("underdoc-user", "underdoc.audit")
+	if _, err := readGateAPI(context.Background(), gate, log); err != nil {
+		t.Errorf("a role of the allowlist without a permission of administrators: %v", err)
+	}
+	for _, perm := range []string{"underdoc.administer", "underdoc.accounts"} {
+		g.SetRolePermissions("underdoc-user", "underdoc.audit", perm)
+		if _, err := readGateAPI(context.Background(), gate, log); err == nil || !strings.Contains(err.Error(), "underdoc-user carries a permission of administrators") {
+			t.Errorf("a role of the allowlist with %s: %v", perm, err)
+		}
+	}
+	// Another role with it is none of the allowlist's business.
+	g.SetRolePermissions("underdoc-user")
+	g.SetRolePermissions("underdoc-admin", "underdoc.administer")
+	if _, err := readGateAPI(context.Background(), gate, log); err != nil {
+		t.Errorf("the administrators' role off the allowlist: %v", err)
+	}
 	// With the levels from the roles, nothing of it is asked.
 	roles, err := account.NewGate(account.GateConfig{})
 	if err != nil {

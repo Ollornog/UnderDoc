@@ -207,7 +207,11 @@ made before ADR-32 is bound with `underdoc account bind` ([sign-in.md](sign-in.m
 **At the start** UnderDoc asks the gate what its key may do (`GET /auth/api/provisioning`) and does not start when the
 app is another, a scope is missing (`users:read`, `users:invite`, `users:disable`; `users:reset` turns the reset on), a
 role of `UNDERDOC_ACCOUNTS_ROLES` is not on the gate's allowlist, or one of them is the approver role or a role of
-administrators. The accounts and the approvals need the database.
+administrators. Where the levels of administration follow the gate's permissions (`UNDERDOC_GATE_PERMISSIONS=on`), it
+also asks the gate's role API what each role carries (`GET /auth/api/apps/underdoc/permissions`, TinySesam 0.40.0, the
+scope `permissions:read`) and does not start when a role of `UNDERDOC_ACCOUNTS_ROLES` carries `underdoc.administer` or
+`underdoc.accounts`: a role meant for the people UnderDoc invites never makes administrators, whatever the panel assigns
+it later (T-131; it holds from the next start). The accounts and the approvals need the database.
 
 **In the gate**, the operator configures the app as the gate's documentation says (*Accounts for applications: the
 account API*, *Approvals for application actions*). The gate UnderDoc brings along

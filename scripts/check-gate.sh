@@ -18,6 +18,8 @@
 #      gate's signature counts; scripts/gate/mint_identity.py signs identity tokens with the gate's own key, and
 #      TestSignedIdentityOfTheBuiltInGate sends them straight at UnderDoc beside Caddy: the valid one gets in, headers
 #      without a token, headers changed beside a valid one, a token of another host and an expired one do not.
+#      Then the gate gives underdoc-user, the role of UnderDoc's allowlist, the permission of administrators, and
+#      UnderDoc started anew refuses to (T-131).
 #   6. Many tenants (T-116, docs/tenants.md#with-the-built-in-gate): the same stack again from fresh volumes, the gate
 #      with the table [tenants] of TinySesam's template and two tenants (scripts/gate/seed_tenants.py), Caddy with the
 #      sign-in hosts and the workspaces of the tenants in its two host names, UnderDoc with UNDERDOC_TENANTS=many and
@@ -197,6 +199,20 @@ compose run --rm --no-deps -T -v "$PWD/scripts/gate:/gate:ro" -v "$work/out:/out
     --entrypoint python tinysesam -I /gate/mint_identity.py >/dev/null 2>"$work/mint.log" || { cat "$work/mint.log" >&2; fail "the gate signs no identity tokens"; }
 go test -count=1 -tags gate -run '^TestSignedIdentityOfTheBuiltInGate$' -v ./internal/account/ | tee "$work/signed.log" || { logs underdoc; fail "UnderDoc in signed mode believes what the gate did not sign"; }
 grep -q '^=== RUN   TestSignedIdentityOfTheBuiltInGate$' "$work/signed.log" || fail "TestSignedIdentityOfTheBuiltInGate did not run"
+
+echo "▸ a role of the allowlist that makes administrators stops UnderDoc's start (T-131)"
+# UnderDoc started above with underdoc-user on its allowlist, which carries nothing of the administrators. Now the gate
+# gives it underdoc.administer, as an operator could in the panel, and UnderDoc started anew refuses to.
+compose run --rm --no-deps -T --entrypoint python tinysesam -I -c 'from tinysesam import TinySesam
+from tinysesam.gateway import config_from_env
+with TinySesam(config_from_env()) as gate:
+    gate.grant_permission("underdoc-user", "underdoc.administer", app="underdoc")' >/dev/null 2>"$work/grant.log" || { cat "$work/grant.log" >&2; fail "the gate does not grant the permission"; }
+if timeout 90 docker compose -p "$run" --env-file "$work/empty.env" -f deploy/gate/compose.yml -f "$work/run.yml" \
+    run --rm --no-deps -T underdoc >"$work/refused.log" 2>&1; then
+    fail "UnderDoc starts with a role of administrators on its allowlist"
+fi
+grep -q 'UNDERDOC_ACCOUNTS_ROLES: underdoc-user carries a permission of administrators' "$work/refused.log" || { tail -5 "$work/refused.log" >&2; fail "UnderDoc's start does not refuse the role of administrators on its allowlist"; }
+echo "  ✓ refused"
 
 echo "▸ many tenants: the same stack again, from fresh volumes, with the gate's [tenants] and UNDERDOC_TENANTS=many"
 compose down -v --remove-orphans --timeout 5 >/dev/null 2>&1 || fail "the stack of one tenant does not go"

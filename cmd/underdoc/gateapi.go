@@ -93,6 +93,17 @@ func readGateAPI(ctx context.Context, gate *account.Gate, log *slog.Logger) (*we
 			return nil, fmt.Errorf("UNDERDOC_GATE_PERMISSIONS=on needs the gate's permission API: give the app %q the scope %s in apps.%s.permission_scopes (%w)",
 				app, gateapi.ScopePermissions, app, err)
 		}
+		// A role of the allowlist that carries a permission of administrators in the gate would make an administrator
+		// of everyone invited with it: the gate's role API says what each role carries (T-131).
+		m, err := client.RolePermissions(checkCtx, app)
+		if err != nil {
+			return nil, fmt.Errorf("UNDERDOC_GATE_PERMISSIONS=on needs the gate's role API (TinySesam 0.40.0 or later) with the scope %s in apps.%s.permission_scopes, to check UNDERDOC_ACCOUNTS_ROLES: %w",
+				gateapi.ScopePermissions, app, err)
+		}
+		if bad := m.RolesWith(roles, account.GatePermAdminister, account.GatePermAccounts); len(bad) > 0 {
+			return nil, fmt.Errorf("UNDERDOC_ACCOUNTS_ROLES: %s carries a permission of administrators in the gate (%s or %s), which an invitation never gives",
+				strings.Join(bad, ", "), account.GatePermAdminister, account.GatePermAccounts)
+		}
 	}
 	g.Roles = roles
 	if p.Has(gateapi.ScopeReset) && p.ApproverRole != "" {

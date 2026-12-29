@@ -415,6 +415,13 @@ func (c *Client) Permissions(ctx context.Context, id, app string) ([]string, err
 	return out.Permissions, nil
 }
 
+// RolePermissions returns the gate's mapping of the roles to the permissions of the app (TinySesam's role API, T-271,
+// GET /auth/api/apps/{app}/permissions with the scope permissions:read), as the gate evaluates it for an account: UnderDoc
+// asks at its start whether a role it hands out carries a permission of administrators (T-131).
+func (c *Client) RolePermissions(ctx context.Context, app string) (*tinysesam.PermissionMap, error) {
+	return tinysesam.FetchPermissionMap(ctx, c.http, c.base, app, c.key)
+}
+
 // List returns one page of the accounts UnderDoc manages, after the lasting ID after ("" for the first page), and the
 // ID to ask after for the next page ("" at the end).
 func (c *Client) List(ctx context.Context, after string) ([]Account, string, error) {

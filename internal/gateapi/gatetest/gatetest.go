@@ -75,6 +75,8 @@ type Gate struct {
 	// manages; permScopes the scopes of the permission API the key holds (T-98).
 	perms      map[string][]string
 	permScopes []string
+	// rolePerms are the permissions of the app each role carries, for the role API (T-131).
+	rolePerms map[string][]string
 	// Refuse makes every call answer this status and code, until it is cleared.
 	refuseStatus int
 	refuseCode   string
@@ -93,7 +95,7 @@ func New(t testing.TB, app string, roles []string, approver string) *Gate {
 	sum := sha256.Sum256(pub)
 	g := &Gate{t: t, app: app, roles: roles, approve: approver, next: 100, byID: map[string]*Account{}, asked: map[string]*Approval{},
 		scopes: []string{"users:read", "users:invite", "users:update", "users:disable", "users:reset"}, priv: priv,
-		perms: map[string][]string{}, permScopes: []string{"permissions:read"},
+		perms: map[string][]string{}, permScopes: []string{"permissions:read"}, rolePerms: map[string][]string{},
 		kid: hex.EncodeToString(sum[:])[:16], key: "tsk_" + hex.EncodeToString(secret)}
 	g.Server = httptest.NewServer(http.HandlerFunc(g.serve))
 	t.Cleanup(g.Close)
@@ -125,6 +127,13 @@ func (g *Gate) SetPermissions(id string, permissions ...string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.perms[id] = append([]string{}, permissions...)
+}
+
+// SetRolePermissions gives the role the permissions of the app, as the operator assigns them in the gate's panel.
+func (g *Gate) SetRolePermissions(role string, permissions ...string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.rolePerms[role] = append([]string{}, permissions...)
 }
 
 // SetPermissionScopes changes the scopes of the permission API the key holds.
@@ -308,6 +317,8 @@ func (g *Gate) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		g.account(w, r, a, parts[2:])
+	case parts[0] == "apps" && len(parts) == 3 && parts[2] == "permissions" && r.Method == http.MethodGet:
+		g.rolePermissions(w, parts[1])
 	case parts[0] == "approvals" && len(parts) == 1 && r.Method == http.MethodPost:
 		g.ask(w, r)
 	case parts[0] == "approvals" && len(parts) == 2 && r.Method == http.MethodGet:
@@ -315,6 +326,33 @@ func (g *Gate) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		refuse(w, 404, "not_found")
 	}
+}
+
+// rolePermissions answers as the gate's role API does (T-271): for the app of the key alone, with the scope, every role
+// that carries one of the app's permissions.
+func (g *Gate) rolePermissions(w http.ResponseWriter, app string) {
+	switch {
+	case app != g.app:
+		refuse(w, 403, "not_this_app")
+		return
+	case !slices.Contains(g.permScopes, "permissions:read"):
+		refuse(w, 403, "scope_missing")
+		return
+	}
+	roles, names := map[string][]string{}, []string{}
+	for role, perms := range g.rolePerms {
+		if len(perms) > 0 {
+			roles[role] = append([]string{}, perms...)
+		}
+		for _, p := range perms {
+			if !slices.Contains(names, p) {
+				names = append(names, p)
+			}
+		}
+	}
+	slices.Sort(names)
+	writeJSON(w, 200, map[string]any{"app": g.app, "permissions": names, "roles": roles, "admin_implies_permissions": false,
+		"administrators": []string{}})
 }
 
 // permissions answers as the gate's permission API does: for the app of the key alone, with the scope, for any person;
