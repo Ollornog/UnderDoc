@@ -118,17 +118,25 @@ func (db *DB) Disclosure(ctx context.Context, accountID string) ([]Entry, error)
 	return out, nil
 }
 
-// idPlaces are where an identifier stands in the details the log writes, for identifiers made of digits only (an
-// account of the gate, the account in the gate): a digit elsewhere is a count, and stays.
-var idPlaces = regexp.MustCompile(`(^|\(gate |behalf of |person |person:|actor |^to |for |access of |user \S+ of )([0-9]+)\b`)
+// idPlaces are where an identifier of an account stands in the details the log writes (group 2): the account of the
+// gate, on whose behalf, the person of a right, the actor of a reading, the new owner, the person of a reset or a Samba
+// user, and the account a detail of an invitation, a sign-in link, a group or a lock begins with. What stands there is
+// masked unless it is the person's own, also when no account has it (any more): an invited person who never signed in,
+// an account gone (review round 5 of T-44).
+var idPlaces = []*regexp.Regexp{
+	regexp.MustCompile(`(\(gate |behalf of |person |person:|actor |^to |access of |Samba user |user \S+ of |^new sign-in link for )([^\s,;:()]+)`),
+	regexp.MustCompile(`(^)([^\s,;:()]+) (\(gate |locked |unlocked |into |out of |made an administrator|no longer an administrator|taken out of )`),
+}
 
 // maskOthers returns what masks the identifiers of every other account of the tenant in a detail of the person's own
-// entries: the ID, the login, the name, the account in the gate and the Samba users, each where it stands as a whole
-// word; identifiers of digits only where an identifier stands (idPlaces).
+// entries: the ID, the login, the name, the e-mail address, the account in the gate and the Samba users, each where it
+// stands as a whole word, in any case, but those of digits only; and whatever stands where an identifier stands
+// (idPlaces), but the person's own.
 func (db *DB) maskOthers(ctx context.Context, accountID string) (func(string) string, error) {
 	rows, err := db.pool.Query(ctx, `SELECT a.id FROM accounts a WHERE a.id <> $1
 		UNION SELECT a.login FROM accounts a WHERE a.id <> $1
 		UNION SELECT a.name FROM accounts a WHERE a.id <> $1
+		UNION SELECT a.email FROM accounts a WHERE a.id <> $1
 		UNION SELECT a.remote_id FROM accounts a WHERE a.id <> $1 AND a.remote_id IS NOT NULL
 		UNION SELECT s.name FROM samba_accounts s WHERE s.account <> $1`, accountID)
 	if err != nil {
@@ -139,19 +147,22 @@ func (db *DB) maskOthers(ctx context.Context, accountID string) (func(string) st
 		return nil, err
 	}
 	// Who the person is stays: a name or login another shares is theirs too.
-	var own []string
-	if err := db.pool.QueryRow(ctx, `SELECT ARRAY[id, login, name, coalesce(remote_id, '')] FROM accounts WHERE id = $1`, accountID).Scan(&own); err != nil && err != pgx.ErrNoRows {
+	rows, err = db.pool.Query(ctx, `SELECT unnest(ARRAY[id, login, name, email, coalesce(remote_id, '')]) FROM accounts WHERE id = $1
+		UNION SELECT name FROM samba_accounts WHERE account = $1`, accountID)
+	if err != nil {
 		return nil, err
 	}
-	numbers := map[string]bool{}
+	own, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	isOwn := func(n string) bool {
+		return slices.ContainsFunc(own, func(o string) bool { return o != "" && strings.EqualFold(o, n) })
+	}
 	var words []string
 	for _, n := range names {
-		n = strings.TrimSpace(n)
-		switch {
-		case n == "" || slices.Contains(own, n):
-		case strings.Trim(n, "0123456789") == "":
-			numbers[n] = true
-		default:
+		// Digits alone are a count elsewhere: an identifier of digits is masked where an identifier stands.
+		if n = strings.TrimSpace(n); n != "" && !isOwn(n) && strings.Trim(n, "0123456789") != "" {
 			words = append(words, regexp.QuoteMeta(n))
 		}
 	}
@@ -159,7 +170,7 @@ func (db *DB) maskOthers(ctx context.Context, accountID string) (func(string) st
 	slices.SortFunc(words, func(a, b string) int { return len(b) - len(a) })
 	var word *regexp.Regexp
 	if len(words) > 0 {
-		word = regexp.MustCompile(`(^|[^\p{L}\p{N}_@.-])(` + strings.Join(words, "|") + `)($|[^\p{L}\p{N}_@.-])`)
+		word = regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}_@.-])(` + strings.Join(words, "|") + `)($|[^\p{L}\p{N}_@.-])`)
 	}
 	return func(detail string) string {
 		if word != nil {
@@ -168,12 +179,18 @@ func (db *DB) maskOthers(ctx context.Context, accountID string) (func(string) st
 				detail = word.ReplaceAllString(detail, "${1}"+MaskedSomeone+"${3}")
 			}
 		}
-		return idPlaces.ReplaceAllStringFunc(detail, func(m string) string {
-			at := idPlaces.FindStringSubmatchIndex(m)
-			if !numbers[m[at[4]:at[5]]] {
-				return m
+		for _, place := range idPlaces {
+			var b strings.Builder
+			last := 0
+			for _, at := range place.FindAllStringSubmatchIndex(detail, -1) {
+				if v := detail[at[4]:at[5]]; v != MaskedSomeone && !isOwn(v) {
+					b.WriteString(detail[last:at[4]])
+					b.WriteString(MaskedSomeone)
+					last = at[5]
+				}
 			}
-			return m[:at[4]] + MaskedSomeone
-		})
+			detail = b.String() + detail[last:]
+		}
+		return detail
 	}, nil
 }

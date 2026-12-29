@@ -162,8 +162,8 @@ func TestAManagerReadsByPersonOnlyWithAReason(t *testing.T) {
 		t.Fatal(err)
 	}
 	carls, err := db.LogEntries(ctx, Actor{ID: carl.ID}, LogFilter{Object: space.ID})
-	if err != nil || !slices.ContainsFunc(carls, func(e Entry) bool { return e.Actor == anna.ID }) {
-		t.Fatalf("carl reads the log of the space: %+v, %v", carls, err)
+	if err != nil || !slices.ContainsFunc(carls, func(e Entry) bool { return e.Action == LogChange && e.Masked && e.Actor == "" }) {
+		t.Fatalf("carl reads the log of the space, without who: %+v, %v", carls, err)
 	}
 	if slices.ContainsFunc(carls, func(e Entry) bool { return e.Action == LogRead }) {
 		t.Errorf("carl reads that bob read anna's entries: %+v", carls)
@@ -173,5 +173,70 @@ func TestAManagerReadsByPersonOnlyWithAReason(t *testing.T) {
 		return e.Action == LogRead && e.Detail == "your entries were read" && e.Actor == ""
 	}) {
 		t.Errorf("anna learns that her entries were read: %+v, %v", disclosed, err)
+	}
+}
+
+// Without ?actor= whoever only manages reads what happened to what they manage, not who did it (review round 5 of
+// T-44): the entries of others lose actor and detail, on every page and for one object too, and no reading is logged;
+// their own entries stay whole. Administrators and auditors read them whole, and that is logged.
+func TestAManagerReadsWhatHappenedNotWho(t *testing.T) {
+	db, ctx := setup(t)
+	if err := db.SeeAccount(ctx, carl); err != nil {
+		t.Fatal(err)
+	}
+	space, err := db.CreateCollection(ctx, bob, "Bob's space", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range [][2]string{{carl.ID, "carl made it"}, {anna.ID, "anna made it"}, {bob.ID, "bob made it"}} {
+		if err := db.Log(ctx, e[0], LogGrant, space.ID, e[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.LogAgent(ctx, carl.ID, LogChange, space.ID, "carl's agent made it"); err != nil {
+		t.Fatal(err)
+	}
+	newest, err := db.LogEntries(ctx, Actor{ID: bob.ID}, LogFilter{Limit: 1})
+	if err != nil || len(newest) != 1 {
+		t.Fatal(newest, err)
+	}
+	for _, who := range []Actor{{ID: bob.ID}, {ID: bob.ID, Delegate: true}} {
+		for _, f := range []LogFilter{{}, {Object: space.ID}, {Before: newest[0].ID + 1}, {Object: space.ID, Reason: "no person, no reason needed"}} {
+			got, err := db.LogEntries(ctx, who, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			others, own := 0, 0
+			for _, e := range got {
+				switch {
+				case e.Actor == bob.ID:
+					if e.Masked {
+						t.Errorf("%+v %+v: bob's own entry masked: %+v", who, f, e)
+					}
+					if e.Detail == "bob made it" {
+						own++
+					}
+				case e.Actor != "" || e.Detail != "" || e.ActorName != MaskedSomeone || !e.Masked || strings.Contains(e.ActorName+e.Detail, "carl"):
+					t.Errorf("%+v %+v: an entry of another with who: %+v", who, f, e)
+				default:
+					others++
+				}
+			}
+			if others < 3 || own != 1 {
+				t.Errorf("%+v %+v: %d entries of others, want what happened in them; %d own whole, want 1", who, f, others, own)
+			}
+		}
+	}
+	if reads := logReads(t, db, ctx, bob.ID); len(reads) != 0 {
+		t.Errorf("reading what happened is logged: %q", reads)
+	}
+	for _, who := range []Actor{{ID: anna.ID, Admin: true}, {ID: anna.ID, Auditor: true}} {
+		got, err := db.LogEntries(ctx, who, LogFilter{Object: space.ID})
+		if err != nil || !slices.ContainsFunc(got, func(e Entry) bool { return e.Actor == carl.ID && e.Detail == "carl made it" && !e.Masked }) {
+			t.Errorf("%+v reads the entries whole: %+v %v", who, got, err)
+		}
+	}
+	if reads := logReads(t, db, ctx, anna.ID); len(reads) != 2 {
+		t.Errorf("the readings of the administrator and the auditor: %q", reads)
 	}
 }

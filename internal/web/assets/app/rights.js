@@ -355,7 +355,7 @@ window.UDRights = (() => {
     const what = ACTION[e.action] || esc(e.action);
     const badge = `<span class="badge" data-variant="${e.action === "link wrong password" ? "destructive" : "outline"}">${what}</span>`;
     const detail = `${e.objectTitle ? esc(e.objectTitle) : ""}${e.objectTitle && e.detail ? " · " : ""}${e.detail ? named(e.detail) : ""}`;
-    const who = e.actor ? esc(e.actorName) + (e.agent ? " (agent)" : "") : e.action === "log expired" ? "UnderDoc" : "someone with a link";
+    const who = e.masked ? "another person" + (e.agent ? " (agent)" : "") : e.actor ? esc(e.actorName) + (e.agent ? " (agent)" : "") : e.action === "log expired" ? "UnderDoc" : "someone with a link";
     return `<li data-entry="${esc(e.action)}" data-class="${esc(e.class || "")}"><header>${badge}<span>${who}</span><time datetime="${esc(e.at)}">${when(e.at)}</time></header>${detail ? `<p>${detail}</p>` : ""}</li>`;
   }
 

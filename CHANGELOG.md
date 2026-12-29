@@ -138,6 +138,7 @@ All notable changes to this project are documented in this file. The format foll
 - Contact address is now mail@ollornog.de.
 
 ### Fixed
+- **The log of others to whoever only manages, and the mask of the self-disclosure (review round 5 of T-44, [docs/rights.md](docs/rights.md#the-log)).** Without `actor=` whoever only manages objects reads the entries of others on them without actor and detail (`masked`), on every page and by object; who did it is a reading by person, with a reason and an entry `log read`. The self-disclosure masks e-mail addresses and names in any case, and whatever stands where the log writes an account unless it is the person's own: an invited person who never signed in, the account in the gate, an account gone since. 15 mutations turn the tests red.
 - The browser tests of many tenants (`TestTheHosterWithTheMouse`, `TestTimeTrackingInTheWorkspace`) run again since T-45: `setupWith` puts a stand-in of the gate of many tenants in front of the server, which names the tenant of each host in `Remote-Tenant` as the gate's proxy does (Chrome's extra headers are the same on every host), and the two tests take a gate's client that checks it.
 - The browser test `TestSwitchingModulesWithTheMouse` scrolls to the link to the page of the modules before it clicks: with Bookmarks and News the list of the modules grew, and the link stood below the view, where the click hit nothing.
 - A middle click on an entry of nav3 loads the document of the tab it opens, which before stayed empty until it was opened another way (T-96).

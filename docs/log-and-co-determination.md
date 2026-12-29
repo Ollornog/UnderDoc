@@ -25,9 +25,11 @@ What UnderDoc logs, who reads it, and what an operator in Germany or Austria che
 not deleted by it: versions of pages stay with the page, versions of files are thinned ([files.md](files.md)) and by
 default one per week is kept for good.
 
-**Who manages an object reads its log too.** Whoever manages an object also reads the entries about it, including who
-did what. By object this needs no reason and is not logged; filtered by person it needs a reason and is logged
-(`log read`), like a reading of an administrator. Name this circle as recipients and cover it in the works agreement,
+**Who manages an object reads what happened to it, not who did it.** Whoever manages an object reads the entries about
+it; the entries of others show time, action and object, without who made them and without their detail, which names
+people, on every page and for one object too. Their own entries stay whole. Who did it is a reading by person: it needs
+a reason and is logged (`log read`), like a reading of an administrator. Administrators and auditors read entries
+whole. Name this circle as recipients and cover it in the works agreement,
 above all before switching reads on.
 
 **The self-disclosure** holds the person's own entries, also those of their agents, and the entries of others that
@@ -35,8 +37,9 @@ name them in a known form: put into or out of a group, made or no longer an admi
 unlocked, a role granted on an object, made owner, their log read. Not in the export: being made admin of a group, a
 new sign-in link, a reset of access, an invitation. Those of others show `someone else` and what was done, never who
 did it or who else is named, and a reading of their log shows when, not why. Time, action and object ID of every entry
-always go out. Identifiers of others, reasons typed as free text and the details of objects the person may not read
-now are masked, also in the person's own entries, and the entry says `masked`; object titles show only of what the
+always go out. Identifiers of others (names, logins and e-mail addresses in any case, and whatever stands where the
+log writes an account, also of a person invited who never signed in or of an account gone since), reasons typed as
+free text and the details of objects the person may not read now are masked, also in the person's own entries, and the entry says `masked`; object titles show only of what the
 person may read now. What is masked goes out only on request to the controller, who weighs the rights of the others
 (Art. 15 (4) GDPR). The head says how long each class keeps an entry.
 

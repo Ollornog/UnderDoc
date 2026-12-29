@@ -156,3 +156,69 @@ func TestTheSelfDisclosureMasksOthersInOwnEntries(t *testing.T) {
 		t.Errorf("the own entries of bob:\n%s\nwant\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// The mask holds also for those no account has (any more), in any case, and for e-mail addresses (review round 5 of
+// T-44): an invited person who never signed in, an account gone since, a name in capitals, the address of an account.
+// What is the person's own stays.
+func TestTheSelfDisclosureMasksThoseNoAccountHas(t *testing.T) {
+	db, ctx := setup(t)
+	erin := account.User{ID: "u-erin", Login: "erin", Name: "Erin Rand", Email: "e.rand@example.org"}
+	if err := db.SeeAccount(ctx, erin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.pool.Exec(ctx, "UPDATE accounts SET remote_id = '1002', email = 'bob@example.org' WHERE id = $1", bob.ID); err != nil {
+		t.Fatal(err)
+	}
+	// Frank had an account; it is gone, his entries name him still.
+	if _, err := db.pool.Exec(ctx, "INSERT INTO accounts (id, remote_id, login, name, groups) VALUES ('u-frank', '5150', 'frank', 'Frank Ode', '{}')"); err != nil {
+		t.Fatal(err)
+	}
+	write := func(action, detail string) {
+		t.Helper()
+		if err := db.Log(ctx, bob.ID, action, "", detail); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(LogInvited, "grace.hopper@example.org (gate 4711) invited, but not put into group g-x; on behalf of 1002")
+	write(LogSigninLink, "new sign-in link for u-grace (gate 4711); on behalf of 1002")
+	write(LogInvited, "e.rand@example.org (gate 4712) into group g-x with read; on behalf of 1002")
+	write(LogGrant, "renamed g-1 to ERIN RAND support")
+	write(LogGrant, "a note to E.Rand@example.org")
+	write(LogMember, "u-frank into g-sales")
+	write(LogGrant, "person u-frank read")
+	write(LogOwner, "to u-frank")
+	write(LogAdmin, "5150 made an administrator")
+	write(LogRead, "actor u-frank, before 12: "+"why")
+	write(LogInvited, "bob@example.org (gate 1002) into group g-x with read; on behalf of 1002")
+	write(LogPurge, "reads of own agents count for 24 hours")
+	if _, err := db.pool.Exec(ctx, "DELETE FROM accounts WHERE id = 'u-frank'"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := db.Disclosure(ctx, bob.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, e := range got {
+		if e.Actor == bob.ID && e.Object == "" {
+			lines = append(lines, e.Detail)
+		}
+	}
+	want := []string{
+		"someone (gate someone) invited, but not put into group g-x; on behalf of 1002",
+		"new sign-in link for someone (gate someone); on behalf of 1002",
+		"someone (gate someone) into group g-x with read; on behalf of 1002",
+		"renamed g-1 to someone support",
+		"a note to someone",
+		"someone into g-sales",
+		"person someone read",
+		"to someone",
+		"someone made an administrator",
+		"actor someone, before 12: " + MaskedReason,
+		"bob@example.org (gate 1002) into group g-x with read; on behalf of 1002",
+		"reads of own agents count for 24 hours",
+	}
+	if !slices.Equal(lines, want) {
+		t.Errorf("the own entries of bob:\n%s\nwant\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
+	}
+}

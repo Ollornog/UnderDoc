@@ -123,6 +123,11 @@ func TestAManagerReadsTheLogByPersonWithAReason(t *testing.T) {
 	if entries := decode[[]apiEntry](t, answer); len(entries) == 0 || slices.ContainsFunc(entries, func(e apiEntry) bool { return e.Actor != "1007" }) {
 		t.Errorf("bob reads anna's entries on the team: %+v", entries)
 	}
+	// Without a person, bob reads what anna did to the team, not that it was her (review round 5 of T-44).
+	if entries := decode[[]apiEntry](t, s.send(http.MethodGet, "/api/log?object="+team.ID, "", plain)); !slices.ContainsFunc(entries, func(e apiEntry) bool { return e.Masked }) ||
+		slices.ContainsFunc(entries, func(e apiEntry) bool { return e.Actor != "1002" && (!e.Masked || e.Actor != "" || e.Detail != "") }) {
+		t.Errorf("bob reads the log of the team with who: %+v", entries)
+	}
 	logged := false
 	for _, e := range decode[[]apiEntry](t, s.send(http.MethodGet, "/api/log", "", sameSite)) {
 		logged = logged || e.Action == "log read" && e.Actor == "1002" && e.Detail == "actor 1007: a page went missing"

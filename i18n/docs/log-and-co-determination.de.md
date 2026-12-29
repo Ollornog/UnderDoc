@@ -28,9 +28,11 @@ Technik steht in [rights.md](../../docs/rights.md#the-log).
 Zeitpunkt und werden davon nicht gelöscht: Seitenversionen bleiben mit der Seite, Dateiversionen werden ausgedünnt
 ([files.md](../../docs/files.md)), als Vorgabe bleibt je Woche eine dauerhaft.
 
-**Wer ein Objekt verwaltet, liest auch sein Protokoll.** Wer ein Objekt verwaltet, liest auch die Einträge dazu, mit
-Namen. Nach Objekt braucht das keinen Grund und wird nicht protokolliert; nach Person gefiltert braucht es einen Grund
-und wird protokolliert (`log read`), wie das Lesen eines Administrators. Diesen Kreis als Empfänger nennen und in der
+**Wer ein Objekt verwaltet, liest, was damit geschah, nicht wer es tat.** Wer ein Objekt verwaltet, liest die Einträge
+dazu; Einträge anderer zeigen Zeit, Aktion und Objekt, ohne wer sie schrieb und ohne ihr Detail, das Personen nennt,
+auf jeder Seite und auch für ein einzelnes Objekt. Die eigenen Einträge bleiben vollständig. Wer es tat, ist ein Lesen
+nach Person: Es braucht einen Grund und wird protokolliert (`log read`), wie das Lesen eines Administrators.
+Administratoren und Auditoren lesen Einträge vollständig. Diesen Kreis als Empfänger nennen und in der
 Betriebsvereinbarung regeln, vor allem vor dem Einschalten der Lesezugriffe.
 
 **Die Selbstauskunft** enthält die eigenen Einträge der Person, auch die ihrer Agenten, und die Einträge anderer, die
@@ -38,8 +40,9 @@ sie in einer bekannten Form nennen: in eine Gruppe aufgenommen oder herausgenomm
 gemacht oder nicht mehr, gesperrt oder entsperrt, eine Rolle auf einem Objekt erhalten, zum Eigentümer gemacht, ihr
 Protokoll gelesen. Nicht im Export: Ernennung zum Gruppen-Admin, neuer Anmeldelink, Zugangs-Reset, Einladung. Bei
 Einträgen anderer steht `someone else` und was getan wurde, nie wer es tat oder wer sonst genannt ist; beim Lesen ihres
-Protokolls steht, wann, nicht warum. Zeit, Aktion und Objekt-ID jedes Eintrags gehen immer hinaus. Kennungen Dritter,
-als Freitext eingegebene Gründe und die Details von Objekten, die die Person heute nicht lesen darf, werden maskiert,
+Protokolls steht, wann, nicht warum. Zeit, Aktion und Objekt-ID jedes Eintrags gehen immer hinaus. Kennungen Dritter
+(Namen, Logins und E-Mail-Adressen in jeder Schreibweise, und was dort steht, wo das Protokoll ein Konto schreibt, auch
+von einer eingeladenen Person, die sich nie angemeldet hat, oder einem inzwischen gelöschten Konto), als Freitext eingegebene Gründe und die Details von Objekten, die die Person heute nicht lesen darf, werden maskiert,
 auch in den eigenen Einträgen der Person, und der Eintrag sagt `masked`; Titel von Objekten erscheinen nur, wo die
 Person sie heute lesen darf. Unmaskiertes gibt es nur auf Antrag beim Verantwortlichen, der die Rechte der anderen
 abwägt (Art. 15 Abs. 4 DSGVO). Der Kopf nennt, wie lange jede Klasse einen Eintrag behält.

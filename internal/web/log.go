@@ -115,11 +115,14 @@ type apiEntry struct {
 	Object      string `json:"object,omitempty"`
 	ObjectTitle string `json:"objectTitle,omitempty"`
 	Detail      string `json:"detail,omitempty"`
+	// Masked is an entry of another read without ?actor=: what happened, not who did it.
+	Masked bool `json:"masked,omitempty"`
 }
 
 // apiLog answers the log: administrators and auditors read all of it, everyone else what they did and what happened to what they
 // manage. ?object=, ?actor= and ?before= narrow it; an administrator's reading is logged, and ?actor= of another person
-// needs ?reason= and is logged, of anyone (T-44).
+// needs ?reason= and is logged, of anyone (T-44). Without ?actor=, whoever only manages reads the entries of others
+// without their actor and detail (masked).
 func (h *handler) apiLog(w http.ResponseWriter, r *http.Request) {
 	if h.options.DB == nil {
 		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "this needs the database"})
@@ -136,7 +139,7 @@ func (h *handler) apiLog(w http.ResponseWriter, r *http.Request) {
 	out := []apiEntry{}
 	for _, e := range entries {
 		out = append(out, apiEntry{ID: e.ID, At: stamp(e.At), Actor: e.Actor, ActorName: e.ActorName, Agent: e.Agent, Class: e.Class, Action: e.Action, Object: e.Object,
-			ObjectTitle: e.ObjectTitle, Detail: e.Detail})
+			ObjectTitle: e.ObjectTitle, Detail: e.Detail, Masked: e.Masked})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

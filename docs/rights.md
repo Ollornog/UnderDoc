@@ -552,8 +552,10 @@ profile), everyone else what they did and what happened to what they manage. `GE
 answers the newest entries first, each with its `class`. **Reading the log of others is logged** (T-44): each reading
 of an administrator or an auditor is an entry `log read` of the class `audit`, with its filter (`all`, `actor <id>`, `before <entry>`)
 and its object; a reading by another person (`actor=` someone else) needs `reason=` (at most 200 characters, else 400),
-which the entry keeps, and is such an entry also of whoever only manages objects (review of T-44): they read the
-entries of others about what they manage, with names, by object without a reason and unlogged. What someone reads of their own entries is not logged. The entry is written after the reading
+which the entry keeps, and is such an entry also of whoever only manages objects (review of T-44). Without `actor=`
+they read the entries of others about what they manage without who made them: `actor` empty, `actorName` `someone`,
+no `detail`, `"masked": true`, on every page (`before=`) and by object, without a reason and unlogged (review round 5
+of T-44); their own entries stay whole. What someone reads of their own entries is not logged. The entry is written after the reading
 (it is not in its own answer), and where it cannot be written there is no answer; administrators, auditors and who read
 see it, the managers of the object whose log was read do not.
 
@@ -575,8 +577,10 @@ in a session, what the log holds about them: their own entries, also through the
 that name them in a known form (group, administrator, lock, role, owner, a reading of their log), with `by` `someone
 else`, rewritten to what they say of the person and nothing of who did it or who else is named; the reason of a
 reading is left out. Time, action and object ID always go out. In the person's own entries too, the identifiers of
-other accounts (ID, login, name, the account in the gate, Samba users; identifiers of digits only where an identifier
-stands, a count stays), the reason of a reading and the detail of an entry on an object the person may not read now
+other accounts (ID, login, name, e-mail address, the account in the gate, Samba users, each in any case; identifiers of
+digits only where an identifier stands, a count stays) and whatever stands where the log writes an account (the gate,
+on whose behalf, the person of a right, the actor of a reading, the new owner, the first value of an invitation, a
+sign-in link, a group or a lock), unless it is the person's own, also of those no account has (any more), the reason of a reading and the detail of an entry on an object the person may not read now
 (also one deleted) are masked (`someone`, `[reason withheld]`, `[withheld: …]`), and the entry says `"masked": true`
 (CSV: column `masked`); the controller gives them on request. Titles of objects show only of what the person may read
 now; JSON names how long each class keeps an entry and, in `note`, what is masked and that the export is not the full

@@ -133,7 +133,8 @@ type Entry struct {
 	Action              string
 	Object, ObjectTitle string
 	Detail              string
-	// Masked tells that the self-disclosure masked something of the detail (Disclosure).
+	// Masked tells that something of the entry was masked: of the detail in the self-disclosure (Disclosure), the
+	// actor and the detail of an entry of another read without a person (LogEntries).
 	Masked bool
 }
 
@@ -180,6 +181,16 @@ func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry
 		err := row.Scan(&e.ID, &e.At, &e.Actor, &e.ActorName, &e.Agent, &e.Class, &e.Action, &e.Object, &e.ObjectTitle, &e.Detail)
 		return e, err
 	})
+	// Without ?actor= whoever only manages objects reads what happened to them, not who did it (review round 5 of T-44):
+	// the entries of others lose their actor and their detail, which names people. Who it was is a reading by person,
+	// with a reason and its entry; the person's own entries stay whole.
+	if err == nil && !all && f.Actor == "" {
+		for i := range entries {
+			if e := &entries[i]; e.Actor != actor.ID {
+				e.Actor, e.ActorName, e.Detail, e.Masked = "", MaskedSomeone, "", true
+			}
+		}
+	}
 	// The reading is written after it, so that it is not in its own answer; without its entry there is no answer.
 	if err == nil && (all && f.Actor != actor.ID || byPerson) {
 		if err := db.Log(ctx, actor.ID, LogRead, f.Object, logReadDetail(f)); err != nil {
