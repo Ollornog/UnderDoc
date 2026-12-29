@@ -48,6 +48,7 @@ check("only neutral addresses", hygiene.pruefe_adressen(str(ROOT), FILES, POLICY
     r"tailwindcss\.com",  # the license comment in the compiled style pack
     r"scripts\.sil\.org",  # the license text of the font, which has to stay unchanged
     r"deb\.debian\.org",  # the Debian backports Samba comes from (deploy/samba/Dockerfile)
+    r"raw\.githubusercontent\.com",  # where Renovate fetches the vendored copy of the shared preset (renovate.yml)
     # The official texts of the law the operator's page on the log links (docs/log-and-co-determination.md, T-44).
     r"www\.gesetze-im-internet\.de", r"(www\.)?ris\.bka\.gv\.at",
     r"datenschutz-hamburg\.de",  # where the German authorities' list for impact assessments is published

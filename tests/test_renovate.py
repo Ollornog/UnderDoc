@@ -15,7 +15,10 @@ changed, a stage got its own ARG) and Renovate reports nothing, so the pin ages 
     by the second manager (Renovate moves itself), the action of the app token carries the pin of the kit;
   - the shared preset of repokit-workflows is taken by `extends`, pinned by tag; its vendored copy
     (tests/renovate/kit-base-<tag>.json) is merged with the repo's values (the repo wins), and the 3 days of the preset do
-    not hold the repology pins, which have no release date.
+    not hold the repology pins, which have no release date;
+  - a new release of the preset moves the tag and the copy in one pull request: the manager renovate-config raises the
+    tag, two post-upgrade commands replace the copy, and the workflow allows exactly those. There is one copy only, of
+    the tag `extends` names.
 
 Every run proves itself: one corruption in memory each, every one must turn the check red.
 
@@ -28,11 +31,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # Shared preset: `extends` of renovate.json names it by tag, the test reads the vendored copy of exactly that tag.
-PRESET_TAG = "v1.5.1"
-PRESET = f"github>Ollornog/repokit-workflows//renovate/base#{PRESET_TAG}"
+PRESET = "github>Ollornog/repokit-workflows//renovate/base#"
+PRESET_SOURCE = "https://raw.githubusercontent.com/Ollornog/repokit-workflows/{tag}/renovate/base.json"
+COPY = "tests/renovate/kit-base-{tag}.json"
 FILES = {
     "config": ".github/renovate.json",
-    "preset": f"tests/renovate/kit-base-{PRESET_TAG}.json",
     "workflow": ".github/workflows/renovate.yml",
     "dockerfile": "deploy/samba/Dockerfile",
     "lo": "scripts/t1/Dockerfile.libreoffice",
@@ -50,14 +53,54 @@ def file_pattern(entry):
     return re.compile(entry[1:-1])
 
 
+def preset_tag(config_text):
+    """The tag `extends` pins the shared preset to, "" without exactly one."""
+    found = re.findall(re.escape(PRESET) + r"(v\d+\.\d+\.\d+)\"", config_text)
+    return found[0] if len(found) == 1 else ""
+
+
+def preset_moves(config, workflow, tag):
+    """A new release of the preset moves the tag and the vendored copy in one pull request."""
+    rules = [r for r in config.get("packageRules", []) if r.get("matchManagers") == ["renovate-config"]]
+    if len(rules) != 1:
+        return [f"{len(rules)} package rules for the manager renovate-config (need exactly one)"]
+    found = []
+    rule = rules[0]
+    if "minimumReleaseAge" not in rule or rule["minimumReleaseAge"] is not None:
+        found.append("the preset of our own repository waits: a tag without a release date would be held for good")
+    tasks = rule.get("postUpgradeTasks", {})
+    new = "v999.0.0"
+    commands = [c.replace("{{{newValue}}}", new).replace("{{{currentValue}}}", tag) for c in tasks.get("commands", [])]
+    expected = [f"curl -fsSL -o {COPY.format(tag=new)} {PRESET_SOURCE.format(tag=new)}", f"rm {COPY.format(tag=tag)}"]
+    if commands != expected:
+        found.append(f"the post-upgrade commands are {commands}, expected {expected}")
+    if tasks.get("fileFilters") != [COPY.format(tag="*")] or tasks.get("executionMode") != "branch":
+        found.append("the post-upgrade task does not commit the copies (fileFilters, executionMode branch)")
+    allowed = re.search(r"^\s+RENOVATE_ALLOWED_COMMANDS: '(\[.*\])'$", workflow, re.M)
+    if not allowed or not re.search(r"-e RENOVATE_ALLOWED_COMMANDS\b", workflow):
+        return found + ["renovate.yml does not hand RENOVATE_ALLOWED_COMMANDS to Renovate"]
+    patterns = json.loads(allowed.group(1))
+    for command in commands:
+        if not any(re.search(p, command) for p in patterns):
+            found.append(f"renovate.yml does not allow the command: {command}")
+    for foreign in ("curl -fsSL -o x https://example.com", "rm -rf .", f"rm {COPY.format(tag=tag)} README.md"):
+        if any(re.search(p, foreign) for p in patterns):
+            found.append(f"renovate.yml allows a foreign command: {foreign}")
+    return found
+
+
 def findings(texts):
     found = []
     try:
         config = json.loads(texts["config"])
     except ValueError as exc:
         return [f"renovate.json is not JSON: {exc}"]
-    if config.get("extends") != [PRESET]:
-        found.append(f"extends is {config.get('extends')}, expected exactly [{PRESET!r}] (the shared preset, by tag)")
+    tag = preset_tag(texts["config"])
+    if config.get("extends") != [PRESET + tag]:
+        found.append(f"extends is {config.get('extends')}, expected exactly [{PRESET}<tag>] (the shared preset, by tag)")
+    if texts["copies"].split() != [COPY.format(tag=tag)]:
+        found.append(f"tests/renovate/ holds {texts['copies'].split()}, expected the copy of the tag {tag!r} alone")
+    found += preset_moves(config, texts["workflow"], tag)
     try:
         preset = json.loads(texts["preset"])
     except ValueError as exc:
@@ -72,9 +115,9 @@ def findings(texts):
                    for r in config.get("packageRules", [])):
             found.append("no rule lets repology pins through without a release date: the preset's minimumReleaseAge "
                          "holds them for good")
-    if config.get("enabledManagers") != ["gomod", "dockerfile", "custom.regex"]:
+    if config.get("enabledManagers") != ["gomod", "dockerfile", "custom.regex", "renovate-config"]:
         found.append(f"enabledManagers is {config.get('enabledManagers')}, only gomod, dockerfile (Go toolchain group, kit rules) "
-                     "and custom.regex may run (the rest is Dependabot)")
+                     "custom.regex and renovate-config (the preset tag) may run (the rest is Dependabot)")
     managers = config.get("customManagers", [])
 
     def manager_for(path):
@@ -182,8 +225,18 @@ def mutations(texts):
         return {**texts, key: texts[key].replace(old, new, count)}
 
     config = texts["config"]
-    yield "preset not included", with_("config", PRESET, "github>Ollornog/repokit-workflows//renovate/none")
-    yield "preset of another tag", with_("config", f"base#{PRESET_TAG}", "base#v1.0.0")
+    tag = preset_tag(config)
+    yield "preset not included", with_("config", PRESET, "github>Ollornog/repokit-workflows//renovate/none#")
+    yield "preset of another tag", with_("config", f"base#{tag}", "base#v1.0.0")
+    yield "a stale copy stays beside the new one", {**texts, "copies": texts["copies"] + "\ntests/renovate/kit-base-v0.1.0.json"}
+    yield "the manager of the preset tag is off", with_("config", '"custom.regex",\n    "renovate-config"', '"custom.regex"')
+    yield "the preset waits for a release date", with_("config", '"minimumReleaseAge": null,\n      "postUpgradeTasks"', '"postUpgradeTasks"')
+    yield "the new copy is not fetched at the new tag", with_("config", "repokit-workflows/{{{newValue}}}/", "repokit-workflows/main/")
+    yield "the old copy is not removed", with_("config", 'rm tests/renovate/kit-base-{{{currentValue}}}.json', "true")
+    yield "the copy is not committed", with_("config", '"tests/renovate/kit-base-*.json"', '"tests/renovate/none"')
+    yield "the workflow allows no command", with_("workflow", "-e RENOVATE_ALLOWED_COMMANDS ", "")
+    yield "the workflow does not allow the removal", with_("workflow", '"^rm tests', '"^mv tests')
+    yield "the workflow allows any command", with_("workflow", '["^curl', '[".", "^curl')
     yield "repology pins held by the preset's waiting time", with_("config", '"repology"\n      ],\n      "minimumReleaseAgeBehaviour"', '"nothing"\n      ],\n      "minimumReleaseAgeBehaviour"')
     yield "the preset without automerge", with_("preset", '"automerge": true', '"automerge": false')
     yield "the preset is not JSON", {**texts, "preset": texts["preset"] + ","}
@@ -198,7 +251,7 @@ def mutations(texts):
     yield "impacket pattern no longer matches", with_("config", r"\\nARG IMPACKET_VERSION=", r"\\nARG IMPACKET_VER=")
     yield "impacket from the wrong release", with_("config", "debian_13/python3-impacket", "debian_12/python3-impacket")
     yield "wrong release in the depName", with_("config", "debian_13_backports/samba", "debian_12_backports/samba", -1)
-    yield "Renovate runs for more than the regex manager", with_("config", '"custom.regex"\n  ]', '"custom.regex", "npm"\n  ]')
+    yield "Renovate runs for more than the regex manager", with_("config", '"renovate-config"\n  ]', '"renovate-config", "npm"\n  ]')
     yield "LibreOffice pattern no longer matches the ARG line", with_("config", r"\\nARG LO_VERSION=", r"\\nARG LO_VER=")
     yield "LibreOffice manager reads the wrong file", with_("config", r"Dockerfile\\.libreoffice", r"Dockerfile\\.office")
     yield "LibreOffice datasource deb instead of repology", with_("config", '"debian_13_backports/libreoffice",\n      "datasourceTemplate": "repology"', '"debian_13_backports/libreoffice",\n      "datasourceTemplate": "deb"')
@@ -215,6 +268,9 @@ def mutations(texts):
 
 def main():
     texts = {k: (ROOT / v).read_text(encoding="utf-8") for k, v in FILES.items()}
+    texts["copies"] = "\n".join(sorted(str(p.relative_to(ROOT)) for p in (ROOT / "tests/renovate").iterdir()))
+    copy = ROOT / COPY.format(tag=preset_tag(texts["config"]))
+    texts["preset"] = copy.read_text(encoding="utf-8") if copy.is_file() else ""
     base = findings(texts)
     for line in base:
         print(f"  FAIL  {line}")

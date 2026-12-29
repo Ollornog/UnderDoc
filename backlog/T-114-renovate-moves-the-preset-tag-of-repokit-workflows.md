@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Renovate moves the preset tag of repokit-workflows
-status: offen
+status: erledigt
 id: T-114
 milestone: M-30
 points: 2

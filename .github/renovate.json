@@ -16,12 +16,13 @@
     "version is gone at once, so waiting would only keep the build red.",
     "Also the Go toolchain (kit rule group go-toolchain, todo @1bba2c): the `toolchain` line of every go.mod and the golang image of the Dockerfiles in ONE pull request (Dependabot never raises the toolchain line, dependabot-core #13520; it ignores the golang image). Everything else of gomod and dockerfile stays with Dependabot. The required workflows build with go-version-file: go.mod, so a green check is the acceptance.",
     "Proof: tests/test_renovate.py (patterns hit every pin, mutations turn it red).",
-    "Shared preset: renovate/base.json of repokit-workflows, pinned by tag in 'extends' (no hourly limit, label dependencies, 3 days of waiting, automerge by Renovate itself). Own values here win. tests/test_renovate.py reads the vendored copy tests/renovate/kit-base-<tag>.json; raise both together. The preset's 3 days would hold every repology pin for good (repology names no release date), hence the rule with timestamp-optional below."
+    "Shared preset: renovate/base.json of repokit-workflows, pinned by tag in 'extends' (no hourly limit, label dependencies, 3 days of waiting, automerge by Renovate itself). Own values here win. tests/test_renovate.py reads the vendored copy tests/renovate/kit-base-<tag>.json. Renovate raises the tag (manager renovate-config) and replaces the copy in the same pull request (postUpgradeTasks; renovate.yml allows exactly these two commands). The preset's 3 days would hold every repology pin for good (repology names no release date), hence the rule with timestamp-optional below."
   ],
   "enabledManagers": [
     "gomod",
     "dockerfile",
-    "custom.regex"
+    "custom.regex",
+    "renovate-config"
   ],
   "customManagers": [
     {
@@ -79,6 +80,23 @@
   "prConcurrentLimit": 3,
   "commitMessagePrefix": "deps:",
   "packageRules": [
+    {
+      "description": "The tag of the shared preset (our own repository, so no waiting) and its vendored copy in one pull request.",
+      "matchManagers": [
+        "renovate-config"
+      ],
+      "minimumReleaseAge": null,
+      "postUpgradeTasks": {
+        "commands": [
+          "curl -fsSL -o tests/renovate/kit-base-{{{newValue}}}.json https://raw.githubusercontent.com/Ollornog/repokit-workflows/{{{newValue}}}/renovate/base.json",
+          "rm tests/renovate/kit-base-{{{currentValue}}}.json"
+        ],
+        "fileFilters": [
+          "tests/renovate/kit-base-*.json"
+        ],
+        "executionMode": "branch"
+      }
+    },
     {
       "description": "Debian package pins (repology): no release date, and the old version is gone at once, so no waiting.",
       "matchDatasources": [

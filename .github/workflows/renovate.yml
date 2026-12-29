@@ -62,13 +62,16 @@ jobs:
         env:
           RENOVATE_TOKEN: ${{ steps.app.outputs.token }}
           RENOVATE_REPOSITORIES: ${{ github.repository }}
+          # The only commands .github/renovate.json may run (postUpgradeTasks): replace the vendored copy of the shared
+          # preset when Renovate raises its tag. tests/test_renovate.py holds both sides together.
+          RENOVATE_ALLOWED_COMMANDS: '["^curl -fsSL -o tests/renovate/kit-base-v[0-9]+[.][0-9]+[.][0-9]+[.]json https://raw[.]githubusercontent[.]com/Ollornog/repokit-workflows/v[0-9]+[.][0-9]+[.][0-9]+/renovate/base[.]json$", "^rm tests/renovate/kit-base-v[0-9]+[.][0-9]+[.][0-9]+[.]json$"]'
         # The token goes into the container by name (-e RENOVATE_TOKEN), never as a value on the command line.
         # platformCommit: commits through the API, so they belong to the app and GitHub signs them.
         # RENOVATE_DOCKER_MAX_PAGES=10: Docker Hub gives anonymous tag pages only up to 1000 results; beyond that no golang
         # release has a date and minimumReleaseAge would hold the group forever.
         run: |
           docker run --rm \
-            -e RENOVATE_TOKEN -e RENOVATE_REPOSITORIES \
+            -e RENOVATE_TOKEN -e RENOVATE_REPOSITORIES -e RENOVATE_ALLOWED_COMMANDS \
             -e RENOVATE_PLATFORM=github \
             -e RENOVATE_ONBOARDING=false \
             -e RENOVATE_REQUIRE_CONFIG=required \
