@@ -166,3 +166,53 @@ func TestFeedsHaveALimitAndATenant(t *testing.T) {
 		t.Fatalf("another tenant sees %d sources, %v", len(due), err)
 	}
 }
+
+// TestWhatTheServerFetchedKeepsItsOwnDays (ADR-40 point 10, migration 115): an entry of a round of the feeds is of the
+// class feeds, not audit; the class keeps its own days within the bounds of the audit, a year by default, and its expiry
+// leaves the audit alone.
+func TestWhatTheServerFetchedKeepsItsOwnDays(t *testing.T) {
+	db := open(t)
+	ctx := inMain()
+	if err := db.Log(ctx, "", LogFeeds, "", "news.example.com · 3 fetches"); err != nil {
+		t.Fatal(err)
+	}
+	var class string
+	if err := db.pool.QueryRow(ctx, "SELECT class FROM audit_log WHERE action = $1", LogFeeds).Scan(&class); err != nil || class != LogClassFeeds {
+		t.Fatalf("a round is of the class %q: %v", class, err)
+	}
+	s, err := db.LogSettingsOf(ctx)
+	if err != nil || s.FeedsDays != 365 {
+		t.Fatalf("a year by default: %+v %v", s, err)
+	}
+	for _, bad := range []int{29, 3651} {
+		s.FeedsDays = bad
+		if err := db.SetLogSettings(ctx, s); !errors.Is(err, ErrLogKeep) {
+			t.Errorf("%d days: %v", bad, err)
+		}
+	}
+	// The first setting makes the row of the tenant, the second changes it.
+	for _, days := range []int{100, 30} {
+		s.FeedsDays = days
+		if err := db.SetLogSettings(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := db.LogSettingsOf(ctx); err != nil || got.FeedsDays != 30 || got.AuditDays != 365 {
+		t.Fatalf("kept: %+v %v", got, err)
+	}
+	now := time.Now()
+	for _, age := range []int{10, 40} {
+		if _, err := db.pool.Exec(ctx, "INSERT INTO audit_log (actor, action, detail, at) VALUES ('', $1, $2, $3), ('', $4, $2, $3)",
+			LogFeeds, fmt.Sprint(age), now.AddDate(0, 0, -age), LogGrant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if gone, err := db.ExpireLog(ctx, now); err != nil || gone != 1 {
+		t.Errorf("one round older than 30 days goes, no grant: %d %v", gone, err)
+	}
+	var feeds, grants int
+	if err := db.pool.QueryRow(ctx, "SELECT count(*) FILTER (WHERE action = $1), count(*) FILTER (WHERE action = $2) FROM audit_log",
+		LogFeeds, LogGrant).Scan(&feeds, &grants); err != nil || feeds != 2 || grants != 2 {
+		t.Errorf("left: %d rounds, %d grants, %v", feeds, grants, err)
+	}
+}

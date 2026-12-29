@@ -13,7 +13,8 @@ subscribes to for themselves (M-26, T-120, T-121, [ADR-40](../backlog/ADR-40-the
   name resolves to and every redirect. Without the list the server fetches nothing and nobody subscribes.
 - **Entries are text.** A title, a link (a plain web link, else none), a summary as plain text and a date; no HTML, no
   picture, nothing loaded from the feed's site. The newest 500 of a feed are kept.
-- **The log** names what the server fetched as host and count only, class `feeds` (ADR-40).
+- **The log** names what the server fetched as host and count only, in a class of its own, `feeds`, which each tenant keeps
+  30 to 3650 days, a year by default, like the audit (ADR-40, migration 115, [rights.md](rights.md#the-log)).
 
 ## In the workspace
 

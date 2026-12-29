@@ -13,7 +13,7 @@ What UnderDoc logs, who reads it, and what an operator in Germany or Austria che
 
 | Point | How |
 |---|---|
-| Four classes, each with its own retention | `versions`, `audit` and `ai` (each use of the module AI: purpose, model, sizes, never the text, [ai.md](ai.md#the-log)) 365 days, `access` 90 days by default, set per tenant within bounds; older entries are deleted every hour, and the deletion is logged |
+| Five classes, each with its own retention | `versions`, `audit`, `ai` (each use of the module AI: purpose, model, sizes, never the text, [ai.md](ai.md#the-log)) and `feeds` (what the server fetched for the module News: host and count, never an address, [news.md](news.md)) 365 days, `access` 90 days by default, set per tenant within bounds; older entries are deleted every hour, and the deletion is logged |
 | Minimal by default | reads of people are off; an agent's read is never an entry, only the mark of what it read |
 | An auditor separate from the administrator | the role `underdoc-audit` (or the permission `underdoc.audit`) in the gate; reads the whole log, changes nothing; an administrator who gives it to themselves shows in the audit (`audit role`) |
 | Access to the log is logged | each reading of the log of others by an administrator or an auditor, and each query by person of anyone (`log read`); a query by person needs a reason |

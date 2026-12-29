@@ -537,6 +537,7 @@ what it names.
 | `audit` | everything else: rights, groups, accounts, invitations, locks, settings, share links, refusals, secrets, and every action of an agent on behalf of a person | 365 days | 30 to 3650 |
 | `access` | who read which object (`open`) | 90 days | 7 to 365 |
 | `ai` | every use of the model of the module AI (`ai`, `ai result`): purpose, model, sizes, tokens, never the text ([ai.md](ai.md#the-log)); also an agent's | 365 days | 30 to 3650 |
+| `feeds` | what the server fetched for the tenant in a round of the module News (`feeds`): the host and how many fetches, never an address or what a feed held ([news.md](news.md), ADR-40) | 365 days | 30 to 3650 |
 
 **Minimal by default:** reads of people are not logged. Administrators switch the class `access` on only with the
 confirmation that the requirements are met: with a works council a works agreement (Germany: or a ruling of the
@@ -587,12 +588,12 @@ templates: [log-and-co-determination.md](log-and-co-determination.md).
 Administrators set the days in the section Log of the tab Rights; the change is logged (`log kept`, with the settings
 before and after). The job that empties the trash deletes older entries of every tenant at start and then every hour,
 class by class, and logs what it deleted (`log expired`: the class, how many, older than how many days; these entries
-go with the class `audit`, the last one stays). Table `log_settings`, migrations 026, 058 and 106.
+go with the class `audit`, the last one stays). Table `log_settings`, migrations 026, 058, 106 and 115.
 
 ```text
 GET  /api/log/settings   {"classes": [{"name": "versions", "days": 365, "default": 365, "min": 30, "max": 3650}, …],
                           "accessOn": false}
-PUT  /api/log/settings   {"versions": 365, "audit": 730, "access": 90, "ai": 365, "accessOn": true, "confirm": true}   administrators
+PUT  /api/log/settings   {"versions": 365, "audit": 730, "access": 90, "ai": 365, "feeds": 365, "accessOn": true, "confirm": true}   administrators
 ```
 
 ## One check

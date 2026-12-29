@@ -16,7 +16,7 @@ Technik steht in [rights.md](../../docs/rights.md#the-log).
 
 | Punkt | Wie |
 |---|---|
-| Vier Klassen mit eigener Aufbewahrung | `versions`, `audit` und `ai` (jede Nutzung des Moduls KI: Zweck, Modell, Größen, nie der Text, [ai.md](../../docs/ai.md#the-log)) 365 Tage, `access` 90 Tage als Vorgabe, je Mandant in Grenzen einstellbar; ältere Einträge werden stündlich gelöscht, die Löschung wird protokolliert |
+| Fünf Klassen mit eigener Aufbewahrung | `versions`, `audit`, `ai` (jede Nutzung des Moduls KI: Zweck, Modell, Größen, nie der Text, [ai.md](../../docs/ai.md#the-log)) und `feeds` (was der Server für das Modul News abgerufen hat: Host und Anzahl, nie eine Adresse, [news.md](../../docs/news.md)) 365 Tage, `access` 90 Tage als Vorgabe, je Mandant in Grenzen einstellbar; ältere Einträge werden stündlich gelöscht, die Löschung wird protokolliert |
 | Sparsam als Vorgabe | Lesezugriffe von Personen sind aus; das Lesen eines Agenten ist nie ein Eintrag, nur die Markierung, was er gelesen hat |
 | Eine Audit-Rolle getrennt vom Administrator | die Rolle `underdoc-audit` (oder die Berechtigung `underdoc.audit`) im Gate; liest das ganze Protokoll, ändert nichts; ein Administrator, der sie sich selbst gibt, steht im Audit (`audit role`) |
 | Zugriffe auf das Protokoll werden protokolliert | jedes Lesen des Protokolls anderer durch Administrator oder Auditor und jede Abfrage nach Person, gleich durch wen (`log read`); eine Abfrage nach Person braucht einen Grund |

@@ -157,7 +157,7 @@ type apiLogSettings struct {
 }
 
 func logSettingsOut(s db.LogSettings) apiLogSettings {
-	days := map[string]int{db.LogClassVersions: s.VersionsDays, db.LogClassAudit: s.AuditDays, db.LogClassAccess: s.AccessDays, db.LogClassAI: s.AIDays}
+	days := map[string]int{db.LogClassVersions: s.VersionsDays, db.LogClassAudit: s.AuditDays, db.LogClassAccess: s.AccessDays, db.LogClassAI: s.AIDays, db.LogClassFeeds: s.FeedsDays}
 	out := apiLogSettings{AccessOn: s.AccessOn, AccessConfirmed: s.AccessConfirmed}
 	for _, c := range db.LogClasses {
 		out.Classes = append(out.Classes, apiLogClass{Name: c.Name, Days: days[c.Name], Default: c.DefaultDays, Min: c.MinDays, Max: c.MaxDays})
@@ -188,7 +188,9 @@ func (h *handler) apiSetLogSettings(w http.ResponseWriter, r *http.Request) {
 		Audit    int `json:"audit"`
 		Access   int `json:"access"`
 		// AI is the class of the uses of AI (ADR-39); a client that sends none keeps what is set.
-		AI       int  `json:"ai"`
+		AI int `json:"ai"`
+		// Feeds is the class of what the server fetched (ADR-40); a client that sends none keeps what is set.
+		Feeds    int  `json:"feeds"`
 		AccessOn bool `json:"accessOn"`
 		Confirm  bool `json:"confirm"`
 	}
@@ -199,7 +201,8 @@ func (h *handler) apiSetLogSettings(w http.ResponseWriter, r *http.Request) {
 	if h.failed(w, err, "log") {
 		return
 	}
-	next := db.LogSettings{VersionsDays: in.Versions, AuditDays: in.Audit, AccessDays: in.Access, AIDays: cmp.Or(in.AI, before.AIDays), AccessOn: in.AccessOn}
+	next := db.LogSettings{VersionsDays: in.Versions, AuditDays: in.Audit, AccessDays: in.Access, AIDays: cmp.Or(in.AI, before.AIDays),
+		FeedsDays: cmp.Or(in.Feeds, before.FeedsDays), AccessOn: in.AccessOn}
 	if in.AccessOn {
 		next.AccessConfirmed = before.AccessConfirmed
 		// The confirmation is given when reads go on and stays until they go off.
@@ -229,5 +232,5 @@ func describeLogSettings(s db.LogSettings) string {
 	if s.AccessOn {
 		reads = "reads on (confirmed by " + s.AccessConfirmed + ")"
 	}
-	return fmt.Sprintf("versions %d, audit %d, access %d, ai %d days, %s", s.VersionsDays, s.AuditDays, s.AccessDays, s.AIDays, reads)
+	return fmt.Sprintf("versions %d, audit %d, access %d, ai %d, feeds %d days, %s", s.VersionsDays, s.AuditDays, s.AccessDays, s.AIDays, s.FeedsDays, reads)
 }
