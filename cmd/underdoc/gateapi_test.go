@@ -6,6 +6,10 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -16,7 +20,7 @@ import (
 
 // The start checks what UnderDoc may do in the gate against the gate itself, and stops on any contradiction (T-33).
 func TestTheStartChecksTheAccountAPI(t *testing.T) {
-	gate, err := account.NewGate(account.GateConfig{})
+	gate, err := account.NewGate(account.GateConfig{Mode: account.GateHeader})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,6 +39,7 @@ func TestTheStartChecksTheAccountAPI(t *testing.T) {
 		"the administrator's role":     {"underdoc-user,underdoc-admin", "", "", "administrators"},
 		"the delegate's role":          {"underdoc-delegate", "", "", "administrators"},
 		"the role to create spaces":    {"underdoc-spaces", "", "", "administrators"},
+		"the auditor's role":           {"underdoc-user,underdoc-audit", "", "", "the auditor's role"},
 		"the gate's own admin":         {"admin", "", "", "administrators"},
 		"a role the gate refuses":      {"staff", "", "", "does not let UnderDoc give"},
 		"another app":                  {"underdoc-user", "wiki", "", "belongs to the app"},
@@ -85,7 +90,7 @@ func TestTheStartChecksTheAccountAPI(t *testing.T) {
 // Where the levels of administration follow the gate's permissions (T-98), the start needs the permission API of the gate:
 // without its scope, UnderDoc could not tell an administrator's account from anybody else's.
 func TestTheStartChecksThePermissionAPI(t *testing.T) {
-	gate, err := account.NewGate(account.GateConfig{Permissions: true})
+	gate, err := account.NewGate(account.GateConfig{Mode: account.GateHeader, Permissions: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,12 +108,16 @@ func TestTheStartChecksThePermissionAPI(t *testing.T) {
 	if _, err := readGateAPI(context.Background(), gate, log); err == nil || !strings.Contains(err.Error(), "permissions:read") {
 		t.Errorf("without the scope: %v", err)
 	}
-	// A role of the allowlist that carries a permission of administrators in the gate stops the start (T-131); one
-	// that carries none, or only the auditor's, does not.
+	// A role of the allowlist that carries a permission of administrators in the gate stops the start (T-131), and so
+	// does one with the auditor's, who reads the audit log of every person; one that carries neither does not.
 	g.SetPermissionScopes("permissions:read")
-	g.SetRolePermissions("underdoc-user", "underdoc.audit")
+	g.SetRolePermissions("underdoc-user", "underdoc.other")
 	if _, err := readGateAPI(context.Background(), gate, log); err != nil {
-		t.Errorf("a role of the allowlist without a permission of administrators: %v", err)
+		t.Errorf("a role of the allowlist without a permission of administrators or auditors: %v", err)
+	}
+	g.SetRolePermissions("underdoc-user", "underdoc.audit")
+	if _, err := readGateAPI(context.Background(), gate, log); err == nil || !strings.Contains(err.Error(), "underdoc-user carries the auditor's permission") {
+		t.Errorf("a role of the allowlist with underdoc.audit: %v", err)
 	}
 	for _, perm := range []string{"underdoc.administer", "underdoc.accounts"} {
 		g.SetRolePermissions("underdoc-user", "underdoc.audit", perm)
@@ -123,12 +132,70 @@ func TestTheStartChecksThePermissionAPI(t *testing.T) {
 		t.Errorf("the administrators' role off the allowlist: %v", err)
 	}
 	// With the levels from the roles, nothing of it is asked.
-	roles, err := account.NewGate(account.GateConfig{})
+	roles, err := account.NewGate(account.GateConfig{Mode: account.GateHeader})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := readGateAPI(context.Background(), roles, log); err != nil {
 		t.Errorf("the roles without the permission API: %v", err)
+	}
+}
+
+// The start fails closed where the gate's role API does not answer as it should (T-131, review round 6): an old gate
+// without it, an error, the mapping of another app, no roles, a sign-in page or a redirect to one each stop the start,
+// since UnderDoc could not tell what the roles of its allowlist carry.
+func TestTheStartFailsClosedOnTheRoleAPI(t *testing.T) {
+	gate, err := account.NewGate(account.GateConfig{Mode: account.GateHeader, Permissions: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	g := gatetest.New(t, "underdoc", []string{"underdoc-user"}, "underdoc-admin")
+	g.SetRolePermissions("underdoc-user", "underdoc.administer")
+	target, err := url.Parse(g.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	t.Setenv("UNDERDOC_GATE_SERVICE_KEY_FILE", g.KeyFile())
+	t.Setenv("UNDERDOC_ACCOUNTS_ROLES", "underdoc-user")
+	t.Setenv("UNDERDOC_APPROVALS", "")
+	t.Setenv("UNDERDOC_GATE_APP", "")
+	for name, answer := range map[string]func(w http.ResponseWriter){
+		// A gate before TinySesam 0.40.0: the permission API of one account answers, the role API does not exist.
+		"no role API (an old gate)": func(w http.ResponseWriter) { http.Error(w, `{"error":"not_found"}`, http.StatusNotFound) },
+		"a server error":            func(w http.ResponseWriter) { http.Error(w, "boom", http.StatusInternalServerError) },
+		"another app's mapping": func(w http.ResponseWriter) {
+			_, _ = w.Write([]byte(`{"app":"other","permissions":[],"roles":{},"admin_implies_permissions":false,"administrators":[]}`))
+		},
+		"no roles at all": func(w http.ResponseWriter) {
+			_, _ = w.Write([]byte(`{"app":"underdoc","permissions":[],"admin_implies_permissions":false,"administrators":[]}`))
+		},
+		"not JSON": func(w http.ResponseWriter) { _, _ = w.Write([]byte(`<html>sign in</html>`)) },
+		"a redirect to a sign-in page": func(w http.ResponseWriter) {
+			w.Header().Set("Location", "/auth/login")
+			w.WriteHeader(http.StatusFound)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/apps/underdoc/permissions") {
+					answer(w)
+					return
+				}
+				proxy.ServeHTTP(w, r)
+			}))
+			defer front.Close()
+			t.Setenv("UNDERDOC_GATE_URL", front.URL)
+			if _, err := readGateAPI(context.Background(), gate, log); err == nil || !strings.Contains(err.Error(), "role API") {
+				t.Errorf("the start goes on although the role API did not say what underdoc-user carries: %v", err)
+			}
+		})
+	}
+	// Straight to the gate, the role with underdoc.administer stops the start for what it carries.
+	t.Setenv("UNDERDOC_GATE_URL", g.URL)
+	if _, err := readGateAPI(context.Background(), gate, log); err == nil || !strings.Contains(err.Error(), "carries a permission of administrators") {
+		t.Errorf("straight to the gate: %v", err)
 	}
 }
 

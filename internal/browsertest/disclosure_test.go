@@ -24,7 +24,7 @@ func TestTheAuditorAndTheSelfDisclosureInTheTabRights(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(database.Close)
-	gate, err := account.NewGate(account.GateConfig{AuditRole: "ops"})
+	gate, err := account.NewGate(account.GateConfig{Mode: account.GateHeader, AuditRole: "ops"})
 	if err != nil {
 		t.Fatal(err)
 	}

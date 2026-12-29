@@ -20,7 +20,7 @@ func (b *browser) signInAs(login, name string) {
 // gateWithRole is the gate in header mode whose role of the app is role.
 func gateWithRole(t *testing.T, role string) *account.Gate {
 	t.Helper()
-	g, err := account.NewGate(account.GateConfig{AdminRole: role})
+	g, err := account.NewGate(account.GateConfig{Mode: account.GateHeader, AdminRole: role})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func gateWithRole(t *testing.T, role string) *account.Gate {
 // which the stand-in of the gate in setupWith sets (gateOfTenants).
 func tenantsGateWithRole(t *testing.T, role string) *account.Gate {
 	t.Helper()
-	g, err := account.NewGate(account.GateConfig{AdminRole: role, Tenants: true})
+	g, err := account.NewGate(account.GateConfig{Mode: account.GateHeader, AdminRole: role, Tenants: true})
 	if err != nil {
 		t.Fatal(err)
 	}

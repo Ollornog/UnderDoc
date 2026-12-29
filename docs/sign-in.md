@@ -102,8 +102,8 @@ never reads who someone is, how they signed in or what kind of account they have
 
 | Setting | Meaning | Default |
 |---|---|---|
-| `UNDERDOC_GATE_MODE` | `header`: the Remote headers the gate's proxy sets (forward auth, or the claims of a gate token the proxy checked). `signed`: the same headers, believed only with the identity token the gate signed for them ([below](#signed-mode), T-117); the built-in gate runs so. `token`: UnderDoc checks the gate token itself and ignores every Remote header | `header` |
-| `UNDERDOC_GATE_PROXIES` | Header and signed mode: the addresses or networks the proxy connects from, separated by commas. A request from any other address is refused. Not the Docker network of the proxy: its gateway is the host, and anything there would be believed; the proxy's fixed address with `/32` | none: any address, and a warning at the start |
+| `UNDERDOC_GATE_MODE` | `signed`: the Remote headers the gate's proxy sets, believed only with the identity token the gate signed for them ([below](#signed-mode), T-117); the built-in gate runs so. Without `UNDERDOC_GATE_ISSUER`, `UNDERDOC_GATE_AUDIENCE` and the identity keys the start stops and names them. `header`: the same headers, believed for the address they come from (forward auth, or the claims of a gate token the proxy checked); only by name and only with `UNDERDOC_GATE_PROXIES`. `token`: UnderDoc checks the gate token itself and ignores every Remote header | `signed` |
+| `UNDERDOC_GATE_PROXIES` | Header and signed mode: the addresses or networks the proxy connects from, separated by commas. A request from any other address is refused. Not the Docker network of the proxy: its gateway is the host, and anything there would be believed; the proxy's fixed address with `/32` | none: header mode does not start; signed mode believes a signed header from any address, with a warning at the start where UnderDoc listens beyond loopback |
 | `UNDERDOC_GATE_HEADER_USER`, `_NAME`, `_EMAIL`, `_GROUPS`, `_ID`, `_AUTH`, `_KIND`, `_PERMISSIONS` | Header mode: the names of the headers where the gate's `forward_headers` renames them. The proxy must then remove each renamed one from what the client sends, on every path: its `-Remote-*` lines (the gate's templates, [`deploy/gate/Caddyfile`](../deploy/gate/Caddyfile)) strip only the Remote names, so add a line for each; the start warns with their names | `Remote-User`, … |
 | `UNDERDOC_GATE_ISSUER`, `UNDERDOC_GATE_AUDIENCE` | Token mode: the gate's base address and the audience the proxy names. Signed mode: the gate's base address and UnderDoc's host | none |
 | `UNDERDOC_GATE_KEYS` or `UNDERDOC_GATE_JWKS_URL` | Token mode: the gate's public keys (`tinysesam gate-key`, comma separated), or the address of its key set. Signed mode: the gate's identity keys, or their key set `https://<gate>/auth/identity/jwks.json`, never the gate token's | none |
@@ -114,7 +114,7 @@ never reads who someone is, how they signed in or what kind of account they have
 | `UNDERDOC_ADMIN_ROLE` | The role of the app in the gate whose holders administer UnderDoc (`UNDERDOC_ADMIN_GROUP` is still read as its old name). The gate's own `admin` is never one, and naming it stops the start | `underdoc-admin` |
 | `UNDERDOC_SPACES_ROLE` | The role of the app in the gate whose holders may create spaces, the collections at the top ([rights.md](rights.md#spaces)). Administrators may anyway | `underdoc-spaces` |
 | `UNDERDOC_DELEGATE_ROLE` | The role of the app in the gate whose holders are delegated administrators: the accounts of every group and archiving groups, nothing else of an administrator ([accounts.md](accounts.md#two-levels-of-administration)). Never the administrator's role or the gate's `admin` | `underdoc-delegate` |
-| `UNDERDOC_AUDIT_ROLE` | The role of the app in the gate whose holders read the audit log (T-44, `account.PermAudit`). An administrator does not read it for being one; never the gate's `admin` or a role of administrators | `underdoc-audit` |
+| `UNDERDOC_AUDIT_ROLE` | The role of the app in the gate whose holders read the audit log (T-44, `account.PermAudit`). An administrator does not read it for being one; never the gate's `admin` or a role of administrators, and never on the allowlist of invitations (`UNDERDOC_ACCOUNTS_ROLES`): give it to each auditor in the gate | `underdoc-audit` |
 | `UNDERDOC_GATE_PERMISSIONS` | `on`: the two levels of administration follow the gate's permissions of the app instead of the two roles ([below](#the-levels-from-the-gates-permissions), T-98). Only behind a proxy of the gate that strips `Remote-Permissions` | `off` |
 | `UNDERDOC_SERVICE_ACCOUNTS` | The lasting IDs (`Remote-Id`) of the service accounts allowed in, separated by commas. Any other service account is refused (403) | none |
 
@@ -126,8 +126,10 @@ The names of the claims of a gate token (`ts_user`, `ts_id`, `ts_auth`, `ts_kind
 specification. `UNDERDOC_GATE` is gone: an instance with `UNDERDOC_GATE=off` does not start, since nobody could sign in.
 
 **The duties of the proxy** in header mode, as the gate states them: it removes every Remote header the browser sent, on
-every path, and sets them only from the gate's answer; UnderDoc is reachable through the proxy alone. Name the proxy's
-addresses in `UNDERDOC_GATE_PROXIES`, so that headers from anywhere else count for nothing. Only the addresses of share
+every path, and sets them only from the gate's answer; UnderDoc is reachable through the proxy alone. Header mode starts
+only with the proxy's addresses in `UNDERDOC_GATE_PROXIES`, so that headers from anywhere else count for nothing: without
+them, anybody who reaches UnderDoc beside the proxy would be whoever their headers name, an administrator included, and
+a warning in the log would not stop that. Only the addresses of share
 links (`/s/…`) are open at the gate; everything else, `/link/…` included, needs a sign-in there.
 
 ### Signed mode
@@ -135,8 +137,9 @@ links (`/s/…`) are open at the gate; everything else, `/link/…` included, ne
 In header mode UnderDoc believes the Remote headers because of the address they come from. In signed mode
 (`UNDERDOC_GATE_MODE=signed`, TinySesam's signed header mode, ADR-21, T-117) it believes them only together with the
 identity token the gate signs for every request it lets through, a session, an API key, an OAuth agent or an app
-password alike: signed with the gate's identity key, for UnderDoc's host (the audience), for at most a minute, and every
-header must say exactly what the token says. A header without a token, a header changed beside a valid token, a token
+password alike: signed with the gate's identity key, for UnderDoc's host (the audience), for as long as the gate's
+`identity_token_ttl_sec` says (60 seconds by default; the client takes no token that lives longer than 300 seconds, and
+allows 10 seconds of clock skew), and every header must say exactly what the token says. A header without a token, a header changed beside a valid token, a token
 of another host or one that has expired gets nobody in (403 for headers the gate did not sign, 401 for a token that does
 not hold). What it needs:
 
@@ -147,8 +150,14 @@ not hold). What it needs:
   `UNDERDOC_GATE_JWKS_URL=https://<gate>/auth/identity/jwks.json`, which it fetches over TLS (through Caddy in the
   built-in gate). `UNDERDOC_GATE_KIND=legacy` is refused: the token always carries the kind.
 
+Signed mode is the default: an instance that names no mode runs so, and stops at the start where the gate's issuer,
+audience or keys are missing. The identity keys come from the key set, which the client keeps for the `max-age` the
+gate sends (300 seconds without one, between 60 seconds and an hour), so a key the gate drops counts that long still;
+where the gate does not answer when the time is up, the client goes on with the set it has for up to an hour more.
+
 `UNDERDOC_GATE_PROXIES` still counts in signed mode: a token copied from a request could be replayed with its headers
-until it expires, from where UnderDoc can be reached beside the proxy. `scripts/check-gate.sh` starts UnderDoc once
+until it expires, from where UnderDoc can be reached beside the proxy. Without it the start warns where UnderDoc listens
+beyond loopback (`UNDERDOC_ADDR`); on loopback only the host itself reaches it. `scripts/check-gate.sh` starts UnderDoc once
 without it, so that the signature alone stands, and sends these attacks straight at it.
 
 **Who someone is.** A person is bound by the lasting ID of their account in the gate (`Remote-Id`, the token's `ts_id`),

@@ -22,8 +22,12 @@ import (
 // Sign-in through the gate (ADR-32) and the attack round on it: who someone is, how they signed in and what kind of
 // account they have come only from what the gate's client checked.
 
+// gateOf is the gate cfg describes, in header mode where cfg names no mode (the default is signed mode).
 func gateOf(t *testing.T, cfg account.GateConfig) *account.Gate {
 	t.Helper()
+	if cfg.Mode == "" {
+		cfg.Mode = account.GateHeader
+	}
 	g, err := account.NewGate(cfg)
 	if err != nil {
 		t.Fatal(err)

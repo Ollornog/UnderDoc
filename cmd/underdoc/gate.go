@@ -3,8 +3,10 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/netip"
 	"os"
 	"slices"
@@ -17,12 +19,12 @@ import (
 
 // The sign-in gate (ADR-32, docs/sign-in.md), from the environment:
 //
-//	UNDERDOC_GATE_MODE          "header" (the Remote headers of the gate's proxy), "signed" (the same, only with the
-//	                            identity token the gate signed for the request, T-117) or "token" (the gate token)
-//	                            ("header")
+//	UNDERDOC_GATE_MODE          "signed" (the Remote headers of the gate's proxy, only with the identity token the gate
+//	                            signed for the request, T-117), "header" (the same headers, believed by the address
+//	                            they come from) or "token" (the gate token) ("signed")
 //	UNDERDOC_GATE_PROXIES       header and signed mode: the addresses or networks the proxy connects from, separated by
-//	                            commas; every other peer is refused (none: any, so in header mode only the proxy may
-//	                            reach UnderDoc)
+//	                            commas; every other peer is refused (none: any; header mode does not start without it,
+//	                            signed mode warns where UnderDoc listens beyond loopback)
 //	UNDERDOC_GATE_HEADER_USER, _NAME, _EMAIL, _GROUPS, _ID, _AUTH, _KIND, _PERMISSIONS
 //	                            header and signed mode: the names of the Remote headers, where the gate's forward_headers
 //	                            renames them
@@ -115,12 +117,36 @@ func readGateConfig(log *slog.Logger) (account.GateConfig, error) {
 		}
 		cfg.Proxies = append(cfg.Proxies, prefix.Masked())
 	}
-	// In signed mode a header counts only with the gate's signature, whatever address it comes from; the proxies
-	// still narrow who could replay a token copied from a request (TinySesam's clients/go README).
-	if (cfg.Mode == "" || cfg.Mode == account.GateHeader) && len(cfg.Proxies) == 0 {
-		log.Warn("UNDERDOC_GATE_PROXIES is not set: the headers of the gate count from any address, so UnderDoc must be reachable through the gate's proxy alone")
+	if len(cfg.Proxies) == 0 {
+		switch cfg.Mode {
+		case account.GateHeader:
+			// Header mode believes the headers for the address they come from: without the proxy's, anybody who reaches
+			// UnderDoc beside it would be whoever they name, an administrator included. A warning in the log does not
+			// stop that.
+			return cfg, errors.New("UNDERDOC_GATE_MODE=header believes the gate's headers for the address they come from: name the proxy's in UNDERDOC_GATE_PROXIES (its fixed address with /32), or take signed mode, the default (docs/sign-in.md)")
+		case "", account.GateSigned:
+			// In signed mode a header counts only with the gate's signature, whatever address it comes from; the
+			// proxies still narrow who could replay a token copied from a request until it expires (TinySesam's
+			// clients/go README). On loopback only the host itself reaches UnderDoc, so nothing is said there.
+			if addr := env("UNDERDOC_ADDR", defaultAddr); !loopback(addr) {
+				log.Warn("UNDERDOC_GATE_PROXIES is not set and UnderDoc listens beyond loopback: an identity token copied from a request could be replayed from any address that reaches UnderDoc until it expires; name the proxy's address", slog.String("addr", addr))
+			}
+		}
 	}
 	return cfg, nil
+}
+
+// loopback tells whether addr (host:port) listens on a loopback address alone.
+func loopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.IsLoopback()
 }
 
 // list splits a value at commas and drops empty items.

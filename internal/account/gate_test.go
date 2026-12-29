@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,8 +18,12 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/account/gatetest"
 )
 
+// newGate is a gate of cfg, in header mode where cfg names no mode (the default is signed mode).
 func newGate(t *testing.T, cfg GateConfig) *Gate {
 	t.Helper()
+	if cfg.Mode == "" {
+		cfg.Mode = GateHeader
+	}
 	g, err := NewGate(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +183,7 @@ func TestGateServiceAccounts(t *testing.T) {
 		t.Errorf("the way back, an allowed ID without Remote-Kind: %+v %v", user, err)
 	}
 	for _, bad := range []string{"svc", "4 2", "-1"} {
-		if _, err := NewGate(GateConfig{ServiceAccounts: []string{bad}}); err == nil {
+		if _, err := NewGate(GateConfig{Mode: GateHeader, ServiceAccounts: []string{bad}}); err == nil {
 			t.Errorf("a service account named %q", bad)
 		}
 	}
@@ -197,14 +202,14 @@ func TestGateSpacesRole(t *testing.T) {
 	if user, _ := own.Identify(request(person(map[string]string{"Remote-Groups": "wiki-spaces"}))); !user.Spaces || own.SpacesRole() != "wiki-spaces" {
 		t.Errorf("a role of its own: %+v", user)
 	}
-	if _, err := NewGate(GateConfig{SpacesRole: "admin"}); err == nil {
+	if _, err := NewGate(GateConfig{Mode: GateHeader, SpacesRole: "admin"}); err == nil {
 		t.Error("the gate's own administrator creates spaces")
 	}
 }
 
 // Only the role of the app makes an administrator, compared exactly; the gate's own administrator never does (ADR-35).
 func TestGateAdminRole(t *testing.T) {
-	if _, err := NewGate(GateConfig{AdminRole: "admin"}); err == nil {
+	if _, err := NewGate(GateConfig{Mode: GateHeader, AdminRole: "admin"}); err == nil {
 		t.Error("the gate's own administrator as the role of the app")
 	}
 	g := newGate(t, GateConfig{})
@@ -305,13 +310,46 @@ func TestGateConfiguration(t *testing.T) {
 		"unknown mode":           {Mode: "cookie"},
 		"token without keys":     {Mode: GateToken, Issuer: gatetest.Issuer, Audience: gatetest.Audience},
 		"token without issuer":   {Mode: GateToken, Audience: gatetest.Audience, Keys: []string{gatetest.PublicKey()}},
-		"header with a token":    {Issuer: gatetest.Issuer},
+		"header with a token":    {Mode: GateHeader, Issuer: gatetest.Issuer},
 		"token with proxies":     {Mode: GateToken, Issuer: gatetest.Issuer, Audience: gatetest.Audience, Keys: []string{gatetest.PublicKey()}, Proxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}},
-		"two equal header names": {Headers: tinysesam.HeaderNames{User: "Remote-Id"}},
+		"two equal header names": {Mode: GateHeader, Headers: tinysesam.HeaderNames{User: "Remote-Id"}},
 	} {
 		if _, err := NewGate(cfg); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// Signed mode is the default: a gate that names no mode believes the Remote headers only with the identity token, and
+// without its issuer, audience or keys it stops the start with the settings named, never falling back to header mode.
+func TestGateSignedByDefault(t *testing.T) {
+	keys := []string{gatetest.PublicKey()}
+	for name, cfg := range map[string]GateConfig{
+		"nothing":               {},
+		"no issuer":             {Audience: gatetest.Audience, Keys: keys},
+		"no audience":           {Issuer: gatetest.Issuer, Keys: keys},
+		"no keys":               {Issuer: gatetest.Issuer, Audience: gatetest.Audience},
+		"proxies, nothing else": {Proxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}},
+	} {
+		if _, err := NewGate(cfg); err == nil || !strings.Contains(err.Error(), "UNDERDOC_GATE_ISSUER") || !strings.Contains(err.Error(), "UNDERDOC_GATE_JWKS_URL") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// Not newGate, which names header mode where cfg names none.
+	g, err := NewGate(GateConfig{Issuer: gatetest.Issuer, Audience: gatetest.Audience, Keys: keys})
+	if err != nil || g.Mode() != GateSigned {
+		t.Fatalf("no mode: %v", err)
+	}
+	if _, err := g.Identify(request(person(nil))); !errors.Is(err, tinysesam.ErrHeaderMismatch) {
+		t.Errorf("the Remote headers without a token: %v", err)
+	}
+	if user, err := g.Identify(signed(person(nil), nil)); err != nil || user.RemoteID != "7" {
+		t.Errorf("the headers with their token: %+v %v", user, err)
+	}
+	// Many tenants take no audience, and the key set instead of the keys.
+	if _, err := NewGate(GateConfig{Tenants: true, Issuer: "https://auth.example.com", TenantIssuer: "https://{tenant}.auth.example.com",
+		JWKSURL: "https://auth.example.com/auth/identity/jwks.json"}); err != nil {
+		t.Errorf("many tenants by default: %v", err)
 	}
 }
 
@@ -336,17 +374,17 @@ func TestTheDelegatedAdministratorRole(t *testing.T) {
 	if !admin.Has(PermAccounts) || !admin.Has(PermArchiveGroups) || !admin.Has(PermAdminister) {
 		t.Error("an administrator lacks a permission")
 	}
-	if _, err := NewGate(GateConfig{DelegateRole: "admin"}); err == nil {
+	if _, err := NewGate(GateConfig{Mode: GateHeader, DelegateRole: "admin"}); err == nil {
 		t.Error("the gate's own admin as the delegate's role")
 	}
-	if _, err := NewGate(GateConfig{DelegateRole: "underdoc-admin"}); err == nil {
+	if _, err := NewGate(GateConfig{Mode: GateHeader, DelegateRole: "underdoc-admin"}); err == nil {
 		t.Error("the administrator's role as the delegate's role")
 	}
 	// B-7: who creates spaces is no delegate.
-	if _, err := NewGate(GateConfig{DelegateRole: DefaultSpacesRole}); err == nil {
+	if _, err := NewGate(GateConfig{Mode: GateHeader, DelegateRole: DefaultSpacesRole}); err == nil {
 		t.Error("the role to create spaces as the delegate's role")
 	}
-	if _, err := NewGate(GateConfig{DelegateRole: "staff", SpacesRole: "staff"}); err == nil {
+	if _, err := NewGate(GateConfig{Mode: GateHeader, DelegateRole: "staff", SpacesRole: "staff"}); err == nil {
 		t.Error("one role for the delegate and for who creates spaces")
 	}
 }
@@ -447,7 +485,7 @@ func TestTheAuditor(t *testing.T) {
 	if (User{Admin: true, AuthKind: AuthSession}).Has(PermAudit) {
 		t.Error("an administrator holds the audit for being one")
 	}
-	for _, cfg := range []GateConfig{{AuditRole: "admin"}, {AuditRole: "underdoc-admin"}, {AuditRole: "underdoc-delegate"}} {
+	for _, cfg := range []GateConfig{{Mode: GateHeader, AuditRole: "admin"}, {Mode: GateHeader, AuditRole: "underdoc-admin"}, {Mode: GateHeader, AuditRole: "underdoc-delegate"}} {
 		if _, err := NewGate(cfg); err == nil {
 			t.Errorf("the audit role %q", cfg.AuditRole)
 		}

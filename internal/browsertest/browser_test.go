@@ -502,7 +502,7 @@ func setupWith(t *testing.T, options web.Options, extra map[string]string) (*bro
 	}
 	// The persons of these tests are in ops, which may create spaces (B-3), unless a test brings a gate of its own.
 	if options.GateClient == nil {
-		gate, err := account.NewGate(account.GateConfig{SpacesRole: "ops", Tenants: options.Tenants == tenant.ModeMany})
+		gate, err := account.NewGate(account.GateConfig{Mode: account.GateHeader, SpacesRole: "ops", Tenants: options.Tenants == tenant.ModeMany})
 		if err != nil {
 			t.Fatal(err)
 		}

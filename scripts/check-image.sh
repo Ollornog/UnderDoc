@@ -9,7 +9,7 @@ fail() { printf '✗ %s\n' "$1" >&2; docker logs "$name" 2>&1 | tail -20 >&2 || 
 image="underdoc-check:$$"
 name="underdoc-check-$$"
 notes="$(mktemp -d)"
-trap 'docker rm -f -v "$name" >/dev/null 2>&1 || true; docker rmi -f "$image" >/dev/null 2>&1 || true; rm -rf "$notes"' EXIT
+trap 'docker rm -f -v "$name" "$name-default" >/dev/null 2>&1 || true; docker rmi -f "$image" >/dev/null 2>&1 || true; rm -rf "$notes"' EXIT
 
 chmod 755 "$notes"
 printf -- '---\nid: first\n---\n# First version\n' >"$notes/page.md"
@@ -20,8 +20,19 @@ chmod 644 "$notes/page.md"
 grep -qF 'REVISION=${{ github.sha }}' .github/workflows/image.yml || fail "image.yml does not pass the revision to the build"
 revision="$(git rev-parse HEAD)"
 docker build --quiet --build-arg REVISION="$revision" -t "$image" . >/dev/null
+# The image starts in signed mode by default, and without the gate's keys it does not start at all (T-117).
+if refused="$(timeout 60 docker run --name "$name-default" --read-only --cap-drop ALL --security-opt no-new-privileges \
+    -v "$notes:/data:ro" "$image" 2>&1)"; then
+    fail "the image starts without the gate's keys"
+fi
+[[ "$refused" == *'signed mode, the default'* ]] || fail "the image without the gate's keys does not say why it stops: $refused"
+# The rest sends the gate's headers itself, in header mode, which needs the proxy's address: a request to a published
+# port reaches the container from the gateway of Docker's bridge.
+bridge="$(docker network inspect bridge -f '{{range .IPAM.Config}}{{.Gateway}} {{end}}' | awk '{print $1}')"
+[[ -n "$bridge" ]] || fail "Docker's bridge has no gateway"
 docker run -d --name "$name" --read-only --cap-drop ALL --security-opt no-new-privileges \
     -e UNDERDOC_SCAN_INTERVAL=200ms -e UNDERDOC_HEALTH_ADDR=:8081 -p 127.0.0.1::8080 -p 127.0.0.1::8081 \
+    -e UNDERDOC_GATE_MODE=header -e UNDERDOC_GATE_PROXIES="$bridge/32" \
     -v "$notes:/data:ro" "$image" >/dev/null
 
 for _ in $(seq 1 60); do

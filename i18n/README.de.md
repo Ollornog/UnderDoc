@@ -48,12 +48,18 @@ UnderDoc allein, wie unten.
 
 UnderDoc hat keine eigene Anmeldung und lauscht deshalb standardmäßig nur auf Loopback. Angemeldet wird nur über die Anmeldeschranke davor, [TinySesam](https://github.com/Ollornog/TinySesam), deren Go-Client jede Anfrage prüft; eine Person wird über `Remote-Id` erkannt, Administratoren tragen die Rolle der App (`underdoc-admin`), Bereiche auf oberster Ebene legen nur sie und Inhaber von `underdoc-spaces` an (`UNDERDOC_SPACES_ROLE`), eine Anfrage ohne bekanntes `Remote-Kind` wird abgelehnt, und ein Dienstkonto kommt nur herein, wenn seine ID in `UNDERDOC_SERVICE_ACCOUNTS` steht; es gilt dann immer als Agent und gehört nie zu „alle Angemeldeten“ ([ADR-32](../backlog/ADR-32-sign-in-only-through-the-gate.md)). Gruppen werden archiviert statt gelöscht, und ein Bereich kommt ohne Frist ins Archiv: aus Baum und Suche ausgeblendet, bis man danach fragt, über jeden Weg nur lesbar, wiederhergestellt von Besitzer oder Administrator im Browser. Die Voreinstellung „Members“ verwaltet Mitglieder und Rechte, löscht und archiviert aber nichts. Endgültig aus dem Papierkorb löschen nur Besitzer oder Administratoren im Browser, mit eingetipptem Namen und, wo eingerichtet, mit einer signierten Bestätigung der Schranke. Konten bleiben in der Schranke: Wo ihre Konten-API eingerichtet ist (`UNDERDOC_GATE_URL`, `UNDERDOC_GATE_SERVICE_KEY_FILE`, `UNDERDOC_ACCOUNTS_ROLES`), lädt ein Gruppen-Admin Kolleginnen von der Gruppenseite ein (das Profil ist sofort an das neue Konto gebunden und in der Gruppe), gibt vor der ersten Anmeldung einen neuen Anmeldelink, sperrt und entsperrt; Administratoren setzen den Zugang eines Kontos mit der Freigabe der Schranke zurück, und ein delegierter Administrator (`UNDERDOC_DELEGATE_ROLE`) verwaltet die Konten aller Gruppen. Ein gesperrtes Konto kommt über keinen Weg herein, auch nicht über MCP, Samba oder seine Freigabelinks ([docs/accounts.md](../docs/accounts.md), deutsch: [accounts.de.md](docs/accounts.de.md)). Das Protokoll hat drei Klassen mit eigener Aufbewahrung, eine Audit-Rolle getrennt vom Administrator und eine Selbstauskunft; was ein Betreiber in Deutschland oder Österreich prüft, mit Vorlagen für den Hinweis: [log-and-co-determination.de.md](docs/log-and-co-determination.de.md).
 
+UnderDoc glaubt den Kopfzeilen standardmäßig nur mit dem Identitäts-Token, das die Schranke für sie signiert hat
+(signierter Modus), und startet ohne Aussteller und Schlüssel der Schranke nicht. Zum Ausprobieren auf dem eigenen
+Rechner vertritt ein ausgedachter Nutzer die Schranke, im Header-Modus, der allein Loopback glaubt:
+
 ```bash
-go run ./cmd/underdoc serve ~/notes     # http://127.0.0.1:8080
+UNDERDOC_GATE_MODE=header UNDERDOC_GATE_PROXIES=127.0.0.1/32 UNDERDOC_DEV_USER=me \
+  go run ./cmd/underdoc serve ~/notes     # http://127.0.0.1:8080
 
 # ohne das Build-Argument meldet /healthz "revision unknown"
 docker build --build-arg REVISION="$(git rev-parse HEAD)" -t underdoc .
 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -e UNDERDOC_GATE_MODE=header -e UNDERDOC_GATE_PROXIES=127.0.0.1/32 -e UNDERDOC_DEV_USER=me \
   -p 127.0.0.1:8080:8080 -v ~/notes:/data:ro underdoc
 ```
 

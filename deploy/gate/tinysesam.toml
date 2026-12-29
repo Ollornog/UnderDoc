@@ -69,7 +69,8 @@ hosts = ["wiki.example.com"]
 permission_scopes = ["permissions:read"]
 
 # The account API (TinySesam's spec/provisioning-api.md): UnderDoc invites, locks and gives new sign-in links for the
-# people of underdoc-user, nothing else. Never an administrator's role on this list.
+# people of underdoc-user, nothing else. Never an administrator's role on this list, nor the auditor's (underdoc-audit):
+# UnderDoc's start refuses either on UNDERDOC_ACCOUNTS_ROLES.
 [apps.underdoc.provisioning]
 roles = ["underdoc-user"]
 scopes = ["users:read", "users:invite", "users:update", "users:disable", "users:reset"]

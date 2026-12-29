@@ -8,7 +8,7 @@ UnderDoc runs for one person, for a small company, or for a hoster that offers i
 | `UNDERDOC_TENANTS` | What it means |
 |---|---|
 | `one` (default) | One tenant, called Main. Nothing about tenants shows, every host name leads to it. |
-| `many` | Each tenant is found by the host name of the request, and the gate names it (below). Needs the database and the gate's header mode. |
+| `many` | Each tenant is found by the host name of the request, and the gate names it (below). Needs the database and the gate's signed mode (the default) or header mode, not token mode. |
 
 ## The tenant comes from the gate
 

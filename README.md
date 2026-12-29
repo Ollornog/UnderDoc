@@ -53,15 +53,19 @@ it, [TinySesam](https://github.com/Ollornog/TinySesam) ([ADR-32](backlog/ADR-32-
 from every incoming request first, or in its signed gate token; TinySesam's Go client checks either. A person is bound
 by `Remote-Id`, administrators hold the role of the app (`underdoc-admin`), spaces at the top are made by them and the
 holders of `underdoc-spaces`, a request without a known `Remote-Kind` is refused, a service account only comes in with
-its ID allowed, and a request whose `Remote-Auth` is not `session` counts as an agent. In an emergency `underdoc admin grant <remote-id>` marks an administrator. To try it on
-your own machine, let a made-up user stand in for the gate:
+its ID allowed, and a request whose `Remote-Auth` is not `session` counts as an agent. In an emergency `underdoc admin grant <remote-id>` marks an administrator. UnderDoc
+believes the headers by default only with the identity token the gate signed for them (signed mode), and does not start
+without the gate's issuer and keys. To try it on your own machine, let a made-up user stand in for the gate, in header
+mode that believes loopback alone:
 
 ```bash
-UNDERDOC_DEV_USER=me go run ./cmd/underdoc serve ~/notes     # http://127.0.0.1:8080
+UNDERDOC_GATE_MODE=header UNDERDOC_GATE_PROXIES=127.0.0.1/32 UNDERDOC_DEV_USER=me \
+  go run ./cmd/underdoc serve ~/notes     # http://127.0.0.1:8080
 
 # without the build argument /healthz says "revision unknown"
 docker build --build-arg REVISION="$(git rev-parse HEAD)" -t underdoc .
 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -e UNDERDOC_GATE_MODE=header -e UNDERDOC_GATE_PROXIES=127.0.0.1/32 -e UNDERDOC_DEV_USER=me \
   -p 127.0.0.1:8080:8080 -v ~/notes:/data:ro underdoc
 ```
 
@@ -77,7 +81,7 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 | `UNDERDOC_SERVICE_ACCOUNTS` | The lasting IDs (`Remote-Id`) of the service accounts allowed in; any other is refused ([docs/rights.md](docs/rights.md#service-accounts)) | none |
 | `UNDERDOC_DELEGATE_ROLE` | The role of the app in the gate whose holders are delegated administrators: accounts of every group and archiving groups ([docs/accounts.md](docs/accounts.md#two-levels-of-administration)) | `underdoc-delegate` |
 | `UNDERDOC_GATE_URL`, `UNDERDOC_GATE_SERVICE_KEY_FILE`, `UNDERDOC_ACCOUNTS_ROLES`, `UNDERDOC_APPROVALS` | The gate's account API and approvals: group admins invite, give new sign-in links and lock accounts, and deleting for good waits for the gate's confirmation ([docs/accounts.md](docs/accounts.md)) | off |
-| `UNDERDOC_GATE_MODE`, `UNDERDOC_GATE_PROXIES`, `UNDERDOC_GATE_*` | How the sign-in gate reaches UnderDoc: its headers from the addresses of its proxy, or its token; the gate's Go client checks either ([docs/sign-in.md](docs/sign-in.md#the-gate)) | header mode, any address |
+| `UNDERDOC_GATE_MODE`, `UNDERDOC_GATE_PROXIES`, `UNDERDOC_GATE_*` | How the sign-in gate reaches UnderDoc: its headers with the identity token it signed for them (`signed`, with `UNDERDOC_GATE_ISSUER`, `UNDERDOC_GATE_AUDIENCE` and `UNDERDOC_GATE_JWKS_URL`), its headers from the addresses of its proxy alone (`header`, only with `UNDERDOC_GATE_PROXIES`), or its token; the gate's Go client checks each ([docs/sign-in.md](docs/sign-in.md#the-gate)) | signed mode; without the gate's issuer and keys the start stops |
 | `UNDERDOC_DEV_USER` | A login that stands in for the gate. Never behind a real gate | off |
 | `UNDERDOC_DATABASE_URL` | PostgreSQL for accounts and what is made in the web, for example `postgres://underdoc@db/underdoc` | none: the folder is all there is |
 | `UNDERDOC_DATABASE_URL_FILE` | A file that holds that address and nothing else, instead of the variable (a Docker secret); both set stop the start | none |

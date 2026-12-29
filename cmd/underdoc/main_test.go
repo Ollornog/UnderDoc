@@ -61,6 +61,14 @@ func TestServeRefusesABadInterval(t *testing.T) {
 	}
 }
 
+// behindHeaderGate starts UnderDoc in header mode behind a proxy on loopback: the tests send the gate's Remote headers
+// themselves, from 127.0.0.1. Signed mode, the default, would want the gate's keys.
+func behindHeaderGate(t *testing.T) {
+	t.Helper()
+	t.Setenv("UNDERDOC_GATE_MODE", "header")
+	t.Setenv("UNDERDOC_GATE_PROXIES", "127.0.0.1/32")
+}
+
 func freeAddr(t *testing.T) string {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -79,6 +87,7 @@ func TestServeEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	addr, healthAddr := freeAddr(t), freeAddr(t)
+	behindHeaderGate(t)
 	t.Setenv("UNDERDOC_ADDR", addr)
 	t.Setenv("UNDERDOC_HEALTH_ADDR", healthAddr)
 	t.Setenv("UNDERDOC_SCAN_INTERVAL", "20ms")
@@ -154,6 +163,7 @@ func TestDefaultAddressesAreLoopback(t *testing.T) {
 // an instance set so does not start.
 func TestStartRefusesWhatTheGateCannotCarry(t *testing.T) {
 	dir := t.TempDir()
+	behindHeaderGate(t)
 	t.Setenv("UNDERDOC_ADDR", freeAddr(t))
 	t.Setenv("UNDERDOC_HEALTH_ADDR", freeAddr(t))
 	for name, value := range map[string][3]string{

@@ -98,6 +98,7 @@ func TestStartTakesTheSecretsFromFiles(t *testing.T) {
 	}
 
 	dir := t.TempDir()
+	behindHeaderGate(t)
 	t.Setenv("UNDERDOC_ADDR", freeAddr(t))
 	t.Setenv("UNDERDOC_HEALTH_ADDR", freeAddr(t))
 	for _, name := range []string{"UNDERDOC_DATABASE_URL", "UNDERDOC_SECRET_KEY"} {

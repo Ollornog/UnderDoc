@@ -37,6 +37,7 @@ func TestHealthNamesRevisionAndSchema(t *testing.T) {
 	version.Revision = "0123abc"
 	t.Cleanup(func() { version.Revision = was })
 	healthAddr := freeAddr(t)
+	behindHeaderGate(t)
 	t.Setenv("UNDERDOC_ADDR", freeAddr(t))
 	t.Setenv("UNDERDOC_HEALTH_ADDR", healthAddr)
 	t.Setenv("UNDERDOC_DATABASE_URL", pgtest.URL(t))

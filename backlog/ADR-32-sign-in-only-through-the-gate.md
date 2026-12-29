@@ -95,7 +95,9 @@ security, the hoster) stays. ADR-9 is right again in what it decided: the gate i
   - A request that is no session does not change the groups of its account: the gate's tokens carry a part of the roles,
     and the client says never to take a role away because a token lacks it.
   - `UNDERDOC_GATE_PROXIES` is not required: a proxy in front of a container connects from an address that only the
-    installation knows. Without it, UnderDoc warns at the start.
+    installation knows. Without it, UnderDoc warns at the start. **Superseded on 2026-12-29 (T-117, review round 6):**
+    signed mode is the default, which needs the gate's issuer and keys instead; header mode is there by name alone and
+    does not start without `UNDERDOC_GATE_PROXIES`.
   - `UNDERDOC_ADMIN_GROUP` is still read as the old name of `UNDERDOC_ADMIN_ROLE`, so an instance keeps its
     administrators until it is renamed.
 - **Built on 2026-11-23, part 2** ([docs/sign-in.md](../docs/sign-in.md), migration 032, T-27). Settled in the build:

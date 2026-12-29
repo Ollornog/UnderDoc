@@ -59,10 +59,14 @@ func readGateAPI(ctx context.Context, gate *account.Gate, log *slog.Logger) (*we
 	if len(roles) == 0 {
 		return g, nil
 	}
-	// Never a role that makes an administrator of any kind: a group admin would hand it out with an invitation.
+	// Never a role that makes an administrator of any kind: a group admin would hand it out with an invitation. Nor the
+	// auditor's, who reads the audit log of every person (T-44): it is given one by one, never with an invitation.
 	for _, role := range roles {
 		if role == "admin" || role == gate.AdminRole() || role == gate.DelegateRole() || role == gate.SpacesRole() {
 			return nil, fmt.Errorf("UNDERDOC_ACCOUNTS_ROLES: %q is a role of administrators or of who creates spaces, which an invitation never gives", role)
+		}
+		if role == gate.AuditRole() {
+			return nil, fmt.Errorf("UNDERDOC_ACCOUNTS_ROLES: %q is the auditor's role, which an invitation never gives: give it to each auditor in the gate", role)
 		}
 	}
 	checkCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -103,6 +107,10 @@ func readGateAPI(ctx context.Context, gate *account.Gate, log *slog.Logger) (*we
 		if bad := m.RolesWith(roles, account.GatePermAdminister, account.GatePermAccounts); len(bad) > 0 {
 			return nil, fmt.Errorf("UNDERDOC_ACCOUNTS_ROLES: %s carries a permission of administrators in the gate (%s or %s), which an invitation never gives",
 				strings.Join(bad, ", "), account.GatePermAdminister, account.GatePermAccounts)
+		}
+		if bad := m.RolesWith(roles, account.GatePermAudit); len(bad) > 0 {
+			return nil, fmt.Errorf("UNDERDOC_ACCOUNTS_ROLES: %s carries the auditor's permission in the gate (%s), which an invitation never gives: give it to each auditor in the gate with a role of its own",
+				strings.Join(bad, ", "), account.GatePermAudit)
 		}
 	}
 	g.Roles = roles

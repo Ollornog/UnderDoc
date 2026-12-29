@@ -47,8 +47,10 @@ what, before it calls the gate:
   the permissions, of the account's last sign-in in a session count alone, so an account made an administrator in the
   gate since then counts as none for a delegate until it signs in again (T-98 review; with the roles it was so before).
 - **Roles:** an invitation gives only roles of UnderDoc's allowlist (`UNDERDOC_ACCOUNTS_ROLES`), never a role of an
-  administrator, of the delegated administrator, of who creates spaces, or the gate's approver role; the start refuses
-  such a list. The gate holds its own allowlist and refuses anything off it as well.
+  administrator, of the delegated administrator, of who creates spaces, of the auditor (`UNDERDOC_AUDIT_ROLE`), or the
+  gate's approver role; the start refuses such a list. The gate holds its own allowlist and refuses anything off it as
+  well. **Auditors** read the audit log of every person: give their role in the gate to each of them by name, never
+  through the allowlist, so that no invitation makes one.
 
 <a id="group-admins"></a>
 ### Group admins (B-7)
@@ -206,12 +208,14 @@ made before ADR-32 is bound with `underdoc account bind` ([sign-in.md](sign-in.m
 
 **At the start** UnderDoc asks the gate what its key may do (`GET /auth/api/provisioning`) and does not start when the
 app is another, a scope is missing (`users:read`, `users:invite`, `users:disable`; `users:reset` turns the reset on), a
-role of `UNDERDOC_ACCOUNTS_ROLES` is not on the gate's allowlist, or one of them is the approver role or a role of
-administrators. Where the levels of administration follow the gate's permissions (`UNDERDOC_GATE_PERMISSIONS=on`), it
-also asks the gate's role API what each role carries (`GET /auth/api/apps/underdoc/permissions`, TinySesam 0.40.0, the
-scope `permissions:read`) and does not start when a role of `UNDERDOC_ACCOUNTS_ROLES` carries `underdoc.administer` or
-`underdoc.accounts`: a role meant for the people UnderDoc invites never makes administrators, whatever the panel assigns
-it later (T-131; it holds from the next start). The accounts and the approvals need the database.
+role of `UNDERDOC_ACCOUNTS_ROLES` is not on the gate's allowlist, or one of them is the approver role, a role of
+administrators or the auditor's. Where the levels of administration follow the gate's permissions
+(`UNDERDOC_GATE_PERMISSIONS=on`), it also asks the gate's role API what each role carries
+(`GET /auth/api/apps/underdoc/permissions`, TinySesam 0.40.0, the scope `permissions:read`) and does not start when a
+role of `UNDERDOC_ACCOUNTS_ROLES` carries `underdoc.administer`, `underdoc.accounts` or `underdoc.audit`, or when the role API
+does not answer as it should (an older gate, an error, another app's mapping): a role meant for the people UnderDoc
+invites never makes administrators or auditors, whatever the panel assigns it later (T-131; it holds from the next
+start). The accounts and the approvals need the database.
 
 **In the gate**, the operator configures the app as the gate's documentation says (*Accounts for applications: the
 account API*, *Approvals for application actions*). The gate UnderDoc brings along

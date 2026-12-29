@@ -41,8 +41,10 @@ selbst**, wer was darf, bevor es die Schranke ruft:
   letzten Anmeldung in einer Sitzung. Ein Konto, das die Schranke seitdem zum Administrator gemacht hat, zählt für einen
   Delegierten also als keins, bis es sich wieder anmeldet (Review zu T-98; mit den Rollen war es schon so).
 - **Rollen:** Eine Einladung gibt nur Rollen der Allowlist von UnderDoc (`UNDERDOC_ACCOUNTS_ROLES`), nie die Rolle eines
-  Administrators, des delegierten Administrators, derer, die Bereiche anlegen, oder die Freigeber-Rolle der Schranke; der
-  Start lehnt eine solche Liste ab. Die Schranke führt ihre eigene Allowlist und lehnt alles außerhalb ebenfalls ab.
+  Administrators, des delegierten Administrators, derer, die Bereiche anlegen, des Auditors (`UNDERDOC_AUDIT_ROLE`) oder
+  die Freigeber-Rolle der Schranke; der Start lehnt eine solche Liste ab. Die Schranke führt ihre eigene Allowlist und
+  lehnt alles außerhalb ebenfalls ab. **Auditoren** lesen das Audit-Protokoll aller Personen: Ihre Rolle vergibt man in
+  der Schranke jedem einzeln, nie über die Allowlist, damit keine Einladung jemanden dazu macht.
 
 <a id="gruppen-admins"></a>
 ### Gruppen-Admins (B-7)
@@ -211,7 +213,13 @@ Beide binden nur über die dauerhafte ID und geben keine Administratormarke; ein
 **Beim Start** fragt UnderDoc die Schranke, was sein Schlüssel darf (`GET /auth/api/provisioning`), und startet nicht, wenn
 die App eine andere ist, ein Scope fehlt (`users:read`, `users:invite`, `users:disable`; `users:reset` schaltet das
 Zurücksetzen ein), eine Rolle aus `UNDERDOC_ACCOUNTS_ROLES` nicht auf der Allowlist der Schranke steht oder eine davon die
-Freigeber-Rolle oder eine Rolle von Administratoren ist. Konten und Freigaben brauchen die Datenbank.
+Freigeber-Rolle, eine Rolle von Administratoren oder die des Auditors ist. Folgen die Stufen der Verwaltung den
+Berechtigungen der Schranke (`UNDERDOC_GATE_PERMISSIONS=on`), fragt es zusätzlich die Rollen-API der Schranke, was jede
+Rolle trägt (`GET /auth/api/apps/underdoc/permissions`, TinySesam 0.40.0, Scope `permissions:read`), und startet nicht,
+wenn eine Rolle aus `UNDERDOC_ACCOUNTS_ROLES` `underdoc.administer`, `underdoc.accounts` oder `underdoc.audit` trägt
+oder die Rollen-API nicht wie erwartet antwortet (eine ältere Schranke, ein Fehler, die Zuordnung einer anderen App):
+Eine Rolle für die Eingeladenen macht nie Administratoren oder Auditoren, was das Panel ihr später auch zuweist (T-131;
+das gilt ab dem nächsten Start). Konten und Freigaben brauchen die Datenbank.
 
 **In der Schranke** richtet der Betreiber die App so ein, wie es die Doku der Schranke sagt. Die Schranke, die UnderDoc
 mitbringt ([sign-in.md](../../docs/sign-in.md#the-built-in-gate)), hat das in ihrer Konfigurationsdatei

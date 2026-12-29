@@ -24,13 +24,14 @@ import (
 
 // Modes of the gate (GateConfig.Mode).
 const (
-	// GateHeader reads the Remote headers the proxy of the gate sets after asking it. The default.
+	// GateHeader reads the Remote headers the proxy of the gate sets after asking it, believed by the address they come
+	// from: only where it is named, and the start of the binary refuses it without the proxy's addresses.
 	GateHeader = "header"
 	// GateToken checks the gate token, signed by the gate, and ignores every Remote header.
 	GateToken = "token"
 	// GateSigned believes the Remote headers only with the identity token the gate signed for this very request, for
 	// its host, and only where every header says what the token says (TinySesam's signed header mode, ADR-21, T-117):
-	// a header from anywhere but the gate's answer counts for nothing, whatever address it comes from.
+	// a header from anywhere but the gate's answer counts for nothing, whatever address it comes from. The default.
 	GateSigned = "signed"
 )
 
@@ -69,10 +70,11 @@ const (
 // GateConfig says how the gate reaches UnderDoc. The names of the headers and of the claims are those of the gate unless
 // its configuration renames them.
 type GateConfig struct {
-	// Mode is GateHeader (empty), GateSigned or GateToken.
+	// Mode is GateSigned (empty), GateHeader or GateToken.
 	Mode string
 	// Proxies are the addresses the proxy of the gate connects from (header and signed mode). A request from any other
-	// address is refused. Empty: any address, so in header mode UnderDoc must be reachable through the proxy alone.
+	// address is refused. Empty: any address, so in header mode UnderDoc must be reachable through the proxy alone (the
+	// start of the binary refuses header mode without them).
 	Proxies []netip.Prefix
 	// Headers renames the Remote headers where the gate's forward_headers does (header and signed mode).
 	Headers tinysesam.HeaderNames
@@ -159,8 +161,10 @@ var ErrService = errors.New("a service account that is not allowed")
 func NewGate(cfg GateConfig) (*Gate, error) {
 	g := &Gate{mode: cfg.Mode, adminRole: strings.TrimSpace(cfg.AdminRole), kindRequired: !cfg.KindLegacy,
 		permissions: cfg.Permissions, tenants: cfg.Tenants}
+	// Signed mode by default: the headers count with the gate's signature alone, never for the address they come from
+	// unless that is asked for by name.
 	if g.mode == "" {
-		g.mode = GateHeader
+		g.mode = GateSigned
 	}
 	if g.adminRole == "" {
 		g.adminRole = DefaultAdminRole
@@ -211,6 +215,10 @@ func NewGate(cfg GateConfig) (*Gate, error) {
 			g.kindHeader = tinysesam.DefaultHeaderNames.Kind
 		}
 	case GateSigned:
+		// The default mode, so its settings are named as the start reads them: the client's own message names none.
+		if cfg.Issuer == "" || (cfg.Audience == "" && !cfg.Tenants) || (len(cfg.Keys) == 0 && cfg.JWKSURL == "") {
+			return nil, errors.New("signed mode, the default (UNDERDOC_GATE_MODE), believes the gate's headers only with the identity token it signed for them: it needs UNDERDOC_GATE_ISSUER (the gate's base address), UNDERDOC_GATE_AUDIENCE (UnderDoc's host; with many tenants none) and UNDERDOC_GATE_JWKS_URL (https://<gate>/auth/identity/jwks.json) or UNDERDOC_GATE_KEYS; UNDERDOC_GATE_MODE=header only behind a proxy named in UNDERDOC_GATE_PROXIES (docs/sign-in.md)")
+		}
 		// The keys and the key set are the identity token's: the client refuses the gate's or the approvals' set.
 		client.Mode = tinysesam.SignedHeaderMode
 		client.GateKeys, client.JWKSURL = nil, ""

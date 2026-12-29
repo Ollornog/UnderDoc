@@ -162,7 +162,9 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 		h.options.Sheets = sheet.NewCache(h.options.Store, log)
 	}
 	if h.options.GateClient == nil {
-		gate, err := account.NewGate(account.GateConfig{Tenants: options.Tenants == tenant.ModeMany})
+		// Header mode by name: the gate's default is signed mode, which needs the gate's keys (the start of the binary
+		// always passes its own client).
+		gate, err := account.NewGate(account.GateConfig{Mode: account.GateHeader, Tenants: options.Tenants == tenant.ModeMany})
 		if err != nil {
 			return nil, err
 		}
