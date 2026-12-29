@@ -214,7 +214,9 @@ the kind: the version is theirs (origin "proposal of … by an agent, accepted")
 page belongs to them. Accepting names the version of the block as shown (`{"version": n}`); if the block changed
 meanwhile the proposal says so (`stale`) and accepting the older view is refused (409). Taking back deletes the proposal
 and changes nothing. Only a person in the browser accepts or takes back: agents, keys and app passwords never, also not
-their own proposal. A reader who may not change the page sees no proposal. Both are logged (`proposal accepted`,
+their own proposal. A reader who may not change the page sees no proposal. A proposal made, or against a version,
+before the horizon of the viewer (T-67) shows them no text (`older`) and only its owner or whoever manages the page
+accepts it. Both are logged (`proposal accepted`,
 `proposal dropped`), as is switching the mode (`reviewed`).
 
 **Why files are refused, not proposed** (decision of 2026-12-29, sprint master): a proposal of a file would have to keep
@@ -250,7 +252,7 @@ export names those it leaves out ([export.md](export.md#import)).
 
 | Door | What |
 |---|---|
-| `GET /api/doc/<id>` | `review`: `here`, `held`, `from`, `fromTitle`, `maySet`, `proposals[]` (`id`, `op`, `block`, `body`, `deleted`, `new`, `after`, `now`, `version`, `stale`, `value`, `current`, `page`, `by`, `at`, `wider`) |
+| `GET /api/doc/<id>` | `review`: `here`, `held`, `from`, `fromTitle`, `maySet`, `proposals[]` (`id`, `op`, `block`, `body`, `deleted`, `new`, `after`, `now`, `version`, `stale`, `value`, `current`, `page`, `by`, `at`, `wider`, `older`) |
 | `GET /api/objects/<id>/reviewed` | the same `review`, for any object |
 | `PUT /api/objects/<id>/reviewed` | `{"reviewed": bool}`: who manages the place, in the browser |
 | `GET /api/objects/<id>/proposals` | the proposals the viewer may decide |

@@ -234,7 +234,9 @@ geprüft, und eine neue Seite gehört ihr. Annehmen nennt die Version des Blocks
 der Block inzwischen geändert, sagt der Vorschlag das (`stale`), und die ältere Ansicht anzunehmen wird abgelehnt (409).
 Zurücknehmen löscht den Vorschlag und ändert nichts. Nur eine Person im Browser nimmt an oder zurück: Agenten, Schlüssel
 und App-Passwörter nie, auch nicht den eigenen Vorschlag. Eine lesende Person, die die Seite nicht ändern darf, sieht
-keinen Vorschlag. Beides wird protokolliert (`proposal accepted`, `proposal dropped`), ebenso das Umschalten des Modus
+keinen Vorschlag. Ein Vorschlag, der vor dem Horizont des Betrachters (T-67) entstand oder
+gegen eine Version von davor, zeigt ihm keinen Text (`older`), und annehmen kann ihn nur der Besitzer oder wer die Seite
+verwaltet. Beides wird protokolliert (`proposal accepted`, `proposal dropped`), ebenso das Umschalten des Modus
 (`reviewed`).
 
 **Warum Dateien verweigert und nicht vorgeschlagen werden** (Entscheidung vom 2026-12-29, Sprint-Master): Ein Vorschlag
@@ -269,7 +271,7 @@ entschieden wurde, nie nach dem Umschalten.
 
 | Zugang | Was |
 |---|---|
-| `GET /api/doc/<id>` | `review`: `here`, `held`, `from`, `fromTitle`, `maySet`, `proposals[]` (`id`, `op`, `block`, `body`, `deleted`, `new`, `after`, `now`, `version`, `stale`, `value`, `current`, `page`, `by`, `at`, `wider`) |
+| `GET /api/doc/<id>` | `review`: `here`, `held`, `from`, `fromTitle`, `maySet`, `proposals[]` (`id`, `op`, `block`, `body`, `deleted`, `new`, `after`, `now`, `version`, `stale`, `value`, `current`, `page`, `by`, `at`, `wider`, `older`) |
 | `GET /api/objects/<id>/reviewed` | dasselbe `review`, für jedes Objekt |
 | `PUT /api/objects/<id>/reviewed` | `{"reviewed": bool}`: wer den Ort verwaltet, im Browser |
 | `GET /api/objects/<id>/proposals` | die Vorschläge, über die die betrachtende Person entscheiden darf |

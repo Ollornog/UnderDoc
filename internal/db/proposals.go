@@ -694,6 +694,25 @@ type Proposal struct {
 	By, Author string
 	At         time.Time
 	Wider      bool
+	// Older tells that the proposal, or the version of the block it was made against, is older than the horizon of the
+	// viewer (T-67): it shows no text and cannot be accepted by them, as the change of an agent older than it (T-40).
+	Older bool
+}
+
+// ErrProposalOlder is accepting a proposal older than the horizon of the viewer.
+var ErrProposalOlder = fmt.Errorf("%w: this proposal is older than what you may read of the page; its owner or whoever manages it decides it", ErrNotAllowed)
+
+// proposalOlder tells whether a proposal made at at, against the version base of its block (0: none), is older than
+// the horizon of the viewer on the object.
+func (db *DB) proposalOlder(ctx context.Context, objectID, viewer string, at time.Time, base int64) (bool, error) {
+	horizon, err := db.Horizon(ctx, objectID, viewer)
+	if err != nil || horizon.IsZero() {
+		return false, err
+	}
+	if at.Before(horizon) {
+		return true, nil
+	}
+	return db.olderThanHorizon(ctx, db.pool, objectID, viewer, base)
 }
 
 // NewPage is the page a proposal of a page makes.
@@ -759,6 +778,12 @@ func (db *DB) Proposals(ctx context.Context, objectID, viewer string) ([]Proposa
 		} else {
 			p.Value, p.Current, p.Page = db.describe(ctx, o, viewer, p.Op, x.payload)
 		}
+		if p.Older, err = db.proposalOlder(ctx, o.ID, viewer, p.At, x.base); err != nil {
+			return nil, err
+		}
+		if p.Older {
+			p.Body, p.Value, p.Page = "", "", nil
+		}
 		out = append(out, p)
 	}
 	return out, nil
@@ -816,16 +841,17 @@ type proposalRow struct {
 	payload            []byte
 	author, authorName string
 	wider              bool
+	at                 time.Time
 }
 
 func (db *DB) proposal(ctx context.Context, q execer, id int64, lock bool) (proposalRow, error) {
 	var p proposalRow
-	sql := `SELECT p.id, p.object, p.op, p.block, p.base, p.body, p.align, p.after, p.payload, p.author, coalesce(a.name, p.author), p.wider
+	sql := `SELECT p.id, p.object, p.op, p.block, p.base, p.body, p.align, p.after, p.payload, p.author, coalesce(a.name, p.author), p.wider, p.at
 		FROM proposals p LEFT JOIN accounts a ON a.id = p.author WHERE p.id = $1`
 	if lock {
 		sql += " FOR UPDATE OF p"
 	}
-	err := q.QueryRow(ctx, sql, id).Scan(&p.id, &p.object, &p.op, &p.block, &p.base, &p.body, &p.align, &p.after, &p.payload, &p.author, &p.authorName, &p.wider)
+	err := q.QueryRow(ctx, sql, id).Scan(&p.id, &p.object, &p.op, &p.block, &p.base, &p.body, &p.align, &p.after, &p.payload, &p.author, &p.authorName, &p.wider, &p.at)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrProposalStale
 	}
@@ -873,6 +899,17 @@ func (db *DB) DropProposal(ctx context.Context, id int64, viewer string) (string
 func (db *DB) AcceptProposal(ctx context.Context, id int64, viewer string, version int64, ways map[string]Way) (string, error) {
 	p, o, err := db.mayReview(ctx, id, viewer)
 	if err != nil {
+		return "", err
+	}
+	// What the viewer may not read they may not accept either: it would bring in a text from before their horizon.
+	base := int64(0)
+	if p.base != nil {
+		base = *p.base
+	}
+	if older, err := db.proposalOlder(ctx, o.ID, viewer, p.at, base); err != nil || older {
+		if err == nil {
+			err = ErrProposalOlder
+		}
 		return "", err
 	}
 	if p.op == ProposeBlock {

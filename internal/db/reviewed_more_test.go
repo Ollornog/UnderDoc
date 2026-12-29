@@ -393,3 +393,66 @@ func TestProposalsCountInTheStorage(t *testing.T) {
 	_, err = db.Rename(agent, guide.ID, anna.ID, "Restore a backup")
 	proposed(t, err)
 }
+
+// TestAProposalShowsNothingOlderThanTheHorizon (review of T-35, as M4 of T-40 for diffs): an agent of anna proposes a
+// change to a block that names a price only anna reads; anna takes the price out herself. Then carl may edit the page,
+// without the history. The proposal shows him no text from before he came and he cannot accept it; anna still decides it.
+func TestAProposalShowsNothingOlderThanTheHorizon(t *testing.T) {
+	db, ctx := setup(t)
+	own, err := db.CreateCollection(ctx, anna, "Own", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder, err := db.CreateFolder(asPerson(anna), anna, "Offers", own.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetReviewed(asPerson(anna), folder.ID, Actor{ID: anna.ID}, true); err != nil {
+		t.Fatal(err)
+	}
+	page, err := db.CreatePageOf(asPerson(anna), anna, "Offer", folder.ID, "", pagekind.HowTo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := db.AddBlock(asPerson(anna), page.ID, anna.ID, "", "Our lowest price is 7000.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.EditBlock(asAgent(anna), page.ID, b.ID, anna.ID, "Our lowest price is 7000. Call us.")
+	ids := proposed(t, err)
+	_, err = db.Rename(asAgent(anna), page.ID, anna.ID, "Offer at 7000")
+	title := proposed(t, err)[0]
+	if _, err := db.EditBlock(asPerson(anna), page.ID, b.ID, anna.ID, "Price on request."); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond)
+	if err := db.SetGrant(ctx, page.ID, admin, ToPerson, carl.ID, RoleEdit); err != nil {
+		t.Fatal(err)
+	}
+	// The counter-check: carl reads no version from before he came.
+	for _, v := range must(db.Versions(ctx, page.ID, carl.ID, 100)) {
+		if strings.Contains(v.Body, "7000") {
+			t.Fatalf("carl reads the price in the versions already: %+v", v)
+		}
+	}
+	for _, id := range []int64{ids[0], title} {
+		p := proposalOf(t, db, page.ID, carl.ID, id)
+		if !p.Older || strings.Contains(p.Body, "7000") || strings.Contains(p.Now, "7000") || strings.Contains(p.Value, "7000") {
+			t.Errorf("carl, who began to read after the price went, reads it in the proposal: %+v", p)
+		}
+		version := int64(0)
+		if p.Op == ProposeBlock {
+			version = p.Version
+		}
+		if _, err := db.AcceptProposal(asPerson(carl), id, carl.ID, version, nil); !errors.Is(err, ErrProposalOlder) {
+			t.Errorf("carl accepts a proposal from before he came (%s): %v", p.Op, err)
+		}
+	}
+	// Anna reads the whole page and decides it.
+	if p := proposalOf(t, db, page.ID, anna.ID, title); p.Older || p.Value == "" {
+		t.Errorf("anna sees the proposal: %+v", p)
+	}
+	if _, err := db.AcceptProposal(asPerson(anna), title, anna.ID, 0, nil); err != nil {
+		t.Errorf("anna accepts: %v", err)
+	}
+}

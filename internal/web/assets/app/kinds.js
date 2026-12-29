@@ -103,6 +103,7 @@ window.UDKinds = (() => {
     propTrash: 'Moves the page to the trash.',
     propStale: 'The block changed since the agent proposed this: what stands there now is shown as before.',
     propWider: 'The agent read what fewer may read before it proposed this: check who reads it here.',
+    propOlder: 'This proposal is older than what you may read of the page: its owner or whoever manages it decides it.',
     propGone: 'The proposal changed or was handled meanwhile. The list is fresh now.',
   };
 
@@ -498,7 +499,7 @@ window.UDKinds = (() => {
     const list = proposalsOf((RV[pv.sid] || {}).state);
     const may = !(S.user && S.user.agent);
     const item = (p) =>
-      `<section class="card" data-proposal="${esc(String(p.id))}" data-op="${esc(p.op)}"><header><h3 class="text-sm">${esc(proposalWhat(p))}</h3><p class="text-xs text-muted-foreground">${esc(T.aiBy(p.by, moment(p.at)))}</p></header><section>${p.stale ? `<p class="text-xs" role="note" data-proposal-stale>⚠ ${esc(T.propStale)}</p>` : ''}${p.wider ? `<p class="text-xs" data-proposal-wider>⚠ ${esc(T.propWider)}</p>` : ''}${proposalDiff(p)}</section>${may ? `<footer><button class="btn" data-variant="outline" data-size="sm" type="button" data-prop-act="drop" data-prop-id="${esc(String(p.id))}">${esc(T.takeBack)}</button><button class="btn" data-size="sm" type="button" data-prop-act="accept" data-prop-id="${esc(String(p.id))}" data-version="${esc(String(p.version || 0))}">${esc(T.check)}</button></footer>` : ''}</section>`;
+      `<section class="card" data-proposal="${esc(String(p.id))}" data-op="${esc(p.op)}"><header><h3 class="text-sm">${esc(proposalWhat(p))}</h3><p class="text-xs text-muted-foreground">${esc(T.aiBy(p.by, moment(p.at)))}</p></header><section>${p.stale ? `<p class="text-xs" role="note" data-proposal-stale>⚠ ${esc(T.propStale)}</p>` : ''}${p.wider ? `<p class="text-xs" data-proposal-wider>⚠ ${esc(T.propWider)}</p>` : ''}${p.older ? `<p class="text-xs" role="note" data-proposal-older>⚠ ${esc(T.propOlder)}</p>` : proposalDiff(p)}</section>${may && !p.older ? `<footer><button class="btn" data-variant="outline" data-size="sm" type="button" data-prop-act="drop" data-prop-id="${esc(String(p.id))}">${esc(T.takeBack)}</button><button class="btn" data-size="sm" type="button" data-prop-act="accept" data-prop-id="${esc(String(p.id))}" data-version="${esc(String(p.version || 0))}">${esc(T.check)}</button></footer>` : ''}</section>`;
     const body = list.length ? list.map(item).join('') : `<p class="text-sm text-muted-foreground">${esc(T.proposalsNone)}</p>`;
     el.innerHTML = `<div><header><h2 id="udproposals-title">${esc(T.proposalsTitle)}</h2><p>${esc(T.proposalsIntro)}</p></header><section>${pv.error ? `<p class="text-sm" role="alert">${esc(pv.error)}</p>` : ''}${body}</section><footer><button class="btn" data-variant="outline" type="button" data-prop-act="close">${esc(T.cancel)}</button></footer></div>`;
   }

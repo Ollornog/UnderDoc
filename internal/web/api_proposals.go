@@ -61,11 +61,12 @@ type apiProposal struct {
 	By      string      `json:"by"`
 	At      string      `json:"at"`
 	Wider   bool        `json:"wider,omitempty"`
+	Older   bool        `json:"older,omitempty"`
 }
 
 func proposalJSON(p db.Proposal) apiProposal {
 	out := apiProposal{ID: p.ID, Op: p.Op, Block: p.Block, Body: p.Body, Deleted: p.Deleted, New: p.New, Align: p.Align, After: p.After,
-		Now: p.Now, Version: p.Version, Stale: p.Stale, Value: p.Value, Current: p.Current, By: p.By, At: stamp(p.At), Wider: p.Wider}
+		Now: p.Now, Version: p.Version, Stale: p.Stale, Value: p.Value, Current: p.Current, By: p.By, At: stamp(p.At), Wider: p.Wider, Older: p.Older}
 	if p.Page != nil {
 		out.Page = &apiNewPage{Title: p.Page.Title, Kind: p.Page.Kind, Blocks: []string{}}
 		for _, b := range p.Page.Blocks {
