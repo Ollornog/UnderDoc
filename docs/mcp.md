@@ -105,6 +105,10 @@ the chat (T-38). So the agent learns who reads before it writes, and what it doe
   may read*. A later change by an agent does not take it away, not even one that empties the field; a person who changes
   the field ends its mark, and a person who may edit the file checks both with **Checked**
   ([files.md](files.md#notes-and-a-summary)). A copy of the file is marked too.
+- **Copies keep the marks** (T-110): copying is no check. The copy of a page keeps the hint of every block an agent changed
+  and nobody checked, with for whom the agent worked, when, and *after reading what fewer may read*; the block is new in
+  the copy, so there is no text before, and **Take back** removes it there. The marks of attachments and of the version a
+  file is copied with go along too. A check of the copy leaves the original as it is.
 - **A file read and uploaded again** (T-40): an upload through a one-time link the agent asked for (`upload_link`) that
   holds the content the agent read within its window (the version of a file current when it read it, `read_file_page`,
   or an attachment of a page it read), to where more may read it, marks the version or attachment it makes; nothing is

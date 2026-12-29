@@ -56,6 +56,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- **Copies keep the marks of agent writes (T-110).** A copy dropped the marks *after reading what fewer may read* of attachments and of file versions, and the hints of changes by agents of a page, so copying took them away. They go with the copy now; the hint of a copied block names for whom the agent worked and when it did (migration 074), the block being new there. `TestCopyKeepsTheMarksOfAgents` and `TestCopyKeepsTheMarkOfAFileVersion`; 8 mutations turn them red.
 - **Copies of a file carry its notes and summary (T-86).** `db.Copy` made copies of files without them, on their own and within a copied folder; the copy now has notes, summary, AI mark and the version the summary was written for, changed by who copied. A field an import keeps in its record is not copied. `TestCopyCarriesTheNotesOfFiles`, red without the change; 4 more mutations turn it red.
 - **Copying a page carries its fields (T-79).** `db.Copy` kept category, by, plus, status and the network plan files of no copy; the copy of a page and of the pages below it now holds them, the plan naming the same files. `TestCopyCarriesThePageFields`, red without the change.
 - **The Samba companion and the T-1 image build again: Samba 4.25.4, LibreOffice 26.8.4.** Debian trixie-backports keeps only the newest version of a package and dropped 4.25.3 and 26.8.3.1, so the pins of `deploy/samba/Dockerfile` and `scripts/t1/Dockerfile.libreoffice` no longer installed.

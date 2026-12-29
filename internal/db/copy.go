@@ -171,13 +171,13 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 				made.ID, n.o.ID, AttachmentPath(n.o.ID, ""), AttachmentPath(made.ID, "")); err != nil {
 				return Object{}, err
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO attachments (page, id, blob, size, name, content_type, author)
-				SELECT $1, id, blob, size, name, content_type, $3 FROM attachments WHERE page = $2`, made.ID, n.o.ID, viewer); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO attachments (page, id, blob, size, name, content_type, author, wider)
+				SELECT $1, id, blob, size, name, content_type, $3, wider FROM attachments WHERE page = $2`, made.ID, n.o.ID, viewer); err != nil {
 				return Object{}, err
 			}
 			// A copy of a file starts with the content it has now; its history stays with the original.
-			if _, err := tx.Exec(ctx, `INSERT INTO file_versions (file, number, blob, size, name, content_type, author)
-				SELECT $1, 1, blob, size, $3, content_type, $4 FROM file_versions WHERE file = $2 ORDER BY number DESC LIMIT 1`,
+			if _, err := tx.Exec(ctx, `INSERT INTO file_versions (file, number, blob, size, name, content_type, author, wider)
+				SELECT $1, 1, blob, size, $3, content_type, $4, wider FROM file_versions WHERE file = $2 ORDER BY number DESC LIMIT 1`,
 				made.ID, n.o.ID, title, viewer); err != nil {
 				return Object{}, err
 			}
@@ -190,6 +190,16 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 				return Object{}, err
 			}
 			if _, err := tx.Exec(ctx, "INSERT INTO block_versions (page, block, body, author) SELECT page, id, body, $2 FROM blocks WHERE page = $1 ORDER BY position", made.ID, viewer); err != nil {
+				return Object{}, err
+			}
+			// Copying is no check (T-110): the hints of changes by agents go with their blocks. In the copy the block is new,
+			// without a text before; the hint keeps for whom the agent worked and when. Blocks an agent took out are not in the
+			// copy, so neither are their hints.
+			if _, err := tx.Exec(ctx, `INSERT INTO ai_changes (page, block, head, wider, at, author)
+				SELECT $1, c.block, v.version, c.wider, c.at, coalesce(nullif(c.author, ''), h.author)
+				FROM ai_changes c JOIN block_versions h ON h.version = c.head
+				JOIN block_versions v ON v.page = $1 AND v.block = c.block
+				WHERE c.page = $2`, made.ID, n.o.ID); err != nil {
 				return Object{}, err
 			}
 			if _, err := tx.Exec(ctx, "INSERT INTO refs (page, block, target, target_block) SELECT $1, block, target, target_block FROM refs WHERE page = $2", made.ID, n.o.ID); err != nil {

@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Copies keep the marks of agent writes
-status: offen
+status: erledigt
 id: T-110
 milestone: M-31
 points: 2

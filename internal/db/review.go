@@ -43,7 +43,7 @@ func noteChange(ctx context.Context, tx pgx.Tx, pageID, blockID string, near [2]
 		FROM (SELECT max(version) AS v FROM block_versions WHERE page = $1 AND block = $2) h
 		WHERE $6 OR EXISTS (SELECT 1 FROM objects WHERE id = $1 AND kind = 'page' AND page_kind = ANY($5))
 		ON CONFLICT (tenant, page, block) DO UPDATE SET head = EXCLUDED.head, follows = EXCLUDED.follows, precedes = EXCLUDED.precedes,
-			at = now(), wider = ai_changes.wider OR EXCLUDED.wider`,
+			at = now(), author = '', wider = ai_changes.wider OR EXCLUDED.wider`,
 		pageID, blockID, near[0], near[1], pagekind.PeopleKinds, wider)
 	if err != nil {
 		return err
@@ -88,8 +88,8 @@ func (db *DB) AIChanges(ctx context.Context, pageID, viewer string) ([]AIChange,
 	onlyWider := !pagekind.ForPeople(o.PageKind)
 	rows, err := db.pool.Query(ctx, `
 		SELECT c.block, c.head, coalesce(c.base, 0), h.body IS NULL, CASE WHEN h.origin LIKE 'moved to %' THEN substr(h.origin, 10) ELSE '' END,
-			coalesce(a.name, h.author), h.at, c.follows, c.precedes, c.wider
-		FROM ai_changes c JOIN block_versions h ON h.version = c.head LEFT JOIN accounts a ON a.id = h.author
+			coalesce(a.name, nullif(c.author, ''), h.author), CASE WHEN c.author <> '' THEN c.at ELSE h.at END, c.follows, c.precedes, c.wider
+		FROM ai_changes c JOIN block_versions h ON h.version = c.head LEFT JOIN accounts a ON a.id = coalesce(nullif(c.author, ''), h.author)
 		LEFT JOIN blocks b ON b.page = c.page AND b.id = c.block
 		WHERE c.page = $1 AND (c.wider OR NOT $2) ORDER BY b.position IS NULL, b.position, c.head`, pageID, onlyWider)
 	if err != nil {
