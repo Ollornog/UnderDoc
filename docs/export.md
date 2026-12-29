@@ -264,8 +264,10 @@ POST /api/objects/{id}/import-zip      form fields file (the zip), title, plain
   IDs, checks and records of a source are left out. A link by an ID the zip brings follows the page to its new ID.
 - **Pictures:** a picture a page shows by a relative address inside the zip (PNG, JPEG, GIF, WebP, AVIF or SVG, by its
   content) becomes an attachment of that page. They count against the quotas like any upload. An instance without the
-  Files module takes no zip with pictures. Other files are named in the answer and left out. A picture named by a
-  reference (`![a][1]`) or by HTML (`<img>`) is not taken: its file is named as left out, its address stays as written.
+  Files module takes no zip with pictures. Other files are named in the answer and left out. A picture may be named
+  inline, by a reference (`![a][1]`, the definition anywhere in the page) or by HTML (`<img>`); the last two come in as
+  inline pictures, because every block is drawn on its own and raw HTML is not shown. An `<img>` inside a longer block of
+  HTML stays unshown, as that block is.
 - **Text:** a password typed as text stops the import, as in the editor; the files are named, never the values, and the
   person may say that none of them is a password (`plain`). A text that a writing rule blocks stops it too. Nothing is
   imported then.

@@ -1,7 +1,7 @@
 ---
 type: Task
 title: An own name of several words stays whole in the self-disclosure
-status: offen
+status: erledigt
 id: T-148
 milestone: M-31
 points: 1

@@ -161,3 +161,49 @@ func TestZipPictureTokens(t *testing.T) {
 		t.Errorf("two folders: %q %+v", z.Title, z.Root.Kids)
 	}
 }
+
+// TestZipPicturesInReferenceAndHTML: pictures in reference notation, also with the definition under another heading, and
+// <img> of HTML are taken as inline pictures; code, other addresses and links stay (T-144).
+func TestZipPicturesInReferenceAndHTML(t *testing.T) {
+	png := "\x89PNG\r\n\x1a\n"
+	page := "# A\n\n## One\n\n![full][Logo]\n\n![collapsed][]\n\n![shortcut]\n\n![far](https://example.com/x.png) ![away][web] ![none]\n\n" +
+		"`![logo]` and [logo]\n\n```\n<img src=\"a.png\">\n```\n\n<img width=\"40\" alt='An [odd] &amp; alt' src=\"b.png\" />\n\n" +
+		"<IMG SRC=c.png>\n\n<img data-src=\"d.png\" src=\"https://example.com/y.png\">\n\n## Two\n\n" +
+		"[logo]: full.png \"A title\"\n[collapsed]: <collapsed.png>\n[shortcut]: shortcut.png\n[web]: https://example.com/z.png\n"
+	entries := []zipEntry{{name: "Ops/A.md", content: page}}
+	for i, n := range []string{"full", "collapsed", "shortcut", "a", "b", "c", "d"} {
+		entries = append(entries, zipEntry{name: "Ops/" + n + ".png", content: png + strconv.Itoa(i)})
+	}
+	z, err := read1(makeZip(t, entries...), DefaultZipLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := z.Root.Kids[0]
+	token := map[string]string{}
+	for _, picture := range p.Pictures {
+		token[picture.Name] = picture.Token
+	}
+	if len(token) != 5 {
+		t.Fatalf("pictures: %+v", p.Pictures)
+	}
+	var bodies []string
+	for _, b := range p.Blocks {
+		bodies = append(bodies, b.Body)
+	}
+	got := strings.Join(bodies, "\n\n")
+	for _, want := range []string{
+		"![full](" + token["full.png"] + ")", "![collapsed](" + token["collapsed.png"] + ")", "![shortcut](" + token["shortcut.png"] + ")",
+		`![An \[odd\] & alt](` + token["b.png"] + ")", "![](" + token["c.png"] + ")",
+		"![far](https://example.com/x.png) ![away][web] ![none]", "`![logo]` and [logo]", "<img src=\"a.png\">",
+		`<img data-src="d.png" src="https://example.com/y.png">`, `[logo]: full.png "A title"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	for _, w := range z.Warnings {
+		if !strings.HasPrefix(w, "Ops/a.png: ") && !strings.HasPrefix(w, "Ops/d.png: ") && !strings.HasPrefix(w, "a.png: ") && !strings.HasPrefix(w, "d.png: ") {
+			t.Errorf("warning: %q", w)
+		}
+	}
+}

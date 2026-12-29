@@ -1,7 +1,7 @@
 ---
 type: Task
 title: ZIP import takes images in reference and HTML notation
-status: offen
+status: erledigt
 id: T-144
 milestone: M-17
 points: 2

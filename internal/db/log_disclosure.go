@@ -159,6 +159,17 @@ func (db *DB) maskOthers(ctx context.Context, accountID string) (func(string) st
 	isOwn := func(n string) bool {
 		return slices.ContainsFunc(own, func(o string) bool { return o != "" && strings.EqualFold(o, n) })
 	}
+	// An own name of several words stands whole at a place, where only its first word is matched: it ends at the end of
+	// the detail or at a separator, such as " (" before the ID, so that a longer name of another stays masked.
+	ownName := func(rest string) bool {
+		return slices.ContainsFunc(own, func(o string) bool {
+			if !strings.Contains(o, " ") || len(rest) < len(o) || !strings.EqualFold(rest[:len(o)], o) {
+				return false
+			}
+			after := rest[len(o):]
+			return after == "" || strings.HasPrefix(after, " (") || strings.ContainsRune(",;:)", rune(after[0]))
+		})
+	}
 	var words []string
 	for _, n := range names {
 		// Digits alone are a count elsewhere: an identifier of digits is masked where an identifier stands.
@@ -183,7 +194,7 @@ func (db *DB) maskOthers(ctx context.Context, accountID string) (func(string) st
 			var b strings.Builder
 			last := 0
 			for _, at := range place.FindAllStringSubmatchIndex(detail, -1) {
-				if v := detail[at[4]:at[5]]; v != MaskedSomeone && !isOwn(v) {
+				if v := detail[at[4]:at[5]]; v != MaskedSomeone && !isOwn(v) && !ownName(detail[at[4]:]) {
 					b.WriteString(detail[last:at[4]])
 					b.WriteString(MaskedSomeone)
 					last = at[5]

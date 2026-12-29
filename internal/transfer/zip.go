@@ -6,6 +6,7 @@ import (
 	"archive/zip"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"io/fs"
 	"net/url"
@@ -195,6 +196,55 @@ func ReadZip(data io.ReaderAt, size int64, l ZipLimits) (*Zip, error) {
 // pictureRef is a picture of Markdown: the text before its address, and the address.
 var pictureRef = regexp.MustCompile(`(!\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*)(<[^<>]*>|(?:[^()\s]|\([^()\s]*\))+)`)
 
+// pictureUse is a picture in reference notation, ![text][label], ![label][] or ![label]; inline pictures match too and
+// are told apart by the "(" that follows them.
+var pictureUse = regexp.MustCompile(`!\[((?:[^\[\]]|\[[^\[\]]*\])*)\](?:\[([^\[\]]*)\])?`)
+
+// pictureTag is an <img> of HTML, with its attributes.
+var pictureTag = regexp.MustCompile(`(?i)<img\b(?:[^<>"']|"[^"]*"|'[^']*')*>`)
+
+var (
+	srcAttribute = regexp.MustCompile(`(?i)\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))`)
+	altAttribute = regexp.MustCompile(`(?i)\salt\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))`)
+)
+
+// attribute is the value of an attribute of a tag, "" where it has none.
+func attribute(re *regexp.Regexp, tag string) string {
+	m := re.FindStringSubmatch(tag)
+	if m == nil {
+		return ""
+	}
+	return html.UnescapeString(m[1] + m[2] + m[3])
+}
+
+// referencePictures writes every picture in reference notation, whose definition take accepts, in the inline notation.
+func referencePictures(s string, references map[string]string, take func(address string) string) string {
+	var out strings.Builder
+	last := 0
+	for _, m := range pictureUse.FindAllStringSubmatchIndex(s, -1) {
+		if m[4] < 0 && strings.HasPrefix(s[m[1]:], "(") {
+			continue
+		}
+		text := s[m[2]:m[3]]
+		label := text
+		if m[4] >= 0 && m[5] > m[4] {
+			label = s[m[4]:m[5]]
+		}
+		address, ok := references[markdown.ReferenceLabel(label)]
+		if !ok {
+			continue
+		}
+		token := take(address)
+		if token == "" {
+			continue
+		}
+		out.WriteString(s[last:m[0]])
+		out.WriteString("![" + text + "](" + token + ")")
+		last = m[1]
+	}
+	return out.String() + s[last:]
+}
+
 // pictureTypes are the content types a picture comes in as.
 var pictureTypes = []string{"image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/svg+xml"}
 
@@ -209,25 +259,50 @@ func (r *reader) pictures(fsys fs.FS, prefix string, names []string) map[string]
 	number := 0
 	for _, p := range r.pages {
 		tokens := map[string]string{}
+		// take is the token of the picture an address of the page leads to, "" where it leads to none of the zip. The
+		// page names the picture from then on.
+		take := func(address string) string {
+			file := target(prefix, p.file, address)
+			if !there[file] {
+				return ""
+			}
+			if tokens[file] == "" {
+				contentType := detect(fsys, file)
+				if !slices.Contains(pictureTypes, contentType) {
+					return ""
+				}
+				number++
+				tokens[file] = fmt.Sprintf("import-picture-%08d", number)
+				p.node.Pictures = append(p.node.Pictures, db.Picture{Token: tokens[file], File: file, Name: path.Base(file), ContentType: contentType})
+				taken[file] = true
+			}
+			return tokens[file]
+		}
+		// A definition may stand in another block than the picture that names it, and each block is drawn on its own: so
+		// a picture in reference notation becomes an inline one.
+		bodies := make([]string, len(p.node.Blocks))
+		for i, b := range p.node.Blocks {
+			bodies[i] = b.Body
+		}
+		references := markdown.References(strings.Join(bodies, "\n\n"))
 		for i, b := range p.node.Blocks {
 			p.node.Blocks[i].Body = markdown.OutsideCode(b.Body, func(s string) string {
-				return pictureRef.ReplaceAllStringFunc(s, func(m string) string {
+				s = pictureRef.ReplaceAllStringFunc(s, func(m string) string {
 					parts := pictureRef.FindStringSubmatch(m)
-					file := target(prefix, p.file, parts[2])
-					if !there[file] {
-						return m
+					if token := take(parts[2]); token != "" {
+						return parts[1] + token
 					}
-					if tokens[file] == "" {
-						contentType := detect(fsys, file)
-						if !slices.Contains(pictureTypes, contentType) {
-							return m
-						}
-						number++
-						tokens[file] = fmt.Sprintf("import-picture-%08d", number)
-						p.node.Pictures = append(p.node.Pictures, db.Picture{Token: tokens[file], File: file, Name: path.Base(file), ContentType: contentType})
-						taken[file] = true
+					return m
+				})
+				s = referencePictures(s, references, take)
+				// Raw HTML is not shown (the renderer drops it), so a taken <img> becomes a picture of Markdown.
+				return pictureTag.ReplaceAllStringFunc(s, func(tag string) string {
+					token := take(attribute(srcAttribute, tag))
+					if token == "" {
+						return tag
 					}
-					return parts[1] + tokens[file]
+					alt := strings.NewReplacer("\\", "\\\\", "[", "\\[", "]", "\\]", "\n", " ").Replace(attribute(altAttribute, tag))
+					return "![" + alt + "](" + token + ")"
 				})
 			})
 		}

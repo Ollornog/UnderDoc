@@ -230,3 +230,39 @@ func TestTheSelfDisclosureMasksThoseNoAccountHas(t *testing.T) {
 		t.Errorf("the own entries of bob:\n%s\nwant\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// An own name of several words stays whole where only the first word of a place is matched, and a longer name of another
+// that begins with it is masked (T-148).
+func TestTheSelfDisclosureKeepsAnOwnNameOfSeveralWords(t *testing.T) {
+	db, ctx := setup(t)
+	anna := account.User{ID: "u-anna", Login: "aberg", Name: "Anna Berg"}
+	if err := db.SeeAccount(ctx, anna); err != nil {
+		t.Fatal(err)
+	}
+	// Each detail, and what the disclosure says of it.
+	cases := [][2]string{
+		{"read: allow for person Anna Berg (u-anna) on g-1", "read: allow for person Anna Berg (u-anna) on g-1"},
+		{"a right of person anna berg", "a right of person anna berg"},
+		{"to Anna Berg, person Anna Berg: kept", "to Anna Berg, person Anna Berg: kept"},
+		{"read: allow for person Anna Bergmann (u-gone)", "read: allow for person someone Bergmann (u-gone)"},
+		{"read: allow for person Anna Berg Stone (u-gone)", "read: allow for person someone Berg Stone (u-gone)"},
+	}
+	for _, c := range cases {
+		if err := db.Log(ctx, anna.ID, LogGrant, "", c[0]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := db.Disclosure(ctx, anna.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := map[string]bool{}
+	for _, e := range got {
+		said[e.Detail] = true
+	}
+	for _, c := range cases {
+		if !said[c[1]] {
+			t.Errorf("of %q the disclosure should say %q: %v", c[0], c[1], said)
+		}
+	}
+}
