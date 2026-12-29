@@ -1,0 +1,140 @@
+# UnderDoc with its own gate (T-39, docs/sign-in.md#the-built-in-gate): TinySesam's server and its Caddy in front of
+# UnderDoc, with PostgreSQL. An installation that works on its own, with local accounts, an OpenID Connect provider, or
+# both; the sign-in stays in one hardened place, the gate (ADR-32, ADR-35).
+#
+#   cp deploy/gate/example.env deploy/gate/.env && chmod 600 deploy/gate/.env     # then fill it in
+#   docker compose -f deploy/gate/compose.yml up -d --build
+#
+# Where a gate in front of several applications runs already (a fleet's gate), leave this file out and run UnderDoc
+# behind that gate as before (docs/sign-in.md#the-gate). The search and the other services next to UnderDoc come from
+# deploy/compose.yml, whose network UnderDoc joins (docs/services.md).
+#
+# Secrets come from .env next to this file (mode 0600), never from here. The images of the gate and PostgreSQL are
+# pinned by tag and digest; Dependabot moves them, and scripts/check-services.sh starts this file as it is to accept
+# them. UnderDoc is built from this checkout; to run a published image instead, replace `build` with
+# `image: ghcr.io/ollornog/underdoc:main-<commit>@sha256:…`.
+name: underdoc
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+  restart: unless-stopped
+
+services:
+  # The gate: TinySesam's server, configured by tinysesam.toml (TINYSESAM_CONFIG); its database, keys and the one-time
+  # token of its first administrator live in the volume.
+  tinysesam:
+    <<: *hardening
+    image: ghcr.io/ollornog/tinysesam:v0.39.1@sha256:b41e350dae6e8b34814e8f31f66b09466d02b025b013fd70fcaa602c83a7f0ed
+    environment:
+      TINYSESAM_CONFIG: /etc/tinysesam.toml
+      TINYSESAM_BASE_URL: https://${TS_AUTH_HOST:?set TS_AUTH_HOST in deploy/gate/.env}
+      TINYSESAM_PROTECTED_HOSTS: ${TS_APP_HOST:?set TS_APP_HOST in deploy/gate/.env}
+      # Only from the network it shares with Caddy alone is the address of the client in X-Forwarded-For believed.
+      TINYSESAM_TRUSTED_PROXIES: ${UNDERDOC_GATE_SUBNET:-172.30.63.0/24}
+      # Only with the provider of tinysesam.toml switched on: its client secret.
+      UNDERDOC_OIDC_CLIENT_SECRET: ${UNDERDOC_OIDC_CLIENT_SECRET:-}
+    volumes:
+      - ./tinysesam.toml:/etc/tinysesam.toml:ro
+      - tinysesam:/data
+    networks: [gate]
+
+  # The proxy: asks the gate on every request to UnderDoc and passes the Remote-* headers on (Caddyfile next to this).
+  caddy:
+    <<: *hardening
+    image: ghcr.io/ollornog/tinysesam-caddy-gate:v0.39.1@sha256:dc649fee7d6bc5245424fa6f579f293c5cf3184b3d579c92b3ab2020c6480da1
+    # The only capability that comes back: binding ports below 1024.
+    cap_add: [NET_BIND_SERVICE]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      TS_TLS: ${TS_TLS:-acme}
+      TS_AUTH_HOST: ${TS_AUTH_HOST:?set TS_AUTH_HOST in deploy/gate/.env}
+      TS_APP_HOST: ${TS_APP_HOST:?set TS_APP_HOST in deploy/gate/.env}
+      TS_DNS_PROVIDER: ${TS_DNS_PROVIDER:-}
+      TS_DNS_API_TOKEN: ${TS_DNS_API_TOKEN:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates, and with TS_TLS=internal the root of Caddy's own CA: a new volume means a new root.
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [tinysesam]
+    networks:
+      gate:
+      edge:
+        # UnderDoc reaches the gate's account API at its base_url through this proxy (docs/accounts.md).
+        aliases: ["${TS_AUTH_HOST:?set TS_AUTH_HOST in deploy/gate/.env}"]
+
+  underdoc:
+    <<: *hardening
+    build:
+      context: ../..
+    environment:
+      UNDERDOC_DATABASE_URL: postgres://underdoc:${UNDERDOC_DB_PASSWORD:?set UNDERDOC_DB_PASSWORD in deploy/gate/.env}@postgres:5432/underdoc?sslmode=disable
+      # The content store of the files, in the image's folder for it: a new volume takes over its owner.
+      UNDERDOC_STORE_DIR: /var/lib/underdoc/store
+      # The headers of the gate count from the network UnderDoc shares with Caddy alone.
+      UNDERDOC_GATE_PROXIES: ${UNDERDOC_EDGE_SUBNET:-172.30.62.0/24}
+      UNDERDOC_SECRET_KEY: ${UNDERDOC_SECRET_KEY:-}
+      # The gate's account API and approvals (docs/accounts.md): on once the service account svc-underdoc has an
+      # automation key in the gate, in the file gate-service.key next to this one (docs/sign-in.md#the-built-in-gate).
+      UNDERDOC_GATE_URL: ${UNDERDOC_GATE_URL:-}
+      UNDERDOC_GATE_SERVICE_KEY_FILE: ${UNDERDOC_GATE_SERVICE_KEY_FILE:-}
+      UNDERDOC_ACCOUNTS_ROLES: ${UNDERDOC_ACCOUNTS_ROLES:-}
+      UNDERDOC_APPROVALS: ${UNDERDOC_APPROVALS:-}
+      # With TS_TLS=internal, the root of Caddy's CA, so that UnderDoc trusts the gate's certificate.
+      SSL_CERT_FILE: ${UNDERDOC_GATE_CA:-}
+    volumes:
+      # The folder of Markdown files UnderDoc shows read only (UNDERDOC_DIR); empty is fine.
+      - ${UNDERDOC_FOLDER:-./folder}:/data:ro
+      - underdoc-store:/var/lib/underdoc
+      - ./secrets:/run/underdoc:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [edge, db]
+
+  postgres:
+    <<: *hardening
+    image: postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    # The entrypoint switches to the user postgres once, then runs as it.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID]
+    tmpfs: [/tmp, /run/postgresql]
+    environment:
+      POSTGRES_USER: underdoc
+      POSTGRES_DB: underdoc
+      POSTGRES_PASSWORD: ${UNDERDOC_DB_PASSWORD:?set UNDERDOC_DB_PASSWORD in deploy/gate/.env}
+    volumes:
+      # Since PostgreSQL 18 the image keeps its data below /var/lib/postgresql/<major>/docker.
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "underdoc", "-d", "underdoc"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [db]
+
+volumes:
+  tinysesam:
+  caddy-data:
+  caddy-config:
+  underdoc-store:
+  postgres:
+
+# Three networks, so that each takes headers from a whole network without a fixed address: in gate only Caddy and the
+# gate, which believes X-Forwarded-For from it; in edge only Caddy and UnderDoc, which takes the Remote-* headers from
+# it; db holds UnderDoc and PostgreSQL and reaches nothing outside.
+networks:
+  gate:
+    ipam:
+      config:
+        - subnet: ${UNDERDOC_GATE_SUBNET:-172.30.63.0/24}
+  edge:
+    ipam:
+      config:
+        - subnet: ${UNDERDOC_EDGE_SUBNET:-172.30.62.0/24}
+  db:
+    internal: true

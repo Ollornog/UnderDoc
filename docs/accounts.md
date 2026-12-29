@@ -206,42 +206,18 @@ role of `UNDERDOC_ACCOUNTS_ROLES` is not on the gate's allowlist, or one of them
 administrators. The accounts and the approvals need the database.
 
 **In the gate**, the operator configures the app as the gate's documentation says (*Accounts for applications: the
-account API*, *Approvals for application actions*), for example:
-
-```python
-apps={"underdoc": {
-    "account": "svc-underdoc",                       # a service account with an automation key
-    "name": {"en": "UnderDoc", "de": "UnderDoc"},
-    "provisioning": {
-        "roles": ["underdoc-user"],                  # UnderDoc's allowlist, never an administrator's role
-        "scopes": ["users:read", "users:invite", "users:update", "users:disable", "users:reset"],
-        "approver_role": "underdoc-admin",           # who confirms a reset: UnderDoc's administrators (ADR-35)
-    },
-    "approvals": {
-        "return_urls": ["https://wiki.example.com/approvals/return"],
-        "types": {
-            "underdoc.object.purge": {"fields": {"object": {"type": "string", "max": 40},
-                                                 "title": {"type": "string", "max": 200}},
-                                      "title": {"en": "Delete for good"},
-                                      "summary": {"en": "Delete {title} ({object}) and everything below it for good."},
-                                      "irreversible": True},
-            "underdoc.trash.empty": {"fields": {"items": {"type": "integer", "min": 0, "max": 1000000},
-                                                "cutoff": {"type": "integer", "min": 0, "max": 9007199254740991},
-                                                "ids": {"type": "string", "max": 64}},
-                                     "title": {"en": "Empty the trash"},
-                                     "summary": {"en": "Delete {items} items of your trash for good."},
-                                     "irreversible": True},
-        },
-    },
-}}
-```
+account API*, *Approvals for application actions*). The gate UnderDoc brings along
+([sign-in.md](sign-in.md#the-built-in-gate)) has it in its configuration file,
+[`deploy/gate/tinysesam.toml`](../deploy/gate/tinysesam.toml), section `[apps.underdoc]`: the service account
+`svc-underdoc`, the allowlist `underdoc-user` (never a role of administrators), the scopes, the approver role
+`underdoc-admin` (UnderDoc's administrators, ADR-35), the return address of approvals and the two types
+`underdoc.object.purge` and `underdoc.trash.empty` with their fields. A gate in front of several applications gets the
+same section in its own configuration.
 
 UnderDoc itself speaks only HTTP to the gate and uses the gate's Go client, never TinySesam's Python API. The test of
-this repository runs exactly such a configuration against a real TinySesam
-([`scripts/gate/gate.py`](../scripts/gate/gate.py), in `scripts/check-services.sh`). Until the gate's ready-made gateway
-reads `apps` from its own configuration (TinySesam T-97, a configuration file in TOML), a gate with the account API is
-TinySesam as a library with such a configuration. Later TinySesam is meant to run as a companion of UnderDoc in its
-Compose file, with local accounts and OIDC side by side; the HTTP calls stay the same.
+this repository runs exactly that file in the published image of the gate (`scripts/check-gate.sh`, in
+`scripts/check-services.sh`): the account API, the reset of access and the approvals at the gate's own address through
+its proxy, over TLS, and the start of UnderDoc that checks its key there.
 
 ## The log
 

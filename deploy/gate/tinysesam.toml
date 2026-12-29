@@ -1,0 +1,87 @@
+# The gate of UnderDoc (T-39, docs/sign-in.md#the-built-in-gate): TinySesam's server, configured by this file
+# (TINYSESAM_CONFIG). compose.yml next to this one mounts it read-only. Every key is a field of TinySesam's
+# configuration (its CONFIGURATION.md); secrets only as "env:NAME" or <field>_file, never as a value here.
+#
+# What lives where:
+#   * here — what belongs to the installation and goes through a review: the ways in, the roles, the application;
+#   * .env — what differs per host: the host names, the TLS mode, the passwords of the database (example.env);
+#   * TinySesam's panel and database — the accounts, their roles, the roles' permissions.
+#
+# Host names: wiki.example.com is UnderDoc, auth.example.com the gate's own sign-in host. Replace both here and in .env.
+
+https_mode = "warn"                   # TLS ends at Caddy in front
+lang = "en"
+# base_url, trusted_redirect_hosts and trusted_proxies come from .env through compose.yml (TINYSESAM_BASE_URL,
+# TINYSESAM_PROTECTED_HOSTS, TINYSESAM_TRUSTED_PROXIES), so the host names stand in one place for the proxy and the gate.
+
+# Local accounts: password with TOTP, the account page, the admin panel. The first administrator of the gate claims the
+# panel with the one-time token the server writes next to the database (docs/sign-in.md#the-built-in-gate). The gate's
+# administrator is no administrator of UnderDoc: that is the role underdoc-admin below.
+password_enabled = true
+totp_enabled = true
+passkey_enabled = false               # needs the gate image with the passkey extra; the published one has none
+account_enabled = true
+admin_enabled = true
+allow_signup = false                  # nobody registers: an administrator or UnderDoc's group admins invite
+magiclink_enabled = true              # the sign-in links of invitations (UnderDoc's account API, docs/accounts.md)
+apikey_enabled = true                 # the automation key of UnderDoc's service account
+approvals_enabled = true              # signed one-time approvals of UnderDoc's actions, below
+
+# The roles of the app (ADR-35, docs/sign-in.md#the-gate): who administers UnderDoc, who is a delegated administrator,
+# who may create spaces, and the role UnderDoc gives a person it invites.
+available_roles = ["underdoc-admin", "underdoc-delegate", "underdoc-spaces", "underdoc-user"]
+
+# Optional: an OpenID Connect provider (PocketID, Keycloak, Entra, …) beside the local accounts, mixed on one sign-in
+# page. Remove the "#" in front of each oidc_ line, set the issuer and the client id of your provider and put the client
+# secret into .env as UNDERDOC_OIDC_CLIENT_SECRET (docs/sign-in.md#with-an-identity-provider). A group of the provider
+# becomes a role of the gate at every sign-in, and goes when the group goes; map yours to the roles above, but never to
+# underdoc-user: the gate refuses a role that both a group and UnderDoc's invitations give. For the provider only,
+# without local accounts, set password_enabled = false and totp_enabled = false as well.
+#oidc_enabled = true
+#oidc_issuer = "https://id.example.com"
+#oidc_client_id = "underdoc"
+#oidc_client_secret = "env:UNDERDOC_OIDC_CLIENT_SECRET"
+#oidc_scopes = "openid profile email groups"
+#oidc_name = "SSO"
+#oidc_auto_create = true
+#oidc_group_role_map = { "wiki-admins" = "underdoc-admin", "wiki-spaces" = "underdoc-spaces" }
+
+# Forward auth: Caddy asks the gate on every request to UnderDoc's host and passes the Remote-* headers on. The session
+# stays on the gate's own host; UnderDoc's host gets a connection cookie of its own through a code exchange
+# (/.tinysesam/start), valid there alone, so no cookie of the gate sits on a parent domain (TinySesam's T-26).
+forward_auth_enabled = true
+gate_token_enabled = true
+gate_link_enabled = true
+
+[forward_apps."wiki.example.com"]
+name = "UnderDoc"
+
+# UnderDoc in the gate: its name on the sign-in page, its host, its account API and its approvals (docs/accounts.md).
+[apps.underdoc]
+account = "svc-underdoc"              # the service account with the automation key UnderDoc acts with
+name = { en = "UnderDoc", de = "UnderDoc" }
+hosts = ["wiki.example.com"]
+
+# The account API (TinySesam's spec/provisioning-api.md): UnderDoc invites, locks and gives new sign-in links for the
+# people of underdoc-user, nothing else. Never an administrator's role on this list.
+[apps.underdoc.provisioning]
+roles = ["underdoc-user"]
+scopes = ["users:read", "users:invite", "users:update", "users:disable", "users:reset"]
+approver_role = "underdoc-admin"      # who confirms a reset of access: UnderDoc's administrators (ADR-35)
+link_ttl_min = 60
+
+# Approvals of UnderDoc's dangerous actions (UNDERDOC_APPROVALS=on): deleting for good and emptying the trash.
+[apps.underdoc.approvals]
+return_urls = ["https://wiki.example.com/approvals/return"]
+
+[apps.underdoc.approvals.types."underdoc.object.purge"]
+title = { en = "Delete for good" }
+summary = { en = "Delete {title} ({object}) and everything below it for good." }
+irreversible = true
+fields = { object = { type = "string", max = 40, pattern = "^[0-9a-z]{1,40}$" }, title = { type = "string", max = 200 } }
+
+[apps.underdoc.approvals.types."underdoc.trash.empty"]
+title = { en = "Empty the trash" }
+summary = { en = "Delete {items} items of your trash for good." }
+irreversible = true
+fields = { items = { type = "integer", min = 0, max = 1000000 }, cutoff = { type = "integer", min = 0, max = 9007199254740991 }, ids = { type = "string", max = 64 } }

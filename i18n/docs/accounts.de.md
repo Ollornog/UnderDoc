@@ -204,13 +204,18 @@ die App eine andere ist, ein Scope fehlt (`users:read`, `users:invite`, `users:d
 Zurücksetzen ein), eine Rolle aus `UNDERDOC_ACCOUNTS_ROLES` nicht auf der Allowlist der Schranke steht oder eine davon die
 Freigeber-Rolle oder eine Rolle von Administratoren ist. Konten und Freigaben brauchen die Datenbank.
 
-**In der Schranke** richtet der Betreiber die App so ein, wie es die Doku der Schranke sagt; ein Beispiel steht im
-englischen Original. UnderDoc selbst spricht mit der Schranke nur HTTP und nutzt ihren Go-Client, nie die Python-API von TinySesam. Der Test
-dieses Repos fährt genau eine solche Konfiguration gegen ein echtes TinySesam
-([`scripts/gate/gate.py`](../../scripts/gate/gate.py), in `scripts/check-services.sh`). Bis das fertige Gateway der
-Schranke `apps` aus seiner eigenen Konfiguration liest (TinySesam T-97, eine Konfigurationsdatei in TOML), ist eine
-Schranke mit Konten-API TinySesam als Bibliothek mit einer solchen Konfiguration. Später soll TinySesam als Begleiter von
-UnderDoc in dessen Compose-Datei laufen, mit lokalen Konten und OIDC nebeneinander; die HTTP-Aufrufe bleiben dieselben.
+**In der Schranke** richtet der Betreiber die App so ein, wie es die Doku der Schranke sagt. Die Schranke, die UnderDoc
+mitbringt ([sign-in.md](../../docs/sign-in.md#the-built-in-gate)), hat das in ihrer Konfigurationsdatei
+[`deploy/gate/tinysesam.toml`](../../deploy/gate/tinysesam.toml), Abschnitt `[apps.underdoc]`: das Dienstkonto
+`svc-underdoc`, die Allowlist `underdoc-user` (nie eine Rolle von Administratoren), die Scopes, die Freigeber-Rolle
+`underdoc-admin` (die Administratoren von UnderDoc, ADR-35), die Rücksprungadresse der Freigaben und die beiden Typen
+`underdoc.object.purge` und `underdoc.trash.empty` mit ihren Feldern. Eine Schranke vor mehreren Anwendungen bekommt
+denselben Abschnitt in ihre eigene Konfiguration.
+
+UnderDoc selbst spricht mit der Schranke nur HTTP und nutzt ihren Go-Client, nie die Python-API von TinySesam. Der Test
+dieses Repos fährt genau diese Datei im veröffentlichten Abbild der Schranke (`scripts/check-gate.sh`, in
+`scripts/check-services.sh`): Konten-API, Zurücksetzen des Zugangs und Freigaben an der eigenen Adresse der Schranke
+durch ihren Proxy über TLS, dazu den Start von UnderDoc, der dort seinen Schlüssel prüft.
 
 ## Das Protokoll
 

@@ -16,3 +16,7 @@ __pycache__/
 /internal/web/assets/app/mermaid/
 # Written by cmd/golicenses from the modules the binary links (Dockerfile, scripts/check.sh), never committed.
 /internal/web/assets/app/go/
+# What an installation of deploy/gate keeps next to it: its settings and secrets, and its folder (docs/sign-in.md).
+/deploy/gate/.env
+/deploy/gate/secrets/
+/deploy/gate/folder/

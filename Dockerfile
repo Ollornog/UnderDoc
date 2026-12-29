@@ -35,13 +35,15 @@ ARG TARGETARCH
 # The commit, shown at start and in /healthz (T-93): the context holds no repository to read it from. Without it the
 # binary calls its revision unknown.
 ARG REVISION=""
-RUN GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -ldflags "-s -w -X github.com/Ollornog/UnderDoc/internal/version.Revision=$REVISION" -o /out/underdoc ./cmd/underdoc
+RUN mkdir -p /out/store && GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -ldflags "-s -w -X github.com/Ollornog/UnderDoc/internal/version.Revision=$REVISION" -o /out/underdoc ./cmd/underdoc
 
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 LABEL org.opencontainers.image.title="UnderDoc" \
       org.opencontainers.image.source="https://github.com/Ollornog/UnderDoc" \
       org.opencontainers.image.licenses="MIT"
 COPY --from=build /out/underdoc /underdoc
+# A folder of the image's user for the content store: a volume mounted on it takes over its owner (deploy/gate/compose.yml).
+COPY --from=build --chown=65532:65532 /out/store /var/lib/underdoc
 USER 65532:65532
 # The application binds to loopback by default. In a container, the published port decides who can reach it.
 ENV UNDERDOC_DIR=/data UNDERDOC_ADDR=:8080 TZ=Europe/Berlin

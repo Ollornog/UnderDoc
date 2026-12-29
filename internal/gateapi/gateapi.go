@@ -559,7 +559,8 @@ func ApprovalID(s string) bool { return approvalID(s) }
 
 // NewVerifier checks the confirmations of the gate for the actions of the app app (apps.<app> in the gate's
 // configuration) with the gate's Go client: the issuer is the gate's address, the keys its approval key set
-// (/auth/approvals/jwks.json), never the gate key.
+// (/auth/approvals/jwks.json), never the gate key. It fetches them the way the client reaches the gate (Config.HTTP).
 func NewVerifier(c *Client, app string) (*tinysesam.ApprovalVerifier, error) {
-	return tinysesam.NewApprovalVerifier(tinysesam.ApprovalConfig{Issuer: c.base, AppID: app, JWKSURL: c.base + "/auth/approvals/jwks.json"})
+	return tinysesam.NewApprovalVerifier(tinysesam.ApprovalConfig{Issuer: c.base, AppID: app, JWKSURL: c.base + "/auth/approvals/jwks.json",
+		HTTPClient: c.http})
 }

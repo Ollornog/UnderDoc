@@ -1,0 +1,148 @@
+# The proxy of UnderDoc's gate (T-39, docs/sign-in.md#the-built-in-gate): TinySesam's quickstart template
+# (deploy/quickstart/Caddyfile of TinySesam, v0.39.1) for one application, UnderDoc, with its open share paths.
+#
+# From the environment (compose.yml, .env):
+#   TS_TLS        acme (a public domain), dns (needs a Caddy with the module of your DNS provider), internal (Caddy's own
+#                 CA: a lab, or names only your network knows)
+#   TS_AUTH_HOST  where the gate signs people in, e.g. auth.example.com
+#   TS_APP_HOST   UnderDoc, e.g. wiki.example.com
+{
+	skip_install_trust
+}
+
+# ---------- TLS modes: `import tls-{$TS_TLS}` picks exactly one ----------
+# HSTS wherever there is a domain: one year, also for subdomains of this host, never for its parent domain.
+(tls-acme) {
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}
+
+(tls-dns) {
+	tls {
+		dns {$TS_DNS_PROVIDER} {env.TS_DNS_API_TOKEN}
+	}
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}
+
+(tls-internal) {
+	tls internal
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}
+
+# ---------- The gate: sign-in, sign-out, its panel, the account page, its API ----------
+https://{$TS_AUTH_HOST} {
+	import tls-{$TS_TLS:acme}
+	reverse_proxy tinysesam:8000
+}
+
+# ---------- UnderDoc ----------
+https://{$TS_APP_HOST} {
+	import tls-{$TS_TLS:acme}
+
+	# ONLY this proxy sets who someone is: every Remote-* the browser sends goes first, on every path.
+	request_header -Remote-User
+	request_header -Remote-Name
+	request_header -Remote-Email
+	request_header -Remote-Groups
+	request_header -Remote-Id
+	request_header -Remote-Auth
+	request_header -Remote-Kind
+	request_header -Remote-Permissions
+	request_header -Remote-Tenant
+	request_header -X-TinySesam-Gate-Token
+	request_header -X-Original-URL
+	request_header -X-Original-URI
+
+	# The code exchange of the connection (TinySesam's T-26) and the sign-out at UnderDoc: /.tinysesam/logout.
+	handle /.tinysesam/* {
+		reverse_proxy tinysesam:8000
+	}
+
+	# OAuth for MCP clients: the gate answers the resource metadata of this host once its oauth_resources name it.
+	handle /.well-known/oauth-protected-resource* {
+		reverse_proxy tinysesam:8000
+	}
+
+	# Open without a sign-in: share links (/s/<token>, docs/rights.md) and what their page loads, the assets and the
+	# icon. UnderDoc checks the token of a link itself; nobody is signed in here, not even someone the browser names.
+	# A path that climbs out (.., an encoded slash or dot) never counts as one of these. The files of modules
+	# (/assets/m/…) are not open: UnderDoc serves them to someone signed in only.
+	@open {
+		path_regexp ^/(s/|assets/|favicon\.ico$)
+		not path /assets/m/*
+		not path_regexp (?i)(^|/)\.\.?(/|;|%3b|$)|[\\\x00]|%(2e|2f|5c|00)
+	}
+	handle @open {
+		reverse_proxy underdoc:8080 {
+			header_up -Authorization
+			header_up -X-Api-Key
+			header_up -Remote-User
+			header_up -Remote-Name
+			header_up -Remote-Email
+			header_up -Remote-Groups
+			header_up -Remote-Id
+			header_up -Remote-Auth
+			header_up -Remote-Kind
+			header_up -Remote-Permissions
+			header_up -Remote-Tenant
+			header_up Cookie "(^|;)\s*(__Host-|__Secure-)?tinysesam_[^=;]*=[^;]*" ""
+			header_up Cookie "^[;\s]+" ""
+		}
+	}
+
+	route {
+		reverse_proxy tinysesam:8000 {
+			method GET
+			rewrite /auth/forward
+			header_up X-Forwarded-Method {method}
+			header_up X-Forwarded-Uri {uri}
+			header_up -X-Original-URL
+			header_up -X-Original-URI
+			# Each header only when the answer carries it: a placeholder of a missing one would reach UnderDoc as text.
+			@ok status 200
+			handle_response @ok {
+				@ts_user not vars {rp.header.Remote-User} ""
+				@ts_groups not vars {rp.header.Remote-Groups} ""
+				@ts_email not vars {rp.header.Remote-Email} ""
+				@ts_name not vars {rp.header.Remote-Name} ""
+				@ts_id not vars {rp.header.Remote-Id} ""
+				@ts_auth not vars {rp.header.Remote-Auth} ""
+				@ts_kind not vars {rp.header.Remote-Kind} ""
+				@ts_perms not vars {rp.header.Remote-Permissions} ""
+				@ts_tenant not vars {rp.header.Remote-Tenant} ""
+				request_header @ts_user Remote-User {rp.header.Remote-User}
+				request_header @ts_groups Remote-Groups {rp.header.Remote-Groups}
+				request_header @ts_email Remote-Email {rp.header.Remote-Email}
+				request_header @ts_name Remote-Name {rp.header.Remote-Name}
+				request_header @ts_id Remote-Id {rp.header.Remote-Id}
+				request_header @ts_auth Remote-Auth {rp.header.Remote-Auth}
+				request_header @ts_kind Remote-Kind {rp.header.Remote-Kind}
+				request_header @ts_perms Remote-Permissions {rp.header.Remote-Permissions}
+				request_header @ts_tenant Remote-Tenant {rp.header.Remote-Tenant}
+			}
+			# An OAuth client gets the gate's 401 with its Bearer challenge, not a sign-in page.
+			@oauth {
+				status 401
+				header X-Tinysesam-Reason oauth
+			}
+			handle_response @oauth {
+				header WWW-Authenticate {rp.header.Www-Authenticate}
+				respond 401
+			}
+			@denied status 401
+			handle_response @denied {
+				redir {rp.header.X-Tinysesam-Location} 302
+			}
+			@norole status 403
+			handle_response @norole {
+				respond "Access denied: missing role." 403
+			}
+		}
+		# UnderDoc, without the gate's cookies and without the client's credentials: the gate has decided.
+		reverse_proxy underdoc:8080 {
+			header_up -Authorization
+			header_up -X-Api-Key
+			header_up Cookie "(^|;)\s*(__Host-|__Secure-)?tinysesam_[^=;]*=[^;]*" ""
+			header_up Cookie "^[;\s]+" ""
+		}
+	}
+}

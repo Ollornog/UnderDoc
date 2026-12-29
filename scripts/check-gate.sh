@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# UnderDoc with its own gate (T-39, docs/sign-in.md#the-built-in-gate): deploy/gate/compose.yml as it is shipped, with
+# the published images of TinySesam and its Caddy (pinned there by digest), UnderDoc built from this checkout and
+# PostgreSQL. This is the acceptance test of that file and of updates of its images; scripts/check-services.sh runs it.
+#
+#   1. The configuration of the gate loads in its image in each of the three ways an installation chooses: local accounts
+#      only (deploy/gate/tinysesam.toml as it is), local accounts and an OpenID Connect provider mixed (its provider block
+#      switched on, as the docs say), the provider only.
+#   2. The stack runs mixed, the provider a made-up one on the stack's network (scripts/gate/idp.py). What an
+#      administrator does in the gate's panel, scripts/gate/seed.py does once on the gate's volume before it starts:
+#      UnderDoc's service account with an automation key, accounts with passwords, their sessions.
+#   3. UnderDoc starts with the gate's account API and approvals on: its start checks the key against the gate, at the
+#      gate's own address through Caddy, over TLS with Caddy's own CA.
+#   4. The Go tests play the browser and the operator over TLS through Caddy (internal/account, internal/gateapi, tag
+#      gate): the door without a sign-in, local accounts, the provider, the account API, the reset of access, the
+#      approvals.
+#
+# Needs Docker (locally: sg docker -c scripts/check-gate.sh). Everything is this run's own: the project, the network,
+# the volumes, ports on loopback chosen by Docker; it all goes at the end, also on failure.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+fail() { printf '✗ %s\n' "$1" >&2; exit 1; }
+
+docker info >/dev/null 2>&1 || fail "the test of the gate needs Docker (locally: sg docker -c scripts/check-gate.sh)"
+
+run="ud-gate-$$-$RANDOM"
+work="$(mktemp -d)"
+mkdir -m 0777 "$work/out"
+mkdir -m 0755 "$work/folder"
+: >"$work/empty.env"
+gate_image="$(sed -n 's/^    image: \(ghcr\.io\/ollornog\/tinysesam:.*\)$/\1/p' deploy/gate/compose.yml)"
+[[ -n "$gate_image" ]] || fail "deploy/gate/compose.yml runs no TinySesam"
+
+# The provider block switched on, as docs/sign-in.md tells an operator: the "#" in front of every oidc_ line goes.
+grep -q '^#oidc_enabled = true$' deploy/gate/tinysesam.toml || fail "deploy/gate/tinysesam.toml has no provider block to switch on"
+grep -q '^oidc_' deploy/gate/tinysesam.toml && fail "the provider block of deploy/gate/tinysesam.toml is optional: its lines start with #"
+sed 's/^#\(oidc_[a-z_]* = \)/\1/' deploy/gate/tinysesam.toml >"$work/mixed.toml"
+sed 's/^password_enabled = true/password_enabled = false/; s/^totp_enabled = true/totp_enabled = false/' "$work/mixed.toml" >"$work/provider.toml"
+grep -q '^password_enabled = false' "$work/provider.toml" || fail "deploy/gate/tinysesam.toml does not switch the password on where the docs say"
+
+# The networks of this run's own: two /24 next to each other below 10.231/16, chosen at random.
+net=$((RANDOM % 125 * 2 + 2))
+export UNDERDOC_GATE_SUBNET="10.231.$net.0/24" UNDERDOC_EDGE_SUBNET="10.231.$((net + 1)).0/24"
+export TS_TLS=internal TS_AUTH_HOST=auth.example.com TS_APP_HOST=wiki.example.com
+UNDERDOC_DB_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
+UNDERDOC_OIDC_CLIENT_SECRET="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
+export UNDERDOC_DB_PASSWORD UNDERDOC_OIDC_CLIENT_SECRET
+
+echo "▸ the gate's configuration in its image: local accounts, mixed, the provider only"
+check_config() {
+    # $1: the file. The gate is built as its server builds it, then let go; nothing listens.
+    docker run --rm --read-only --tmpfs /tmp --tmpfs /data:mode=1777 --cap-drop ALL --security-opt no-new-privileges \
+        -v "$1:/etc/tinysesam.toml:ro" -e TINYSESAM_CONFIG=/etc/tinysesam.toml -e TINYSESAM_BASE_URL="https://$TS_AUTH_HOST" \
+        -e TINYSESAM_PROTECTED_HOSTS="$TS_APP_HOST" -e TINYSESAM_TRUSTED_PROXIES="$UNDERDOC_GATE_SUBNET" \
+        -e TINYSESAM_OIDC_ISSUER=http://idp:9000 -e UNDERDOC_OIDC_CLIENT_SECRET \
+        --entrypoint python "$gate_image" -I -c '
+from tinysesam import TinySesam
+from tinysesam.gateway import config_from_env
+c = config_from_env()
+with TinySesam(c):
+    print("password" if c.password_enabled else "-", "oidc" if c.oidc_enabled else "-")
+' 2>/dev/null | tail -1
+}
+[[ "$(check_config "$PWD/deploy/gate/tinysesam.toml")" == "password -" ]] || fail "deploy/gate/tinysesam.toml does not load as local accounts only"
+[[ "$(check_config "$work/mixed.toml")" == "password oidc" ]] || fail "deploy/gate/tinysesam.toml with its provider block does not load as mixed"
+[[ "$(check_config "$work/provider.toml")" == "- oidc" ]] || fail "deploy/gate/tinysesam.toml does not load with the provider only"
+echo "  ✓ all three load"
+
+# Everything as in the file, except what would meet an installation or a parallel run: the ports on loopback, the
+# provider block switched on against the made-up provider, the account API of UnderDoc on with this run's key, a label.
+cat >"$work/run.yml" <<EOF
+services:
+  tinysesam:
+    labels: ["underdoc.test=$run"]
+    environment:
+      TINYSESAM_OIDC_ISSUER: http://idp:9000
+    volumes: !override
+      - $work/mixed.toml:/etc/tinysesam.toml:ro
+      - tinysesam:/data
+  caddy:
+    labels: ["underdoc.test=$run"]
+    ports: !override ["127.0.0.1::443"]
+  underdoc:
+    labels: ["underdoc.test=$run"]
+    environment:
+      UNDERDOC_GATE_URL: https://$TS_AUTH_HOST
+      UNDERDOC_GATE_SERVICE_KEY_FILE: /run/underdoc/gate-service.key
+      UNDERDOC_ACCOUNTS_ROLES: underdoc-user
+      UNDERDOC_APPROVALS: "on"
+      SSL_CERT_FILE: /run/underdoc/gate-ca.crt
+    volumes: !override
+      - $work/folder:/data:ro
+      - underdoc-store:/var/lib/underdoc
+      - $work/out:/run/underdoc:ro
+  postgres:
+    labels: ["underdoc.test=$run"]
+  idp:
+    image: $gate_image
+    labels: ["underdoc.test=$run"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    entrypoint: ["python", "-I", "/gate/idp.py"]
+    environment:
+      IDP_CLIENT_SECRET: \${UNDERDOC_OIDC_CLIENT_SECRET:?}
+    healthcheck:
+      disable: true
+    volumes:
+      - $PWD/scripts/gate:/gate:ro
+    ports: ["127.0.0.1::9000"]
+    networks: [gate]
+EOF
+
+compose() { docker compose -p "$run" --env-file "$work/empty.env" -f deploy/gate/compose.yml -f "$work/run.yml" "$@"; }
+logs() { compose logs --no-color --tail 30 "$@" >&2 || true; }
+cleanup() {
+    compose down -v --remove-orphans --timeout 5 >/dev/null 2>&1 || true
+    docker image rm -f "$run-underdoc" >/dev/null 2>&1 || true
+    rm -rf "$work"
+}
+trap cleanup EXIT
+
+echo "▸ UnderDoc built from this checkout"
+compose build --quiet underdoc >/dev/null || fail "UnderDoc does not build"
+
+echo "▸ the gate's people, made once on its volume (scripts/gate/seed.py)"
+compose run --rm --no-deps -T -v "$PWD/scripts/gate:/gate:ro" -v "$work/out:/out" -e GATE_OUT=/out \
+    --entrypoint python tinysesam -I /gate/seed.py >/dev/null 2>"$work/seed.log" || { cat "$work/seed.log" >&2; fail "the gate's people are not made"; }
+[[ -s "$work/out/gate.json" && -s "$work/out/gate-service.key" ]] || fail "seed.py wrote no facts"
+
+echo "▸ the gate, its Caddy, the provider and PostgreSQL"
+compose up -d --wait --wait-timeout 180 tinysesam caddy idp postgres >"$work/up.log" 2>&1 || { cat "$work/up.log" >&2; logs tinysesam caddy idp; fail "the gate does not start"; }
+cert="/data/caddy/certificates/local/$TS_AUTH_HOST/$TS_AUTH_HOST.crt"
+for _ in $(seq 1 60); do
+    compose exec -T caddy test -s "$cert" && break
+    sleep 1
+done
+# As docs/sign-in.md says for TS_TLS=internal: the root of Caddy's CA goes next to the key, for UnderDoc to trust.
+compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt >"$work/root.crt" || { logs caddy; fail "Caddy made no CA"; }
+install -m 0644 "$work/root.crt" "$work/out/gate-ca.crt"
+
+echo "▸ UnderDoc behind it, with the gate's account API and approvals"
+compose up -d --wait --wait-timeout 120 underdoc >"$work/up.log" 2>&1 || { cat "$work/up.log" >&2; logs underdoc; fail "UnderDoc does not start behind its gate"; }
+port="$(compose port caddy 443 | sed 's/.*://')"
+idp_port="$(compose port idp 9000 | sed 's/.*://')"
+
+export UNDERDOC_TEST_GATE_CA="$work/root.crt" UNDERDOC_TEST_GATE_CONNECT="127.0.0.1:$port"
+export UNDERDOC_TEST_IDP_CONNECT="127.0.0.1:$idp_port" UNDERDOC_TEST_GATE_FACTS="$work/out/gate.json"
+export UNDERDOC_TEST_GATE_URL="https://$TS_AUTH_HOST" UNDERDOC_TEST_GATE_RETURN="https://$TS_APP_HOST/approvals/return"
+go test -count=1 -tags gate -run '^TestTheBuiltInGate' -v ./internal/account/ || { logs tinysesam underdoc; fail "UnderDoc behind its own gate does not sign in as it should"; }
+go test -count=1 -tags gate -run '^Test.*RealGate$' -v ./internal/gateapi/ || { logs tinysesam; fail "the gate's account API or its approvals do not answer as UnderDoc expects"; }
+
+printf '✓ UnderDoc with its own gate works\n'

@@ -11,9 +11,71 @@ Before ADR-32, each tenant chose its way in ([ADR-23](../backlog/ADR-23-tenants-
 passkey or a password, OIDC, or the gate. Migration 032 removed those tables; how accounts from then come in is under
 [Accounts made before](#accounts-made-before).
 
+## The built-in gate
+
+UnderDoc brings its own gate along (T-39): [`deploy/gate/compose.yml`](../deploy/gate/compose.yml) runs TinySesam's
+server and its Caddy in front of UnderDoc, with PostgreSQL, like Seafile, Immich or Paperless bring their sign-in. An
+installation works on its own, with local accounts, an OpenID Connect provider (PocketID, Keycloak, Entra, …), or both
+on one sign-in page, and the sign-in stays in one hardened place: the gate, not UnderDoc.
+
+| Service | What |
+|---|---|
+| `tinysesam` | The gate: TinySesam's published image `ghcr.io/ollornog/tinysesam`, pinned by tag and digest, configured by [`deploy/gate/tinysesam.toml`](../deploy/gate/tinysesam.toml) (`TINYSESAM_CONFIG`). About 70 MiB, idle CPU close to zero |
+| `caddy` | Its proxy, the published `ghcr.io/ollornog/tinysesam-caddy-gate`, with [`deploy/gate/Caddyfile`](../deploy/gate/Caddyfile): asks the gate on every request and passes the Remote headers on; share links (`/s/…`) and the assets stay open |
+| `underdoc` | UnderDoc, built from the checkout (or a published image), reachable through Caddy alone; it takes the headers only from the network it shares with Caddy alone (`UNDERDOC_GATE_PROXIES`), and reaches PostgreSQL in a network of their own that reaches nothing outside |
+| `postgres` | PostgreSQL 19 |
+
+```bash
+cp deploy/gate/example.env deploy/gate/.env && chmod 600 deploy/gate/.env   # host names, TLS, the database password
+# replace auth.example.com and wiki.example.com in deploy/gate/tinysesam.toml as well
+docker compose -f deploy/gate/compose.yml up -d --build
+```
+
+**The first administrator.** The gate writes a one-time token for its panel next to its database. Its image has no shell:
+
+```bash
+docker compose -f deploy/gate/compose.yml exec tinysesam python -c "print(open('/data/gateway.db.claim').read())"
+```
+
+Open `https://<auth host>/auth/claim-admin` with it. The gate's administrator is no administrator of UnderDoc: in the
+panel, give your account the role `underdoc-admin`, and others `underdoc-delegate` or `underdoc-spaces`
+([below](#the-gate)). The roles are listed in `available_roles` of the file.
+
+**Local accounts** are the default of the file: password with TOTP, the account page, invitations by sign-in link,
+no registration. An administrator of the gate creates accounts in its panel; UnderDoc's group admins invite through
+the account API once it is on (below).
+
+**With an identity provider.** Remove the `#` in front of every `oidc_` line of the file, set the issuer and the client
+id of the provider (its redirect address is `https://<auth host>/auth/oidc/callback`), and put the client secret into
+`.env` as `UNDERDOC_OIDC_CLIENT_SECRET`. Its people sign in on the same page as the local accounts; `oidc_group_role_map`
+turns a group of the provider into a role of the app at every sign-in, and takes it away when the group goes. Never map
+a group to `underdoc-user`: that role belongs to UnderDoc's invitations, and the gate refuses a role with two sources.
+**The provider only**: also set `password_enabled = false` and `totp_enabled = false`.
+
+**The account API and approvals** (group admins invite and lock, deleting for good waits for a confirmation,
+[accounts.md](accounts.md)): in the gate's panel, create the service account `svc-underdoc` and give it an automation
+key; put the key into `deploy/gate/secrets/gate-service.key` (nothing else in it, mode 0600, readable by UID 65532), set
+the four lines at the end of `example.env` in `.env` and start again. UnderDoc reaches the gate at its own address
+through Caddy. With `TS_TLS=internal` it trusts the root of Caddy's own CA: copy it next to the key and set
+`UNDERDOC_GATE_CA=/run/underdoc/gate-ca.crt`:
+
+```bash
+docker compose -f deploy/gate/compose.yml exec caddy cat /data/caddy/pki/authorities/local/root.crt > deploy/gate/secrets/gate-ca.crt
+```
+
+**A gate in front of several applications** stays possible: leave `deploy/gate` out and run UnderDoc behind that gate
+as [below](#the-gate); the configuration of the app is the section `[apps.underdoc]` of the same file.
+
+The session stays on the gate's host; UnderDoc's host gets a connection cookie of its own by a code exchange
+(`/.tinysesam/start`, TinySesam's T-26), so no cookie of the gate sits on a parent domain. `scripts/check-gate.sh` (in
+`scripts/check-services.sh`) starts this file as it is with the published images and plays the browser through Caddy
+over TLS: the three ways of the file load, nobody comes in without the gate whatever headers they send, a local account
+signs in with its password and a person of a made-up provider through it, UnderDoc takes the person and the role of
+the app from the gate alone, and the account API, the reset of access and the approvals answer at the gate's address.
+
 ## The gate
 
-Whatever comes through the gate is checked by the gate's Go client (TinySesam `clients/go`, pinned by its module tag `clients/go/v0.30.0`). UnderDoc
+Whatever comes through the gate is checked by the gate's Go client (TinySesam `clients/go`, pinned by its module tag `clients/go/v0.38.1`). UnderDoc
 never reads who someone is, how they signed in or what kind of account they have from a header on its own.
 
 | Setting | Meaning | Default |
@@ -137,5 +199,5 @@ one in `UNDERDOC_SECRET_KEY_OLD`, run `underdoc rekey`, then drop the old key ([
 
 | Library | Version | Licence | For |
 |---|---|---|---|
-| [TinySesam gate client](https://github.com/Ollornog/TinySesam/tree/main/clients/go) | `v0.30.0` | MIT | the gate: headers and gate token, and the check of its approvals (`VerifyApproval`, [accounts.md](accounts.md#deleting-for-good-with-an-approval)); standard library only |
+| [TinySesam gate client](https://github.com/Ollornog/TinySesam/tree/main/clients/go) | `v0.38.1` | MIT | the gate: headers and gate token, and the check of its approvals (`VerifyApproval`, [accounts.md](accounts.md#deleting-for-good-with-an-approval)); standard library only |
 | [golang.org/x/crypto](https://github.com/golang/crypto) | 0.59.0 | BSD-3-Clause | Argon2id of the passwords of share links |

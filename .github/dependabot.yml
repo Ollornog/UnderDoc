@@ -168,3 +168,18 @@ updates:
       interval: weekly
     commit-message:
       prefix: "deps"
+  # UnderDoc with its own gate (deploy/gate/compose.yml, T-39): TinySesam, its Caddy and PostgreSQL. scripts/check-gate.sh
+  # (in scripts/check-services.sh) starts the file as it is and signs in through it, so a green check accepts the update.
+  # The gate and its Caddy come from one release and move together.
+  - package-ecosystem: docker-compose
+    directory: /deploy/gate
+    cooldown:
+      exclude: ["ollornog/*", "ghcr.io/ollornog/*"]   # the gate is our own, like the Actions above
+      default-days: 3
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "deps"
+    groups:
+      tinysesam:
+        patterns: ["*tinysesam*"]

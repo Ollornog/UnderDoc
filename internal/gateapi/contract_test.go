@@ -6,9 +6,12 @@ package gateapi_test
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -26,13 +29,13 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/gateapi"
 )
 
-// The contract test against a real TinySesam (scripts/check-services.sh starts the published image, pinned by digest,
-// with scripts/gate/gate.py, which configures the app underdoc as docs/accounts.md tells an operator to). It proves what
-// the stand-in of package gatetest only assumes: the account API, the reset of access and the confirmations of the
-// app's actions, checked by the same verifier UnderDoc runs. Without the gate this test fails: a skipped test is not a
-// green one.
+// The contract test against a real TinySesam: the gate of deploy/gate/compose.yml as it is shipped, its published image
+// configured by deploy/gate/tinysesam.toml, reached at its base_url through its Caddy over TLS (scripts/check-gate.sh,
+// T-39). It proves what the stand-in of package gatetest only assumes: the account API, the reset of access and the
+// confirmations of the app's actions, checked by the same verifier UnderDoc runs. Without the gate this test fails: a
+// skipped test is not a green one.
 
-// facts are what scripts/gate/gate.py made for this run, all made up.
+// facts are what scripts/gate/seed.py made for this run, all made up.
 type facts struct {
 	Key           string            `json:"key"`
 	Password      string            `json:"password"`
@@ -62,11 +65,37 @@ func realGate(t *testing.T) (*gateapi.Client, facts, string) {
 	if err := os.WriteFile(keyFile, []byte(f.Key+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c, err := gateapi.New(gateapi.Config{URL: base, KeyFile: keyFile})
+	c, err := gateapi.New(gateapi.Config{URL: base, KeyFile: keyFile, HTTP: &http.Client{Transport: toTheGate(t), Timeout: 40 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return c, f, base
+}
+
+// toTheGate reaches the gate at its own name and certificate while it listens on loopback: the root of the stack's CA
+// (UNDERDOC_TEST_GATE_CA) and the address every connection goes to (UNDERDOC_TEST_GATE_CONNECT).
+func toTheGate(t *testing.T) *http.Transport {
+	t.Helper()
+	ca, connect := os.Getenv("UNDERDOC_TEST_GATE_CA"), os.Getenv("UNDERDOC_TEST_GATE_CONNECT")
+	if ca == "" || connect == "" {
+		t.Fatal("UNDERDOC_TEST_GATE_CA and UNDERDOC_TEST_GATE_CONNECT are not set: run scripts/check-gate.sh")
+	}
+	pem, err := os.ReadFile(ca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem) {
+		t.Fatal("no certificate in UNDERDOC_TEST_GATE_CA")
+	}
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	return &http.Transport{
+		TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return dialer.DialContext(ctx, network, connect)
+		},
+	}
 }
 
 // browser is a person's session in the gate, for what only a person does there: confirming, the first sign-in.
@@ -80,9 +109,9 @@ func personIn(t *testing.T, base string, f facts, who string) *browser {
 	jar, _ := cookiejar.New(nil)
 	u, _ := url.Parse(base)
 	if who != "" {
-		jar.SetCookies(u, []*http.Cookie{{Name: f.SessionCookie, Value: f.Sessions[who], Path: "/"}})
+		jar.SetCookies(u, []*http.Cookie{{Name: f.SessionCookie, Value: f.Sessions[who], Path: "/", Secure: true}})
 	}
-	return &browser{t: t, base: base, http: &http.Client{Jar: jar, Timeout: 20 * time.Second,
+	return &browser{t: t, base: base, http: &http.Client{Jar: jar, Transport: toTheGate(t), Timeout: 20 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
@@ -324,7 +353,7 @@ func TestConfirmationsOfARealGate(t *testing.T) {
 		t.Errorf("the confirmation holds twice: %v", err)
 	}
 	// Emptying the trash: integers stay integers, bound to the cutoff and to the hash of the IDs (B-8, the field ids of the
-	// type in scripts/gate/gate.py and docs/accounts.md).
+	// type in deploy/gate/tinysesam.toml and docs/accounts.md).
 	cutoff := time.Now().Unix()
 	ids := strings.Repeat("ab", 32)
 	empty := map[string]any{"items": int64(3), "cutoff": cutoff, "ids": ids}

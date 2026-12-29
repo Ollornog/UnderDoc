@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'TinySesam built in: its own gate in UnderDoc''s compose, local accounts and OIDC mixed'
-status: offen
+status: erledigt
 sprint: später
 points: 5
 id: T-39

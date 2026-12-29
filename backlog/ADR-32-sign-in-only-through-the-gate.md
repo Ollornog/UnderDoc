@@ -138,3 +138,30 @@ security, the hoster) stays. ADR-9 is right again in what it decided: the gate i
     configured, compared exactly; the gate's own `admin` stops the start.
   - The gate's Go client has a release tag now: `go.mod` pins `clients/go v0.29.0` instead of the pseudo-version of
     commit `4bb607f`, the same commit, so nothing changes in what checks a request.
+
+## Addendum: the gate built in (T-39, 2026-12-29)
+
+The maintainer decided on 2026-11-23 that TinySesam is always built into UnderDoc, as a gate right in front of it, with
+local accounts and OIDC providers mixed (M-32). This keeps the decision above: the gate is still the only way in, checked
+by its Go client, and UnderDoc still keeps no credentials of a person. What changes is that an installation brings its
+gate along instead of needing one. Built on 2026-12-29 ([docs/sign-in.md](../docs/sign-in.md#the-built-in-gate)):
+
+- `deploy/gate/compose.yml` runs TinySesam's server and its Caddy (the published images `ghcr.io/ollornog/tinysesam` and
+  `…/tinysesam-caddy-gate` v0.39.1, pinned by tag and digest, moved by Dependabot together), UnderDoc and PostgreSQL. No
+  image of the gate is built from its source here. UnderDoc has no port of its own and takes the headers from the fixed
+  address of Caddy alone.
+- The gate is configured by one file, `deploy/gate/tinysesam.toml` (TinySesam's server mode, its T-97): local accounts
+  with password and TOTP by default, an OpenID Connect provider as a block to switch on (mixed, or the provider alone),
+  the roles of the app, and `[apps.underdoc]` with the account API, its allowlist, the approver role and the two types of
+  approvals. What differs per host (host names, TLS, the passwords) comes from `.env`; no secret stands in either file.
+- The session stays on the gate's host; UnderDoc's host gets a connection of its own by the code exchange of TinySesam's
+  T-26 (`gate_link_enabled`), so no cookie of the gate sits on a parent domain, which tenants need later (T-45).
+- Settled in the build: a group of the provider is never mapped to `underdoc-user`, because the gate refuses a role that
+  both a group map and the account API give. The account API is turned on after the first start, once the service account
+  has its key in the panel; until then the stack runs without it.
+- An outside gate in front of several applications stays possible: the file is left out, and the same section
+  `[apps.underdoc]` goes into that gate's configuration.
+- `scripts/check-gate.sh` (in `scripts/check-services.sh`) replaces the gate of the contract test that ran TinySesam as a
+  library (`scripts/gate/gate.py`, gone): it starts the file as it is, loads the three ways of the configuration, signs
+  in through Caddy over TLS with a local account and with a made-up provider, and runs the contract test of the account
+  API and the approvals at the gate's own address.

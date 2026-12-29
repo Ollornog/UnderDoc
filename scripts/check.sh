@@ -73,14 +73,16 @@ go run ./cmd/golicenses || fail "Go licences (a module without a licence file?)"
 GO_TEST_EXEC="-exec=$PWD/scripts/_with_engines.sh"
 
 # The services next to UnderDoc (docs/services.md): the Compose file is valid, with every profile.
-step "deploy/compose.yml, deploy/samba/compose.yml"
+step "deploy/compose.yml, deploy/samba/compose.yml, deploy/gate/compose.yml"
 MEILI_MASTER_KEY=check docker compose -f deploy/compose.yml --profile opensearch --profile office config -q ||
     fail "deploy/compose.yml (docker compose config)"
 docker compose -f deploy/samba/compose.yml config -q || fail "deploy/samba/compose.yml (docker compose config)"
+TS_AUTH_HOST=auth.example.com TS_APP_HOST=wiki.example.com UNDERDOC_DB_PASSWORD=check \
+    docker compose --env-file /dev/null -f deploy/gate/compose.yml config -q || fail "deploy/gate/compose.yml (docker compose config)"
 
-# The browser test and the tests of the office module and Mailpit (scripts/check-services.sh) sit behind tags, so they also have to
-# pass vet and staticcheck explicitly.
-export GO_PRUEF_TAGS="browser office mailpit"
+# The browser test and the tests of the office module, Mailpit and the gate (scripts/check-services.sh) sit behind tags, so
+# they also have to pass vet and staticcheck explicitly.
+export GO_PRUEF_TAGS="browser office mailpit gate"
 # Packages whose tests need the search engines (Meilisearch, OpenSearch via internal/search/searchtest). The pre-push hook of
 # the sprint lane (kit >= 0.98.0) does not run go test through scripts/_with_engines.sh, so it only compiles these tests there
 # and says they were not run; the full suite (closing PR, main) still runs them against real engines. PostgreSQL is not
