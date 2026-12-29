@@ -693,13 +693,14 @@ func (b *browser) settingsSent() {
 // ready waits until the workspace has drawn itself and, on the address of a page, has loaded that page.
 func (b *browser) ready(title string) {
 	b.t.Helper()
-	check := `!!document.querySelector('#root .workspace-main > header > h1, #root [aria-label=Nav1]')`
+	// On a phone the head of the document stands at the start of the page, inside its section (T-105).
+	check := `!!document.querySelector('#root .workspace-main > header > h1, #root .workspace-main > section > header > h1, #root [aria-label=Nav1]')`
 	if title != "" {
-		check += ` && document.querySelector('.workspace-main > header > h1')?.textContent === ` + strconv.Quote(title) + ` && !/^(Loading|This page could not)/.test(document.querySelector('article.typeset')?.textContent.trim())`
+		check += ` && document.querySelector('.workspace-main > header > h1, .workspace-main > section > header > h1')?.textContent === ` + strconv.Quote(title) + ` && !/^(Loading|This page could not)/.test(document.querySelector('article.typeset')?.textContent.trim())`
 	}
 	if !b.waitFor(check) {
 		// The state of the document says whether its loading hung or failed (Register 2026-11-19, TestBlocksAreAligned).
-		b.t.Fatalf("the workspace did not show %q: %s", title, b.eval(`document.querySelector('.workspace-main > header > h1')?.textContent + ' | ' + location.pathname +
+		b.t.Fatalf("the workspace did not show %q: %s", title, b.eval(`document.querySelector('.workspace-main > header > h1, .workspace-main > section > header > h1')?.textContent + ' | ' + location.pathname +
 			' | article: ' + (document.querySelector('article.typeset')?.textContent.trim().slice(0, 120) || '-') +
 			' | document: ' + (() => { try { const d = D[at(S.focus).d]; return d ? JSON.stringify({t: d.t, sid: d.sid, loading: !!d.loading, loaded: !!d.loaded, blocks: d.blocks ? d.blocks.length : null}) : 'none'; } catch (e) { return String(e); } })()`))
 	}

@@ -7,7 +7,8 @@ the kind of a page, its writing rules, the hints of AI changes, and the mode and
 diagrams in a sandboxed frame and shows them as images (docs/parts.md#diagrams), `fields.js` shows and sets the fields
 of a page (docs/network-plans.md), `exchange.js` puts the downloads under the tables of a page and imports a foreign
 table as a page (docs/export.md#tables-in-and-out-a-page-as-pdf), `tools.js` shows the gallery of the web tools of a
-place and starts them in a sandbox (docs/web-tools.md).
+place and starts them in a sandbox (docs/web-tools.md), `phone.js` draws the phone's screens, bar, sheets and plus
+(docs/concept.md#workspace, T-105).
 All are UnderDoc's own (MIT).
 `editor/` holds the web editor, built from `web/editor` (docs/editor.md): its own code is MIT, and `editor/LICENSES.txt`
 has the licence of every package bundled into it. `mermaid/` holds the script of that frame, built from `web/mermaid`

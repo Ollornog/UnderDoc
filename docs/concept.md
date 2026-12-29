@@ -151,6 +151,13 @@ Three views on one set of objects ([ADR-15](../backlog/ADR-15-workspace-of-typed
 - **Modules:** an administrator switches them on and off in the administration, such as mail or a document type. Off means gone, with no
   data touched.
 - **New:** always lands in a chosen collection or in Quick notes, and typing is enough.
+- **Phone** ([ADR-16](../backlog/ADR-16-how-the-workspace-works.md), T-105): screens instead of columns. nav2, each
+  collection and the document are a screen of their own, and Back at the top left goes one level up. nav1 is a bar at the
+  bottom: Workspace, Files and Search, then Open n with the open documents (a phone has one window and no tab row) and More
+  with the other views. The head holds Back, the title and ⋯ with width, find, source, comments, metadata and edit; the
+  path, the sections and the tags stand at the start of the page and scroll with it. A long press is the right click, and
+  its sheet adds Move to … and Sort this list, which replace dragging. A round plus opens New with a note field that has
+  the focus at once. Addresses and the meaning of each action are those of the desktop (ADR-17).
 - **Private:** views only their user can see, with to-dos, calendar, time clock, vacation planning and notes, each with its own
   lists in nav2.
 - **Files** lists the user's own folder, the share and later more sources. **Bookmarks** and **News** are views of their own.

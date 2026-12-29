@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Phone layout variant A: screens and a bottom bar'
-status: offen
+status: erledigt
 id: T-105
 milestone: M-14
 points: 8

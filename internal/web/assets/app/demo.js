@@ -291,7 +291,7 @@ function rowHtml(id){
   if(isDeco(id))return `<li><div data-deco="${D[id].t}" data-row="${id}"${sl} title="${D[id].n}: drag it, or right click to remove it">${decoInner(D[id].t)}</div></li>`;
   const d=D[id],open=kidsOpen(id),t=at(S.focus),cur=t&&t.d===id;
   return `<li><div data-row="${id}"${sl}>${toggleHtml(id,d.n,d.kids.length>0,open)}${S.ren===id?`${icon(d.i||TYPE[d.t][0])}<input class="input" data-size="sm" data-ren="${id}" value="${d.n}" aria-label="Name">`
-    :`<button type="button" data-act="open" data-id="${id}" title="${d.n}"${cur?' aria-current="page"':''}>${icon(d.i||TYPE[d.t][0])}<span>${d.n}</span></button>${waitsInside(id,open)||(cur?'<small>open</small>':'')}`}</div>
+    :`<button type="button" data-act="open" data-id="${id}" title="${d.n}"${cur?' aria-current="page"':''}>${icon(d.i||TYPE[d.t][0])}<span>${d.n}</span></button>${S.phSort?UDPhone.arrows(id):waitsInside(id,open)||(cur?'<small>open</small>':'')}`}</div>
     ${d.kids.length&&open?`<ul>${d.kids.map(rowHtml).join('')}</ul>`:''}</li>`;
 }
 const ADDTYPES=['page','folder','bookmark','search','table','todo','kanban','notes','excel','slides','video','images','view','db','ipnet','devices'];
@@ -315,7 +315,8 @@ const noEdit=id=>{const d=D[id];return d.blocks?'You may only '+(accOf(id)==='co
 const off=(kind,id)=>later(kind,id)?' disabled data-later="1"':'';
 const addTypes=()=>ADDTYPES.filter(k=>!MODTYPE[k]||S.mods[MODTYPE[k]]);
 function treeHtml(){
-  const open=openColls();
+  /* On a phone each collection is a screen of its own (T-105): nav3 shows the one picked in nav2. */
+  const one=phone()&&S.phc&&C.find(c=>c.id===S.phc&&!isDeco(c.id)),open=one?[one]:openColls();
   if(!open.length) return '<p class="text-muted-foreground text-xs">No collection is open. Pick one in nav2.</p>';
   /* One section per open collection: its head on the pack's band, the lock when others may not edit, New at the end. */
   return open.map(c=>`<section><header data-cdrop="${c.id}" data-ctx="coll" data-ctxid="${c.id}"><a href="#" data-act="open" data-id="${c.id}" title="Open ${c.n}"><span>${c.n}</span>${othersOf(c.id)!=='edit'?`${icon('lock').replace('<svg ',`<svg data-lock aria-label="${ACC[othersOf(c.id)]}" `).replace(' aria-hidden="true"','')}`:''}</a>${canPlace(c.id)?newBtn(`data-act="addmenu" data-id="${c.id}" aria-expanded="${S.addIn===c.id}" aria-label="New in ${c.n}" title="New in ${c.n}"`):''}</header>
@@ -420,12 +421,13 @@ function dupSort(id){
 }
 function ctxHtml(){
   const c=S.ctx;if(!c)return '';
+  if(c.kind.startsWith('ph'))return UDPhone.sheet(c);
   const B=(act,label,id=c.id,extra='')=>`<button type="button" role="menuitem" data-act="${act}" data-id="${id}" ${extra}>${mi(act)}${label}</button>`;let items='',title='';
   if(c.kind==='coll'){title=D[c.id].n;items=B('copen','Open, close what is not kept open')+B('cpin',S.pin[c.id]?'Stop keeping it open':'Keep it open',c.id,'title="Also a double click"')+(S.open[c.id]?B('collhead','Close'):'')+B('open','Open its overview')+'<hr role="separator">'+B('addmenu2','New in it')+B('newcoll','New collection inside it')+(c.n3?divItems('first',c.id):'<hr role="separator">'+B('n2line','Line below it')+B('n2space','Space below it'))+showItem(c.id)+dupSort(c.id)+exportItem(c.id)+exchangeItems(c.id)+kindItem(c.id)+'<hr role="separator">'+B('cgear','Settings and name')+delItem(c.id);}
   if(c.kind==='deco'){title=D[c.id].n;items=B('decodel','Remove');}
   if(c.kind==='win'){const w=S.wins[0],older=olderOf(w);title='Window';items=tabMenuHtml(0,w.a)+(older.length?'<hr role="separator">'+older.map(x=>`<button type="button" role="menuitem" data-act="open" data-id="${x}">${icon(TYPE[D[x].t][0])}${D[x].n}</button>`).join(''):'')+(S.mods.ai?'<hr role="separator">'+B('aid','AI assistant','',off('tool','aid')):'');}
   if(c.kind==='sel'&&S.sel){const z=S.sel.z;title=S.sel.ids.length+' selected';items=(z==='n3'?B('selopen','Open as tabs'):z==='n2'?B('selopen','Open them in nav3')+B('selpin','Keep them open'):'')+'<hr role="separator">'+B('selclear','Clear the selection');}
-  if(c.kind==='row'){const d=D[c.id];title=d.n;items=B('open','Open')+B('opentab','Open as a tab of its own')+(S.wins.length<4?B('opencol','Open in a new column',c.id,off('tool','opencol')):'')+'<hr role="separator">'+(COLL[c.id]?B('addchild','New page below it',c.id,madeHere(c.id)?'disabled title="'+madeHere(c.id)+'"':accOf(c.id)==='edit'?'':'disabled title="'+ACC[accOf(c.id)]+'"'):'')+divItems('after',c.id)+B('copylink','Copy link')+showItem(c.id)+dupSort(c.id)+exchangeItems(c.id)+kindItem(c.id)+B('opengear','Settings and metadata')+delItem(c.id);}
+  if(c.kind==='row'){const d=D[c.id];title=d.n;items=B('open','Open')+B('opentab','Open as a tab of its own')+(S.wins.length<4&&!phone()?B('opencol','Open in a new column',c.id,off('tool','opencol')):'')+(phone()?UDPhone.rowItems(c.id):'')+'<hr role="separator">'+(COLL[c.id]?B('addchild','New page below it',c.id,madeHere(c.id)?'disabled title="'+madeHere(c.id)+'"':accOf(c.id)==='edit'?'':'disabled title="'+ACC[accOf(c.id)]+'"'):'')+divItems('after',c.id)+B('copylink','Copy link')+showItem(c.id)+dupSort(c.id)+exchangeItems(c.id)+kindItem(c.id)+B('opengear','Settings and metadata')+delItem(c.id);}
   if(c.kind==='row'&&isDeco(c.id)){title=D[c.id].n;items=B('decodel','Remove',c.id,canPlace(contOf(c.id))?'':'disabled title="'+placeWhy(contOf(c.id))+'"');}
   if(c.kind==='sec'){title=c.label;items=B('sec','Open')+(S.so[S.view]&&S.so[S.view][c.id]?B('secclose','Close'):'')+(c.sort?B('secup','Move up')+B('secdown','Move down'):'')+'<hr role="separator">'+B('none','Rename','','disabled title="Comes with editing"');}
   if(c.kind==='free'){title='New';items=c.acts.map(x=>{if(x[0]==='-')return '<hr role="separator">';const [act,id]=x[0].split(':');return B(act,x[1],id||'');}).join('');}
@@ -434,7 +436,7 @@ function ctxHtml(){
 }
 /* A menu that opens where the pointer or its button is: C22's context menu, its panel fixed at that place (data-style,
    moved inside the window after a render). It hangs inside the workspace like every menu of it. */
-const ctxMenu=(label,inner,x,y,attrs='')=>`<div class="context-menu"${attrs}><div data-cm-panel role="menu" aria-label="${esc(plain(label))}" class="max-h-full" data-style="left:${x}px;top:${y}px">${inner}</div></div>`;
+const ctxMenu=(label,inner,x,y,attrs='')=>`<div class="context-menu"${attrs}><div data-cm-panel role="menu" aria-label="${esc(plain(label))}" class="max-h-full"${phone()?'':` data-style="left:${x}px;top:${y}px"`}>${inner}</div></div>`;
 /* An entry of nav1 or nav2 (C22 .workspace-item): what is shown or open carries aria-current; what is not built yet stays
    in sight, greyed out (aria-disabled). */
 /* Kept open is data-pinned: the pack draws its line at the start thicker than that of an entry only open for now (a
@@ -662,15 +664,15 @@ function tabHtml(x,k,i){
 const solo=()=>S.wins.length===1&&!S.wins[0].tabs.some(x=>!x.general);
 /* A window is C22's .workspace-window inside .workspace-windows: its own tab row, then the window (.workspace-main) with
    its head, the document and the status line. With several windows the one worked in carries data-focus. */
-/* What the general tab offers while a single window has no tabs (solo): beside New in the top row; on a phone, where the
-   top row holds only New, in the tab row of the window. */
+/* What the general tab offers while a single window has no tabs (solo): beside New in the top row. A phone has the sheet
+   of the open documents instead (T-105). */
 const winBtn=v=>`<button type="button" class="btn" data-variant="${v}" data-size="icon-sm" data-act="winmenu" aria-expanded="${!!S.ctx&&S.ctx.kind==='win'}" aria-label="Window and tabs" title="Window and tabs: keep as a tab, a new column, opened before">${icon('win')}</button>`;
 const ghostBtn=(attrs,ico)=>`<button type="button" class="btn" data-variant="ghost" data-size="icon-sm" ${attrs}>${icon(ico)}</button>`;
 function winHtml(w,i){
   const t=at(i),has=t&&t.d;
-  /* Solo: no tab row, the window takes its place (C22). On a phone the row stays for the button beside New, which the
-     narrow top row there has no room for. */
-  const head=solo()?(phone()?`<div class="workspace-tabs">${winBtn('ghost')}</div>`:''):`<div class="workspace-tabs"><div role="tablist" aria-label="Open in window ${i+1}">${w.tabs.map((x,k)=>tabHtml(x,k,i)).join('')}</div>
+  /* Solo: no tab row, the window takes its place (C22). A phone has one window and no tab row: the open documents are a
+     sheet of its bar (T-105). */
+  const head=phone()?'':solo()?'':`<div class="workspace-tabs"><div role="tablist" aria-label="Open in window ${i+1}">${w.tabs.map((x,k)=>tabHtml(x,k,i)).join('')}</div>
     ${ghostBtn(`data-act="tablist" data-w="${i}" aria-expanded="${S.tlist===i}" aria-label="All tabs of this window" title="All tabs of this window"`,'list')}${S.wins.length>1?ghostBtn(`data-act="closewin" data-w="${i}" aria-label="Close window" title="Close window"`,'x'):''}${i===S.wins.length-1&&S.mods.ai?ghostBtn(`${off('tool','aid')} data-act="aid" aria-pressed="${S.aid}" aria-label="AI assistant" title="AI assistant"`,'ai'):''}</div>`;
   /* The menus of the tab row open at their tab or button (S.menuAt), as C22's context menus. */
   const at0=S.menuAt||{x:0,y:0},pop=(S.newAt===i?newMenuHtml('tab'):'')+(S.tmenu&&S.tmenu.w===i?ctxMenu('Tab',tabMenuHtml(i,S.tmenu.t),S.tmenu.x,S.tmenu.y,' data-menu="tab"'):'')
@@ -681,11 +683,11 @@ function winHtml(w,i){
   const open=`<section class="workspace-window" data-win="${i}"${S.wins.length>1&&i===S.focus?' data-focus':''} aria-label="Window ${i+1}">`;
   if(!has) return `${open}${head}${pop}<main class="workspace-main"><div data-drop-zone="start" hidden></div><div data-drop-zone="end" hidden></div><div data-drop-zone="here" hidden></div><section data-sc="${i}"><p class="text-muted-foreground">Empty.<br>What a list opens lands here, in the active window.</p></section>${ai}</main></section>`;
   const d=D[t.d],{h,hs,to}=bodyHtml(t,i),mode=d.toc,ids=hs.map((x,j)=>to?to[j]:`w${i}h${j}`);
-  /* On a phone the window is narrow: the tools take C22's small size and the sections only their icon, so the head
-     keeps one row of tools and the page its height. */
-  const ph=phone(),toolBtn=(attrs,ico)=>`<button type="button" class="btn" data-variant="ghost" data-size="${ph?'icon-xs':'icon-sm'}" ${attrs}>${icon(ico)}</button>`;
+  /* On a phone the tools are in the menu ⋯ of the head of the screen (T-105); the sections stay a chip at the start of
+     the page. */
+  const ph=phone(),toolBtn=(attrs,ico)=>`<button type="button" class="btn" data-variant="ghost" data-size="icon-sm" ${attrs}>${icon(ico)}</button>`;
   /* The sections of the document: a menu under a small button in the tools, or a contents column beside the document. */
-  const marker=hs.length&&mode==='marker'&&!t.src?`<div class="dropdown-menu"><button type="button" class="btn" data-variant="${ph?'ghost" data-size="icon-xs" aria-label="'+hs.length+' sections':'outline" data-size="xs'}" data-act="fly" data-w="${i}" aria-haspopup="menu" aria-expanded="${t.fly}" title="In this document">${icon('list')}${ph?'':`<span>${hs.length} sections</span>`}</button><div data-popover data-align="end" aria-hidden="${!t.fly}"><div role="menu" aria-label="In this document"><div role="group"><div role="heading">In this document</div>${hs.map((x,j)=>`<button type="button" role="menuitem" data-act="jump" data-w="${i}" data-id="${ids[j]}"${t.at===ids[j]?' aria-current="true"':''}>${x}</button>`).join('')}</div></div></div></div>`:'';
+  const marker=hs.length&&mode==='marker'&&!t.src?`<div class="dropdown-menu"><button type="button" class="btn" data-variant="outline" data-size="xs" data-act="fly" data-w="${i}" aria-haspopup="menu" aria-expanded="${t.fly}" title="In this document">${icon('list')}<span>${hs.length} sections</span></button><div data-popover data-align="end" aria-hidden="${!t.fly}"><div role="menu" aria-label="In this document"><div role="group"><div role="heading">In this document</div>${hs.map((x,j)=>`<button type="button" role="menuitem" data-act="jump" data-w="${i}" data-id="${ids[j]}"${t.at===ids[j]?' aria-current="true"':''}>${x}</button>`).join('')}</div></div></div></div>`:'';
   const lv=j=>d.blocks&&d.levels&&d.levels[j]>1?` data-level="${d.levels[j]}"`:'';
   /* Until the reader scrolls, the first section is the one they are in. */
   if(hs.length&&!ids.includes(t.at))t.at=ids[0];
@@ -704,7 +706,9 @@ function winHtml(w,i){
   const n=cmtCount(d);
   /* Tags and what others may do stand right of the path. */
   const marks=tagBadges(d.tags,'tagsearch')+badge;
-  const tools=`<div role="toolbar" aria-label="Tools">${marker}${find}
+  /* On a phone the tools are the menu ⋯ in the head of the screen; the sections and the field of Find stay at the start
+     of the page (T-105). */
+  const tools=ph?'':`<div role="toolbar" aria-label="Tools">${marker}${find}
     ${toolBtn(`data-act="find" data-w="${i}" aria-pressed="${t.find}" aria-label="Find on this page" title="Find on this page"`,'search')}
     ${d.doc?toolBtn(`data-act="src" data-w="${i}" aria-pressed="${t.src}" aria-label="Source view" title="Source view"`,'code'):''}
     ${S.wins.length<4?toolBtn(`data-act="split"${off('tool','split')} data-w="${i}" aria-label="Show also in a new column" title="Show also in a new column"`,'split'):''}
@@ -714,10 +718,11 @@ function winHtml(w,i){
   /* The document column is C22's article.typeset with its width; the blocks of a page are its div[data-block] wrappers,
      and C22 keeps room for their handles beside it. A view (a list of to-dos, the month, a board, a saved search) stands
      straight in the window's section, as C22's views do. */
-  const whead=`<header>${status}<div>${place}${marks}<span data-fill></span>${tools}</div><h1>${d.n}</h1>${d.desc?`<p>${d.desc}</p>`:''}${window.UDKinds?UDKinds.head(d):''}${window.UDFields?UDFields.head(d):''}</header>`;
+  const whead=`<header>${status}<div>${place}${marks}${ph?marker:''}<span data-fill></span>${tools}</div>${ph?find:''}<h1>${d.n}</h1>${d.desc?`<p>${d.desc}</p>`:''}${window.UDKinds?UDKinds.head(d):''}${window.UDFields?UDFields.head(d):''}</header>`;
   const inner=t.src?`<pre class="code-block" data-line-numbers data-art="${i}"><code>${sourceOf(d).map(l=>`<span>${esc(l)}</span>`).join('')}</code></pre>`:d.view?h:`<article class="typeset" data-width="${widthOf(t.d)}" data-art="${i}">${window.UDKinds&&!ed?UDKinds.findingsHtml(d):''}${h}</article>`;
-  return `${open}${head}${pop}<main class="workspace-main">${whead}<div data-drop-zone="start" hidden></div><div data-drop-zone="end" hidden></div><div data-drop-zone="here" hidden></div>${ed&&!t.src?edBarHtml(t.d,i):''}
-    <section data-sc="${i}">${toc}${inner}</section>${t.gear?gearHtml(t,i,hs.length>0):''}${t.cmt&&cmtShown(t.d)?cmtHtml(t,i):''}${ai}${statusHtml(d)}</main></section>`;
+  /* On a phone the head of the document scrolls with the page, at its start (T-105). */
+  return `${open}${head}${pop}<main class="workspace-main">${ph?'':whead}<div data-drop-zone="start" hidden></div><div data-drop-zone="end" hidden></div><div data-drop-zone="here" hidden></div>${ed&&!t.src?edBarHtml(t.d,i):''}
+    <section data-sc="${i}">${ph?whead:''}${toc}${inner}</section>${t.gear?gearHtml(t,i,hs.length>0):''}${t.cmt&&cmtShown(t.d)?cmtHtml(t,i):''}${ai}${statusHtml(d)}</main></section>`;
 }
 /* More in the tools of a window: C22's dropdown menu under its button, drawn open by this script. */
 function menuHtml(i){return `<div data-popover data-align="end" aria-hidden="false"><div role="menu" aria-label="More">${tabMenuHtml(i,S.wins[i].a)}</div></div>`;}
@@ -752,6 +757,17 @@ function newMenuHtml(where){
   if(where==='bar')return `<div data-popover aria-hidden="false" class="w-80" data-menu="quick" role="dialog" aria-label="New"><div class="flex flex-col gap-3">${body}</div></div>`;
   const p=S.newPos||{x:16,y:16};
   return `<section class="card fixed z-50 w-80 gap-3 py-3 shadow-lg" data-menu="quick" role="dialog" aria-label="New" data-style="left:${p.x}px;top:${p.y}px"><div class="flex flex-col gap-3 px-3">${body}</div></section>`;
+}
+/* What New keeps of typed text: a note in Quick notes, or a page at the top of the chosen collection. The New of the top
+   row and the sheet of the phone (T-105) both end here; false where nothing was made (a toast says why). */
+function keepTyped(v){
+  S.newAt=null;
+  if(S.into==='qn'&&S.canCreate){quickNote(v);return true;}
+  if(S.into==='qn'){D.qn.notes.unshift({h:'',b:v});openDoc('qn');}
+  else if(D[S.into]&&D[S.into].db)createPage(S.into,v.split('\n')[0].slice(0,200));
+  else if(madeHere(S.into)){toast(madeHere(S.into)+'.');return false;}
+  else openDoc(createIn(S.into,'page',v));
+  return true;
 }
 function createIn(cid,k,text){
   const id='new'+(++S.newN),first=(text||'').split('\n')[0].trim();
@@ -1044,7 +1060,7 @@ function render(){
      away under the pointer (TestNetworkPlanSection under load, 2026-12-29). */
   const drawerAt=a=>(a.closest('[data-win]')?.dataset.win||'')+'|'+a.getAttribute('aria-label');
   const drawers=[...document.querySelectorAll('aside[data-drawer]')].filter(a=>a.scrollTop).map(a=>[drawerAt(a),a.scrollTop]);
-  const kept=[...document.querySelectorAll('[data-keep]')].map(n=>({k:n.dataset.keep,field:n.tagName==='INPUT',pick:n.tagName==='SELECT',v:n.value,f:n===ae,a:n.selectionStart,b:n.selectionEnd}));
+  const kept=[...document.querySelectorAll('[data-keep]')].map(n=>({k:n.dataset.keep,field:n.tagName==='INPUT'||n.tagName==='TEXTAREA',pick:n.tagName==='SELECT',v:n.value,f:n===ae,a:n.selectionStart,b:n.selectionEnd}));
   const root=document.documentElement,ph=phone();
   if(window.udSetTheme&&window.udTheme&&window.udTheme()!==S.theme)window.udSetTheme(S.theme);
   root.style.zoom=S.scale/100;
@@ -1052,7 +1068,7 @@ function render(){
      where nav2 and nav3 are away (and on a phone) only New stays.
      The frame is C22's .workspace (T-12); data-behaviour="app" leaves its columns, grips and drawer to this script. */
   const wide=S.rail&&!ph;
-  const bar=`<header class="workspace-top">${wide?`<a class="brand" title="UnderDoc"><span class="brand-mark"><img class="size-full" src="${LOGO}" alt=""></span><span>UnderDoc</span></a>
+  const bar0=`<header class="workspace-top">${wide?`<a class="brand" title="UnderDoc"><span class="brand-mark"><img class="size-full" src="${LOGO}" alt=""></span><span>UnderDoc</span></a>
     <form role="search"><input class="input" type="search" id="search" value="${esc(S.sq)}" placeholder="Search · Ctrl+K" aria-label="Search" title="Search: / here, Ctrl+K anywhere"></form>`:''}
     <div class="popover"><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-act="newmenu" aria-haspopup="dialog" aria-expanded="${S.newAt==='bar'}" aria-label="New" title="New: type a note or pick a type">${icon('plus')}</button>${S.newAt==='bar'?newMenuHtml('bar'):''}</div>${solo()&&!ph?winBtn('outline'):''}</header>`;
   const n1=(v,n,i)=>navItem('view',v,n,i,S.view===v);
@@ -1060,11 +1076,13 @@ function render(){
   const privs=S.mods.private||S.real?`<hr>${navLabel('lock','Private','Only you see this')}${PRIVV.filter(x=>!S.real||S.timeOn||!['time','vac'].includes(x[0])).map(x=>n1(x[0],x[1],x[2])).join('')}`:'';
   const strip=`<nav class="workspace-nav" data-level="1" data-step="${ph?1:S.s1}" aria-label="Nav1"><div>${n1('workspace','Workspace','panel')}${!S.real||S.files?n1('files','Files','hd'):''}${n1('resources','Resources','db')}${S.real&&window.UDRights?n1('rights','Rights','shield'):''}${modViews().map(x=>{const b=UDModules.badge(x.id);return navItem('view',x.id,esc(x.name)+(b?` <span class="badge" data-variant="secondary" data-count>${b}</span>`:''),x.icon,S.view===x.id,'',false,esc(x.name)+(b?`, ${b}`:''));}).join('')}${S.mods.news&&!S.real?n1('news','News','globe'):''}${S.mods.mail||S.real?n1('mail','Mail','mail'):''}<hr>${n1('search','Search','search')}<span data-fill></span>${privs}</div><footer><hr>
     <button type="button" class="workspace-item" data-act="view" data-id="profile"${S.view==='profile'?' aria-current="page"':''} title="Profile, settings and administration"><span class="avatar" data-size="sm"><span>${esc(S.user.initials)}</span></span><span>Profile</span></button></footer>${grip(1,'Width of nav1','Drag: snaps to the next view')}</nav>`;
+  /* On a phone the views of nav1 are the bar at the bottom, and the top row is the head of the screen (phone.js, T-105). */
+  const vs=ph?UDPhone.views(strip):null,bar=ph?UDPhone.head(vs):bar0;
   const rail=S.rail?`<nav class="workspace-nav" data-level="2" data-step="${ph?1:S.s2}" aria-label="Nav2">${nav2Html()}${grip(2,'Width of nav2','Drag: snaps to the next view')}</nav><nav class="workspace-nav" data-level="3" aria-label="Nav3">${nav3Html()}${grip(3,'Width of nav3','Drag to change the width')}</nav>`:'';
   /* A short message is C22's toast in its toaster; it hangs in the workspace like the menus. */
   const pops=`${S.toast?`<div class="toaster" data-align="center"><div class="toast" role="status" aria-atomic="true"><div class="toast-content"><section><h2>${esc(S.toast)}</h2></section></div></div></div>`:''}${ctxHtml()}${addPop()}${waysHtml()}${udSearch.palHtml()}`;
   const toast0=document.querySelector('.workspace > .toaster');
-  rendering=true;document.getElementById('root').innerHTML=`<div class="workspace" data-behaviour="app"${S.resizing?' data-resizing':''}${S.rail?(ph?' data-nav-open':''):' data-nav-hidden'}>${bar}${strip}${rail}<div class="workspace-windows">${S.wins.map(winHtml).join('')}</div>${pops}</div>`;
+  rendering=true;document.getElementById('root').innerHTML=`<div class="workspace" data-behaviour="app"${S.resizing?' data-resizing':''}${ph?` data-form="phone" data-screen="${UDPhone.screen()}"`:S.rail?'':' data-nav-hidden'}>${bar}${ph?'':strip}${rail}<div class="workspace-windows">${S.wins.map(winHtml).join('')}</div>${ph?UDPhone.bottom(vs):''}${pops}</div>`;
   /* A toast that stays through a render is the same node, so it does not come in again. */
   const toast1=document.querySelector('.workspace > .toaster');if(toast0&&toast1&&toast0.textContent===toast1.textContent)toast1.replaceWith(toast0);
   /* The width of nav3 is the block's custom property, set in the CSSOM (no style attribute under the CSP). */
@@ -1220,7 +1238,8 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-act],a[data-act]'),win=e.target.closest('[data-win]'),act=b&&b.dataset.act;
   /* Links of the frame that act (the head of a collection, tags, contents) do not navigate. */
   if(b&&b.tagName==='A')e.preventDefault();
-  if(e.target.closest(POPS)&&!b)return;
+  /* On a phone the dimmed screen round a sheet closes it. */
+  if(e.target.closest(POPS)&&!b&&!(phone()&&e.target.matches('.context-menu')))return;
   let dirty=S.menu!==null||S.tmenu||S.hist!==null||S.tlist!==null||S.addIn!==null||S.ctx!==null||S.newAt!==null;
   const hadMenu=S.menu,hadT=S.tmenu,hadHist=S.hist,hadTl=S.tlist,hadAdd=S.addIn,hadNew=S.newAt,hadCtx=S.ctx&&S.ctx.kind,ctx0=S.ctx,hadAsk=S.trashAsk;
   if(hadAsk){S.trashAsk=null;dirty=true;}
@@ -1230,6 +1249,7 @@ document.addEventListener('click',e=>{
   if(!b){if(dirty)render();return;}
   const a=b.dataset,i=a.w!==undefined?+a.w:S.focus,w=S.wins[i],t=at(i),tk=a.t!==undefined?+a.t:w&&w.a;
   if(act!=='add')S.just=null;
+  if(phone()&&UDPhone.act(act,a,b,e,ctx0))return;
   switch(act){
     case 'help':S.help=!S.help;break;
     /* What a module draws acts through its register (ADR-38). */
@@ -1464,7 +1484,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&(S.newAt!==null||S.ctx||S.addIn||S.tmenu||S.hist!==null||S.tlist!==null)){S.newAt=null;S.ctx=null;S.addIn=null;S.tmenu=null;S.hist=null;S.tlist=null;render();return;}
   if(e.key==='Escape'&&S.sel&&!S.sel.soft&&!drag){S.sel=null;render();return;}
   if(e.key!=='Enter')return;
-  if(x.dataset.quick!==undefined){const v=x.value.trim();if(!v)return;S.newAt=null;if(S.into==='qn'&&S.canCreate){quickNote(v);render();return;}else if(S.into==='qn'){D.qn.notes.unshift({h:'',b:v});openDoc('qn');}else if(D[S.into]&&D[S.into].db)createPage(S.into,v.split('\n')[0].slice(0,200));else if(madeHere(S.into)){toast(madeHere(S.into)+'.');return;}else openDoc(createIn(S.into,'page',v));render();return;}
+  if(x.dataset.quick!==undefined){const v=x.value.trim();if(!v)return;if(keepTyped(v))render();return;}
   if(x.dataset.aiq!==undefined){const v=x.value.trim();if(!v)return;S.chat.push({q:v,a:aiAnswer()});render();const n=document.querySelector('[data-aiq]');if(n)n.focus();return;}
   if(x.id==='search'&&udSearch.real()){const h=udSearch.first();if(h)udSearch.openHit(h.id,h.anchor,h.heading,h.snippet,S.sq);return;}
   if(x.id==='search'){const h=hitsWithServer();if(h&&h.length){openDoc(h[0]);render();const f=document.getElementById('search');if(f)f.focus();}}
@@ -2856,5 +2876,7 @@ function longPress(){
   addEventListener('click',e=>{if(!PRESS.done)return;PRESS.done=false;e.preventDefault();e.stopImmediatePropagation();},true);
 }
 longPress();
-window.addEventListener('popstate',()=>{const id=idFromPath();if(id&&D[id]){const w=S.wins[S.focus];const k=w.tabs.findIndex(t=>t.d===id);if(k<0){w.tabs[0]=newTab(id,true);w.a=0;}else w.a=k;if(D[id].real&&!D[id].loaded)loadDoc(id);render();}});
+/* Turned on its side a phone may be wider than 48rem: the form changes with the width, so the workspace is drawn anew. */
+matchMedia('(width < 48rem)').addEventListener('change',()=>{if(S.booted)render();});
+window.addEventListener('popstate',()=>{const id=idFromPath();if(id&&D[id]){if(phone())S.rail=false;const w=S.wins[S.focus];const k=w.tabs.findIndex(t=>t.d===id);if(k<0){w.tabs[0]=newTab(id,true);w.a=0;}else w.a=k;if(D[id].real&&!D[id].loaded)loadDoc(id);render();}});
 boot();

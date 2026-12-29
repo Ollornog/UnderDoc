@@ -79,7 +79,13 @@ const unreachable = `(() => {
 			if (t.left < q.left - 2 || t.right > q.right + 2) bad.push('text cut off by ' + name(p) + ' (' + Math.round(t.left) + '-' + Math.round(t.right) + ' in ' + Math.round(q.left) + '-' + Math.round(q.right) + '): ' + JSON.stringify(n.textContent.trim().slice(0, 30)));
 			break; }
 	}
-	const layer = '[data-popover], [data-cm-panel], [data-menu], [data-drawer], .editor-handle [role=menu], .cm-editor .command, .editor-bar, .toaster, [aria-label=Nav2], [aria-label=Nav3]';
+	// A finger hits a row: every row of a list, of a sheet and of the bar is at least 48px high (T-105).
+	if (document.querySelector('.workspace[data-form=phone]')) for (const e of document.querySelectorAll('#root :is([aria-label=Nav2] .workspace-item, #tree li > div:not(:has(> hr:only-child)), [data-cm-panel] [role=menuitem], .tab-bar > *)')) {
+		const h = e.getBoundingClientRect().height;
+		if (e.getClientRects().length && h > 0 && h < 47.5) bad.push('a row lower than 48px (' + Math.round(h) + '): ' + name(e));
+	}
+	// On a phone a sheet dims the whole screen behind it.
+	const layer = '[data-popover], [data-cm-panel], .workspace[data-form=phone] .context-menu, [data-menu], [data-drawer], .editor-handle [role=menu], .cm-editor .command, .editor-bar, .toaster, [aria-label=Nav2], [aria-label=Nav3]';
 	for (const e of document.querySelectorAll('#root :is(button, input, textarea, select, a[href], [role=menuitem]):not([data-grip])')) {
 		if (!e.getClientRects().length || getComputedStyle(e).visibility === 'hidden') continue;
 		let r = e.getBoundingClientRect();
@@ -123,6 +129,20 @@ func (b *browser) reach(state string) {
 	b.shot(fmt.Sprintf("phone-%d-%s", int(b.rect("html").Width), state))
 }
 
+// phoneSizes are a common phone and a small one.
+var phoneSizes = [][2]int{{390, 844}, {360, 740}}
+
+// sheetAtTheBottom says whether the open menu is a sheet: its panel lies along the bottom edge over the whole width, and
+// the screen behind it is dimmed.
+const sheetAtTheBottom = `(() => {
+	const m = document.querySelector('.context-menu'), p = m && m.querySelector(':scope > [data-cm-panel]');
+	if (!p) return 'no menu is open';
+	const r = p.getBoundingClientRect(), back = getComputedStyle(m).backgroundColor;
+	if (Math.abs(r.bottom - innerHeight) > 1 || r.left > 1 || Math.abs(r.right - innerWidth) > 1) return 'the panel lies at ' + JSON.stringify(r);
+	if (/rgba\(0, 0, 0, 0\)|transparent/.test(back)) return 'nothing behind the sheet is dimmed: ' + back;
+	return 'true';
+})()`
+
 // rackPage makes a collection with a page of two blocks through the API, as a setup, and returns the ID of the page.
 func rackPage(b *browser) string {
 	b.t.Helper()
@@ -140,12 +160,12 @@ func rackPage(b *browser) string {
 	return b.eval(`window.made`)
 }
 
-// At phone width nothing is cut off and everything can be reached, even before the phone has a layout of its own (M-28,
-// T-10): the page never scrolls sideways, and every control of the workspace in its main states lies on the screen or in
-// a list that scrolls to it, can be seen without hovering, and is not covered, at the width of a common phone and of a
-// small one.
+// At phone width nothing is cut off and everything can be reached in the phone's own layout (variant A of T-10, T-105):
+// the page never scrolls sideways, and every control of the workspace in its main states lies on the screen or in a list
+// that scrolls to it, can be seen without hovering, and is not covered, at the width of a common phone and of a small
+// one; every row is at least 48px high.
 func TestNothingIsCutOffOnAPhone(t *testing.T) {
-	for _, size := range [][2]int{{390, 844}, {360, 740}} {
+	for _, size := range phoneSizes {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			b, base := setupWithDatabase(t)
 			b.phone(size[0], size[1])
@@ -155,79 +175,62 @@ func TestNothingIsCutOffOnAPhone(t *testing.T) {
 			b.open(base + "/o/plan")
 			b.ready("Network plan")
 			b.reach("plan")
-			b.clickOn(`[data-act=winmenu]`, 1)
-			b.reach("window-menu")
-			b.clickOn(probe(b, `[data-cm-panel] button`, "Keep as a tab of its own"), 1)
-			b.reach("tabs")
-			for _, act := range []string{"tablist", "menu", "fly", "find", "aid"} {
-				open := `[data-win="0"] [data-act="` + act + `"]`
-				b.clickOn(open, 1)
-				b.reach(act)
-				switch act {
-				case "fly", "find":
-					b.clickOn(open, 1)
-				case "aid":
-					b.clickOn(`aside[data-drawer][aria-label="AI assistant"] [data-act="aid"]`, 1)
-				}
+			for _, sheet := range []string{`.workspace-top [data-act="phsheet"][data-id="more"]`, `[aria-label=Nav1] [data-id="open"]`, `[aria-label=Nav1] [data-id="views"]`, `[data-fab]`} {
+				b.tap(sheet)
+				b.waitFor(`!!document.querySelector('.context-menu > [data-cm-panel]')`)
+				b.reach(b.eval(`document.querySelector('.context-menu > [data-cm-panel]').getAttribute('aria-label').toLowerCase().replace(/\W+/g, '-')`))
 				b.press("Escape", "Escape", 27, 0)
 			}
-			b.longPress(`.workspace-tab`)
-			b.reach("tab-menu")
-			b.press("Escape", "Escape", 27, 0)
-			b.clickOn(`[data-win="0"] [data-act="split"]`, 1)
-			b.reach("two-windows")
-			b.clickOn(`.workspace-window[data-focus] [data-act="closewin"]`, 1)
-			if got := b.eval(`document.querySelectorAll('.workspace-window').length`); got != "1" {
-				t.Fatalf("the second window closes: %s windows", got)
-			}
-
-			b.clickOn(`[aria-label=Nav1] [data-id="workspace"]`, 1)
-			b.reach("nav2-nav3")
-			b.clickOn(`.workspace-top [data-act="newmenu"]`, 1)
-			b.reach("new")
-			b.press("Escape", "Escape", 27, 0)
-			b.clickOn(`[aria-label=Nav2] header .btn`, 1)
-			b.reach("new-in-nav2")
-			b.press("Escape", "Escape", 27, 0)
-			b.clickOn(probe(b, `[aria-label=Nav2] .workspace-item`, "Team"), 1)
-			b.clickOn(`[aria-label=Nav3] section > header .btn:not(:disabled)`, 1)
+			b.tap(`[aria-label=Nav1] [data-id="workspace"]`)
+			b.reach("nav2")
+			b.longPressFreeNav2()
+			b.reach("nav2-menu")
+			b.tap(probe(b, `[data-cm-panel] button`, "Problems"))
+			b.ready("Problems")
+			b.reach("problems")
+			b.tap(`[aria-label=Nav1] [data-id="workspace"]`)
+			b.longPressFreeNav2()
+			b.tap(probe(b, `[data-cm-panel] button`, "Trash"))
+			b.ready("Trash")
+			b.reach("trash")
+			b.tap(`[aria-label=Nav1] [data-id="workspace"]`)
+			b.tap(probe(b, `[aria-label=Nav2] .workspace-item`, "Team"))
+			b.reach("collection")
+			b.tap(`[aria-label=Nav3] section > header .btn:not(:disabled)`)
 			b.reach("new-in-a-collection")
 			b.press("Escape", "Escape", 27, 0)
 			b.longPress(`[aria-label=Nav3] li > div [data-act="open"]`)
 			b.reach("entry-menu")
 			b.press("Escape", "Escape", 27, 0)
-			b.longPressFreeNav2()
-			b.reach("nav2-menu")
-			b.clickOn(probe(b, `[data-cm-panel] button`, "Problems"), 1)
-			b.ready("Problems")
-			b.reach("problems")
-			b.clickOn(`[aria-label=Nav1] [data-id="workspace"]`, 1)
-			b.longPressFreeNav2()
-			b.clickOn(probe(b, `[data-cm-panel] button`, "Trash"), 1)
-			b.ready("Trash")
-			b.reach("trash")
-			b.clickOn(`[aria-label=Nav1] [data-id="search"]`, 1)
+			b.tap(`[aria-label=Nav1] [data-id="search"]`)
 			b.reach("search")
-			b.clickOn(`[aria-label=Nav1] [data-id="profile"]`, 1)
+			b.tap(`[aria-label=Nav1] [data-id="views"]`)
+			b.tap(`[data-cm-panel] [data-id="profile"]`)
 			b.reach("profile")
 
 			b.open(base + "/o/" + page)
 			b.ready("Rack")
 			b.reach("page")
-			b.clickOn(`[data-win="0"] [role=toolbar] [data-act="cmt"]`, 1)
+			b.tap(`.workspace-top [data-act="phsheet"][data-id="more"]`)
+			b.tap(`[data-cm-panel] [data-act="cmt"]`)
 			b.reach("comments")
+			// reach scrolled the drawer to its last control: a finger scrolls back up to its close button.
+			b.eval(`document.querySelector('[data-win="0"] aside[data-drawer]').scrollTop = 0`)
 			b.clickOn(`[data-win="0"] aside[data-drawer] [data-act="cmt"]`, 1)
-			b.clickOn(`[data-win="0"] [data-act="gear"]`, 1)
+			b.tap(`.workspace-top [data-act="phsheet"][data-id="more"]`)
+			b.tap(`[data-cm-panel] [data-act="gear"]`)
 			b.reach("gear")
-			b.clickOn(`[data-win="0"] [data-act="gear"]`, 1)
+			// reach scrolled the drawer to its last control: a finger scrolls back up to its close button.
+			b.eval(`document.querySelector('[data-win="0"] aside[data-drawer]').scrollTop = 0`)
+			b.clickOn(`[data-win="0"] aside[data-drawer] [data-act="gear"]`, 1)
 			b.tap(`article.typeset [data-block="b2"] > .editor-handle > button`)
 			b.reach("block-menu")
-			b.clickOn(`.workspace-main > header > h1`, 1)
+			b.press("Escape", "Escape", 27, 0)
 			// The drawer lies over the whole window, its head too (as C22's drawer does): it closes first.
-			if b.eval(`!!document.querySelector('aside[data-drawer] [data-act="gear"]')`) == "true" {
-				b.clickOn(`aside[data-drawer] [data-act="gear"]`, 1)
+			if b.eval(`!!document.querySelector('aside[data-drawer]')`) == "true" {
+				t.Fatalf("the drawer of the metadata closes: %s", b.eval(`document.querySelector('aside[data-drawer]').getAttribute('aria-label')`))
 			}
-			b.clickOn(`[data-act="edit"]`, 1)
+			b.tap(`[data-win="0"] [data-mode]`)
 			b.waitFor(`!!document.querySelector('.cm-editor .cm-line')`)
 			b.tap(`.cm-editor .cm-line`)
 			b.reach("block-bar")
@@ -304,29 +307,35 @@ func TestTouchReachesTheHandleAndTheKinds(t *testing.T) {
 	b.shot("phone-touch-kinds")
 }
 
-// A long press is the right click (ADR-17): it opens the menu of an entry, and lifting the finger opens nothing; on the
-// free part of nav2 it reaches the problems and the trash. A short tap stays a tap.
+// A long press is the right click (ADR-17): it opens the menu of an entry as a sheet from the bottom, and lifting the
+// finger opens nothing; on the free part of nav2 it reaches the problems and the trash. A short tap stays a tap.
 func TestLongPressIsTheRightClick(t *testing.T) {
 	b, base := setupWithDatabase(t)
 	b.phone(390, 844)
 	b.open(base + "/o/~ops/plain.md")
 	b.ready("plain")
-	b.clickOn(`[aria-label=Nav1] [data-id="workspace"]`, 1)
+	b.tap(`[aria-label=Nav1] [data-id="workspace"]`)
+	b.tap(probe(b, `[aria-label=Nav2] .workspace-item`, "ops"))
 	b.longPress(probe(b, `[aria-label=Nav3] li > div > button:not([data-toggle])`, "Network plan"))
 	if !b.waitFor(`document.querySelector('[data-cm-panel] > [role=heading]')?.textContent === 'Network plan'`) {
 		t.Fatalf("a long press opens the menu of the entry: %s", b.eval(`document.querySelector('[data-cm-panel]')?.innerText`))
 	}
 	time.Sleep(200 * time.Millisecond)
-	if got := b.eval(`document.querySelector('.workspace-main > header > h1')?.textContent + ' ' + !!document.querySelector('[data-cm-panel]')`); got != "plain true" {
+	if got := b.eval(`document.querySelector('.workspace').dataset.screen + ' ' + !!document.querySelector('[data-cm-panel]')`); got != "nav3 true" {
 		t.Errorf("lifting the finger opens nothing and keeps the menu: %q", got)
+	}
+	if got := b.eval(sheetAtTheBottom); got != "true" {
+		t.Errorf("the menu is a sheet along the bottom edge, over the whole width: %s", got)
 	}
 	b.shot("phone-long-press")
 	b.press("Escape", "Escape", 27, 0)
+	b.tap(`[aria-label=Nav1] [data-id="workspace"]`)
 	b.longPressFreeNav2()
 	if got := b.eval(`[...document.querySelectorAll('[data-cm-panel] button')].map(n => n.textContent.trim()).join(', ')`); !strings.Contains(got, "Problems") || !strings.Contains(got, "Trash") {
 		t.Errorf("the free part of nav2 offers the problems and the trash: %q", got)
 	}
 	b.press("Escape", "Escape", 27, 0)
+	b.tap(probe(b, `[aria-label=Nav2] .workspace-item`, "ops"))
 	b.tap(probe(b, `[aria-label=Nav3] li > div > button:not([data-toggle])`, "Network plan"))
 	b.ready("Network plan")
 }

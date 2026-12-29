@@ -223,6 +223,12 @@ examples of the principles in [ADR-17](ADR-17-guiding-principles.md).
 - The phone is variant A of T-10, "screens and a bottom bar": nav1 becomes a bar at the bottom, nav2 and each collection a
   screen of its own, Back goes one level up, a long press is the right click, Move to and Sort this list replace dragging,
   and a round plus at the bottom right opens New with a note field (T-105).
+  Built on 2026-12-29 in T-105, on C22's phone form (`data-form="phone"`, C22 T-30): the bar holds Workspace, Files and
+  Search, then Open n and More with the other views of nav1, greyed out as there. The menus are sheets from the bottom.
+  Move to … lists the places the entry may go and moves it as a drop does (to the top there); Sort this list puts arrows
+  on the rows of a list in nav3, and Done ends it. The ⋯ of a document holds width, find, source, comments, metadata,
+  copy path, the assistant and edit. The phone form holds below 48rem; a phone turned on its side that is wider gets
+  the desktop's form, drawn anew when it turns.
 - Windows draw their documents as parts of the one page, not as frames (T-6, closed 2026-12-29 without the prototypes
   it asked for, as what is built answers it): one content security policy, one editor bundle, each window keeps its own
   scroll position per tab (data-sc) and its own IDs (data-win), and four windows with one document twice run in the

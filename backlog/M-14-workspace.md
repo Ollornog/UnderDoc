@@ -67,6 +67,7 @@ this milestone completes it.
   the desktop and the phone layout.**
 
 **Chosen on 2026-12-29:** variant A of T-5 for the workspace and variant A of T-10 for the phone (ADR-16). T-104 builds
-what the workspace still lacked of it, T-105 the phone.
+what the workspace still lacked of it, T-105 the phone. The phone was built on 2026-12-29 (T-105); its browser tests run at 390×844 and
+360×740.
 
 **Settled on 2026-11-16 (talk with the maintainer, sprint of that day):** For the sprint, only what works matters (module interface, metadata, settings); the look of the shell waits for the maintainer's pass. Pages follow Docmost and Confluence.
