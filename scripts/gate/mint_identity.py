@@ -12,7 +12,7 @@ import json
 import os
 
 from tinysesam import TinySesam
-from tinysesam import _manager
+from tinysesam import manager as _manager
 from tinysesam import gate as _gate
 from tinysesam import keys as _keys
 from tinysesam.gateway import config_from_env
