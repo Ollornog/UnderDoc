@@ -36,7 +36,10 @@ selbst**, wer was darf, bevor es die Schranke ruft:
   Schranke sagt. Die Freigeber-Rolle der Schranke unter den Rollen seiner letzten Anmeldung zählt ebenfalls als Hinweis
   (B-8). Antwortet die Schranke nicht oder lässt sie UnderDoc das Konto nicht sehen, sind seine Rollen dort unbekannt:
   Dann handelt nur ein Administrator daran, außer beim Sperren, das auch ohne Schranke geht, und ein Delegierter sperrt
-  nur ein Konto ohne jeden dieser Hinweise.
+  nur ein Konto ohne jeden dieser Hinweise. Ohne die Konten-API (`UNDERDOC_GATE_URL` nicht gesetzt) kann UnderDoc die
+  Schranke nicht fragen: Dann zählen allein die Rollen, mit `UNDERDOC_GATE_PERMISSIONS=on` die Berechtigungen, seiner
+  letzten Anmeldung in einer Sitzung. Ein Konto, das die Schranke seitdem zum Administrator gemacht hat, zählt für einen
+  Delegierten also als keins, bis es sich wieder anmeldet (Review zu T-98; mit den Rollen war es schon so).
 - **Rollen:** Eine Einladung gibt nur Rollen der Allowlist von UnderDoc (`UNDERDOC_ACCOUNTS_ROLES`), nie die Rolle eines
   Administrators, des delegierten Administrators, derer, die Bereiche anlegen, oder die Freigeber-Rolle der Schranke; der
   Start lehnt eine solche Liste ab. Die Schranke führt ihre eigene Allowlist und lehnt alles außerhalb ebenfalls ab.

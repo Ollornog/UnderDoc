@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 
 	tinysesam "github.com/Ollornog/TinySesam/clients/go"
@@ -60,6 +61,12 @@ func readGateConfig(log *slog.Logger) (account.GateConfig, error) {
 		},
 		Logger: log,
 	}
+	// A header of another name is UnderDoc's to read, but not the proxy's to strip: Caddy's `request_header -Remote-*`
+	// lines of deploy/gate/Caddyfile and the gate's templates remove the Remote-* names alone, so a browser could send
+	// the renamed one itself (T-98 review).
+	if renamed := renamedHeaders(cfg.Headers); len(renamed) > 0 {
+		log.Warn("the gate's headers have names of their own: the proxy must remove each of them from what the client sends, on every path, as it removes the Remote-* headers", slog.String("headers", strings.Join(renamed, ", ")))
+	}
 	if cfg.AdminRole == "" {
 		if group := os.Getenv("UNDERDOC_ADMIN_GROUP"); group != "" {
 			// The name before ADR-32, still read so that an instance keeps its administrators until it is renamed.
@@ -108,5 +115,17 @@ func list(value string) []string {
 			out = append(out, item)
 		}
 	}
+	return out
+}
+
+// renamedHeaders are the names UNDERDOC_GATE_HEADER_* gives the gate's headers, sorted.
+func renamedHeaders(h tinysesam.HeaderNames) []string {
+	var out []string
+	for _, name := range []string{h.User, h.Name, h.Email, h.Groups, h.ID, h.Auth, h.Kind, h.Permissions, h.Tenant} {
+		if name != "" {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
 	return out
 }

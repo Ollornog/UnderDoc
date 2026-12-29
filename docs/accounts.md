@@ -42,7 +42,10 @@ what, before it calls the gate:
   made by `add` or `adopt`, or promoted in the gate since its last sign-in, counts as what the gate says. The gate's
   approver role among the roles of its last sign-in counts as a hint too (B-8). Where the gate does not answer, or does
   not let UnderDoc see the account, its roles there are unknown: only an administrator acts on it, except a lock, which
-  works while the gate is away, and a delegate locks only an account without any of these hints.
+  works while the gate is away, and a delegate locks only an account without any of these hints. Without the account
+  API (`UNDERDOC_GATE_URL` unset) UnderDoc cannot ask the gate: then the roles, or with `UNDERDOC_GATE_PERMISSIONS=on`
+  the permissions, of the account's last sign-in in a session count alone, so an account made an administrator in the
+  gate since then counts as none for a delegate until it signs in again (T-98 review; with the roles it was so before).
 - **Roles:** an invitation gives only roles of UnderDoc's allowlist (`UNDERDOC_ACCOUNTS_ROLES`), never a role of an
   administrator, of the delegated administrator, of who creates spaces, or the gate's approver role; the start refuses
   such a list. The gate holds its own allowlist and refuses anything off it as well.

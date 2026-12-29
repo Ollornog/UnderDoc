@@ -95,7 +95,7 @@ never reads who someone is, how they signed in or what kind of account they have
 |---|---|---|
 | `UNDERDOC_GATE_MODE` | `header`: the Remote headers the gate's proxy sets (forward auth, or the claims of a gate token the proxy checked). `token`: UnderDoc checks the gate token itself and ignores every Remote header | `header` |
 | `UNDERDOC_GATE_PROXIES` | Header mode: the addresses or networks the proxy connects from, separated by commas. A request from any other address is refused. Not the Docker network of the proxy: its gateway is the host, and anything there would be believed; the proxy's fixed address with `/32` | none: any address, and a warning at the start |
-| `UNDERDOC_GATE_HEADER_USER`, `_NAME`, `_EMAIL`, `_GROUPS`, `_ID`, `_AUTH`, `_KIND` | Header mode: the names of the headers where the gate's `forward_headers` renames them | `Remote-User`, … |
+| `UNDERDOC_GATE_HEADER_USER`, `_NAME`, `_EMAIL`, `_GROUPS`, `_ID`, `_AUTH`, `_KIND`, `_PERMISSIONS` | Header mode: the names of the headers where the gate's `forward_headers` renames them. The proxy must then remove each renamed one from what the client sends, on every path: its `-Remote-*` lines (the gate's templates, [`deploy/gate/Caddyfile`](../deploy/gate/Caddyfile)) strip only the Remote names, so add a line for each; the start warns with their names | `Remote-User`, … |
 | `UNDERDOC_GATE_ISSUER`, `UNDERDOC_GATE_AUDIENCE` | Token mode: the gate's base address and the audience the proxy names | none |
 | `UNDERDOC_GATE_KEYS` or `UNDERDOC_GATE_JWKS_URL` | Token mode: the gate's public keys (`tinysesam gate-key`, comma separated), or the address of its key set | none |
 | `UNDERDOC_GATE_COOKIE` or `UNDERDOC_GATE_TOKEN_HEADER` | Token mode: where the token comes from | the gate cookie |
@@ -152,7 +152,9 @@ and the client compares it exactly.
 - Whether another account is an administrator's or a delegate's, for a delegate managing it, the gate's permission API
   says (`GET /auth/api/users/{id}/permissions`, the scope `permissions:read` in `permission_scopes` of the app; the start
   refuses without it where the account API is on). What the gate made an account at its last sign-in in a session is
-  kept as a hint, so that a delegate still cannot lock an administrator while the gate does not answer.
+  kept as a hint, so that a delegate still cannot lock an administrator while the gate does not answer. Without the
+  account API that hint is all there is: an account made an administrator in the gate since its last sign-in counts as
+  none for a delegate until it signs in again ([accounts.md](accounts.md)).
 - Off, the default, a `Remote-Permissions` makes nothing: a proxy of the gate older than its permissions (before
   TinySesam 0.35) passes one a client sends on. Turn it on only behind one that strips it, as the templates of the gate
   and the Caddyfile of the built-in gate do. An outside gate without permissions keeps working with the roles.
