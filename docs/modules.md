@@ -37,6 +37,9 @@ UNDERDOC_MODULES=documents,files,time:off # all three allowed, Time tracking off
   versions are thinned, no blobs collected, no uploads expire).
 - **Hidden is not off:** what a user hides is gone from their workspace only; addresses and embeddings of it still
   answer, and the others see it.
+- **No hit:** the search, of people and of agents, leaves out what belongs to a module that is off or hidden for the
+  one who searches: with Files the files of the view Files, with Documents collections, folders, pages and their
+  attachments. Without Documents the workspace has no search at all, so only hiding them leaves one.
 - **Search learning hidden** keeps the searches of whoever hid it out of what is learned, and offers them nothing it
   learned. Deleting what it keeps when it expires runs even while it is off: nothing personal outlives its time.
 

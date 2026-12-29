@@ -73,7 +73,7 @@ type Result struct {
 // Fallback finds objects by their title and tags in the database, for when no search service is set up or it does not
 // answer. Every tag of the filter must be there; an empty text lists what has them.
 type Fallback interface {
-	Titles(ctx context.Context, text, account string, tags []string, limit int) ([]Hit, error)
+	Titles(ctx context.Context, text, account string, tags, notTypes []string, limit int) ([]Hit, error)
 }
 
 // Notices of the fallback.
@@ -182,7 +182,7 @@ func (s *Service) titles(ctx context.Context, r Request, limit int, notice strin
 	if (strings.TrimSpace(r.Text) == "" && len(r.Filters.Tags) == 0) || s.fallback == nil {
 		return result, nil
 	}
-	hits, err := s.fallback.Titles(ctx, strings.TrimSpace(r.Text), r.Account, r.Filters.Tags, limit)
+	hits, err := s.fallback.Titles(ctx, strings.TrimSpace(r.Text), r.Account, r.Filters.Tags, r.Filters.NotTypes, limit)
 	if err != nil {
 		return Result{}, err
 	}

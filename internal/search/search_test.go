@@ -179,7 +179,7 @@ func (f *fake) Search(_ context.Context, _ string, q Query) (Answer, error) {
 
 type fakeFallback struct{ asked string }
 
-func (f *fakeFallback) Titles(_ context.Context, text, _ string, _ []string, _ int) ([]Hit, error) {
+func (f *fakeFallback) Titles(_ context.Context, text, _ string, _, _ []string, _ int) ([]Hit, error) {
 	f.asked = text
 	return []Hit{{Object: "t", Title: text, Type: "page"}}, nil
 }

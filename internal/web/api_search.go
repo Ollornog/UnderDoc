@@ -112,7 +112,8 @@ func (h *handler) apiSearch(w http.ResponseWriter, r *http.Request) {
 // searchAs runs a search as the user of ctx, through the search service: with their groups, as an agent or a service
 // account where they are one, and each hit checked once more against the one check of the database. The browser and the
 // MCP access search through it alike (ADR-34). The archived spaces are left out unless archive asks for them, or the
-// search is limited to one of them by name (T-34).
+// search is limited to one of them by name (T-34). What belongs to a module that is off or hidden for the person is not
+// found (ADR-38).
 func (h *handler) searchAs(ctx context.Context, request search.Request, archive bool) (search.Result, error) {
 	user, _ := account.From(ctx)
 	request.Account = user.ID
@@ -126,6 +127,13 @@ func (h *handler) searchAs(ctx context.Context, request search.Request, archive 
 			return search.Result{}, err
 		}
 		request.Filters.NotCollections = slices.DeleteFunc(archived, func(id string) bool { return slices.Contains(request.Filters.Collections, id) })
+	}
+	var off []string
+	if h.options.DB != nil {
+		off = h.areasOff(ctx)
+		if err := h.leaveOutAreas(ctx, &request, off); err != nil {
+			return search.Result{}, err
+		}
 	}
 	// dropped tells that tokens drop out of the reader's for the index: everyone and the roles of the gate for a service
 	// account, archived groups and those reached through them for anyone in one (B-3). Their denies then do not reach the
@@ -180,8 +188,11 @@ func (h *handler) searchAs(ctx context.Context, request search.Request, archive 
 				kept = append(kept, hit)
 			}
 		}
-		result.Hits = kept
-		if dropped {
+		if result.Hits, err = h.leftOut(ctx, kept, off); err != nil {
+			return search.Result{}, err
+		}
+		// The index counts the attachments of pages as files: without the documents the counts come from the hits.
+		if dropped || slices.Contains(off, db.AreaDocs) {
 			result.Facets = facetsOf(result.Hits)
 		}
 	}
@@ -310,8 +321,8 @@ type titleFallback struct {
 	store *library.Store
 }
 
-func (f titleFallback) Titles(ctx context.Context, text, viewer string, tags []string, limit int) ([]search.Hit, error) {
-	found, err := f.db.SearchTitles(ctx, text, viewer, tags, limit)
+func (f titleFallback) Titles(ctx context.Context, text, viewer string, tags, notTypes []string, limit int) ([]search.Hit, error) {
+	found, err := f.db.SearchTitles(ctx, text, viewer, tags, limit, notTypes...)
 	if err != nil {
 		return nil, err
 	}
