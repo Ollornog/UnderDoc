@@ -47,6 +47,7 @@ backup/
     .underdoc.yaml              id, kind, title, description, access, owner, and the order of what lies in it
     .underdoc-sources.json      where its objects came from, only where an import kept it (T-56)
     .underdoc-history.json      the versions of the blocks of its pages, only in the export of the command line (T-109)
+    .underdoc-proposals.json    what agents proposed there and nobody accepted or dropped yet, only there (T-122)
     Orders/                     a list
       .underdoc.yaml
       .underdoc-list.json       its fields, rows and their history ([lists.md](lists.md)), only from the command line
@@ -190,7 +191,16 @@ backup/
   the same `rights` per folder and file in `files.yaml`.
 - **The archive** (T-34): an archived space is exported with `archived: true` in its `.underdoc.yaml`, and imported it is
   archived again ([rights.md](rights.md#archived-spaces)); `underdoc import --archived` archives the new space whatever
-  the directory says. Only the top of an import is archived, never a folder below it. The access level `members` (the
+  the directory says. Only the top of an import is archived, never a folder below it.
+- **Reviewed places** (T-35, T-122): a reviewed collection or folder is exported with `reviewed: true` in its
+  `.underdoc.yaml`, by the zip of the web and by the command line alike, and a subtree that lies in a reviewed place has
+  it on its top, so the place stays reviewed where it comes in. An import switches it on last, once everything is in,
+  so nothing it writes waits as a proposal; no agent imports. The proposals of agents go only into the export of the
+  command line (`.underdoc-proposals.json`, beside the history): each with the place of the version it was made on, which
+  the restore turns into the version it is there, so a proposal is stale exactly where it was and accepting it writes
+  its text; one whose version is not in the history comes back stale and is named, so accepting it is refused. Links in
+  them and the place of a move follow the new IDs. Every other export names the proposals it leaves out, only to whoever
+  may see them, and the export of a wiki names a reviewed place, which a wiki cannot hold. The access level `members` (the
   preset Members) is read like the others.
 - Directories become folders, or collections if their `.underdoc.yaml` says so. A directory beside a page with the same
   name, without a kind of its own, holds the children of that page. Entries starting with a dot, symbolic links and

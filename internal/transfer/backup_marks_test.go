@@ -34,6 +34,9 @@ func fileMarks(t *testing.T, database *db.DB) map[string]bool {
 		for _, v := range n.Versions {
 			out[n.Title+" version "+v.Name] = v.Wider
 		}
+		if n.Kind != db.KindFile {
+			out[n.Title+" reviewed"] = n.Reviewed
+		}
 		for _, k := range n.Kids {
 			walk(k)
 		}
@@ -49,7 +52,7 @@ func fileMarks(t *testing.T, database *db.DB) map[string]bool {
 
 // TestFileMarksThroughBackup: the marks of agents' writes on files go through UnderDoc's own backup of the files
 // (T-122): the notes and the summary of a file an agent wrote after reading narrower content (T-88), a version and an
-// attachment it uploaded so (T-40). Each comes back as it was, marked or not, until a person checks it.
+// attachment it uploaded so (T-40); and a reviewed folder of files (T-35). Each comes back as it was, marked or not.
 func TestFileMarksThroughBackup(t *testing.T) {
 	ctx := tenant.With(context.Background(), tenant.Main)
 	first := open(t)
@@ -76,7 +79,13 @@ func TestFileMarksThroughBackup(t *testing.T) {
 	// Some marked, some not, so a restore that marks all or none is seen.
 	marked := 0
 	var walk func(n *db.FileNode)
+	folders := 0
 	walk = func(n *db.FileNode) {
+		// One folder of files reviewed (T-35), one not.
+		if n.Kind == db.KindFolder {
+			n.Reviewed = folders == 0
+			folders++
+		}
 		if n.Kind == db.KindFile {
 			switch marked {
 			case 0:
@@ -131,6 +140,9 @@ func TestFileMarksThroughBackup(t *testing.T) {
 		for _, v := range n.Versions {
 			want[n.Title+" version "+v.Name] = v.Wider
 		}
+		if n.Kind != db.KindFile {
+			want[n.Title+" reviewed"] = n.Reviewed
+		}
 		for _, k := range n.Kids {
 			mark(k)
 		}
@@ -151,7 +163,7 @@ func TestFileMarksThroughBackup(t *testing.T) {
 			trues++
 		}
 	}
-	if trues < 4 || len(got) != len(want) {
+	if trues < 5 || folders < 2 || len(got) != len(want) {
 		t.Errorf("%d marks of %d, after the restore %d", trues, len(want), len(got))
 	}
 }

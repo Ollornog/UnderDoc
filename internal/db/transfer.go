@@ -5,6 +5,7 @@ package db
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -57,6 +58,25 @@ type Node struct {
 	Pictures []Picture
 	// List is the content of a list (T-107): its fields and rows, the accounts in it by login.
 	List *ListData
+	// Reviewed marks a reviewed place (T-35), and Proposals are what agents proposed and nobody accepted or dropped yet:
+	// only UnderDoc's own backup carries them, and only its restore takes them (T-122).
+	Reviewed  bool
+	Proposals []ProposalOut
+	// Waiting is how many proposals of agents wait on it, for an export that does not carry them to name.
+	Waiting int
+}
+
+// ProposalOut is a proposal of an agent as UnderDoc's own backup carries it (T-35, T-122): Base is the place of the
+// version it was proposed on in the history of the page, nil for a new block, -1 where that version is not in it; For
+// is whom the agent works for, by account ID out of the database and by login into it.
+type ProposalOut struct {
+	Op, Block          string
+	Base               *int
+	Body, Align, After *string
+	Payload            []byte
+	For                string
+	Wider              bool
+	At                 time.Time
 }
 
 // MaxSource is the largest record of a source an object keeps (T-28).
@@ -116,6 +136,9 @@ func (db *DB) Everything(ctx context.Context) (shared []*Node, private []Owned, 
 		return nil, nil, err
 	}
 	if err := db.fillSources(ctx, byID); err != nil {
+		return nil, nil, err
+	}
+	if err := db.fillReview(ctx, byID, ""); err != nil {
 		return nil, nil, err
 	}
 	if err := db.fillFields(ctx, byID); err != nil {
@@ -185,6 +208,49 @@ func (db *DB) fillSources(ctx context.Context, byID map[string]*Node) error {
 		}
 	}
 	return rows.Err()
+}
+
+// fillReview marks the reviewed places among the nodes and counts the proposals of agents waiting on each (T-35, T-122),
+// so every export carries the mode and names what it leaves out. For a viewer it counts only on what the viewer may
+// change, as only they see proposals.
+func (db *DB) fillReview(ctx context.Context, byID map[string]*Node, viewer string) error {
+	rows, err := db.pool.Query(ctx, `SELECT o.id, o.reviewed, (SELECT count(*) FROM proposals p WHERE p.object = o.id)::int FROM objects o
+		WHERE o.id = ANY($1) AND (o.reviewed OR EXISTS (SELECT 1 FROM proposals p WHERE p.object = o.id))`, slices.Collect(maps.Keys(byID)))
+	if err != nil {
+		return err
+	}
+	type found struct {
+		id       string
+		reviewed bool
+		waiting  int
+	}
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (found, error) {
+		var f found
+		err := row.Scan(&f.id, &f.reviewed, &f.waiting)
+		return f, err
+	})
+	if err != nil {
+		return err
+	}
+	for _, f := range all {
+		n := byID[f.id]
+		n.Reviewed = f.reviewed && n.Kind != KindPage
+		if f.waiting > 0 && viewer != "" {
+			write, err := db.May(ctx, f.id, viewer, ActWrite)
+			if err != nil {
+				return err
+			}
+			create, err := db.May(ctx, f.id, viewer, ActCreate)
+			if err != nil {
+				return err
+			}
+			if !write && !create {
+				f.waiting = 0
+			}
+		}
+		n.Waiting = f.waiting
+	}
+	return nil
 }
 
 // fillEntries gives each node the entries of rights on it (T-15): persons by their login, groups by their name, the tenant
@@ -312,6 +378,15 @@ func (db *DB) Subtree(ctx context.Context, objectID, viewer string) (*Node, erro
 	top, err := read(o)
 	if err != nil {
 		return nil, err
+	}
+	// The top of a subtree that lies in a reviewed place is marked, so the place stays reviewed where it comes in.
+	if err := db.fillReview(ctx, byID, viewer); err != nil {
+		return nil, err
+	}
+	if !top.Reviewed && top.Kind != KindPage {
+		if err := db.pool.QueryRow(ctx, "SELECT object_reviewed($1)", top.ID).Scan(&top.Reviewed); err != nil {
+			return nil, err
+		}
 	}
 	// Whoever sees an object reads its rights (RightsOf), so the export carries them as well.
 	if err := db.fillEntries(ctx, byID); err != nil {
@@ -906,13 +981,16 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 				return fmt.Errorf("%s: %w", a.n.Title, err)
 			}
 		}
+		// numbers are the versions the history of each page became here, for its proposals (T-122).
+		numbers := map[string][]int64{}
 		for _, a := range all {
 			next := max(a.n.NextBlock, 1)
 			// The history first, oldest first, so the version of today's text is the newest (T-109).
-			kept, last, numbers, err := importHistory(ctx, tx, a.id, a.owner, a.n, byLogin, ids, &result)
+			kept, last, versions, err := importHistory(ctx, tx, a.id, a.owner, a.n, byLogin, ids, &result)
 			if err != nil {
 				return err
 			}
+			numbers[a.id] = versions
 			next = max(next, kept)
 			var pictures *strings.Replacer
 			if len(a.n.Pictures) > 0 {
@@ -964,7 +1042,7 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 				return err
 			}
 			if set.Owners {
-				if err := importOpenChanges(ctx, tx, a.id, a.n, numbers, byLogin, &result); err != nil {
+				if err := importOpenChanges(ctx, tx, a.id, a.n, versions, byLogin, &result); err != nil {
 					return err
 				}
 			}
@@ -977,6 +1055,22 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 					return err
 				}
 			}
+		}
+		// The proposals of agents, only from UnderDoc's own backup, and only then the reviewed places (T-35, T-122), so
+		// nothing the import writes waits as a proposal. No agent imports (noAgent above), so none switches a place.
+		var reviewed []string
+		for _, a := range all {
+			if set.Owners {
+				if err := importProposals(ctx, tx, a.id, a.n, numbers[a.id], byLogin, ids, &result); err != nil {
+					return err
+				}
+			}
+			if a.n.Reviewed && a.n.Kind != KindPage {
+				reviewed = append(reviewed, a.id)
+			}
+		}
+		if _, err := tx.Exec(ctx, "UPDATE objects SET reviewed = true WHERE id = ANY($1)", reviewed); err != nil {
+			return err
 		}
 		if err := withinStorage(ctx, tx); err != nil {
 			return err
@@ -1045,6 +1139,69 @@ func importHistory(ctx context.Context, tx pgx.Tx, pageID, by string, n *Node, b
 		result.Versions++
 	}
 	return next, last, numbers, nil
+}
+
+// importProposals writes the proposals of agents a backup carries on an object (T-122): the version a proposal of a block
+// was made on becomes the one it is here, so it is stale exactly where it was; one that matches no version of its block
+// here is kept stale, so accepting it is refused, never applied to another text. Links in its text and the place of a
+// move follow the new IDs. Whom the agent works for whose account is not here is named as imported. A person accepts a
+// proposal with their own rights, so nothing in it gives one.
+func importProposals(ctx context.Context, tx pgx.Tx, objectID string, n *Node, numbers []int64, byLogin, ids map[string]string, result *Imported) error {
+	for _, p := range n.Proposals {
+		forWhom := ""
+		if p.For != "" {
+			if id, ok := byLogin[p.For]; ok {
+				forWhom = id
+			} else if forWhom = oneLineName(p.For, MaxOriginAuthor); !strings.HasSuffix(forWhom, " (imported)") {
+				forWhom += " (imported)"
+			}
+		}
+		var base *int64
+		if p.Op == ProposeBlock && p.Base != nil {
+			stale := int64(0)
+			base = &stale
+			if b := *p.Base; b >= 0 && b < len(numbers) && n.History[b].Block == p.Block && numbers[b] != 0 {
+				base = &numbers[b]
+			} else {
+				result.Skipped = append(result.Skipped, fmt.Sprintf("%s: the proposal of an agent for block %s matches no version of it here, accepting it is refused", n.Title, p.Block))
+			}
+		}
+		var body *string
+		if p.Body != nil {
+			b := relink(*p.Body, ids)
+			body = &b
+		}
+		payload := p.Payload
+		if len(payload) == 0 {
+			payload = []byte("{}")
+		}
+		switch p.Op {
+		case ProposeMove:
+			var v movePayload
+			if err := json.Unmarshal(payload, &v); err == nil {
+				v.Parent, v.After = cmp.Or(ids[v.Parent], v.Parent), cmp.Or(ids[v.After], v.After)
+				payload, _ = json.Marshal(v)
+			}
+		case ProposePage:
+			var v pagePayload
+			if err := json.Unmarshal(payload, &v); err == nil {
+				for i := range v.Blocks {
+					v.Blocks[i].Body = relink(v.Blocks[i].Body, ids)
+				}
+				payload, _ = json.Marshal(v)
+			}
+		}
+		at := p.At
+		if at.IsZero() || at.After(time.Now()) {
+			at = time.Now()
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO proposals (object, op, block, base, body, align, after, payload, author, wider, at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+			objectID, p.Op, p.Block, base, body, p.Align, p.After, payload, forWhom, p.Wider, at); err != nil {
+			return fmt.Errorf("%s: a proposal of an agent: %w", n.Title, err)
+		}
+	}
+	return nil
 }
 
 // importOpenChanges writes the changes of agents nobody checked yet that a backup carries on the versions of a page

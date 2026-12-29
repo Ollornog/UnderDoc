@@ -107,6 +107,21 @@ func WriteWiki(spaces []*db.Node, store WikiStore, put Put) (WikiWritten, error)
 			continue
 		}
 		areas = append(areas, &wikiOut{space: s, src: *src.Area})
+		// A wiki has no reviewed places and no proposals of agents (T-35): the export names what it leaves out, so after
+		// an import nobody takes the place for reviewed (T-122).
+		var walk func(n *db.Node)
+		walk = func(n *db.Node) {
+			if n.Reviewed {
+				done.Warnings = append(done.Warnings, fmt.Sprintf("%s: it is reviewed, a wiki has no such mode: after an import agents change it at once, until a person switches it again", n.Title))
+			}
+			if n.Waiting > 0 {
+				done.Warnings = append(done.Warnings, fmt.Sprintf("%s: %d proposals of agents wait on it, a wiki has none, they stay out", n.Title, n.Waiting))
+			}
+			for _, k := range n.Kids {
+				walk(k)
+			}
+		}
+		walk(s)
 	}
 	single := len(areas) == 1 && areas[0].src.Single
 	dirs := newNamer()

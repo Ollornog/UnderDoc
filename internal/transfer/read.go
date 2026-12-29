@@ -610,6 +610,8 @@ func (r *reader) dir(dir, name string) (*db.Node, error) {
 	n.Entries = r.rights(path.Join(dir, MetaFile), m.Rights)
 	// Only a collection at the top is archived; the import makes it archived (T-34).
 	n.Archived = m.Archived && n.Kind == db.KindCollection
+	// A reviewed place comes back reviewed, set after its contents (T-122).
+	n.Reviewed = m.Reviewed
 	if n.Kind == db.KindList {
 		if err := r.list(dir, n); err != nil {
 			return nil, err
