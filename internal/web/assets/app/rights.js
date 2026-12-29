@@ -320,8 +320,8 @@ window.UDRights = (() => {
     return out;
   }
   // keepHtml says how long each class of the log keeps an entry and whether reads are logged; administrators change it
-  // (ADR-29, T-44). Reads go on only with the confirmation that a works agreement or the information of the people is in
-  // place (docs/rights.md#the-log).
+  // (ADR-29, T-44). Reads go on only with the confirmation that their requirements are met (docs/rights.md#the-log):
+  // information alone never replaces co-determination.
   const CLASSWORD = { versions: "Changes", audit: "Audit", access: "Reads", ai: "AI" };
   function keepHtml() {
     load("keep", "/api/log/settings");
@@ -332,7 +332,7 @@ window.UDRights = (() => {
     // A number with its unit is C22's input group.
     const day = (c) =>
       `<label class="text-sm" for="udkeep-${esc(c.name)}">${CLASSWORD[c.name] || esc(c.name)}</label><div class="input-group w-28"><input class="input" id="udkeep-${esc(c.name)}" type="number" name="${esc(c.name)}" min="${c.min}" max="${c.max}" value="${c.days}" required aria-label="Days the log keeps ${esc(c.name)}"><span data-align="inline-end">days</span></div>`;
-    return `<form class="flex flex-col gap-2" data-rform="keep" data-keep><div class="flex flex-wrap items-center gap-2">${k.classes.map(day).join("")}</div><label class="label"><input class="input" type="checkbox" name="accessOn"${k.accessOn ? " checked" : ""}> Log who read what</label><label class="label"><input class="input" type="checkbox" name="confirm"> A works agreement, or the information of the people, is in place</label>${k.accessOn && k.accessConfirmed ? hint(`Reads confirmed by ${named(k.accessConfirmed)}.`) : ""}<div>${submit("Save")}</div></form>`;
+    return `<form class="flex flex-col gap-2" data-rform="keep" data-keep><div class="flex flex-wrap items-center gap-2">${k.classes.map(day).join("")}</div><label class="label"><input class="input" type="checkbox" name="accessOn"${k.accessOn ? " checked" : ""}> Log who read what</label><label class="label"><input class="input" type="checkbox" name="confirm"> The requirements are met: with a works council a works agreement; without one the people informed, and in Austria, where human dignity is touched, the consent of each person</label>${hint("Information alone never replaces co-determination.", " data-confirm-hint")}${k.accessOn && k.accessConfirmed ? hint(`Reads confirmed by ${named(k.accessConfirmed)}.`) : ""}<div>${submit("Save")}</div></form>`;
   }
 
   function logHtml() {
@@ -340,7 +340,7 @@ window.UDRights = (() => {
     if (st.log === null) return hint("Loading…");
     const all = me.admin || me.auditor;
     const reader = me.auditor && !me.admin ? " You read it as an auditor, and change nothing here." : "";
-    const logged = all ? " Each reading of the log of others is logged, by person only with a reason." : "";
+    const logged = all ? " Each reading of the log of others is logged, by person only with a reason." : " Reading it by another person needs a reason and is logged.";
     const mine = `<p class="text-sm" data-mine>Your own entries for a self-disclosure: <a href="/api/log/mine?format=csv" download>CSV</a> · <a href="/api/log/mine?format=json" download>JSON</a>. The export is logged.</p>`;
     return `${head("Log")}${hint(`${all ? "Everything of this workspace." : "What you did, and what happened to what you manage."}${reader} Opening and changing count once an hour.${logged}`)}${me.agent ? "" : mine}${keepHtml()}${
       st.log.length

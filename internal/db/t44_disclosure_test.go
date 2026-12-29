@@ -3,9 +3,12 @@
 package db
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Ollornog/UnderDoc/internal/account"
 )
 
 // A self-disclosure holds what a person did, also through their agents, and what others did to them in the known
@@ -79,5 +82,77 @@ func TestTheSelfDisclosure(t *testing.T) {
 	}
 	if i := slices.IndexFunc(got, func(e Entry) bool { return e.Action == LogChange }); i < 0 || !got[i].Agent {
 		t.Errorf("the change through his agent says so: %+v", got)
+	}
+}
+
+// In the person's own entries too, the self-disclosure masks the identifiers of others, the reason typed for a reading
+// and what an entry says of an object the person may not read now; the time, the action and the object always go out
+// (review of T-44). What is the person's own, and a count, stays.
+func TestTheSelfDisclosureMasksOthersInOwnEntries(t *testing.T) {
+	db, ctx := setup(t)
+	// Dora is called Anna, Erin bob: a shorter name inside a longer one, and the login of bob as another's name.
+	for _, u := range []account.User{carl, {ID: "u-dora", Login: "dora", Name: "Anna"}, {ID: "u-erin", Login: "erin", Name: "bob"}} {
+		if err := db.SeeAccount(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, remote := range map[string]string{bob.ID: "1002", carl.ID: "1003", anna.ID: "3"} {
+		if _, err := db.pool.Exec(ctx, "UPDATE accounts SET remote_id = $2 WHERE id = $1", id, remote); err != nil {
+			t.Fatal(err)
+		}
+	}
+	annas, err := db.CreateCollection(ctx, anna, "Anna's plans", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine, err := db.CreateCollection(ctx, bob, "Bob's space", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(action, object, detail string) {
+		t.Helper()
+		if err := db.Log(ctx, bob.ID, action, object, detail); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(LogMember, "", carl.ID+" into g-sales")
+	write(LogLocked, "", carl.ID+" locked (gate 1003: locked); on behalf of 1002")
+	write(LogRead, "", "actor "+carl.ID+", before 12: carl may have taken the plans")
+	write(LogSecretReaders, mine.ID, "secret s1: only person:"+carl.ID+", group:g-sales")
+	write("app password removed", "", "Samba user carl of "+carl.ID)
+	write(LogInvited, "", "a note for Anna Berg, anna, carl/dora and bob")
+	write(LogPurge, "", "emptied the trash: 3 deleted for good")
+	write("samba", annas.ID, "Plans/Salaries.ods over Samba was not taken: locked")
+	write(LogChange, "gone000001", "made over Samba")
+	write(LogGrant, mine.ID, "tenant read")
+
+	got, err := db.Disclosure(ctx, bob.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, e := range got {
+		if e.Actor != bob.ID || e.Action == LogChange && e.Object == mine.ID {
+			continue
+		}
+		lines = append(lines, fmt.Sprintf("%s|%s|%s|%s|%v", e.Action, e.Object, e.ObjectTitle, e.Detail, e.Masked))
+		if e.At.IsZero() {
+			t.Errorf("an entry without its time: %+v", e)
+		}
+	}
+	want := []string{
+		LogMember + "|||someone into g-sales|true",
+		LogLocked + "|||someone locked (gate someone: locked); on behalf of 1002|true",
+		LogRead + "|||actor someone, before 12: " + MaskedReason + "|true",
+		LogSecretReaders + "|" + mine.ID + "|Bob's space|secret s1: only person:someone, group:g-sales|true",
+		"app password removed|||Samba user someone of someone|true",
+		LogInvited + "|||a note for someone, someone, someone/someone and bob|true",
+		LogPurge + "|||emptied the trash: 3 deleted for good|false",
+		"samba|" + annas.ID + "||" + MaskedObject + "|true",
+		LogChange + "|gone000001||" + MaskedObject + "|true",
+		LogGrant + "|" + mine.ID + "|Bob's space|tenant read|false",
+	}
+	if !slices.Equal(lines, want) {
+		t.Errorf("the own entries of bob:\n%s\nwant\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
 	}
 }

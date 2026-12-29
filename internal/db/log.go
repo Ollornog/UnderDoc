@@ -131,6 +131,8 @@ type Entry struct {
 	Action              string
 	Object, ObjectTitle string
 	Detail              string
+	// Masked tells that the self-disclosure masked something of the detail (Disclosure).
+	Masked bool
 }
 
 // LogFilter narrows the log: to one object, to one actor, and to before an entry, for the next page.
@@ -148,7 +150,7 @@ var ErrLogReason = errors.New("reading the log of another person needs a reason,
 // LogEntries returns the newest entries first. Administrators and auditors read the whole log (auditors only read it,
 // T-44); everyone else what they did themselves and what happened to the objects they manage (ADR-29). Reading the log
 // of others is logged itself (T-44, action "log read", with the filter and the reason): a query of an administrator or
-// an auditor, and one by another person needs a reason.
+// an auditor, and a query by another person of anyone, which needs a reason.
 // Such an entry is read by administrators and by who read, not by the managers of the object whose log was read.
 func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry, error) {
 	if f.Limit <= 0 || f.Limit > 500 {
@@ -156,10 +158,11 @@ func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry
 	}
 	f.Reason = strings.TrimSpace(f.Reason)
 	all := actor.Admin || actor.Auditor
-	if all {
-		if len([]rune(f.Reason)) > 200 || f.Actor != "" && f.Actor != actor.ID && f.Reason == "" {
-			return nil, ErrLogReason
-		}
+	// By person, the log of another needs a reason, also of whoever only manages objects (review of T-44): they read
+	// what that person did to them, and a team lead reading by person is what the works council asks about.
+	byPerson := f.Actor != "" && f.Actor != actor.ID
+	if len([]rune(f.Reason)) > 200 || byPerson && f.Reason == "" {
+		return nil, ErrLogReason
 	}
 	rows, err := db.pool.Query(ctx, `SELECT l.id, l.at, l.actor, coalesce(a.name, l.actor), l.via = 'agent', l.class, l.action, l.object, coalesce(o.title, ''), l.detail
 		FROM audit_log l LEFT JOIN accounts a ON a.id = l.actor LEFT JOIN objects o ON o.id = l.object
@@ -176,7 +179,7 @@ func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry
 		return e, err
 	})
 	// The reading is written after it, so that it is not in its own answer; without its entry there is no answer.
-	if err == nil && all && f.Actor != actor.ID {
+	if err == nil && (all && f.Actor != actor.ID || byPerson) {
 		if err := db.Log(ctx, actor.ID, LogRead, f.Object, logReadDetail(f)); err != nil {
 			return nil, err
 		}
@@ -187,8 +190,8 @@ func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry
 // LogSettings are how long each class of the log keeps an entry, in days, and whether reads are logged at all (T-44).
 type LogSettings struct {
 	AuditDays, VersionsDays, AccessDays, AIDays int
-	// AccessOn logs who read which object. Switching it on needs AccessConfirmed: who confirmed that a works agreement
-	// or the information of the people is in place.
+	// AccessOn logs who read which object. Switching it on needs AccessConfirmed: who confirmed that its requirements
+	// are met (ErrLogConfirm).
 	AccessOn        bool
 	AccessConfirmed string
 	Changed         time.Time
@@ -220,9 +223,10 @@ func DefaultLogSettings() LogSettings {
 // ErrLogKeep is a retention outside the bounds of its class.
 var ErrLogKeep = errors.New("a class of the log keeps its entries within its bounds: versions, audit and ai 30 to 3650 days, access 7 to 365")
 
-// ErrLogConfirm is switching the access class on without confirming that a works agreement or the information of the
-// people is in place.
-var ErrLogConfirm = errors.New("logging reads needs a confirmation that a works agreement or the information of the people is in place")
+// ErrLogConfirm is switching the access class on without confirming that its requirements are met: with a works
+// council a works agreement; without one the information of the people, and in Austria, where human dignity is
+// touched, the consent of each person. Information alone never replaces co-determination (review of T-44).
+var ErrLogConfirm = errors.New("logging reads needs a confirmation that its requirements are met: with a works council a works agreement; without one the people informed and, in Austria where human dignity is touched, the consent of each person")
 
 // LogSettingsOf returns the settings of the log of the tenant of ctx.
 func (db *DB) LogSettingsOf(ctx context.Context) (LogSettings, error) {

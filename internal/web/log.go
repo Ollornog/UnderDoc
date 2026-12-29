@@ -119,7 +119,7 @@ type apiEntry struct {
 
 // apiLog answers the log: administrators and auditors read all of it, everyone else what they did and what happened to what they
 // manage. ?object=, ?actor= and ?before= narrow it; an administrator's reading is logged, and ?actor= of another person
-// needs ?reason= (T-44).
+// needs ?reason= and is logged, of anyone (T-44).
 func (h *handler) apiLog(w http.ResponseWriter, r *http.Request) {
 	if h.options.DB == nil {
 		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "this needs the database"})

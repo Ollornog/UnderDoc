@@ -5,13 +5,24 @@ package db
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
 
 // Self-disclosure (T-44): what the log holds about a person, for them to take away (GDPR Art. 15). Their own entries,
-// and the entries of others that name them in a known form, with those others blacked out.
+// and the entries of others that name them in a known form, with those others blacked out. The time, the action and
+// the object of an entry always go out; in the person's own entries too, identifiers of others, reasons typed as free
+// text and the details of objects the person may not read now are masked (review of T-44): what is masked the
+// controller gives on request, after weighing the rights of the others (Art. 15 (4) GDPR).
+
+// What stands in the detail of an entry instead of what is masked.
+const (
+	MaskedSomeone = "someone"
+	MaskedReason  = "[reason withheld]"
+	MaskedObject  = "[withheld: you may not read this object now]"
+)
 
 // aboutYou are the forms in which an entry of another names an account, by action: the account's ID stands for ME. A
 // form matches the whole detail, so an ID that begins another one (12 and 123) names nothing; an entry of another in
@@ -38,7 +49,7 @@ func (db *DB) Disclosure(ctx context.Context, accountID string) ([]Entry, error)
 		actions = append(actions, action)
 	}
 	rows, err := db.pool.Query(ctx, `SELECT l.id, l.at, l.actor, l.via = 'agent', l.class, l.action, l.object,
-			CASE WHEN o.id IS NOT NULL AND object_may(l.object, $1, 'read') THEN o.title ELSE '' END, l.detail
+			o.id IS NOT NULL AND object_may(l.object, $1, 'read'), o.title, l.detail
 		FROM audit_log l LEFT JOIN objects o ON o.id = l.object
 		WHERE l.actor = $1 OR (l.action = ANY ($2::text[]) AND (starts_with(l.detail, $1 || ' ') OR starts_with(l.detail, 'actor ' || $1)
 			OR starts_with(l.detail, 'person ' || $1 || ' ') OR l.detail = 'to ' || $1))
@@ -48,9 +59,21 @@ func (db *DB) Disclosure(ctx context.Context, accountID string) ([]Entry, error)
 	}
 	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Entry, error) {
 		var e Entry
-		err := row.Scan(&e.ID, &e.At, &e.Actor, &e.Agent, &e.Class, &e.Action, &e.Object, &e.ObjectTitle, &e.Detail)
+		var readable bool
+		var title *string
+		err := row.Scan(&e.ID, &e.At, &e.Actor, &e.Agent, &e.Class, &e.Action, &e.Object, &readable, &title, &e.Detail)
+		if readable && title != nil {
+			e.ObjectTitle = *title
+		} else if e.Object != "" && e.Actor == accountID && e.Detail != "" {
+			// What the entry says of an object the person may not read now (a path, a name) stays with the controller.
+			e.Detail, e.Masked = MaskedObject, true
+		}
 		return e, err
 	})
+	if err != nil {
+		return nil, err
+	}
+	mask, err := db.maskOthers(ctx, accountID)
 	if err != nil {
 		return nil, err
 	}
@@ -68,6 +91,18 @@ func (db *DB) Disclosure(ctx context.Context, accountID string) ([]Entry, error)
 	out := all[:0]
 	for _, e := range all {
 		if e.Actor == accountID {
+			if !e.Masked {
+				detail := e.Detail
+				if e.Action == LogRead {
+					// The reason of a reading is typed as free text, and may name or suspect others.
+					if head, _, ok := strings.Cut(detail, ": "); ok {
+						detail = head + ": " + MaskedReason
+					}
+				}
+				detail = mask(detail)
+				e.Masked = detail != e.Detail
+				e.Detail = detail
+			}
 			out = append(out, e)
 			continue
 		}
@@ -81,4 +116,64 @@ func (db *DB) Disclosure(ctx context.Context, accountID string) ([]Entry, error)
 		}
 	}
 	return out, nil
+}
+
+// idPlaces are where an identifier stands in the details the log writes, for identifiers made of digits only (an
+// account of the gate, the account in the gate): a digit elsewhere is a count, and stays.
+var idPlaces = regexp.MustCompile(`(^|\(gate |behalf of |person |person:|actor |^to |for |access of |user \S+ of )([0-9]+)\b`)
+
+// maskOthers returns what masks the identifiers of every other account of the tenant in a detail of the person's own
+// entries: the ID, the login, the name, the account in the gate and the Samba users, each where it stands as a whole
+// word; identifiers of digits only where an identifier stands (idPlaces).
+func (db *DB) maskOthers(ctx context.Context, accountID string) (func(string) string, error) {
+	rows, err := db.pool.Query(ctx, `SELECT a.id FROM accounts a WHERE a.id <> $1
+		UNION SELECT a.login FROM accounts a WHERE a.id <> $1
+		UNION SELECT a.name FROM accounts a WHERE a.id <> $1
+		UNION SELECT a.remote_id FROM accounts a WHERE a.id <> $1 AND a.remote_id IS NOT NULL
+		UNION SELECT s.name FROM samba_accounts s WHERE s.account <> $1`, accountID)
+	if err != nil {
+		return nil, err
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	// Who the person is stays: a name or login another shares is theirs too.
+	var own []string
+	if err := db.pool.QueryRow(ctx, `SELECT ARRAY[id, login, name, coalesce(remote_id, '')] FROM accounts WHERE id = $1`, accountID).Scan(&own); err != nil && err != pgx.ErrNoRows {
+		return nil, err
+	}
+	numbers := map[string]bool{}
+	var words []string
+	for _, n := range names {
+		n = strings.TrimSpace(n)
+		switch {
+		case n == "" || slices.Contains(own, n):
+		case strings.Trim(n, "0123456789") == "":
+			numbers[n] = true
+		default:
+			words = append(words, regexp.QuoteMeta(n))
+		}
+	}
+	// The longest first, so that "Anna Berg" is masked whole and not as "Anna".
+	slices.SortFunc(words, func(a, b string) int { return len(b) - len(a) })
+	var word *regexp.Regexp
+	if len(words) > 0 {
+		word = regexp.MustCompile(`(^|[^\p{L}\p{N}_@.-])(` + strings.Join(words, "|") + `)($|[^\p{L}\p{N}_@.-])`)
+	}
+	return func(detail string) string {
+		if word != nil {
+			// A match takes the character after it, so that two names side by side need a second pass.
+			for range 2 {
+				detail = word.ReplaceAllString(detail, "${1}"+MaskedSomeone+"${3}")
+			}
+		}
+		return idPlaces.ReplaceAllStringFunc(detail, func(m string) string {
+			at := idPlaces.FindStringSubmatchIndex(m)
+			if !numbers[m[at[4]:at[5]]] {
+				return m
+			}
+			return m[:at[4]] + MaskedSomeone
+		})
+	}, nil
 }

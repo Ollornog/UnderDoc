@@ -8,33 +8,47 @@ einem Unternehmen betreibt ([T-44](../../backlog/T-44-log-classes-retention-audi
 Technik steht in [rights.md](../../docs/rights.md#the-log).
 
 > **Keine Rechtsberatung.** Diese Seite nennt die Regeln, auf die ein Betreiber trifft, und wo sie nachzulesen sind,
-> Stand Dezember 2026. Sie ersetzt weder Anwalt noch Datenschutzbeauftragte noch Betriebsrat. Gesetze, Rechtsprechung
-> und die Listen der Behörden ändern sich; vor dem Verlassen darauf prüfen.
+> Stand Dezember 2026. Sie ersetzt weder Anwalt noch Datenschutzbeauftragte noch Betriebsrat. **Vor Veröffentlichung
+> oder Einführung anwaltlich prüfen lassen, besonders für Österreich.** Gesetze, Rechtsprechung und die Listen der
+> Behörden ändern sich; vor dem Verlassen darauf prüfen.
 
 ## Was UnderDoc bietet
 
 | Punkt | Wie |
 |---|---|
-| Drei Klassen mit eigener Aufbewahrung | `versions` und `audit` 365 Tage, `access` 90 Tage als Vorgabe, je Mandant in Grenzen einstellbar; ältere Einträge werden stündlich gelöscht, die Löschung wird protokolliert |
+| Vier Klassen mit eigener Aufbewahrung | `versions`, `audit` und `ai` (jede Nutzung des Moduls KI: Zweck, Modell, Größen, nie der Text, [ai.md](../../docs/ai.md#the-log)) 365 Tage, `access` 90 Tage als Vorgabe, je Mandant in Grenzen einstellbar; ältere Einträge werden stündlich gelöscht, die Löschung wird protokolliert |
 | Sparsam als Vorgabe | Lesezugriffe von Personen sind aus; das Lesen eines Agenten ist nie ein Eintrag, nur die Markierung, was er gelesen hat |
 | Eine Audit-Rolle getrennt vom Administrator | die Rolle `underdoc-audit` (oder die Berechtigung `underdoc.audit`) im Gate; liest das ganze Protokoll, ändert nichts; ein Administrator, der sie sich selbst gibt, steht im Audit (`audit role`) |
-| Zugriffe auf das Protokoll werden protokolliert | jedes Lesen des Protokolls anderer durch Administrator oder Auditor (`log read`); eine Abfrage nach Person braucht einen Grund |
+| Zugriffe auf das Protokoll werden protokolliert | jedes Lesen des Protokolls anderer durch Administrator oder Auditor und jede Abfrage nach Person, gleich durch wen (`log read`); eine Abfrage nach Person braucht einen Grund |
 | Selbstauskunft | jede Person exportiert, was das Protokoll über sie enthält, als JSON oder CSV, im Reiter Rechte → Protokoll oder per `GET /api/log/mine?format=json\|csv`; der Export wird protokolliert (`log export`) |
 | Keine Rankings | kein Bericht nach Person, kein Aktivitätswert, keine Bestenliste |
 | Agenten | die Aktion eines Agenten ist ein Eintrag der Person, für die er handelt, als Agent markiert und für diese Person sichtbar |
 
+**Die Fristen der Klassen gelten nur für das Protokoll.** Die Versionen der Inhalte behalten ebenfalls Autor und
+Zeitpunkt und werden davon nicht gelöscht: Seitenversionen bleiben mit der Seite, Dateiversionen werden ausgedünnt
+([files.md](../../docs/files.md)), als Vorgabe bleibt je Woche eine dauerhaft.
+
+**Wer ein Objekt verwaltet, liest auch sein Protokoll.** Wer ein Objekt verwaltet, liest auch die Einträge dazu, mit
+Namen. Nach Objekt braucht das keinen Grund und wird nicht protokolliert; nach Person gefiltert braucht es einen Grund
+und wird protokolliert (`log read`), wie das Lesen eines Administrators. Diesen Kreis als Empfänger nennen und in der
+Betriebsvereinbarung regeln, vor allem vor dem Einschalten der Lesezugriffe.
+
 **Die Selbstauskunft** enthält die eigenen Einträge der Person, auch die ihrer Agenten, und die Einträge anderer, die
-sie in einer bekannten Form nennen: in eine Gruppe aufgenommen oder herausgenommen, zum Administrator gemacht oder
-nicht mehr, gesperrt oder entsperrt, eine Rolle auf einem Objekt erhalten, zum Eigentümer gemacht, ihr Protokoll
-gelesen. Bei Einträgen anderer steht `someone else` und was getan wurde, nie wer es tat oder wer sonst genannt ist; beim
-Lesen ihres Protokolls steht, wann, nicht warum: der Grund kann andere nennen. Titel von Objekten erscheinen nur, wo die
-Person sie heute lesen darf. Der Kopf nennt, wie lange jede Klasse einen Eintrag behält. Was der Export nicht enthält
-(wer las und warum, den Inhalt der Versionen, Sicherungen), beantwortet der Verantwortliche auf Anfrage (Art. 15).
-Einträge anderer in anderen Formen und Lesungen, die nach einem Objekt statt nach der Person filterten, fehlen ebenfalls:
-Der Export ist, was UnderDoc sagen kann, ohne jemand anderen zu nennen, nicht die ganze Antwort. Die eigenen Einträge
-der Person gehen unverändert hinaus, auch wo sie andere nennen (wen ein Administrator in eine Gruppe aufnahm, welchen
-Grund er für eine Lesung angab): Das sind eigene Handlungen der Person, eine bewusste Entscheidung (Art. 15 Abs. 4 DSGVO
-schützt die anderen dort, wo ein Eintrag ihrer ist).
+sie in einer bekannten Form nennen: in eine Gruppe aufgenommen oder herausgenommen, zum Administrator der Instanz
+gemacht oder nicht mehr, gesperrt oder entsperrt, eine Rolle auf einem Objekt erhalten, zum Eigentümer gemacht, ihr
+Protokoll gelesen. Nicht im Export: Ernennung zum Gruppen-Admin, neuer Anmeldelink, Zugangs-Reset, Einladung. Bei
+Einträgen anderer steht `someone else` und was getan wurde, nie wer es tat oder wer sonst genannt ist; beim Lesen ihres
+Protokolls steht, wann, nicht warum. Zeit, Aktion und Objekt-ID jedes Eintrags gehen immer hinaus. Kennungen Dritter,
+als Freitext eingegebene Gründe und die Details von Objekten, die die Person heute nicht lesen darf, werden maskiert,
+auch in den eigenen Einträgen der Person, und der Eintrag sagt `masked`; Titel von Objekten erscheinen nur, wo die
+Person sie heute lesen darf. Unmaskiertes gibt es nur auf Antrag beim Verantwortlichen, der die Rechte der anderen
+abwägt (Art. 15 Abs. 4 DSGVO). Der Kopf nennt, wie lange jede Klasse einen Eintrag behält.
+
+**Der Export ist nicht die vollständige Auskunft nach Art. 15 Abs. 1 DSGVO.** Es fehlen Zwecke, Empfänger, Herkunft,
+der Inhalt der Versionen und die Sicherungen, Einträge anderer in anderen Formen und Lesungen, die nach einem Objekt
+statt nach der Person filterten. Der Verantwortliche antwortet binnen eines Monats (Art. 12 Abs. 3 DSGVO), zu Lesungen
+mit Zeitpunkten und Zwecken; wer las, nur wenn für die Rechte der Person unerlässlich und nach Abwägung mit denen der
+Lesenden (EuGH C-579/21).
 
 **Der Eintrag zur Rolle verfällt:** `audit role` läuft mit der Aufbewahrung der Klasse `audit` ab wie jeder Eintrag;
 die Rolle, die das Konto hält, bleibt. Nach einem Jahr hat ein langjähriger Auditor keinen Eintrag mehr; die Liste, wer
@@ -46,59 +60,80 @@ Objekt und Stunde; das Lesen des Protokolls steht nicht in seiner eigenen Antwor
 ## Prüfliste für den Betreiber
 
 1. Die Zwecke jeder Klasse benennen (Sicherheit, Nachvollziehbarkeit der Rechte, Verlauf der Inhalte) und die
-   Rechtsgrundlage; bei berechtigtem Interesse die Abwägung aufschreiben.
+   Rechtsgrundlage; bei berechtigtem Interesse die Abwägung aufschreiben. Zwecke festschreiben: keine Leistungs- oder
+   Verhaltenskontrolle aus dem Protokoll; mit Betriebsrat nie ohne Vereinbarung, und auch sie muss Art. 5 und 6 DSGVO
+   genügen.
 2. Deutschland: vor dem Start mit dem Betriebsrat einigen, Betriebsvereinbarung oder Spruch der Einigungsstelle.
-   Österreich: Betriebsvereinbarung, ohne Betriebsrat wo nötig die Zustimmung jeder Person (unten).
-3. Die Aufbewahrung je Klasse festlegen und je Klasse begründen; so kurz, wie der Zweck es erlaubt.
+   Österreich: Betriebsvereinbarung, ohne Betriebsrat wo nötig die Zustimmung jeder Person (unten). Information allein
+   ersetzt nie die Mitbestimmung.
+3. Die Aufbewahrung je Klasse festlegen und je Klasse begründen; so kurz, wie der Zweck es erlaubt. Die Software
+   erlaubt bis 3650 Tage; über ein Jahr braucht es einen konkreten Grund. Die Fristen erfassen weder Protokolle
+   außerhalb von UnderDoc (Gate, Proxy, Container-Logs, Samba-Companion mit `UNDERDOC_SAMBA_AUDIT=all`) noch
+   Sicherungen; auch dort Fristen festlegen.
 4. Den Auditor (Mitglied des Betriebsrats oder Datenschutzbeauftragte) im Gate benennen, nicht den Administrator.
+   Österreich: Ein Betriebsratsmitglied als Auditor darf in die Daten einzelner Beschäftigter nur mit deren Zustimmung
+   Einsicht nehmen, soweit nicht das Gesetz ein unbeschränktes Einsichtsrecht gibt
+   ([§ 91 Abs. 2 ArbVG](https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008329&Paragraf=91));
+   sonst den Datenschutzbeauftragten benennen.
 5. Lesezugriffe (`access`) aus lassen, solange die Vereinbarung sie nicht abdeckt; nur mit ihrer Bestätigung einschalten.
-6. Die Personen mit dem Hinweis unten informieren, bei der ersten Anmeldung und im Intranet.
-7. Die Schwelle für eine Datenschutz-Folgenabschätzung prüfen (unten).
+6. Die Personen mit dem Hinweis unten informieren, bei der ersten Anmeldung und im Intranet; die Verwalter von
+   Objekten unter den Empfängern nennen.
+7. Die Schwelle für eine Datenschutz-Folgenabschätzung prüfen (unten), vor Beginn der Verarbeitung.
 8. Keine geteilten Administratorkonten: Jeder Administrator meldet sich als er selbst an, damit das Protokoll sagt, wer
    was tat.
 9. Das Protokoll ins Verzeichnis der Verarbeitungstätigkeiten aufnehmen, mit Aufbewahrung und Lesern.
-10. Den Zugriffsprozess (unten) festhalten und den Personen sagen, wie sie ihre Selbstauskunft bekommen.
+10. Den Zugriffsprozess (unten) festhalten und den Personen sagen, wie sie ihre Selbstauskunft bekommen; eine
+    Auskunftsanfrage binnen eines Monats beantworten (Art. 12 Abs. 3 DSGVO), denn der Export ist nicht die
+    vollständige Auskunft.
 
 ## Deutschland und Österreich
 
 | | Deutschland | Österreich |
 |---|---|---|
-| Mitbestimmung | [§ 87 Abs. 1 Nr. 6 BetrVG](https://www.gesetze-im-internet.de/betrvg/__87.html): technische Einrichtungen, die zur Überwachung von Verhalten oder Leistung geeignet sind; die Eignung genügt, Absicht ist nicht nötig (BAG, 1 ABR 16/23, 2024). Versionsverlauf und Audit zählen, nicht erst Lesezugriffe | [§ 96 Abs. 1 Z 3 ArbVG](https://ris.bka.gv.at/eli/bgbl/1974/22/P96/NOR40123095): Kontrollmaßnahmen, die die Menschenwürde berühren, brauchen die Zustimmung des Betriebsrats, die nichts ersetzt; [§ 96a ArbVG](https://ris.bka.gv.at/eli/bgbl/1974/22/P96a/NOR12097069): Personaldatensysteme brauchen eine durch die Schlichtungsstelle ersetzbare Zustimmung. Das Audit liegt näher an § 96a, ein Lese-Protokoll nach Person womöglich an § 96 |
-| Ohne Betriebsrat | die Personen informieren; die Rechtsgrundlage ist dokumentiert | [§ 10 AVRAG](https://www.ris.bka.gv.at/eli/bgbl/1993/459/P10/NOR12108893): wo die Menschenwürde berührt ist, die Zustimmung jeder Person, ohne vereinbarte Dauer jederzeit schriftlich widerrufbar |
-| Rechtsgrundlage | Art. 6 Abs. 1 lit. b, c oder f DSGVO; § 26 Abs. 1 BDSG wird nicht mehr angewendet (EuGH C-34/21, 2023; BAG 8 AZR 209/21, 2025); eine Betriebsvereinbarung kann eine sein (Art. 88 DSGVO), muss aber selbst Art. 5, 6 und 88 Abs. 2 genügen (EuGH C-65/23, 2024) | Art. 6 DSGVO; das DSG hat keine eigene Regel für Beschäftigte: die Betriebsvereinbarung ist arbeitsrechtliche Voraussetzung, die Grundlage nach Art. 6 wird daneben dokumentiert |
-| Folgenabschätzung | [DSK-Liste Nr. 8](https://datenschutz-hamburg.de/fileadmin/user_upload/HmbBfDI/Datenschutz/Informationen/DSFA_Muss-Liste_fuer_den_nicht-oeffentlicher_Bereich_-_Stand_17.10.2018.pdf): umfangreiche Verhaltensdaten von Beschäftigten, nutzbar für Bewertungen mit Folgen | [DSFA-V § 2](https://www.ris.bka.gv.at/eli/bgbl/ii/2018/278/P2/NOR40209192): Beschäftigte (Abs. 3 Z 4) brauchen ein zweites Kriterium; Überwachung (Abs. 2 Z 3) genügt allein. Die Ausnahme der DSFA-AV für die Zugriffsverwaltung (A07) deckt Versionsverlauf und Lesezugriffe nicht sicher ab |
-| Betriebsrat liest | [§ 79a BetrVG](https://www.gesetze-im-internet.de/betrvg/__79a.html): der Betriebsrat wahrt beim Lesen den Datenschutz | — |
+| Mitbestimmung | [§ 87 Abs. 1 Nr. 6 BetrVG](https://www.gesetze-im-internet.de/betrvg/__87.html): technische Einrichtungen, die zur Überwachung von Verhalten oder Leistung geeignet sind; die Eignung genügt, Absicht ist nicht nötig (BAG, 1 ABR 16/23, 2024). Versionsverlauf und Audit zählen, nicht erst Lesezugriffe | [§ 96 Abs. 1 Z 3 ArbVG](https://ris.bka.gv.at/eli/bgbl/1974/22/P96/NOR40123095): Kontrollmaßnahmen, die die Menschenwürde berühren, brauchen die Zustimmung des Betriebsrats, die nichts ersetzt; [§ 96a ArbVG](https://ris.bka.gv.at/eli/bgbl/1974/22/P96a/NOR12097069): Personaldatensysteme brauchen eine durch die Schlichtungsstelle ersetzbare Zustimmung (entfällt, soweit die Verwendung nicht über Pflichten aus Gesetz, Kollektivrecht oder Arbeitsvertrag hinausgeht; § 96 gilt daneben). Das Audit liegt näher an § 96a, ein Lese-Protokoll nach Person womöglich an § 96 |
+| Ohne Betriebsrat | die Personen informieren; die Rechtsgrundlage ist dokumentiert | [§ 10 AVRAG](https://www.ris.bka.gv.at/eli/bgbl/1993/459/P10/NOR12108893): wo die Menschenwürde berührt ist, die Zustimmung jeder Person; ohne schriftliche Vereinbarung über die Dauer jederzeit ohne Frist schriftlich kündbar |
+| Rechtsgrundlage | Art. 6 Abs. 1 lit. b, c oder f [DSGVO](https://eur-lex.europa.eu/eli/reg/2016/679/oj) (Behörden bei ihren Aufgaben nicht lit. f); [§ 26 Abs. 1 Satz 1 BDSG](https://www.gesetze-im-internet.de/bdsg_2018/__26.html) ist keine tragfähige spezifischere Vorschrift ([BAG 8 AZR 209/21](https://www.bundesarbeitsgericht.de/en/?p=2065556) im Anschluss an EuGH C-34/21 zu hessischem Recht), außer wo die Verarbeitung ein gesetzliches Recht der Arbeitnehmervertretung erfüllt ([BAG 1 ABR 14/22](https://www.bundesarbeitsgericht.de/entscheidung/1-abr-14-22/)); Kollektivvereinbarungen: § 26 Abs. 4 BDSG; eine Betriebsvereinbarung muss selbst Art. 5, 6 und 88 Abs. 2 DSGVO genügen (EuGH C-65/23, 2024) | Art. 6 DSGVO; das DSG hat keine eigene Regel für Beschäftigte: die Betriebsvereinbarung ist arbeitsrechtliche Voraussetzung, die Grundlage nach Art. 6 wird daneben dokumentiert |
+| Folgenabschätzung | [DSK-Liste Nr. 8](https://datenschutz-hamburg.de/fileadmin/user_upload/HmbBfDI/Datenschutz/Informationen/DSFA_Muss-Liste_fuer_den_nicht-oeffentlicher_Bereich_-_Stand_17.10.2018.pdf): umfangreiche Verhaltensdaten von Beschäftigten, nutzbar für Bewertungen mit Folgen | [DSFA-V § 2](https://www.ris.bka.gv.at/eli/bgbl/ii/2018/278/P2/NOR40209192): Überwachung (Abs. 2 Z 3) verlangt das Ziel der Überwachung und zusätzlich einen Fall der lit. a bis h (a: über Netzwerke erfasste Daten); Beschäftigte (Abs. 3 Z 4) zählen nur mit einem zweiten Kriterium. Liegt eine Betriebsvereinbarung oder Zustimmung der Personalvertretung vor, verlangt die Verordnung im Beschäftigungsverhältnis nicht schon deshalb eine Folgenabschätzung; die allgemeine Prüfung nach Art. 35 Abs. 1 DSGVO bleibt ([Erläuterungen der DSB](https://dsb.gv.at/sites/site0344/media/downloads/erlaeuterungen_zur_dsfa-v.pdf)). Die Ausnahme der DSFA-AV für die Zugriffsverwaltung (A07) deckt Versionsverlauf und Lesezugriffe nicht sicher ab |
+| Betriebsrat liest | [§ 79a BetrVG](https://www.gesetze-im-internet.de/betrvg/__79a.html): der Betriebsrat wahrt beim Lesen den Datenschutz; Verantwortlicher bleibt der Arbeitgeber | § 91 Abs. 2 ArbVG: Daten einzelner Beschäftigter nur mit deren Zustimmung, soweit nicht das Gesetz ein unbeschränktes Einsichtsrecht gibt |
+| Öffentlicher Dienst, Kirchen | [§ 80 Abs. 1 Nr. 21 BPersVG](https://www.gesetze-im-internet.de/bpersvg_2021/__80.html) bzw. Landesrecht statt BetrVG; für Kirchen gelten eigene Regeln | für den öffentlichen Dienst und die Kirchen gelten eigene Regeln |
 
-**Folgenabschätzung, eine Schwellenhilfe:** wahrscheinlich nötig, wenn Lesezugriffe protokolliert werden, wenn das
-Protokoll nach Person ausgewertet wird oder wenn viele Personen lange protokolliert werden; mit den Vorgaben
-(Lesezugriffe aus, Audit für die Sicherheit, ein Jahr) im kleinen Team wahrscheinlich nicht. In jedem Fall entscheiden
-und begründen.
+**Folgenabschätzung, eine Schwellenhilfe:** vor Beginn prüfen (Art. 35 Abs. 1 DSGVO); Beschäftigte gelten als
+schutzbedürftig; gegebenenfalls den Standpunkt der Beschäftigten oder ihrer Vertretung einholen (Art. 35 Abs. 9
+DSGVO). Wahrscheinlich nötig, wenn Lesezugriffe protokolliert werden, wenn das Protokoll nach Person ausgewertet wird
+oder wenn viele Personen lange protokolliert werden; mit den Vorgaben (Lesezugriffe aus, Audit für die Sicherheit, ein
+Jahr) im kleinen Team wahrscheinlich nicht. In jedem Fall entscheiden und begründen.
 
 **Aufbewahrung:** Die DSGVO verlangt so kurz, wie der Zweck es braucht (Art. 5 Abs. 1 lit. e), und nennt keine Zahl.
-Anhaltspunkte für Protokolle: in der Regel höchstens ein Jahr (Orientierungshilfe Protokollierung der deutschen
-Aufsichtsbehörden, 2009, alte Rechtslage), 90 Tage für Protokolle zur Abwehr (BSI-Mindeststandard für die
-Bundesverwaltung). Die Vorgaben folgen dem; ein Betreiber begründet jede.
+Anhaltspunkte für Protokolle: der Baustein „Protokollieren“ des Standard-Datenschutzmodells
+([SDM-Baustein 43, V2.0](https://www.datenschutz-mv.de/static/DS/Dateien/Datenschutzmodell/Bausteine/SDM-V3.1_Protokollieren_V2.0.pdf));
+in der Regel höchstens ein Jahr (Orientierungshilfe Protokollierung der deutschen Aufsichtsbehörden, 2009, alte
+Rechtslage); 90 Tage für Protokolle zur Abwehr (BSI-Mindeststandard für die Bundesverwaltung). Die Vorgaben folgen dem;
+ein Betreiber begründet jede, und die Software erlaubt bis 3650 Tage, wobei über ein Jahr ein konkreter Grund nötig ist.
 
 ## Punkte für eine Betriebsvereinbarung
 
 > **Muster, keine Rechtsberatung:** mit dem Betriebsrat und einer Rechtsberatung abstimmen, bevor es verwendet wird.
 
 Geltungsbereich; das System und seine Module; Zwecke; die Daten jeder Klasse (diese Seite und
-[rights.md](../../docs/rights.md#the-log)); keine Leistungs- oder Verhaltenskontrolle, und die Ausnahmen; keine
-Rankings; ob Lesezugriffe protokolliert werden, aus welchem Anlass und wie weit; Rollen (Administrator, Auditor) und ob
-eine zweite Person zustimmt; dass Zugriffe auf das Protokoll protokolliert werden; das Verfahren bei einem Anlass, mit
-dem Betriebsrat; Agenten und was sie protokollieren; Exporte und Empfänger; Aufbewahrung und Löschung, Sicherungen
+[rights.md](../../docs/rights.md#the-log)), der Versionsverlauf der Inhalte eingeschlossen; keine Leistungs- oder
+Verhaltenskontrolle, und die Ausnahmen; keine Rankings; ob Lesezugriffe protokolliert werden, aus welchem Anlass und
+wie weit; Rollen (Administrator, Auditor, Verwalter eines Objekts) und ob eine zweite Person zustimmt; dass Zugriffe auf
+das Protokoll protokolliert werden; das Verfahren bei einem Anlass, mit dem Betriebsrat; Agenten und was sie
+protokollieren; Exporte und Empfänger; Aufbewahrung und Löschung, Sicherungen und Protokolle außerhalb von UnderDoc
 eingeschlossen; Information und Rechte der Personen; kein Verwerten von regelwidrig Erlangtem; technische Maßnahmen;
 Änderungen und Updates von UnderDoc; Kontrollrechte des Betriebsrats; Streitbeilegung; Laufzeit und Kündigung.
+Österreich: Laufzeit vereinbaren, sonst jederzeit kündbar (§ 96 Abs. 2 ArbVG); regeln, was bei Kündigung einer
+Einzelzustimmung nach § 10 AVRAG geschieht.
 
 ## Der Zugriffsprozess
 
 1. Ein Anlass (Verdacht auf Missbrauch, Beschwerde, Sicherheitsvorfall) wird aufgeschrieben, bevor das Protokoll gelesen
    wird.
-2. Der Auditor oder ein Administrator liest zuerst nach Objekt oder Ereignis; nach Person nur mit Grund, den das
-   Protokoll behält.
+2. Der Auditor, ein Administrator oder wer das Objekt verwaltet, liest zuerst nach Objekt oder Ereignis; nach Person
+   nur mit Grund, den das Protokoll behält.
 3. Wo die Vereinbarung es vorsieht, ist eine zweite Person oder der Betriebsrat dabei.
-4. Was gelesen wurde und warum, steht im Protokoll (`log read`); die betroffene Person kann danach fragen.
+4. Was gelesen wurde und warum, steht im Protokoll (`log read`); die betroffene Person kann nach Zeitpunkten und
+   Zwecken fragen, nach den Lesenden nur, wo das für ihre Rechte unerlässlich ist (EuGH C-579/21).
 5. Ergebnisse gehen nur an die, die die Vereinbarung nennt, und werden gelöscht, wenn der Anlass abgeschlossen ist.
 
 ## Vorlagen für den Hinweis
@@ -112,7 +147,9 @@ schon in der jeweiligen Sprache.
 
 ## Quellen
 
-Die Normen oben verlinken die amtlichen Texte (gesetze-im-internet.de, RIS, EUR-Lex). Entscheidungen: EuGH C-34/21
-(30. März 2023), C-65/23 (19. Dezember 2024), C-487/21 und C-579/21 (zur Kopie und zu Zugriffsprotokollen); BAG
-1 ABR 16/23 (16. Juli 2024), 8 AZR 209/21 (2025); OGH 8 ObA 288/01p (13. Juni 2002). Offen: eine neuere DSK-Liste wurde
-nicht geprüft; Änderungen der DSGVO durch den „Digital Omnibus“ der EU waren bei Redaktionsschluss nicht beschlossen.
+Die Normen oben verlinken die amtlichen Texte (gesetze-im-internet.de, RIS, EUR-Lex für die DSGVO). Entscheidungen:
+EuGH C-34/21 (30. März 2023), C-65/23 (19. Dezember 2024), C-487/21 (4. Mai 2023) und C-579/21 (22. Juni 2023, zur
+Kopie und zu Zugriffsprotokollen); BAG 1 ABR 16/23 (16. Juli 2024), 1 ABR 14/22 (9. Mai 2023), 8 AZR 209/21 (8. Mai
+2025); OGH 8 ObA 288/01p (13. Juni 2002). Offen: eine neuere DSK-Liste, WP 248, § 26 Abs. 1 Satz 2 BDSG (Aufdeckung von
+Straftaten, für den Zugriffsprozess bei Verdacht) und die Reichweite des Schlussteils von § 2 Abs. 2 DSFA-V wurden nicht
+erneut geprüft; Änderungen der DSGVO durch den „Digital Omnibus“ der EU waren bei Redaktionsschluss nicht beschlossen.

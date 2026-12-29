@@ -5,6 +5,7 @@ package db
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -82,14 +83,18 @@ func TestReadingTheLogOfOthersIsLogged(t *testing.T) {
 	if err := read(admin, LogFilter{Actor: anna.ID}); err != nil {
 		t.Errorf("anna reads her own log: %v", err)
 	}
-	if err := read(Actor{ID: bob.ID}, LogFilter{Actor: anna.ID}); err != nil {
-		t.Errorf("bob, who reads only his own, asks by anna: %v", err)
+	// By person it needs a reason also of whoever reads only their own and what they manage (review of T-44).
+	if err := read(Actor{ID: bob.ID}, LogFilter{Actor: anna.ID}); !errors.Is(err, ErrLogReason) {
+		t.Errorf("bob, who reads only his own, asks by anna without a reason: %v", err)
+	}
+	if err := read(Actor{ID: bob.ID}, LogFilter{Actor: bob.ID}); err != nil {
+		t.Errorf("bob asks by himself: %v", err)
 	}
 	if got, want := logReads(t, db, ctx, anna.ID), []string{"all", "all", "all", "actor " + bob.ID + ": a complaint of bob, case 12"}; strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("the readings of anna logged: %q, want %q", got, want)
 	}
 	if got := logReads(t, db, ctx, bob.ID); len(got) != 0 {
-		t.Errorf("bob reads only what is his and what he manages, and it was logged: %q", got)
+		t.Errorf("bob read only his own, and it was logged: %q", got)
 	}
 	// The entry is audit, kept as long as the class audit.
 	var class string
@@ -118,5 +123,55 @@ func TestNoReadingOfTheLogWithoutItsEntry(t *testing.T) {
 	}
 	if entries, err := db.LogEntries(ctx, Actor{ID: bob.ID}, LogFilter{}); err != nil || len(entries) != 1 {
 		t.Errorf("bob reads his own entries, which writes none: %d, %v", len(entries), err)
+	}
+	if entries, err := db.LogEntries(ctx, Actor{ID: bob.ID}, LogFilter{Actor: anna.ID, Reason: "a complaint"}); err == nil || entries != nil {
+		t.Errorf("bob read by person without its entry: %d entries, %v", len(entries), err)
+	}
+}
+
+// Whoever manages an object reads the entries of others about it, and by person only with a reason, which is logged
+// like the reading of an administrator (review of T-44): the person read about learns of it, the managers of the
+// object do not, and without the entry there is no answer.
+func TestAManagerReadsByPersonOnlyWithAReason(t *testing.T) {
+	db, ctx := setup(t)
+	space, err := db.CreateCollection(ctx, bob, "Bob's space", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Log(ctx, anna.ID, LogChange, space.ID, "made"); err != nil {
+		t.Fatal(err)
+	}
+	manager := Actor{ID: bob.ID}
+	for _, f := range []LogFilter{{Actor: anna.ID}, {Actor: anna.ID, Object: space.ID}, {Actor: anna.ID, Reason: "  "}, {Actor: anna.ID, Reason: strings.Repeat("x", 201)}} {
+		if entries, err := db.LogEntries(ctx, manager, f); !errors.Is(err, ErrLogReason) || entries != nil {
+			t.Errorf("bob reads anna's entries %+v: %d, %v", f, len(entries), err)
+		}
+	}
+	entries, err := db.LogEntries(ctx, manager, LogFilter{Actor: anna.ID, Object: space.ID, Reason: "a page went missing"})
+	if err != nil || len(entries) != 1 || entries[0].Actor != anna.ID {
+		t.Fatalf("bob reads anna's entries on his space with a reason: %+v, %v", entries, err)
+	}
+	if got := logReads(t, db, ctx, bob.ID); strings.Join(got, "|") != "actor "+anna.ID+": a page went missing" {
+		t.Errorf("the reading of bob logged: %q", got)
+	}
+	// Carl, who manages the space too, does not read that bob read anna's entries; anna learns of it.
+	if err := db.SeeAccount(ctx, carl); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetGrant(ctx, space.ID, Actor{ID: bob.ID}, "person", carl.ID, "manage"); err != nil {
+		t.Fatal(err)
+	}
+	carls, err := db.LogEntries(ctx, Actor{ID: carl.ID}, LogFilter{Object: space.ID})
+	if err != nil || !slices.ContainsFunc(carls, func(e Entry) bool { return e.Actor == anna.ID }) {
+		t.Fatalf("carl reads the log of the space: %+v, %v", carls, err)
+	}
+	if slices.ContainsFunc(carls, func(e Entry) bool { return e.Action == LogRead }) {
+		t.Errorf("carl reads that bob read anna's entries: %+v", carls)
+	}
+	disclosed, err := db.Disclosure(ctx, anna.ID)
+	if err != nil || !slices.ContainsFunc(disclosed, func(e Entry) bool {
+		return e.Action == LogRead && e.Detail == "your entries were read" && e.Actor == ""
+	}) {
+		t.Errorf("anna learns that her entries were read: %+v, %v", disclosed, err)
 	}
 }

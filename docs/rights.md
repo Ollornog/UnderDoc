@@ -539,8 +539,10 @@ what it names.
 | `ai` | every use of the model of the module AI (`ai`, `ai result`): purpose, model, sizes, tokens, never the text ([ai.md](ai.md#the-log)); also an agent's | 365 days | 30 to 3650 |
 
 **Minimal by default:** reads of people are not logged. Administrators switch the class `access` on only with the
-confirmation that a works agreement or the information of the people is in place; the log names who confirmed it and
-when. The confirmation stays while reads are on, and switching them off drops it. Reads logged before stay until their class deletes them. An agent's
+confirmation that the requirements are met: with a works council a works agreement (Germany: or a ruling of the
+conciliation board); without one the information of the people, and in Austria, where human dignity is touched, the
+consent of each person. Information alone never replaces co-determination
+([log-and-co-determination.md](log-and-co-determination.md)). The log names who confirmed it and when. The confirmation stays while reads are on, and switching them off drops it. Reads logged before stay until their class deletes them. An agent's
 action is an entry of the person it acts for, marked as an agent's (`via = 'agent'`, `"agent": true`), and always
 `audit` (a use of AI stays `ai`); an agent's read is never an entry, only the state of what it read (`agent_reads`, T-38).
 
@@ -549,7 +551,8 @@ profile), everyone else what they did and what happened to what they manage. `GE
 answers the newest entries first, each with its `class`. **Reading the log of others is logged** (T-44): each reading
 of an administrator or an auditor is an entry `log read` of the class `audit`, with its filter (`all`, `actor <id>`, `before <entry>`)
 and its object; a reading by another person (`actor=` someone else) needs `reason=` (at most 200 characters, else 400),
-which the entry keeps. What someone reads of their own entries is not logged. The entry is written after the reading
+which the entry keeps, and is such an entry also of whoever only manages objects (review of T-44): they read the
+entries of others about what they manage, with names, by object without a reason and unlogged. What someone reads of their own entries is not logged. The entry is written after the reading
 (it is not in its own answer), and where it cannot be written there is no answer; administrators, auditors and who read
 see it, the managers of the object whose log was read do not.
 
@@ -570,8 +573,13 @@ expired, and the next one is written when the gate changes the role again.
 in a session, what the log holds about them: their own entries, also through their agents, and the entries of others
 that name them in a known form (group, administrator, lock, role, owner, a reading of their log), with `by` `someone
 else`, rewritten to what they say of the person and nothing of who did it or who else is named; the reason of a
-reading is left out. Titles of objects show only of what the person may read now; JSON names how long each class
-keeps an entry. A text a spreadsheet program would run is defused in the CSV. The export is an entry `log export`,
+reading is left out. Time, action and object ID always go out. In the person's own entries too, the identifiers of
+other accounts (ID, login, name, the account in the gate, Samba users; identifiers of digits only where an identifier
+stands, a count stays), the reason of a reading and the detail of an entry on an object the person may not read now
+(also one deleted) are masked (`someone`, `[reason withheld]`, `[withheld: …]`), and the entry says `"masked": true`
+(CSV: column `masked`); the controller gives them on request. Titles of objects show only of what the person may read
+now; JSON names how long each class keeps an entry and, in `note`, what is masked and that the export is not the full
+answer under Art. 15. A text a spreadsheet program would run is defused in the CSV. The export is an entry `log export`,
 written before the answer: without it there is none. An agent takes none (403). What an operator checks, with notice
 templates: [log-and-co-determination.md](log-and-co-determination.md).
 

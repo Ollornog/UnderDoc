@@ -39,7 +39,7 @@ func TestTheSelfDisclosureExport(t *testing.T) {
 		t.Fatalf("the export = %d %v", answer.Code, answer.Header())
 	}
 	out := decode[apiDisclosure](t, answer)
-	if out.Account != "1002" || out.Kept["audit"] != 365 || out.Kept["access"] != 90 {
+	if out.Account != "1002" || out.Kept["audit"] != 365 || out.Kept["access"] != 90 || !strings.Contains(out.Note, "on request") || !strings.Contains(out.Note, "not the full answer") {
 		t.Errorf("the head of the export: %+v", out)
 	}
 	if !slices.ContainsFunc(out.Entries, func(e apiDisclosed) bool { return e.By == "you" && e.Action == "grant" && e.Detail == "tenant read" }) ||
@@ -56,11 +56,14 @@ func TestTheSelfDisclosureExport(t *testing.T) {
 	if err != nil || answer.Code != http.StatusOK || !strings.HasPrefix(answer.Header().Get("Content-Type"), "text/csv") {
 		t.Fatalf("the CSV = %d %v %q", answer.Code, err, answer.Body.String())
 	}
-	if !slices.ContainsFunc(rows, func(r []string) bool { return len(r) == 8 && r[6] == `'=HYPERLINK("x")` }) {
+	if !slices.ContainsFunc(rows, func(r []string) bool { return len(r) == 9 && r[6] == `'=HYPERLINK("x")` }) {
 		t.Errorf("a title that is a formula is defused: %q", rows)
 	}
 	if strings.Contains(answer.Body.String(), "1007") {
 		t.Errorf("the CSV names anna: %s", answer.Body.String())
+	}
+	if last := rows[len(rows)-1]; !strings.Contains(last[7], "masked") || rows[0][8] != "masked" {
+		t.Errorf("the CSV says what it masks: %q %q", rows[0], last)
 	}
 	exports := 0
 	for _, e := range decode[[]apiEntry](t, s.send(http.MethodGet, "/api/log", "", plain)) {
@@ -94,5 +97,43 @@ func TestTheSelfDisclosureExport(t *testing.T) {
 	}
 	if answer := s.send(http.MethodGet, "/api/log/mine", "", plain); answer.Code < 500 || strings.Contains(answer.Body.String(), "tenant read") {
 		t.Errorf("an export without its entry = %d %s", answer.Code, answer.Body.String())
+	}
+}
+
+// Bob, who manages a space, reads by anna only with a reason, and the reading is in the log (review of T-44); the
+// self-disclosure of anna says her entries were read, and masks in bob's own export whom he read.
+func TestAManagerReadsTheLogByPersonWithAReason(t *testing.T) {
+	url := pgtest.URL(t)
+	database, err := db.Open(context.Background(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(database.Close)
+	s := newSite(t, Options{DB: database}, sample)
+	s.send(http.MethodGet, "/api/state", "", plain)
+	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
+	s.send(http.MethodPut, "/api/objects/"+team.ID+"/grants", `{"kind":"person","who":"1002","role":"manage"}`, sameSite)
+	if got := s.send(http.MethodGet, "/api/log?actor=1007", "", plain).Code; got != http.StatusBadRequest {
+		t.Errorf("bob by anna without a reason = %d", got)
+	}
+	answer := s.send(http.MethodGet, "/api/log?actor=1007&object="+team.ID+"&reason=a+page+went+missing", "", plain)
+	if answer.Code != http.StatusOK {
+		t.Fatalf("bob by anna with a reason = %d %s", answer.Code, answer.Body.String())
+	}
+	if entries := decode[[]apiEntry](t, answer); len(entries) == 0 || slices.ContainsFunc(entries, func(e apiEntry) bool { return e.Actor != "1007" }) {
+		t.Errorf("bob reads anna's entries on the team: %+v", entries)
+	}
+	logged := false
+	for _, e := range decode[[]apiEntry](t, s.send(http.MethodGet, "/api/log", "", sameSite)) {
+		logged = logged || e.Action == "log read" && e.Actor == "1002" && e.Detail == "actor 1007: a page went missing"
+	}
+	if !logged {
+		t.Error("the administrator does not see that bob read anna's entries")
+	}
+	mine := decode[apiDisclosure](t, s.send(http.MethodGet, "/api/log/mine", "", plain))
+	if !slices.ContainsFunc(mine.Entries, func(e apiDisclosed) bool {
+		return e.By == "you" && e.Action == "log read" && e.Masked && !strings.Contains(e.Detail, "1007") && !strings.Contains(e.Detail, "missing")
+	}) {
+		t.Errorf("bob's export masks whom he read and why: %+v", mine.Entries)
 	}
 }

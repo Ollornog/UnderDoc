@@ -50,6 +50,8 @@ check("only neutral addresses", hygiene.pruefe_adressen(str(ROOT), FILES, POLICY
     # The official texts of the law the operator's page on the log links (docs/log-and-co-determination.md, T-44).
     r"www\.gesetze-im-internet\.de", r"(www\.)?ris\.bka\.gv\.at",
     r"datenschutz-hamburg\.de",  # where the German authorities' list for impact assessments is published
+    r"eur-lex\.europa\.eu", r"www\.bundesarbeitsgericht\.de", r"dsb\.gv\.at",
+    r"www\.datenschutz-mv\.de",  # where the module on logging of the Standard Data Protection Model is published
 ]))
 # Reviewed by hand, not generated: a list that follows along would wave the next real customer name through.
 check("no unknown bare hostnames", hygiene.pruefe_blanke_adressen(str(ROOT), FILES, POLICY, grundstock=[

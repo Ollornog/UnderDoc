@@ -5,32 +5,46 @@ What UnderDoc logs, who reads it, and what an operator in Germany or Austria che
 [rights.md](rights.md#the-log). German translation: [i18n/docs/log-and-co-determination.de.md](../i18n/docs/log-and-co-determination.de.md).
 
 > **Not legal advice.** This page names the rules an operator meets and the places to look them up, as of December
-> 2026. It does not replace a lawyer, a data protection officer or the works council. Laws, court rulings and the lists
-> of the authorities change; check them before relying on them.
+> 2026. It does not replace a lawyer, a data protection officer or the works council. **Have it checked by a lawyer
+> before publishing or introducing it, above all for Austria.** Laws, court rulings and the lists of the authorities
+> change; check them before relying on them.
 
 ## What UnderDoc offers
 
 | Point | How |
 |---|---|
-| Three classes, each with its own retention | `versions` and `audit` 365 days, `access` 90 days by default, set per tenant within bounds; older entries are deleted every hour, and the deletion is logged |
+| Four classes, each with its own retention | `versions`, `audit` and `ai` (each use of the module AI: purpose, model, sizes, never the text, [ai.md](ai.md#the-log)) 365 days, `access` 90 days by default, set per tenant within bounds; older entries are deleted every hour, and the deletion is logged |
 | Minimal by default | reads of people are off; an agent's read is never an entry, only the mark of what it read |
 | An auditor separate from the administrator | the role `underdoc-audit` (or the permission `underdoc.audit`) in the gate; reads the whole log, changes nothing; an administrator who gives it to themselves shows in the audit (`audit role`) |
-| Access to the log is logged | each reading of the log of others by an administrator or an auditor (`log read`); a query by person needs a reason |
+| Access to the log is logged | each reading of the log of others by an administrator or an auditor, and each query by person of anyone (`log read`); a query by person needs a reason |
 | Self-disclosure | everyone exports what the log holds about them, as JSON or CSV, in the tab Rights → Log, or `GET /api/log/mine?format=json\|csv`; the export is logged (`log export`) |
 | No rankings | there is no report by person, no activity score, no leaderboard |
 | Agents | an agent's action is an entry of the person it acts for, marked as an agent's, visible to that person |
 
+**The retention of the classes covers the log only.** The versions of the content also keep author and time and are
+not deleted by it: versions of pages stay with the page, versions of files are thinned ([files.md](files.md)) and by
+default one per week is kept for good.
+
+**Who manages an object reads its log too.** Whoever manages an object also reads the entries about it, including who
+did what. By object this needs no reason and is not logged; filtered by person it needs a reason and is logged
+(`log read`), like a reading of an administrator. Name this circle as recipients and cover it in the works agreement,
+above all before switching reads on.
+
 **The self-disclosure** holds the person's own entries, also those of their agents, and the entries of others that
-name them in a known form: put into or out of a group, made or no longer an administrator, locked or unlocked, a role
-granted on an object, made owner, their log read. Those of others show `someone else` and what was done, never who
-did it or who else is named, and a reading of their log shows when, not why: the reason may name others. Object
-titles show only of what the person may read now. The head says how long each class keeps an entry. What the export
-does not hold (who read and why, the content of the versions, backups) the controller answers on request (Art. 15).
-Entries of others in other forms, and readings filtered by an object rather than by the person, are not in it either:
-the export is what UnderDoc can tell without naming anyone else, not the whole answer. The person's own entries go out
-as they are, also where they name others (whom an administrator put into a group, the reason they gave for a reading):
-those are the person's own actions, a choice made on purpose (Art. 15 (4) GDPR protects the others where an entry is
-theirs).
+name them in a known form: put into or out of a group, made or no longer an administrator of the instance, locked or
+unlocked, a role granted on an object, made owner, their log read. Not in the export: being made admin of a group, a
+new sign-in link, a reset of access, an invitation. Those of others show `someone else` and what was done, never who
+did it or who else is named, and a reading of their log shows when, not why. Time, action and object ID of every entry
+always go out. Identifiers of others, reasons typed as free text and the details of objects the person may not read
+now are masked, also in the person's own entries, and the entry says `masked`; object titles show only of what the
+person may read now. What is masked goes out only on request to the controller, who weighs the rights of the others
+(Art. 15 (4) GDPR). The head says how long each class keeps an entry.
+
+**The export is not the full answer under Art. 15 (1) GDPR.** It lacks the purposes, the recipients, the origin, the
+content of the versions and the backups, the entries of others in other forms, and readings filtered by an object
+rather than by the person. The controller answers within one month (Art. 12 (3) GDPR), on readings with their dates and
+purposes; who read only where that is essential for the person's rights, after weighing those of the reader (CJEU
+C-579/21).
 
 **The entry of the role expires:** `audit role` goes with the retention of the class `audit` like every entry; the
 role the account holds stays. After a year an auditor of long standing has no entry left; keep the list of who holds
@@ -42,55 +56,74 @@ and hour; a reading of the log is not in its own answer.
 ## Checklist for the operator
 
 1. Name the purposes of each class (security, traceability of rights, the history of the content) and the legal
-   basis; write down the balancing where it is a legitimate interest.
+   basis; write down the balancing where it is a legitimate interest. Fix the purposes: do not use the log to monitor
+   performance or behaviour; where a works council exists, never without an agreement, and an agreement must itself
+   meet Art. 5 and 6 GDPR.
 2. Germany: agree with the works council before going live, a works agreement or a ruling of the conciliation
    board. Austria: a works agreement, or without a works council the consent of each person where needed (below).
-3. Decide the retention per class and give a reason for each; keep it as short as the purpose allows.
-4. Name the auditor (works council member or data protection officer) in the gate, not the administrator.
+   Information alone never replaces co-determination.
+3. Decide the retention per class and give a reason for each; keep it as short as the purpose allows. The software
+   allows up to 3650 days; anything above a year needs a specific reason. The retention above does not cover logs kept
+   outside UnderDoc (gate, proxy, container logs, the Samba companion with `UNDERDOC_SAMBA_AUDIT=all`) or backups; set
+   their retention too.
+4. Name the auditor (works council member or data protection officer) in the gate, not the administrator. Austria: a
+   works council member as auditor reads the data of individual employees only with their consent unless the law
+   gives an unrestricted right ([§ 91 (2) ArbVG](https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008329&Paragraf=91));
+   otherwise name the data protection officer.
 5. Keep reads (`access`) off unless the agreement covers them; switch them on only with its confirmation.
-6. Inform the people with the notice below, where they first sign in and in the intranet.
-7. Check the threshold for a data protection impact assessment (below).
+6. Inform the people with the notice below, where they first sign in and in the intranet; name those who manage an
+   object among the recipients.
+7. Check the threshold for a data protection impact assessment (below) before processing starts.
 8. No shared administrator accounts: each administrator signs in as themselves, so the log says who did what.
 9. Put the log into the record of processing activities, with the retention and the readers.
-10. Keep the access process (below) and tell the people how they get their self-disclosure.
+10. Keep the access process (below) and tell the people how they get their self-disclosure; answer a request for
+    access within one month (Art. 12 (3) GDPR), as the export is not the full answer.
 
 ## Germany and Austria
 
 | | Germany | Austria |
 |---|---|---|
-| Co-determination | [§ 87 (1) no. 6 BetrVG](https://www.gesetze-im-internet.de/betrvg/__87.html): technical systems suited to monitor behaviour or performance; being suited is enough, no intent needed (BAG, 1 ABR 16/23, 2024). The version history and the audit count, not only reads | [§ 96 (1) 3 ArbVG](https://ris.bka.gv.at/eli/bgbl/1974/22/P96/NOR40123095): control measures touching human dignity need the works council's consent, which nothing replaces; [§ 96a ArbVG](https://ris.bka.gv.at/eli/bgbl/1974/22/P96a/NOR12097069): personnel data systems need a consent the arbitration board can replace. The audit is closer to § 96a, a log of reads by person possibly § 96 |
-| Without a works council | inform the people; the legal basis is documented | [§ 10 AVRAG](https://www.ris.bka.gv.at/eli/bgbl/1993/459/P10/NOR12108893): where human dignity is touched, the consent of each person, revocable in writing without an agreed term |
-| Legal basis | Art. 6 (1) b, c or f GDPR; § 26 (1) BDSG is not applied any more (CJEU C-34/21, 2023; BAG 8 AZR 209/21, 2025); a works agreement can be one (Art. 88 GDPR), but it must meet Art. 5, 6 and 88 (2) itself (CJEU C-65/23, 2024) | Art. 6 GDPR; the DSG has no rule of its own for employees: the works agreement is a condition under labour law, the basis under Art. 6 is documented besides |
-| Impact assessment | [DSK list no. 8](https://datenschutz-hamburg.de/fileadmin/user_upload/HmbBfDI/Datenschutz/Informationen/DSFA_Muss-Liste_fuer_den_nicht-oeffentlicher_Bereich_-_Stand_17.10.2018.pdf): large-scale behavioural data of employees usable for assessments with consequences | [DSFA-V § 2](https://www.ris.bka.gv.at/eli/bgbl/ii/2018/278/P2/NOR40209192): employees (Abs. 3 Z 4) need a second criterion; monitoring (Abs. 2 Z 3) is enough alone. The exemption of the DSFA-AV for access management (A07) does not clearly cover the version history or reads |
-| Works council reads | [§ 79a BetrVG](https://www.gesetze-im-internet.de/betrvg/__79a.html): the works council keeps data protection when it reads | — |
+| Co-determination | [§ 87 (1) no. 6 BetrVG](https://www.gesetze-im-internet.de/betrvg/__87.html): technical systems suited to monitor behaviour or performance; being suited is enough, no intent needed (BAG, 1 ABR 16/23, 2024). The version history and the audit count, not only reads | [§ 96 (1) 3 ArbVG](https://ris.bka.gv.at/eli/bgbl/1974/22/P96/NOR40123095): control measures touching human dignity need the works council's consent, which nothing replaces; [§ 96a ArbVG](https://ris.bka.gv.at/eli/bgbl/1974/22/P96a/NOR12097069): personnel data systems need a consent the arbitration board can replace (not needed where the use does not go beyond duties from law, collective rules or contract; § 96 applies besides). The audit is closer to § 96a, a log of reads by person possibly § 96 |
+| Without a works council | inform the people; the legal basis is documented | [§ 10 AVRAG](https://www.ris.bka.gv.at/eli/bgbl/1993/459/P10/NOR12108893): where human dignity is touched, the consent of each person; unless its duration is agreed in writing, it can be terminated in writing at any time without notice |
+| Legal basis | Art. 6 (1) b, c or f [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj) (public authorities not f in their tasks); [§ 26 (1) sentence 1 BDSG](https://www.gesetze-im-internet.de/bdsg_2018/__26.html) is no specific rule to rely on ([BAG 8 AZR 209/21](https://www.bundesarbeitsgericht.de/en/?p=2065556), following CJEU C-34/21 on a Hesse law), except where processing serves a statutory right of the works council ([BAG 1 ABR 14/22](https://www.bundesarbeitsgericht.de/entscheidung/1-abr-14-22/)); collective agreements: § 26 (4) BDSG; a works agreement must meet Art. 5, 6 and 88 (2) GDPR itself (CJEU C-65/23, 2024) | Art. 6 GDPR; the DSG has no rule of its own for employees: the works agreement is a condition under labour law, the basis under Art. 6 is documented besides |
+| Impact assessment | [DSK list no. 8](https://datenschutz-hamburg.de/fileadmin/user_upload/HmbBfDI/Datenschutz/Informationen/DSFA_Muss-Liste_fuer_den_nicht-oeffentlicher_Bereich_-_Stand_17.10.2018.pdf): large-scale behavioural data of employees usable for assessments with consequences | [DSFA-V § 2](https://www.ris.bka.gv.at/eli/bgbl/ii/2018/278/P2/NOR40209192): monitoring (para 2 no. 3) needs both an aim of monitoring and one of the cases a to h (a: data collected over networks); employees (para 3 no. 4) count only with a second criterion. Where a works agreement or the consent of the staff representation exists, the ordinance does not by itself require an assessment in the employment context; the general test of Art. 35 (1) GDPR still applies ([explanations of the DSB](https://dsb.gv.at/sites/site0344/media/downloads/erlaeuterungen_zur_dsfa-v.pdf)). The exemption of the DSFA-AV for access management (A07) does not clearly cover the version history or reads |
+| Works council reads | [§ 79a BetrVG](https://www.gesetze-im-internet.de/betrvg/__79a.html): the works council keeps data protection when it reads; the employer stays the controller | § 91 (2) ArbVG: the data of individual employees only with their consent, unless the law gives an unrestricted right |
+| Public service, churches | [§ 80 (1) no. 21 BPersVG](https://www.gesetze-im-internet.de/bpersvg_2021/__80.html) or the law of the Land instead of the BetrVG; churches have their own rules | the public service and churches have their own rules |
 
-**Impact assessment, a threshold aid:** likely needed when reads are logged, when the log is evaluated by person, or
-when many people are logged over a long time; likely not with the defaults (reads off, the audit for security, a year)
-in a small team. Decide and write down why either way.
+**Impact assessment, a threshold aid:** assess before processing starts (Art. 35 (1) GDPR); employees count as
+vulnerable; where appropriate seek the views of staff or their representatives (Art. 35 (9) GDPR). Likely needed when
+reads are logged, when the log is evaluated by person, or when many people are logged over a long time; likely not
+with the defaults (reads off, the audit for security, a year) in a small team. Decide and write down why either way.
 
 **Retention:** the GDPR asks for as short as the purpose needs (Art. 5 (1) e) and names no number. Guidance for logs:
-at most a year as a rule (the German authorities' guidance on logging, 2009, older law), 90 days for logs kept for
+the module "Protokollieren" of the German Standard Data Protection Model
+([SDM module 43, V2.0](https://www.datenschutz-mv.de/static/DS/Dateien/Datenschutzmodell/Bausteine/SDM-V3.1_Protokollieren_V2.0.pdf));
+at most a year as a rule (the German authorities' guidance on logging, 2009, older law); 90 days for logs kept for
 defence (BSI minimum standard for the federal administration). The defaults follow that; an operator gives a reason
-for each.
+for each, and the software allows up to 3650 days, where anything above a year needs a specific reason.
 
 ## Points for a works agreement
 
 > **A pattern, not legal advice:** agree it with the works council and with legal counsel before using it.
 
-Scope; the system and its modules; purposes; the data of each class (this page and [rights.md](rights.md#the-log));
-no monitoring of performance or behaviour, and the exceptions; no rankings; whether reads are logged, on which
-occasion and how widely; roles (administrator, auditor) and whether a second person approves; that access to the log is
-logged; the process on an occasion, with the works council; agents and what they log; exports and recipients;
-retention and deletion, backups included; information and the rights of the people; no use of what was obtained
-against the rules; technical measures; changes and updates of UnderDoc; the works council's control; disputes; term
-and notice.
+Scope; the system and its modules; purposes; the data of each class (this page and [rights.md](rights.md#the-log)),
+the version history of the content included; no monitoring of performance or behaviour, and the exceptions; no
+rankings; whether reads are logged, on which occasion and how widely; roles (administrator, auditor, those who manage
+an object) and whether a second person approves; that access to the log is logged; the process on an occasion, with
+the works council; agents and what they log; exports and recipients; retention and deletion, backups and logs outside
+UnderDoc included; information and the rights of the people; no use of what was obtained against the rules; technical
+measures; changes and updates of UnderDoc; the works council's control; disputes; term and notice. Austria: give the
+agreement a term, otherwise it can be terminated at any time (§ 96 (2) ArbVG); plan what happens when a person
+withdraws their consent under § 10 AVRAG.
 
 ## The access process
 
 1. An occasion (a suspected misuse, a complaint, a security incident) is written down before the log is read.
-2. The auditor or an administrator reads by object or event first; by person only with a reason, which the log keeps.
+2. The auditor, an administrator or whoever manages the object reads by object or event first; by person only with a
+   reason, which the log keeps.
 3. Where the agreement says so, a second person or the works council is there.
-4. What was read and why is in the log (`log read`); the person concerned may ask for it.
+4. What was read and why is in the log (`log read`); the person concerned may ask for the dates and purposes, and for
+   who read where that is essential for their rights (CJEU C-579/21).
 5. Results go only to whom the agreement names, and are deleted when the occasion is closed.
 
 ## Notice templates
@@ -102,39 +135,59 @@ placeholders; delete what does not apply.
 
 ### English
 
-> **The log of UnderDoc.** {Controller, address, contact} runs UnderDoc. Our data protection officer: {contact}.
-> UnderDoc logs who changed which document when (kept {versions} days), changes of rights, accounts and settings and
-> what agents did on your behalf (kept {audit} days){, and who opened which document (kept {access} days)}. Purposes:
-> {security, traceability of rights, the history of the content}. Legal basis: {Art. 6 (1) (f) GDPR, our legitimate
-> interest in …; the works agreement of {date}}. Recipients: administrators, the auditor {name or role}, {hoster}.
-> {Transfer to a third country: none / …}. The log is not used to rank or score anyone. You may ask for access,
-> rectification, erasure, restriction and portability, and object to the processing (Art. 21 GDPR); you can lodge a
-> complaint with {supervisory authority}. Your self-disclosure: tab Rights → Log → your own entries. No automated
-> decisions are made.
+> **The log of UnderDoc.** {Controller, address, contact} runs UnderDoc. {Our data protection officer: {contact}.}
+> UnderDoc logs who changed which document when (log: {versions} days; the document's version history, with author
+> and time: {as long as the document exists / our rule}), {each use of the AI, with purpose and model, without the
+> text (kept {ai} days),} changes of rights, accounts and settings, secrets shown,
+> changes over the network drive, the use of shared links, and what agents did on your behalf (kept {audit}
+> days){, and who opened which document (kept {access} days)}. Purposes: {security, traceability of rights, the
+> history of the content}. Legal basis: {Art. 6 (1) (f) GDPR, our legitimate interest in …; the works agreement of
+> {date}}. Recipients: administrators, those who manage a document (for that document), the auditor {name or role},
+> {hoster}. {Transfer to a third country: none / …}. Logging is part of using the system; {whether you must provide
+> the data and what follows if not}. The log is not used to monitor performance, to rank or to score anyone. It is
+> read about a person only on a documented occasion as set out in {the works agreement / our procedure}. You may ask
+> for access, rectification, erasure and restriction{, and, where we rely on a contract, portability}; you can lodge a
+> complaint with {supervisory authority}. Your self-disclosure: tab Rights → Log → your own entries; it is not the full
+> answer to a request for access, which we give within one month. No automated decisions are made.
+>
+> **Right to object:** where we rely on our legitimate interest, you may object at any time, on grounds relating to
+> your particular situation (Art. 21 GDPR).
 
 ### Deutsch (Deutschland)
 
-> **Das Protokoll von UnderDoc.** {Verantwortlicher, Anschrift, Kontakt} betreibt UnderDoc. Unser
-> Datenschutzbeauftragter: {Kontakt}. UnderDoc protokolliert, wer welches Dokument wann geändert hat (Aufbewahrung
-> {versions} Tage), Änderungen an Rechten, Konten und Einstellungen sowie Aktionen von Agenten in Ihrem Auftrag
-> (Aufbewahrung {audit} Tage){ und wer welches Dokument geöffnet hat (Aufbewahrung {access} Tage)}. Zwecke: {Sicherheit,
-> Nachvollziehbarkeit der Rechte, Verlauf der Inhalte}. Rechtsgrundlage: {Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes
-> Interesse an …; Betriebsvereinbarung vom {Datum}}. Empfänger: Administratoren, die Audit-Rolle {Name oder Funktion},
-> {Hoster}. {Übermittlung in Drittländer: keine / …}. Das Protokoll dient keiner Leistungs- oder Verhaltensbewertung und
-> keinem Ranking. Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung und Datenübertragbarkeit
-> sowie das Recht, der Verarbeitung zu widersprechen (Art. 21 DSGVO), und können sich bei {Aufsichtsbehörde}
-> beschweren. Ihre Selbstauskunft: Reiter Rechte → Protokoll → Ihre eigenen Einträge. Es findet keine automatisierte
-> Entscheidung statt.
+> **Das Protokoll von UnderDoc.** {Verantwortlicher, Anschrift, Kontakt} betreibt UnderDoc. {Unser
+> Datenschutzbeauftragter: {Kontakt}.} UnderDoc protokolliert, wer welches Dokument wann geändert hat (Protokoll:
+> {versions} Tage; Versionsverlauf des Dokuments mit Autor und Zeitpunkt: {solange das Dokument besteht / unsere
+> Regel}), {jede Nutzung der KI mit Zweck und Modell, ohne den Text (Aufbewahrung {ai} Tage),} Änderungen an Rechten,
+> Konten und Einstellungen, angezeigte Geheimnisse, Änderungen über das Netzlaufwerk,
+> die Nutzung geteilter Links sowie Aktionen von Agenten in Ihrem Auftrag (Aufbewahrung {audit} Tage){ und wer welches
+> Dokument geöffnet hat (Aufbewahrung {access} Tage)}. Zwecke: {Sicherheit, Nachvollziehbarkeit der Rechte, Verlauf
+> der Inhalte}. Rechtsgrundlage: {Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes Interesse an …; Betriebsvereinbarung
+> vom {Datum}}. Empfänger: Administratoren, die Verwalter eines Dokuments (für dieses Dokument), die Audit-Rolle {Name
+> oder Funktion}, {Hoster}. {Übermittlung in Drittländer: keine / …}. Die Protokollierung gehört zur Nutzung des
+> Systems; {ob Sie die Daten bereitstellen müssen und was sonst folgt}. Das Protokoll dient nicht der
+> Leistungskontrolle und keinem Ranking. Personenbezogen wird es nur aus dokumentiertem Anlass nach
+> {Betriebsvereinbarung / Verfahren} ausgewertet. Sie können Auskunft, Berichtigung, Löschung und Einschränkung
+> verlangen{ sowie, soweit wir uns auf einen Vertrag stützen, Datenübertragbarkeit} und sich bei {Aufsichtsbehörde}
+> beschweren. Ihre Selbstauskunft: Reiter Rechte → Protokoll → Ihre eigenen Einträge; sie ist nicht die vollständige
+> Auskunft, die wir binnen eines Monats geben. Es findet keine automatisierte Entscheidung statt.
+>
+> **Widerspruchsrecht:** Soweit wir uns auf unser berechtigtes Interesse stützen, können Sie jederzeit aus Gründen,
+> die sich aus Ihrer besonderen Situation ergeben, widersprechen (Art. 21 DSGVO).
 
 ### Deutsch (Österreich)
 
-> Wie oben, mit diesen Änderungen: Rechtsgrundlage {Art. 6 Abs. 1 lit. f DSGVO; Betriebsvereinbarung nach § 96a ArbVG
-> {bzw. § 96 Abs. 1 Z 3 ArbVG} vom {Datum}} {ohne Betriebsrat: Ihre Zustimmung nach § 10 AVRAG, die Sie jederzeit
-> schriftlich widerrufen können}. Beschwerde bei der österreichischen Datenschutzbehörde ({Anschrift laut dsb.gv.at}).
+> Wie oben, mit diesen Änderungen: Rechtsgrundlage nach Datenschutzrecht: {Art. 6 Abs. 1 lit. f DSGVO, Interesse an
+> …}. Arbeitsrechtlich beruht die Einführung auf {der Betriebsvereinbarung nach § 96a {bzw. § 96 Abs. 1 Z 3} ArbVG vom
+> {Datum}} {ohne Betriebsrat: Ihrer Zustimmung nach § 10 AVRAG; ohne schriftliche Vereinbarung über die Dauer können
+> Sie sie jederzeit ohne Frist schriftlich kündigen}. Beschwerde bei der österreichischen Datenschutzbehörde
+> ({Anschrift laut dsb.gv.at}).
 
 ## Sources
 
-The norms above link to the official texts (gesetze-im-internet.de, RIS, EUR-Lex). Rulings: CJEU C-34/21
-(30 March 2023), C-65/23 (19 December 2024), C-487/21 and C-579/21 (on the copy and on logs of access); BAG
-1 ABR 16/23 (16 July 2024), 8 AZR 209/21 (2025); OGH 8 ObA 288/01p (13 June 2002). Open: a newer DSK list was not
-checked; changes to the GDPR by the EU "digital omnibus" were not adopted as of this writing.
+The norms above link to the official texts (gesetze-im-internet.de, RIS, EUR-Lex for the GDPR). Rulings: CJEU C-34/21
+(30 March 2023), C-65/23 (19 December 2024), C-487/21 (4 May 2023) and C-579/21 (22 June 2023, on the copy and on logs
+of access); BAG 1 ABR 16/23 (16 July 2024), 1 ABR 14/22 (9 May 2023), 8 AZR 209/21 (8 May 2025); OGH 8 ObA 288/01p
+(13 June 2002). Open: a newer DSK list, WP 248, § 26 (1) sentence 2 BDSG (detecting crimes, for the access process on
+a suspicion) and the reach of the last part of § 2 (2) DSFA-V were not checked again; changes to the GDPR by the EU
+"digital omnibus" were not adopted as of this writing.

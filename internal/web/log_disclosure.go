@@ -18,7 +18,8 @@ import (
 )
 
 // The self-disclosure export (T-44, docs/log-and-co-determination.md): a person takes away what the log holds about
-// them, as JSON or CSV, with the others in it blacked out. The export is logged.
+// them, as JSON or CSV, with the others in it blacked out, also in the person's own entries (db.Disclosure). The export
+// is logged.
 
 type apiDisclosed struct {
 	At          string `json:"at"`
@@ -29,11 +30,18 @@ type apiDisclosed struct {
 	Object      string `json:"object,omitempty"`
 	ObjectTitle string `json:"objectTitle,omitempty"`
 	Detail      string `json:"detail,omitempty"`
+	// Masked tells that something of the detail is masked: the controller gives it on request.
+	Masked bool `json:"masked,omitempty"`
 }
+
+// disclosureNote says in the export what it is and what it is not.
+const disclosureNote = "Identifiers of others, reasons typed as free text and the details of objects you may not read now are masked, also in your own entries; " +
+	"the controller gives them on request, after weighing the rights of the others. This export is not the full answer to a request for access (Art. 15 GDPR)."
 
 type apiDisclosure struct {
 	Account  string `json:"account"`
 	Exported string `json:"exported"`
+	Note     string `json:"note"`
 	// Kept is how many days each class of the log keeps an entry in this workspace.
 	Kept    map[string]int `json:"kept"`
 	Entries []apiDisclosed `json:"entries"`
@@ -68,7 +76,7 @@ func (h *handler) apiLogMine(w http.ResponseWriter, r *http.Request) {
 	if h.failed(w, err, "log") {
 		return
 	}
-	out := apiDisclosure{Account: user.ID, Exported: stamp(time.Now()), Entries: []apiDisclosed{},
+	out := apiDisclosure{Account: user.ID, Exported: stamp(time.Now()), Note: disclosureNote, Entries: []apiDisclosed{},
 		Kept: map[string]int{db.LogClassVersions: settings.VersionsDays, db.LogClassAudit: settings.AuditDays, db.LogClassAccess: settings.AccessDays}}
 	for _, e := range entries {
 		by := "you"
@@ -76,16 +84,17 @@ func (h *handler) apiLogMine(w http.ResponseWriter, r *http.Request) {
 			by = "someone else"
 		}
 		out.Entries = append(out.Entries, apiDisclosed{At: stamp(e.At), Class: e.Class, Action: e.Action, By: by, Agent: e.Agent, Object: e.Object,
-			ObjectTitle: e.ObjectTitle, Detail: e.Detail})
+			ObjectTitle: e.ObjectTitle, Detail: e.Detail, Masked: e.Masked})
 	}
 	var body bytes.Buffer
 	if format == "csv" {
 		c := csv.NewWriter(&body)
-		_ = c.Write([]string{"at", "class", "action", "by", "agent", "object", "object title", "detail"})
+		_ = c.Write([]string{"at", "class", "action", "by", "agent", "object", "object title", "detail", "masked"})
 		for _, e := range out.Entries {
 			_ = c.Write([]string{e.At, e.Class, e.Action, e.By, strconv.FormatBool(e.Agent), gridport.Defuse(e.Object), gridport.Defuse(e.ObjectTitle),
-				gridport.Defuse(e.Detail)})
+				gridport.Defuse(e.Detail), strconv.FormatBool(e.Masked)})
 		}
+		_ = c.Write([]string{"", "", "", "", "", "", "", gridport.Defuse(disclosureNote), ""})
 		c.Flush()
 		if c.Error() != nil {
 			h.failed(w, c.Error(), "log")
