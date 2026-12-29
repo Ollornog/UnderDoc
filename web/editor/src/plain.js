@@ -149,7 +149,8 @@ export function findPlain(md) {
     if (/^\s*\|/.test(code)) {
       // A row of a table (T-84, as plain.Cell in Go): a cell after a cell with a label, a cell under a head with a
       // label, or a label and its value within a cell. The row of heads (the first, with the delimiter under it) is
-      // read only for labels within its cells, as heads name columns, not values.
+      // read only for labels within its cells, as heads name columns, not values; but the second of two heads after
+      // one with a label is a value as well, and the first heads its column all the same (review of T-84).
       table = true;
       if (DELIMITER.test(code)) continue;
       const cells = [];
@@ -162,8 +163,12 @@ export function findPlain(md) {
       }
       const head = !before && n + 1 < lines.length && DELIMITER.test(lines[n + 1]);
       const label = (c) => isLabel(code.slice(cells[c][0], cells[c][1]));
+      // As plain.PairHead in Go: two heads, the first a label. The empty cell after a closing bar is none, and an empty
+      // second head holds no value anyway.
+      const texts = cells.map((cell) => code.slice(cell[0], cell[1])).filter((t, c) => c < cells.length - 1 || t.trim() !== '');
+      const pair = head && texts.length === 2 && isLabel(texts[0]);
       cells.forEach((cell, c) => {
-        const left = !head && c > 0 && label(c - 1);
+        const left = (!head || pair) && c > 0 && label(c - 1);
         const under = !head && heads !== null && c < heads.length && heads[c];
         found(inCell(seen, code, cell[0], cell[1], left, under));
       });

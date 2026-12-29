@@ -55,7 +55,7 @@ test('a row of a table', () => {
 test('a column of a table', () => {
   for (const [md, want] of [
     ['| Device | Password |\n|---|---|\n| Router | hunter2 |\n| Switch | `Q8z!r2` |', ['hunter2', 'Q8z!r2']],
-    ['| Password | Notes |\n| :--- | ---: |\n| hunter2 | the router |', ['hunter2']],
+    ['| Password | Notes | Owner |\n| :--- | ---: | --- |\n| hunter2 | the router | anna |', ['hunter2']],
     ['| Device | Password |\n| Router | hunter2 |', []],
     ['| Device | Password |\n|---|---|\n| Router | x |\n\n| Switch | hunter2 |', []],
     ['| Device | Password |\n|---|---|\n| Router | *** |\n| Switch | n/a |', []],
@@ -65,6 +65,22 @@ test('a column of a table', () => {
     ['| Device | Password |\n|---|---|\n| Router | see the vault |', []],
     ['| Device | Password |\n|---|---|\n| Router | pw: hunter2 |', ['hunter2']],
     ['| Key | Value |\n|---|---|\n| Password | hunter2 |\n| User | anna |', ['hunter2']],
+  ]) {
+    assert.deepEqual(values(md), want, md);
+  }
+});
+
+// The heads of a table of two columns may be a key and its value (review of T-84, as TestTheHeadsOfTwoColumnsAreAlsoAPair).
+test('the heads of two columns are also a pair', () => {
+  for (const [md, want] of [
+    ['| Password | hunter2SECRET |\n|---|---|', ['hunter2SECRET']],
+    ['| Password | hunter2SECRET |\n|---|---|\n| x7Kq9z | a |', ['hunter2SECRET', 'x7Kq9z']],
+    ['| Password | Notes |\n|---|---|\n| hunter2 | the router |', ['Notes', 'hunter2']],
+    ['| Password | hunter2SECRET |\n|---|---|\n| User | admin |', ['hunter2SECRET', 'User']],
+    ['| Password | |\n|---|---|\n| hunter2 | |', ['hunter2']],
+    ['| Password | hunter2SECRET | Note |\n|---|---|---|\n| x7Kq9z | a | b |', ['x7Kq9z']],
+    ['| Device | Password |\n|---|---|\n| Router | hunter2 |', ['hunter2']],
+    ['| Device | hunter2SECRET |\n|---|---|', []],
   ]) {
     assert.deepEqual(values(md), want, md);
   }

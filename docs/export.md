@@ -325,7 +325,8 @@ In the workspace:
 - **Import a table…** in the menu of a collection, folder or page (right click) asks for a file and a title and makes the
   new page below. Cells that look like passwords are named by sheet, row and column, never by value, by the rule the
   editor has for a table (T-84): a cell under a head such as Password, a cell after a cell such as Password, or
-  `label: value` within a cell; the first row holds the heads and never counts as values. The dialog asks
+  `label: value` within a cell; the first row holds the heads and counts as values only in a table of two columns
+  whose first head names a password (`Password | hunter2`), which then also heads its column. The dialog asks
   as the editor does: **Keep it as a password** makes each value a password of the new page, **It is not a password**
   takes them as text. Nothing is imported before the answer.
 - **Save as PDF** in the menu of a page, only where the Office module prints; without it the entry is not there and the

@@ -16,7 +16,8 @@ a click only, and every time is logged.
   makes the secret and writes its reference where the cursor is, also inside a sentence.
 - **A password typed as text** (2026-11-20): a line such as `Router password: hunter2`, or in a table a cell after a
   cell with such a label, a cell under a head with such a label (the column Password, T-84), or `label: value` within a
-  cell, holds the whole page back in the editor before anything is sent: the value is underlined, the status says "Not
+  cell (in a table of two columns the heads count as a pair too, `| Password | hunter2 |`, and the column under
+  Password counts all the same: no password is missed for a hint too many such as a head Notes), holds the whole page back in the editor before anything is sent: the value is underlined, the status says "Not
   saved: is this a password?", and below the line **Keep it as a password** makes a secret from the value and puts its
   reference in its place, **It is not a password** saves the text as typed. Labels end in password, passwort or kennwort,
   or are passphrase, pw, pwd, pin, secret, geheimnis, token or api key; the value is one word of 4 to 200 characters,

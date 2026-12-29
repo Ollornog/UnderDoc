@@ -479,16 +479,24 @@ func importBlocks(wb *gridport.Workbook, l gridport.Lang, keep func(value string
 				texts[i][c.Col] = fold(c.Text)
 			}
 		}
+		var heads []string
+		if len(texts) > 0 {
+			for _, col := range grid.Cols {
+				heads = append(heads, texts[0][col])
+			}
+		}
+		pair := typed.PairHead(heads)
 		table := mdTable(grid, func(row, col int, text string) string {
 			text = fold(text)
 			// The first row holds the heads: they name columns, so neither a head nor a cell to the left counts there,
-			// as the editor reads the table this writes.
+			// as the editor reads the table this writes; only the second of two heads after one that names a password
+			// counts as a value too (typed.PairHead).
 			left, above := "", ""
 			if row > 0 {
 				above = texts[0][col]
-				if k := slices.Index(grid.Cols, col); k > 0 {
-					left = texts[row][grid.Cols[k-1]]
-				}
+			}
+			if k := slices.Index(grid.Cols, col); k > 0 && (row > 0 || pair) {
+				left = texts[row][grid.Cols[k-1]]
 			}
 			values := cellValues(text, left, above)
 			if len(values) == 0 {

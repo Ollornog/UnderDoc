@@ -144,10 +144,19 @@ func inCell(text, code []rune, start, end int, left, head bool) (from, to int, p
 	return 0, 0, false, false
 }
 
+// PairHead tells whether the row of heads of a table may itself be a key and its value (review of T-84): a table of
+// exactly two columns whose first head names a password and whose second is not empty, as `| Password | hunter2 |`
+// over a delimiter. Its second head then counts as a value after a cell with a label, and the first still heads its
+// column: both readings at once, so no password is missed for the price of a hint too many (`| Password | Notes |`).
+func PairHead(heads []string) bool {
+	return len(heads) == 2 && IsLabel(heads[0]) && strings.TrimSpace(heads[1]) != ""
+}
+
 // Cell finds the values that look like passwords typed as text in a cell of a table, by the rule Find has for a cell
 // of a table in Markdown (T-84): the whole cell where the cell to its left or the head of its column names a password
 // (as `| Password | hunter2 |`, or `hunter2` under a head Password), else `label: value` within the cell. An import
-// calls it for each cell it reads, with left and head empty where there is none (head empty for the row of heads).
+// calls it for each cell it reads, with left and head empty where there is none (head empty for the row of heads, and
+// left the first head for the second where the heads are a PairHead).
 func Cell(text, left, head string) []Value {
 	runes := []rune(text)
 	from, to, partial, ok := inCell(runes, runes, 0, len(runes), left != "" && IsLabel(left), head != "" && IsLabel(head))
@@ -230,7 +239,8 @@ func Find(md string) []Value {
 		if tableRow.MatchString(string(code)) {
 			// A row of a table (T-84, as Cell): a cell after a cell with a label, a cell under a head with a label, or a
 			// label and its value within a cell. The row of heads (the first, with the delimiter under it) is read only
-			// for labels within its cells, as heads name columns, not values.
+			// for labels within its cells, as heads name columns, not values; but the second of two heads after one
+			// with a label is a value as well (PairHead), and the first heads its column all the same.
 			table = true
 			if delimiter.MatchString(string(code)) {
 				continue
@@ -244,9 +254,17 @@ func Find(md string) []Value {
 				}
 			}
 			head := !before && n+1 < len(lines) && delimiter.MatchString(lines[n+1])
+			texts := make([]string, 0, len(cells))
+			for c, cell := range cells {
+				// The empty cell after a closing bar is none.
+				if c < len(cells)-1 || strings.TrimSpace(string(code[cell[0]:cell[1]])) != "" {
+					texts = append(texts, string(code[cell[0]:cell[1]]))
+				}
+			}
+			pair := head && PairHead(texts)
 			for c, cell := range cells {
 				label := func(c int) bool { return IsLabel(string(code[cells[c][0]:cells[c][1]])) }
-				left := !head && c > 0 && label(c-1)
+				left := (!head || pair) && c > 0 && label(c-1)
 				under := !head && c < len(heads) && heads[c]
 				found(inCell(seen, code, cell[0], cell[1], left, under))
 			}
