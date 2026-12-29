@@ -6,13 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/Ollornog/UnderDoc/internal/connector"
 	_ "github.com/Ollornog/UnderDoc/internal/connector/remote"
@@ -40,6 +40,10 @@ func allowTargets(list string) {
 	connector.SetTargets(t)
 }
 
+// patient is the time limit of the sources in the tests that are not about the limit, the longest a source takes: how
+// long a busy machine needs for a call says nothing about what they check.
+const patient = connector.MaxTimeout
+
 type sources []connector.Source
 
 func (s sources) Sources(context.Context) ([]connector.Source, error) { return s, nil }
@@ -57,7 +61,7 @@ func (s secrets) Use(_ context.Context, name string) (vault.Secret, error) {
 // bridge is a service of one's own as docs/connectors.md describes it: it checks the token, answers search, read and
 // field, and leaves out what the person may not see, except where told to lie.
 type bridge struct {
-	mu      sync.Mutex // requests come at once: one that timed out still runs when the next comes
+	mu      sync.Mutex // requests come at once: a search asks in the background
 	token   string
 	lie     bool // answers records of others as well; UnderDoc must still keep them out
 	asked   []string
@@ -123,8 +127,6 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"values": values})
-	case "/slow/read":
-		time.Sleep(3 * time.Second)
 	default:
 		http.Redirect(w, r, "https://example.com/elsewhere", http.StatusFound)
 	}
@@ -134,7 +136,7 @@ func setup(t *testing.T, b *bridge, credential string) *connector.Service {
 	t.Helper()
 	server := listen(t, b)
 	src := connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": server.URL + "/bridge"}, Everyone: true,
-		Credential: credential, Timeout: time.Second}
+		Credential: credential, Timeout: patient}
 	if err := src.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -217,30 +219,44 @@ func TestARemoteCredentialPerPerson(t *testing.T) {
 	}
 }
 
-// A redirect is not followed, a slow service ends at the timeout, and the address is checked.
-func TestARemoteFollowsNoRedirectAndEnds(t *testing.T) {
-	b := &bridge{token: "shared-token"}
-	server := listen(t, b)
-	for path, want := range map[string]string{"/elsewhere": "answered 302", "/slow": "did not answer within 1s"} {
-		src := connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": server.URL + path}, Everyone: true,
-			Credential: connector.CredentialShared, Timeout: time.Second}
-		if err := src.Validate(); err != nil {
-			t.Fatal(err)
-		}
-		s := &connector.Service{Sources: sources{src}, Secrets: secrets{connector.SharedSecret("crm"): "shared-token"}}
-		start := time.Now()
-		if _, err := s.Read(context.Background(), anna, "crm:c-1"); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v", path, err)
-		}
-		if time.Since(start) > 2500*time.Millisecond {
-			t.Errorf("%s: waited %s", path, time.Since(start))
-		}
+// A redirect is not followed, and the address is checked.
+func TestARemoteFollowsNoRedirect(t *testing.T) {
+	server := listen(t, &bridge{token: "shared-token"})
+	src := connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": server.URL + "/elsewhere"}, Everyone: true,
+		Credential: connector.CredentialShared, Timeout: patient}
+	if err := src.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	s := &connector.Service{Sources: sources{src}, Secrets: secrets{connector.SharedSecret("crm"): "shared-token"}}
+	if _, err := s.Read(context.Background(), anna, "crm:c-1"); err == nil || !strings.Contains(err.Error(), "answered 302") {
+		t.Errorf("a redirect: %v", err)
 	}
 	for _, bad := range []string{"ftp://example.com", "https://user:pw@example.com", "https://example.com/?q=1", "example.com", ""} {
 		src := connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": bad}, Everyone: true}
 		if err := src.Validate(); !errors.Is(err, connector.ErrSource) {
 			t.Errorf("%q: %v", bad, err)
 		}
+	}
+}
+
+// A service that never answers ends at the time limit of its source, long before the call of the one who asks would.
+func TestARemoteThatNeverAnswersEndsAtItsTimeLimit(t *testing.T) {
+	over := make(chan struct{})
+	server := listen(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body) // the server notices a caller who left only once the request is read
+		select {
+		case <-r.Context().Done():
+		case <-over:
+		}
+	}))
+	t.Cleanup(func() { close(over) }) // before the server closes, which waits for its calls
+	src := connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": server.URL}, Everyone: true,
+		Credential: connector.CredentialShared, Timeout: connector.MinTimeout}
+	s := &connector.Service{Sources: sources{src}, Secrets: secrets{connector.SharedSecret("crm"): "shared-token"}}
+	asker, cancel := context.WithTimeout(context.Background(), patient)
+	defer cancel()
+	if _, err := s.Read(asker, anna, "crm:c-1"); err == nil || !strings.Contains(err.Error(), "did not answer within 1s") || asker.Err() != nil {
+		t.Errorf("a service that never answers: %v (the one who asks: %v)", err, asker.Err())
 	}
 }
 
@@ -253,7 +269,7 @@ func TestARemoteOutsideTheTargetsIsRefused(t *testing.T) {
 	_, port, _ := net.SplitHostPort(server.Listener.Addr().String())
 	source := func(url string) connector.Source {
 		return connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": url + "/bridge"}, Everyone: true,
-			Credential: connector.CredentialShared, Timeout: time.Second}
+			Credential: connector.CredentialShared, Timeout: patient}
 	}
 	ask := func(src connector.Source) (connector.Found, error) {
 		s := &connector.Service{Sources: sources{src}, Secrets: secrets{connector.SharedSecret("crm"): "shared-token"}}
@@ -311,7 +327,7 @@ func TestARemoteSendsNothingAfterARedirect(t *testing.T) {
 		http.Redirect(w, r, elsewhere.URL+"/bridge/read", http.StatusTemporaryRedirect)
 	}))
 	src := connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": server.URL}, Everyone: true,
-		Credential: connector.CredentialShared, Timeout: time.Second}
+		Credential: connector.CredentialShared, Timeout: patient}
 	s := &connector.Service{Sources: sources{src}, Secrets: secrets{connector.SharedSecret("crm"): "shared-token"}}
 	if _, err := s.Read(context.Background(), anna, "crm:c-1"); err == nil || !strings.Contains(err.Error(), "answered 307") {
 		t.Errorf("a redirect: %v", err)
@@ -328,7 +344,7 @@ func TestARemoteOnAnotherPortIsRefused(t *testing.T) {
 	server := listen(t, b)
 	t.Cleanup(func() { allowTargets(strings.Join(listening, " ")) })
 	src := connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": server.URL + "/bridge"}, Everyone: true,
-		Credential: connector.CredentialShared, Timeout: time.Second}
+		Credential: connector.CredentialShared, Timeout: patient}
 	allowTargets("127.0.0.0/8, 127.0.0.1")
 	for _, url := range []string{server.URL, "http://127.0.0.1:5432"} {
 		other := connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": url}, Everyone: true}
