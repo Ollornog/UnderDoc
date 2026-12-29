@@ -85,3 +85,76 @@ func TestASignInWithANewGroupDoesNotWaitForAChangeOfRights(t *testing.T) {
 		t.Fatal("the sign-in naming a new group waited for the change of rights (insert into read_since)")
 	}
 }
+
+// Two sign-ins of one account go one after the other (review of T-85): signInReads reads the row of the account FOR NO
+// KEY UPDATE, so the second reads what the first committed. Here the account is marked; a first sign-in with the lock
+// free settles it and is held at its commit; a second, the same, comes beside it. Read before the first commits, the
+// second would still see the mark, find the lock taken by the first and mark the account again once the first took the
+// mark away: unsettled, with nothing beside it.
+func TestTwoSignInsOfOneAccountGoOneAfterTheOther(t *testing.T) {
+	db, ctx, owner, _ := t85Setup(t)
+	sales, err := db.groupNamedForTest(ctx, "Sales")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := account.User{RemoteID: "8594", Login: "uma", Name: "Uma", Kind: account.KindPerson, AuthKind: account.AuthSession}
+	a, err := db.BindGate(ctx, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	space, err := db.CreateCollection(ctx, anna, "Space uma", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := pausedRights(t, db, ctx, owner, func() error {
+		return db.SetEntries(ctx, space.ID, admin, ToGroup, sales, entries(ActRead, Allow), true)
+	})
+	u.Groups = []string{"Sales"}
+	if _, err := db.BindGate(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	if err := release(); err != nil {
+		t.Fatal(err)
+	}
+	if !unsettled(t, db, ctx, a.ID) {
+		t.Fatal("the sign-in beside the change left no mark")
+	}
+	// From here a change of the row of an account waits at its commit while the test holds its lock.
+	if _, err := owner.Exec(ctx, `CREATE CONSTRAINT TRIGGER t85_pause AFTER UPDATE ON accounts DEFERRABLE INITIALLY DEFERRED
+		FOR EACH ROW EXECUTE FUNCTION t85_pause()`); err != nil {
+		t.Fatal(err)
+	}
+	first := pausedRights(t, db, ctx, owner, func() error { _, err := db.BindGate(ctx, u); return err })
+	done := make(chan error, 1)
+	go func() { _, err := db.BindGate(ctx, u); done <- err }()
+	// The second waits for the row of the first, at its reading or, read before, at its change.
+	waiting := false
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline) && !waiting; {
+		// A lock of a transaction names no database: the waiting session does.
+		if err := db.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_stat_activity s ON s.pid = l.pid
+			WHERE l.locktype IN ('transactionid', 'tuple') AND NOT l.granted AND s.datname = current_database())`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !waiting {
+		t.Fatal("the second sign-in did not wait for the first")
+	}
+	if err := first(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the second sign-in did not end")
+	}
+	if unsettled(t, db, ctx, a.ID) {
+		t.Error("two sign-ins of uma, one after the other, left her unsettled: the second read the row before the first committed")
+	}
+	if !began(t, db, ctx, space.ID, a.ID) {
+		t.Error("settled, uma reads the space with the whole history")
+	}
+}
