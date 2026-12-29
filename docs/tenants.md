@@ -47,10 +47,11 @@ tenants with what they use, and nothing of a workspace answers there.
   row-level security keeps every other one out of reach. Every table refers to `tenants`, so a row left behind would stop
   the delete instead of staying. Its ID is free again afterwards. Main and the hoster tenant cannot be deleted.
 - **Limits**: users at most and storage at most (the bytes of the current blocks of its pages, plus its files with all
-  their versions, attachments and running uploads; versions of blocks are not counted). Past the limit, no new account comes in, through the gate or marked on the command line, while the accounts there keep
+  their versions, attachments and running uploads, and the web tools with the versions they keep; versions of blocks
+  are not counted). Past the limit, no new account comes in, through the gate or marked on the command line, while the accounts there keep
   signing in; and no block, copy, import, template or upload grows the storage, while shrinking always works. The quotas of the files
 (docs/files.md) hold next to it. The storage is a counter per tenant that triggers keep (`tenant_storage`, migration
-021), whichever way a block, a file version, an attachment or an upload comes or goes; a check reads one row, and a write
+021, web tools 110), whichever way a block, a file version, an attachment, an upload or a version of a tool comes or goes; a check reads one row, and a write
 holds the row of its tenant until it commits, so two writes that would each just fit cannot both pass the limit.
 - The list and the page of a tenant show used / limit with a bar, ⚠ from nine tenths on and ✗ when full.
 - **Modules** it may use, of those the instance allows ([docs/modules.md](modules.md)).

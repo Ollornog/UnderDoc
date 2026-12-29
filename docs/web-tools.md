@@ -16,7 +16,7 @@ tool of that name. A tool starts in a dialog; closing the dialog stops it.
 | | |
 |---|---|
 | Name | letters, digits, `.`, `_` and `-`, at most 121; unique in its place |
-| Files | 1 to 200, paths relative to the tool (`index.html`, `lib/app.js`), each segment as a name; at most 10 MiB a file, 25 MiB in all |
+| Files | 1 to 200, paths relative to the tool (`index.html`, `lib/app.js`), each segment as a name; at most 10 MiB a file, 25 MiB in all; every kept version counts in the storage of the tenant ([tenants.md](tenants.md)), and an upload or a copy past its limit is refused |
 | Start | an HTML file of the tool, `index.html` unless named |
 | Title, description | a title of 1 to 200 characters (the name where none is given), a description of one line of at most 120 |
 

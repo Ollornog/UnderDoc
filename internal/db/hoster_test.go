@@ -168,7 +168,7 @@ func TestTheStorageLimitCountsFiles(t *testing.T) {
 // storageSummed is the storage of the tenant of the connection counted the long way, which the counter must equal.
 const storageSummed = `((SELECT coalesce(sum(octet_length(body)), 0) FROM blocks)
 	+ (SELECT coalesce(sum(size), 0) FROM file_versions) + (SELECT coalesce(sum(size), 0) FROM attachments)
-	+ (SELECT coalesce(sum(size), 0) FROM uploads))`
+	+ (SELECT coalesce(sum(size), 0) FROM uploads) + (SELECT coalesce(sum(size), 0) FROM web_tool_versions))`
 
 // TestTheStorageCounterFollowsEveryWay: blocks written, changed and deleted, pages purged, files with versions,
 // attachments, uploads started and cancelled, in two tenants: the counter of each always equals its storage counted the
@@ -246,6 +246,17 @@ func TestTheStorageCounterFollowsEveryWay(t *testing.T) {
 			t.Fatal(err)
 		}
 		same(ctx, "an upload cancelled")
+		// Versions of a web tool, beyond what it keeps, then the tool deleted.
+		var tool Tool
+		for n := range MaxToolVersions + 2 {
+			tool = must(db.PutTool(ctx, anna.ID, toolIn(c.ID, "rechner", 40+n)))
+			same(ctx, "a version of a tool")
+		}
+		if err := db.DeleteTool(ctx, tool.ID, anna.ID); err != nil {
+			t.Fatal(err)
+		}
+		same(ctx, "a tool deleted")
+		must(db.PutTool(ctx, anna.ID, toolIn(c.ID, "bleibt", 60)))
 		if err := db.Delete(ctx, p.ID, anna.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -266,12 +277,16 @@ func TestTheStorageCounterFollowsEveryWay(t *testing.T) {
 	same(acme, "acme")
 	same(main, "main")
 
-	// The migration counts what every tenant used before it: its last part, run again on empty counters, comes to the same.
-	sql, err := migrations.ReadFile("migrations/021_storage_counter.sql")
-	if err != nil {
-		t.Fatal(err)
+	// The migrations count what every tenant used before them: their last parts, run again on empty counters, come to the
+	// same (021 the pages and files, 110 the web tools on top).
+	var fills []string
+	for _, name := range []string{"migrations/021_storage_counter.sql", "migrations/110_web_tool_storage.sql"} {
+		sql, err := migrations.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fills = append(fills, string(sql)[strings.LastIndex(string(sql), "DO $$"):])
 	}
-	fill := string(sql)[strings.LastIndex(string(sql), "DO $$"):]
 	ids, err := db.TenantIDs(main)
 	if err != nil {
 		t.Fatal(err)
@@ -281,8 +296,10 @@ func TestTheStorageCounterFollowsEveryWay(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := db.pool.Exec(context.Background(), fill); err != nil {
-		t.Fatal(err)
+	for _, fill := range fills {
+		if _, err := db.pool.Exec(context.Background(), fill); err != nil {
+			t.Fatal(err)
+		}
 	}
 	same(main, "main, counted by the migration")
 	same(acme, "acme, counted by the migration")

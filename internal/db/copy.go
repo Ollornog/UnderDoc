@@ -93,6 +93,8 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 	count := 0
 	// size is what the copies of files and attachments add to the store's count, checked against the quotas.
 	var size int64
+	// toolSize is what the versions of web tools the copy brings add to the tenant.
+	var toolSize int64
 	var read func(o Object) (*node, error)
 	read = func(o Object) (*node, error) {
 		if count++; count > copyLimit || requestAgent(ctx) && count > MaxAgentCopy {
@@ -107,9 +109,12 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 		size += more
 		if (o.Kind == KindCollection || o.Kind == KindFolder) && o.Area == AreaDocs && !requestAgent(ctx) {
 			var tools int
-			if err := db.pool.QueryRow(ctx, `SELECT count(*) FROM web_tools WHERE place = $1`, o.ID).Scan(&tools); err != nil {
+			var bytes int64
+			if err := db.pool.QueryRow(ctx, `SELECT count(*), coalesce(sum(v.size), 0) FROM web_tools t CROSS JOIN LATERAL
+				(SELECT size FROM web_tool_versions WHERE tool = t.id ORDER BY number DESC LIMIT 1) v WHERE t.place = $1`, o.ID).Scan(&tools, &bytes); err != nil {
 				return nil, err
 			}
+			toolSize += bytes
 			// A tool counts as much as an object.
 			if count += tools; count > copyLimit {
 				return nil, ErrTooMany
@@ -141,10 +146,12 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 		}
 	}
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
-		if size > 0 {
+		if size > 0 || toolSize > 0 {
 			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockQuota); err != nil {
 				return err
 			}
+		}
+		if size > 0 {
 			if err := db.checkRoom(ctx, tx, root, size); err != nil {
 				return err
 			}
@@ -246,6 +253,9 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 		// copies are compared with their originals as they stand in this transaction, each with its own (B-7).
 		if err := agentCopiesNoWider(ctx, tx, originals, copies, parent, viewer); err != nil {
 			return err
+		}
+		if toolSize > 0 {
+			return db.withinQuota(ctx, tx)
 		}
 		return withinStorage(ctx, tx)
 	})

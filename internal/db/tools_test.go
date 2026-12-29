@@ -3,12 +3,16 @@
 package db
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Ollornog/UnderDoc/internal/tenant"
 )
 
 func toolIn(place, name string, n int) ToolIn {
@@ -426,5 +430,97 @@ func TestCopyCarriesTheWebTools(t *testing.T) {
 	}
 	if got := must(db.Tools(ctx, agentCopy.ID, anna.ID)); len(got) != 0 {
 		t.Errorf("a copy by an agent has tools: %+v", got)
+	}
+}
+
+// TestWebToolsCountAgainstTheQuota: the files of web tools count in the storage of their tenant; a version, and the copy
+// of a place with its tools, past the limit of the hoster or of the instance is refused and leaves nothing. A version
+// that pushes an old one out of the history needs only the room of the difference.
+func TestWebToolsCountAgainstTheQuota(t *testing.T) {
+	db, ctx := setup(t)
+	if err := db.EnsureRoots(ctx, anna, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	team, _ := db.createShared(ctx, anna, "Team")
+	used := func() int64 {
+		t.Helper()
+		u, err := db.TenantUsage(context.Background(), tenant.Main)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.Storage
+	}
+	one := toolIn(team.ID, "rechner", 1)
+	var size int64
+	for _, f := range one.Files {
+		size += f.Size
+	}
+	empty := used()
+	if _, err := db.PutTool(ctx, anna.ID, one); err != nil {
+		t.Fatal(err)
+	}
+	if got := used() - empty; got != size || size == 0 {
+		t.Fatalf("a tool of %d bytes counts %d", size, got)
+	}
+	// limit sets the room left for the tool of each way of limiting; 0 lifts the limit again.
+	ways := map[string]func(left int64){
+		"the hoster": func(left int64) {
+			var max *int64
+			if left >= 0 {
+				n := used() + left
+				max = &n
+			}
+			if err := db.SetTenantLimits(ctx, tenant.Main, HosterLimits{MaxStorage: max}); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"the instance": func(left int64) {
+			var n int64
+			if left >= 0 {
+				if err := db.pool.QueryRow(ctx, `SELECT coalesce(sum(size), 0) FROM web_tool_versions`).Scan(&n); err != nil {
+					t.Fatal(err)
+				}
+				n += left
+			}
+			db.SetLimits(Limits{Tenant: n})
+		},
+	}
+	n := 2
+	for name, limit := range ways {
+		limit(size - 1)
+		before := used()
+		if _, err := db.PutTool(ctx, anna.ID, toolIn(team.ID, "zu-gross", n)); !errors.Is(err, ErrQuota) {
+			t.Errorf("%s: a tool past the limit: %v", name, err)
+		}
+		if _, err := db.PutTool(ctx, anna.ID, toolIn(team.ID, "rechner", n)); !errors.Is(err, ErrQuota) {
+			t.Errorf("%s: a version past the limit: %v", name, err)
+		}
+		if _, err := db.Copy(ctx, team.ID, anna.ID, "", ""); !errors.Is(err, ErrQuota) {
+			t.Errorf("%s: a copy of the place past the limit: %v", name, err)
+		}
+		if tools := must(db.Tools(ctx, team.ID, anna.ID)); len(tools) != 1 || used() != before {
+			t.Errorf("%s: what was refused stays: %d tools, %d bytes more", name, len(tools), used()-before)
+		}
+		limit(size)
+		if _, err := db.PutTool(ctx, anna.ID, toolIn(team.ID, "passt-"+strconv.Itoa(n), n)); err != nil {
+			t.Errorf("%s: a tool within the limit: %v", name, err)
+		}
+		for _, tool := range must(db.Tools(ctx, team.ID, anna.ID)) {
+			if tool.Name != "rechner" {
+				if err := db.DeleteTool(ctx, tool.ID, anna.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		limit(-1)
+		n++
+	}
+	// With the history full, the next version replaces the oldest: no room more than before is needed.
+	for i := range MaxToolVersions {
+		must(db.PutTool(ctx, anna.ID, toolIn(team.ID, "voll", 10+i)))
+	}
+	ways["the hoster"](0)
+	if _, err := db.PutTool(ctx, anna.ID, toolIn(team.ID, "voll", 30)); err != nil {
+		t.Errorf("a version in place of the oldest: %v", err)
 	}
 }

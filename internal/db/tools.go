@@ -242,6 +242,10 @@ func (db *DB) PutTool(ctx context.Context, viewer string, in ToolIn) (Tool, erro
 	}
 	var toolID string
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		// The quota is checked below, after what the version replaces has gone; this lock first, as for a file.
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockQuota); err != nil {
+			return err
+		}
 		// The cleaning of the store waits for this reference to its blobs, or comes after it.
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1)", lockBlobs); err != nil {
 			return err
@@ -280,9 +284,11 @@ func (db *DB) PutTool(ctx context.Context, viewer string, in ToolIn) (Tool, erro
 			toolID, files, in.Start, size, viewer); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `DELETE FROM web_tool_versions WHERE tool = $1 AND number <= (SELECT max(number) FROM web_tool_versions WHERE tool = $1) - $2`,
-			toolID, MaxToolVersions)
-		return err
+		if _, err = tx.Exec(ctx, `DELETE FROM web_tool_versions WHERE tool = $1 AND number <= (SELECT max(number) FROM web_tool_versions WHERE tool = $1) - $2`,
+			toolID, MaxToolVersions); err != nil {
+			return err
+		}
+		return db.withinQuota(ctx, tx)
 	})
 	if err != nil {
 		return Tool{}, err

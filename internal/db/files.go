@@ -451,11 +451,11 @@ func (db *DB) RootRoom(ctx context.Context, rootID string) (Room, error) {
 	return room, nil
 }
 
-// tenantUsed is what all files, versions, attachments and running uploads of the tenant take.
+// tenantUsed is what all files, versions, attachments, running uploads and versions of web tools of the tenant take.
 func tenantUsed(ctx context.Context, q execer) (int64, error) {
 	var n int64
 	err := q.QueryRow(ctx, `SELECT coalesce((SELECT sum(size) FROM file_versions), 0) + coalesce((SELECT sum(size) FROM attachments), 0)
-		+ coalesce((SELECT sum(size) FROM uploads), 0)`).Scan(&n)
+		+ coalesce((SELECT sum(size) FROM uploads), 0) + coalesce((SELECT sum(size) FROM web_tool_versions), 0)`).Scan(&n)
 	return n, err
 }
 
@@ -478,6 +478,25 @@ func (db *DB) checkRoom(ctx context.Context, tx pgx.Tx, rootID string, size int6
 			return err
 		}
 		if n+size > db.limits.Tenant {
+			return ErrQuota
+		}
+	}
+	return nil
+}
+
+// withinQuota fails with ErrQuota when what stands in the tenant, as written so far in a transaction, passes the limit
+// of its hoster or of the instance: the check of the web tools, which lie in no root of the files. It must run in a
+// transaction holding lockQuota.
+func (db *DB) withinQuota(ctx context.Context, tx pgx.Tx) error {
+	if err := withinStorage(ctx, tx); err != nil {
+		return err
+	}
+	if db.limits.Tenant > 0 {
+		n, err := tenantUsed(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if n > db.limits.Tenant {
 			return ErrQuota
 		}
 	}
