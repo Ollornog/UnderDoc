@@ -205,6 +205,7 @@ func TestEveryDoorOfListsChecksTheRights(t *testing.T) {
 		"POST /api/lists/{id}/fields":                  {body: `{"name":"New","type":"text"}`, agentWrites: true},
 		"PATCH /api/lists/{id}/fields/{field}":         {body: `{"name":"Other"}`, agentWrites: true},
 		"DELETE /api/lists/{id}/fields/{field}":        {},
+		"POST /api/lists/{id}/fields/{field}/move":     {body: `{"after":""}`},
 		"POST /api/lists/{id}/rows":                    {body: `{"values":{}}`, agentWrites: true},
 		"PATCH /api/lists/{id}/rows/{row}":             {body: `{"version":1,"values":{"` + field.ID + `":"x"}}`, agentWrites: true},
 		"DELETE /api/lists/{id}/rows/{row}":            {},

@@ -127,7 +127,7 @@ func TestTheGridOfAList(t *testing.T) {
 
 	// Sort by a column: up, down, the order of the list again. A row without a value comes last.
 	column := func(field string) string {
-		return `[data-list] thead [data-name="sort"][data-arg="` + list + `/` + field + `"]`
+		return `[data-list] thead [data-head="` + field + `"] [data-name="sort"]`
 	}
 	b.pressOn(column(count))
 	shows("by number", "Apple|10|No;banana|42|No;cherry||Yes")
@@ -256,4 +256,200 @@ func TestAnAgentsChangeOfAListIsMarked(t *testing.T) {
 	if !b.waitFor(listRows + ` === "banana;cherry"`) {
 		t.Errorf("the check changed the rows: %s", b.eval(listRows))
 	}
+}
+
+// listCall sends a request of the API from the page and answers its JSON, "" for none.
+func listCall(t *testing.T, b *browser, method, path, body string) string {
+	t.Helper()
+	sent := ""
+	if body != "" {
+		sent = `, headers: {'Content-Type': 'application/json'}, body: ` + strconv.Quote(body)
+	}
+	b.eval(`window.got = undefined; fetch(` + strconv.Quote(path) + `, {method: ` + strconv.Quote(method) + sent + `})
+		.then(r => r.text()).then(x => { window.got = x; })`)
+	if !b.waitFor(`window.got !== undefined`) {
+		t.Fatalf("%s %s", method, path)
+	}
+	return b.eval(`window.got`)
+}
+
+// listFieldNames are the names of the fields of a list as the API answers them, in their order.
+func listFieldNames(t *testing.T, b *browser, list string) string {
+	t.Helper()
+	listCall(t, b, http.MethodGet, "/api/lists/"+list, "")
+	return b.eval(`JSON.parse(window.got).fields.map(f => f.name).join(',')`)
+}
+
+// The fields of a list change in the grid (T-140): whoever may change the list renames a field with its choices, moves
+// it left and right, and deletes it after a question that says its values go; whoever only reads finds none of it.
+func TestTheFieldsOfAListInTheGrid(t *testing.T) {
+	database, err := db.Open(context.Background(), pgtest.URL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(database.Close)
+	policy, err := module.ParsePolicy("documents,files,lists")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, base := setupWith(t, web.Options{DB: database, Modules: policy}, nil)
+	clean(t, "workspace", b.open(base+"/o/plan"))
+	b.ready("Network plan")
+	team := makeTeam(b)
+	id := func(path, body string) string {
+		t.Helper()
+		listCall(t, b, http.MethodPost, path, body)
+		return b.eval(`JSON.parse(window.got).id`)
+	}
+	list := id("/api/objects", `{"kind":"list","title":"Inventory","parent":"`+team+`"}`)
+	name := id("/api/lists/"+list+"/fields", `{"name":"Name","type":"text"}`)
+	count := id("/api/lists/"+list+"/fields", `{"name":"Count","type":"number"}`)
+	kind := id("/api/lists/"+list+"/fields", `{"name":"Kind","type":"select","choices":["Fruit","Nut"]}`)
+	id("/api/lists/"+list+"/rows", `{"values":{"`+name+`":"banana","`+count+`":3,"`+kind+`":"Fruit"}}`)
+	clean(t, "a list", b.open(base+"/o/"+list))
+	b.ready("Inventory")
+	heads := `[...document.querySelectorAll('[data-list] thead [data-name="sort"]')].map(n => n.textContent).join(',')`
+	shows := func(what, want string) {
+		t.Helper()
+		if !b.waitFor(heads + ` === ` + strconv.Quote(want)) {
+			t.Fatalf("%s: the heads are %q, want %q", what, b.eval(heads), want)
+		}
+	}
+	shows("the fields", "Name,Count,Kind")
+	tool := func(field, name string) string {
+		return `[data-list] [data-head="` + field + `"] [data-field-tools] [data-name="` + name + `"]`
+	}
+	closed := func() {
+		t.Helper()
+		if !b.waitFor(`!document.getElementById('udlists')?.open`) {
+			t.Fatalf("the form stays: %s", b.eval(`document.getElementById('udlists').textContent`))
+		}
+		b.settled()
+	}
+
+	// Rename: the form holds the name and the choices.
+	b.pressOn(tool(kind, "renameField"))
+	if !b.waitFor(`document.querySelector('#udlists [data-field-name]')?.value === 'Kind' && document.querySelector('#udlists [data-field-choices]').value === 'Fruit, Nut'`) {
+		t.Fatal("the form of a field holds its name and choices")
+	}
+	b.eval(`(() => { const n = document.querySelector('#udlists [data-field-name]'); n.value = ''; return ''; })()`)
+	b.typeInto(`#udlists [data-field-name]`, "Sort")
+	b.typeInto(`#udlists [data-field-choices]`, ", Seed")
+	b.pressOn(`#udlists [type="submit"]`)
+	closed()
+	shows("renamed", "Name,Count,Sort")
+	listCall(t, b, http.MethodGet, "/api/lists/"+list, "")
+	if got := b.eval(`JSON.parse(window.got).fields[2].choices.join(',')`); got != "Fruit,Nut,Seed" {
+		t.Errorf("the choices after renaming: %q", got)
+	}
+
+	// Move: left, then right; the first has no way left, the last none right.
+	if b.exists(`[data-list] [data-head="`+name+`"] [data-name="moveField"][aria-label^="Move Name to the left"]`) ||
+		b.exists(`[data-list] [data-head="`+kind+`"] [data-name="moveField"][aria-label^="Move Sort to the right"]`) {
+		t.Error("a way to move past the edge")
+	}
+	b.pressOn(`[data-list] [data-head="` + count + `"] [data-name="moveField"][aria-label^="Move Count to the left"]`)
+	shows("moved left", "Count,Name,Sort")
+	b.pressOn(`[data-list] [data-head="` + name + `"] [data-name="moveField"][aria-label^="Move Name to the right"]`)
+	shows("moved right", "Count,Sort,Name")
+	if got := listFieldNames(t, b, list); got != "Count,Sort,Name" {
+		t.Errorf("the order at the server: %q", got)
+	}
+	if got := b.eval(`[...document.querySelectorAll('[data-list] tbody td[data-field]')].map(n => n.textContent).join('|')`); got != "3|Fruit|banana" {
+		t.Errorf("the cells follow their heads: %q", got)
+	}
+
+	// Delete asks in place and says what goes.
+	b.pressOn(tool(kind, "deleteField"))
+	if !b.waitFor(`document.querySelector('` + tool(kind, "deleteField") + `')?.textContent.startsWith('Really delete? Its values go from every row')`) {
+		t.Fatal("deleting a field asks first")
+	}
+	shows("asked, not deleted", "Count,Sort,Name")
+	b.pressOn(tool(kind, "deleteField"))
+	shows("deleted", "Count,Name")
+	if got := listFieldNames(t, b, list); got != "Count,Name" {
+		t.Errorf("the fields at the server: %q", got)
+	}
+	b.settled()
+	b.shot("list-fields")
+
+	// Who only reads sees no way to change a field.
+	listCall(t, b, http.MethodPut, "/api/objects/"+team+"/grants", `{"kind":"tenant","role":"read"}`)
+	b.signInAs("bob", "Bob")
+	clean(t, "a reader", b.open(base+"/o/"+list))
+	b.ready("Inventory")
+	shows("the reader sees the fields", "Count,Name")
+	if got := b.eval(`String(document.querySelectorAll('[data-list] [data-field-tools], [data-list] [data-name="renameField"], [data-list] [data-name="moveField"], [data-list] [data-name="deleteField"]').length)`); got != "0" {
+		t.Errorf("a reader is offered %s ways to change a field", got)
+	}
+}
+
+// One list in two columns keeps its own filters and order in each (T-142): a filter typed in one leaves the other as
+// it was, through the draws that follow, and a change in one shows in both.
+func TestOneListInTwoColumns(t *testing.T) {
+	database, err := db.Open(context.Background(), pgtest.URL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(database.Close)
+	policy, err := module.ParsePolicy("documents,files,lists")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, base := setupWith(t, web.Options{DB: database, Modules: policy}, nil)
+	clean(t, "workspace", b.open(base+"/o/plan"))
+	b.ready("Network plan")
+	team := makeTeam(b)
+	id := func(path, body string) string {
+		t.Helper()
+		listCall(t, b, http.MethodPost, path, body)
+		return b.eval(`JSON.parse(window.got).id`)
+	}
+	list := id("/api/objects", `{"kind":"list","title":"Inventory","parent":"`+team+`"}`)
+	name := id("/api/lists/"+list+"/fields", `{"name":"Name","type":"text"}`)
+	for _, fruit := range []string{"banana", "apple", "cherry"} {
+		id("/api/lists/"+list+"/rows", `{"values":{"`+name+`":"`+fruit+`"}}`)
+	}
+	clean(t, "a list", b.open(base+"/o/"+list))
+	b.ready("Inventory")
+	rows := func(win string) string {
+		return `[...document.querySelectorAll('[data-win="` + win + `"] [data-list] tbody tr')].map(tr => tr.querySelector('td[data-field]').textContent).join(';')`
+	}
+	shows := func(what, win, want string) {
+		t.Helper()
+		if !b.waitFor(rows(win) + ` === ` + strconv.Quote(want)) {
+			t.Fatalf("%s: window %s shows %q, want %q", what, win, b.eval(rows(win)), want)
+		}
+	}
+	shows("one column", "0", "banana;apple;cherry")
+	b.pressOn(`[data-win="0"] [data-act="split"]`)
+	shows("the second column", "1", "banana;apple;cherry")
+
+	filter := func(win string) string { return `[data-win="` + win + `"] [data-list] [data-filter="` + name + `"]` }
+	b.typeInto(filter("0"), "an")
+	b.press("Enter", "Enter", 13, 0)
+	shows("filtered in the first", "0", "banana")
+	shows("the second keeps every row", "1", "banana;apple;cherry")
+	if got := b.eval(`document.querySelector('` + filter("1") + `').value`); got != "" {
+		t.Errorf("the input of the second column holds %q", got)
+	}
+	b.pressOn(`[data-win="1"] [data-list] thead [data-name="sort"]`)
+	shows("sorted in the second", "1", "apple;banana;cherry")
+	shows("the first keeps its filter and order", "0", "banana")
+	if got := b.eval(`document.querySelector('` + filter("0") + `').value`); got != "an" {
+		t.Errorf("the input of the first column after a draw: %q", got)
+	}
+
+	// A row added in the second shows in both, each by its own filter and order.
+	b.pressOn(`[data-win="1"] [data-list] [data-name="addRow"]`)
+	b.typeInto(`#udlists [data-value-of="`+name+`"]`, "mango")
+	b.pressOn(`#udlists [type="submit"]`)
+	if !b.waitFor(`!document.getElementById('udlists')?.open`) {
+		t.Fatal("the form stays")
+	}
+	shows("added, in the second", "1", "apple;banana;cherry;mango")
+	shows("added, in the first", "0", "banana;mango")
+	b.pressOn(`[data-win="0"] [data-list] [data-name="clear"]`)
+	shows("cleared in the first", "0", "banana;apple;cherry;mango")
+	shows("the second keeps its order", "1", "apple;banana;cherry;mango")
 }

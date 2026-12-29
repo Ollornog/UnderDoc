@@ -9,10 +9,13 @@
                                                       // body, opened by H.addNode + H.open, not offered by New
        sections(view, H)  -> [{id, name, icon, act}]  // nav2 of one of its views; act: an entry that acts (import, new)
        list(view, sec, H) -> [{node} | {act, arg, name, icon}]  // nav3: objects as nodes of /api/state, or actions
-       body(d, H)         -> HTML                     // the window of an object of one of its kinds
+       body(d, H, view)   -> HTML                     // the window of an object of one of its kinds; view is a key
+                                                      // of the tab it is drawn in, so one object open in two windows
+                                                      // can keep two states (T-142)
        facts(d, H)        -> HTML                     // its sections in the drawer of the gear
-       mounted(el, d, H)                              // after every draw, for each window body of one of its kinds:
-                                                      // el is that body, d the object; wire listeners or charts here
+       mounted(el, d, H, view)                        // after every draw, for each window body of one of its kinds:
+                                                      // el is that body, d the object, view as for body; wire
+                                                      // listeners or charts here
        badge(view, H)     -> number                   // the count at its entry of nav1 (0: none); from memory, never
                                                       // a fetch, as it runs with every draw
        actions: {name(arg, H)}                        // what data-act="modact" data-id="<module>" data-name="…" runs
@@ -68,12 +71,15 @@
   const view = id => views().find(v => v.id === id) || null;
 
   /* A hook of the module of a view or kind, with a fallback when the script is not there or throws: a module never
-     breaks the shell. */
+     breaks the shell. after are arguments that come after the helpers. */
   function call(moduleID, name, fallback, ...args) {
+    return callWith(moduleID, name, fallback, args, []);
+  }
+  function callWith(moduleID, name, fallback, args, after) {
     const s = spec(moduleID);
     if (!s || typeof s[name] !== 'function') return fallback;
     try {
-      const out = s[name](...args, H);
+      const out = s[name](...args, H, ...after);
       return out === undefined ? fallback : out;
     } catch (e) {
       if (window.console) console.error('module ' + moduleID + ': ' + name, e);
@@ -91,9 +97,9 @@
     return v ? call(v.module, 'list', [], viewID, sec) : [];
   }
 
-  function body(d) {
+  function body(d, view) {
     const k = kind(d.t);
-    return k ? call(k.module, 'body', '', d) : '';
+    return k ? callWith(k.module, 'body', '', [d], [view]) : '';
   }
 
   /* The sections of the gear: those of the module of the object first, then those of the other modules on. */
@@ -109,12 +115,12 @@
   }
 
   /* After a draw: every window body of an object of a kind of a module ([data-mod-body], which names the key of the
-     object) goes to its module's mounted. */
+     object, and data-mod-view the view of its tab) goes to its module's mounted. */
   function mounted(root, lookup) {
     root.querySelectorAll('[data-mod-body]').forEach(el => {
       const d = lookup(el.dataset.modBody);
       const k = d && kind(d.t);
-      if (k) call(k.module, 'mounted', undefined, el, d);
+      if (k) callWith(k.module, 'mounted', undefined, [el, d], [el.dataset.modView]);
     });
   }
 

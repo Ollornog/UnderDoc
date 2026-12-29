@@ -118,6 +118,10 @@ function overviewHtml(d){
   if(!o.blocks){if(!o.loading)loadDoc(ov).then(render);return `<section data-overview="${ov}"><p class="text-muted-foreground text-sm">Loading the overview…</p></section>`;}
   return `<section data-overview="${ov}">${o.desc?`<p class="text-muted-foreground">${o.desc}</p>`:''}${o.blocks.map(b=>b.html).join('')}<p class="text-sm"><a class="font-medium underline underline-offset-4" href="${addressOf(ov)}" data-act="open" data-id="${ov}">Open the overview, ${o.n}</a></p></section><hr class="my-4">`;
 }
+/* The view of a tab: a key of its own for a module, so the same object open in two windows keeps two states (T-142).
+   It hangs on the tab itself, so it stays while windows close or move, and a split, which copies the tab, gets its own. */
+const VIEWS=new WeakMap();let viewN=0;
+const viewOf=t=>{if(!VIEWS.has(t))VIEWS.set(t,'v'+(++viewN));return VIEWS.get(t);};
 function bodyHtml(w,i){
   if(D[w.d].t==='epd') return {h:`<div data-timeframe="${D[w.d].src}" data-win="${i}"></div>`,hs:[],to:null};
   const d=D[w.d]; let hs=d.doc?d.doc.secs.map(s=>s[0]):[],to=null;
@@ -129,7 +133,7 @@ function bodyHtml(w,i){
   if(d.t==='images'){const tones=[['oklch(45% .06 240)','Base, north'],['oklch(50% .05 150)','Foundation'],['oklch(42% .04 40)','Segment 2'],['oklch(38% .05 280)','Crane'],['oklch(48% .03 200)','Antenna'],['oklch(36% .02 100)','Gatehouse']];h+=`<div class="alert"><section>These images lie in a folder on the disk. This collection only shows them.</section></div><div class="grid grid-cols-2 gap-2 md:grid-cols-3">${tones.map(t=>`<figure class="card aspect-video items-center justify-center text-sm" data-style="background:${t[0]};color:#fff">${t[1]}</figure>`).join('')}</div>`;}
   if(d.t==='folder'&&d.why) h+=`<p>${d.why}</p>`;
   /* An object of a kind of a module: its module draws the window (ADR-38). */
-  if(window.UDModules&&UDModules.kind(d.t)) h+=`<div data-mod-body="${esc(w.d)}">${UDModules.body(d)}</div>`;
+  if(window.UDModules&&UDModules.kind(d.t)) h+=`<div data-mod-body="${esc(w.d)}" data-mod-view="${viewOf(w)}">${UDModules.body(d,viewOf(w))}</div>`;
   if((d.t==='folder'||d.t==='coll')&&d.real) h+=overviewHtml(d)+(window.UDTools?UDTools.galleryHtml(d):'');
   if(d.kids.length) h+=`${d.t==='folder'||d.t==='coll'?'':'<h2>Below this document</h2>'}<div class="item-group" role="list" data-kids>${d.kids.filter(shown).map(k=>`<a href="#" class="item" data-variant="outline" data-size="sm" role="listitem" data-act="open" data-id="${k}"><figure>${icon(D[k].i||TYPE[D[k].t][0])}</figure><section><h4>${D[k].n}</h4><p class="text-muted-foreground text-xs">${TYPE[D[k].t][1]}</p></section></a>`).join('')}</div>`;
   if(d.html) h=d.t==='coll'?d.html+h:h+d.html;

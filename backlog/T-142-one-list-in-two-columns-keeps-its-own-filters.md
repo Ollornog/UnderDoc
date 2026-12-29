@@ -1,7 +1,7 @@
 ---
 type: Task
 title: One list in two columns keeps its own filters
-status: offen
+status: erledigt
 id: T-142
 milestone: M-6
 points: 1

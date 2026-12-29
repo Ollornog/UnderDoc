@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Rename, delete and reorder the fields of a list in the grid
-status: offen
+status: erledigt
 id: T-140
 milestone: M-6
 points: 3

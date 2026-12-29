@@ -15,9 +15,12 @@ first and more on request.
 - **Delete** asks in place.
 - A click on the head of a column sorts by it, a second turns the order round, a third brings back the order of the list.
 - The inputs below the heads filter the rows, confirmed with Enter or by leaving them.
+- **Rename** in the head of a column gives the field a new name, and a choice field its choices (T-140); its type stays.
+  **←** and **→** move it, and **Delete** asks in place first, since the values of the field go from every row and every
+  version.
+- One list open in two windows keeps its own order and filters in each (T-142); a change in one shows in both.
 
-Whoever may only read the list sorts and filters it and is offered no way to change it. Renaming, deleting and reordering
-fields is in the API only.
+Whoever may only read the list sorts and filters it and is offered no way to change it, its fields included.
 
 ## Fields and values
 
@@ -83,6 +86,7 @@ and the rows as they stand, without their history.
 | `POST /api/lists/{id}/fields` `{"name":"Item","type":"text","choices":[]}` | adds a field |
 | `PATCH /api/lists/{id}/fields/{field}` `{"name":"Article"}` | changes name or choices |
 | `DELETE /api/lists/{id}/fields/{field}` | deletes a field |
+| `POST /api/lists/{id}/fields/{field}/move` `{"after":"<field>"}` | puts a field after another, first with `""`; not by an agent |
 | `POST /api/lists/{id}/rows` `{"values":{"<field>":"Cable"}}` | adds a row |
 | `PATCH /api/lists/{id}/rows/{row}` `{"version":1,"values":{"<field>":null}}` | changes the values named; `null` takes one out |
 | `DELETE /api/lists/{id}/rows/{row}` | deletes a row |

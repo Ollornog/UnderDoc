@@ -4,8 +4,10 @@
 // /api/lists/{id}, sorted and filtered by the server. A row is added and edited in a form in a dialog, which lies outside
 // the workspace, so a redraw of it loses nothing typed. Whoever may not change the list (canWrite of the answer) gets no
 // way to. A row or field an agent added or changed shows the hint of AI in words, and whoever may check (canCheck) marks
-// it Checked or takes it back, one at a time (T-129). It reaches the shell only through the register (ADR-38). Every
-// word it shows stands in T.
+// it Checked or takes it back, one at a time (T-129). Whoever may change the list renames, deletes (after a question) and
+// moves its fields from the head of their column (T-140). Each view of a list (a tab, H's view) keeps its own order,
+// filters and rows, so one list open in two windows is filtered in each on its own (T-142); after a change every view of
+// the list reads its rows again. It reaches the shell only through the register (ADR-38). Every word it shows stands in T.
 (() => {
   'use strict';
 
@@ -49,16 +51,31 @@
     takeBack: 'Take back',
     marked: (n) => `${n} ${n === 1 ? 'row' : 'rows'} changed by AI, not checked`,
     stale: 'This changed meanwhile. It was read again: look at it once more.',
+    rename: 'Rename',
+    renameField: (name) => `Rename the field ${name}`,
+    delField: (name) => `Delete the field ${name}`,
+    reallyDelField: 'Really delete? Its values go from every row and every version',
+    left: (name) => `Move ${name} to the left`,
+    right: (name) => `Move ${name} to the right`,
   };
   const TYPES = [['text', 'Text'], ['number', 'Number'], ['date', 'Date'], ['checkbox', 'Check box'], ['rating', 'Rating 0 to 10'],
     ['select', 'One choice'], ['multiselect', 'Several choices'], ['person', 'Person']];
   const PAGE = 500;
 
-  const lists = {}; // by the ID of the object
+  const views = {}; // by the view of a tab, or the ID of the list where the shell names none
   let people = null; // by account ID; null: not asked
   let H = null;
 
-  const state = (id) => (lists[id] = lists[id] || { sort: '', desc: false, filters: {}, want: PAGE, data: null, seq: 0, error: '', asking: '' });
+  /* state is what a view of a list holds: its list (id), order, filters, rows, and the row or field it asks about. A
+     view that shows another list now starts anew. */
+  const fresh = (id) => ({ id, sort: '', desc: false, filters: {}, want: PAGE, data: null, seq: 0, error: '', asking: '', askingField: '' });
+  const state = (view, id) => {
+    if (!views[view] || (id && views[view].id !== id)) views[view] = fresh(id || view);
+    return views[view];
+  };
+  const viewsOf = (id) => Object.keys(views).filter((v) => views[v].id === id);
+  /* reload reads the rows of every view of a list again, after a change in one of them. */
+  const reload = (id) => viewsOf(id).forEach(load);
   const attr = (v) => H.esc(String(v));
   const personName = (id) => (people && people[id]) || id;
 
@@ -72,12 +89,14 @@
     } catch (e) { /* a person then shows by its ID */ }
   }
 
-  /* load reads the rows the state wants, page by page. Only the answers of the newest request count, so a slow one never
+  /* load reads the rows a view wants, page by page. Only the answers of the newest request count, so a slow one never
      overwrites a newer order or filter. */
-  async function load(id) {
-    const s = state(id);
+  async function load(view) {
+    const s = state(view);
+    const id = s.id;
     // A question to delete ends with the next order, filter or refresh.
     s.asking = '';
+    s.askingField = '';
     const seq = ++s.seq;
     const query = new URLSearchParams();
     if (s.sort) query.set('sort', s.sort);
@@ -115,8 +134,8 @@
     try { const j = await r.json(); return r.status === 400 && j.error ? j.error : T.failed; } catch (e) { return T.failed; }
   }
 
-  const button = (id, name, label, arg, more) =>
-    `<button type="button" class="btn" data-size="sm"${more || ''} data-act="modact" data-id="lists" data-name="${name}" data-arg="${attr(arg === undefined ? id : arg)}">${H.esc(label)}</button>`;
+  const button = (view, name, label, arg, more, size) =>
+    `<button type="button" class="btn" data-size="${size || 'sm'}"${more || ''} data-act="modact" data-id="lists" data-name="${name}" data-arg="${attr(arg === undefined ? view : arg)}">${H.esc(label)}</button>`;
 
   /* shown is the text of a value in a cell. */
   function shown(field, value) {
@@ -131,9 +150,10 @@
   const options = (list, chosen) => list.map(([v, label]) => `<option value="${attr(v)}"${v === chosen ? ' selected' : ''}>${H.esc(label)}</option>`).join('');
   const peopleOptions = () => Object.entries(people || {}).sort((a, b) => a[1].localeCompare(b[1]));
 
-  function filterInput(id, s, field) {
+  function filterInput(view, s, field) {
     const value = s.filters[field.id] || '';
-    const common = `data-filter="${attr(field.id)}" data-keep="list-filter-${attr(id)}-${attr(field.id)}" aria-label="${attr(T.filter(field.name))}"`;
+    // The key keeps what is typed through a draw, for this view only (T-142).
+    const common = `data-filter="${attr(field.id)}" data-keep="list-filter-${attr(view)}-${attr(field.id)}" aria-label="${attr(T.filter(field.name))}"`;
     let choices = null;
     if (field.type === 'checkbox') choices = [['true', T.yes], ['false', T.no]];
     if (field.type === 'select' || field.type === 'multiselect') choices = (field.choices || []).map((c) => [c, c]);
@@ -165,59 +185,78 @@
   }
 
   /* rowHint is the hint of AI on a row. */
-  const rowHint = (id, s, fields, r) => hint(id, s, r.ai, 'Row', `${id}/${r.id}`, beforeOf(fields, r.ai));
+  const rowHint = (view, s, fields, r) => hint(view, s, r.ai, 'Row', `${view}/${r.id}`, beforeOf(fields, r.ai));
 
-  function table(id, s) {
+  /* fieldTools are the ways to change a field from the head of its column (T-140), for whoever may change the list:
+     rename, move left or right, and delete, which asks in place first. */
+  function fieldTools(view, s, fields, f, at) {
+    const ask = s.askingField === f.id;
+    const tool = (name, label, arg, aria, variant) => button(view, name, label, arg, ` data-variant="${variant || 'ghost'}" aria-label="${attr(aria)}" title="${attr(aria)}"`, 'xs');
+    return `<div class="flex flex-wrap gap-1" data-field-tools="${attr(f.id)}">` +
+      tool('renameField', T.rename, `${view}/${f.id}`, T.renameField(f.name)) +
+      (at > 0 ? tool('moveField', '←', `${view}/${f.id}/${at > 1 ? fields[at - 2].id : ''}`, T.left(f.name)) : '') +
+      (at < fields.length - 1 ? tool('moveField', '→', `${view}/${f.id}/${fields[at + 1].id}`, T.right(f.name)) : '') +
+      button(view, 'deleteField', ask ? T.reallyDelField : T.del, `${view}/${f.id}`, ` data-variant="${ask ? 'destructive' : 'ghost'}" aria-label="${attr(ask ? T.reallyDelField : T.delField(f.name))}"`, 'xs') +
+      '</div>';
+  }
+
+  function table(view, s) {
+    const id = s.id;
     const { fields, rows, canWrite } = s.data;
     const markCol = canWrite || rows.some((r) => r.ai);
     const arrow = (f) => (s.sort !== f.id ? '' : s.desc ? ' ▼' : ' ▲');
-    const head = fields.map((f) => `<th aria-sort="${s.sort !== f.id ? 'none' : s.desc ? 'descending' : 'ascending'}">` +
-      `<button type="button" class="btn" data-variant="ghost" data-size="xs" title="${attr(T.sortBy(f.name))}" data-act="modact" data-id="lists" data-name="sort" data-arg="${attr(`${id}/${f.id}`)}">${H.esc(f.name + arrow(f))}</button>` +
-      hint(id, s, f.ai, 'Field', `${id}/${f.id}`, f.ai && !f.ai.added && f.ai.name !== f.name ? T.aiField(f.ai.name) : '') + '</th>').join('');
-    const filters = fields.map((f) => `<th>${filterInput(id, s, f)}</th>`).join('');
+    const head = fields.map((f, at) => `<th aria-sort="${s.sort !== f.id ? 'none' : s.desc ? 'descending' : 'ascending'}" data-head="${attr(f.id)}">` +
+      `<button type="button" class="btn" data-variant="ghost" data-size="xs" title="${attr(T.sortBy(f.name))}" data-act="modact" data-id="lists" data-name="sort" data-arg="${attr(`${view}/${f.id}`)}">${H.esc(f.name + arrow(f))}</button>` +
+      (canWrite ? fieldTools(view, s, fields, f, at) : '') +
+      hint(view, s, f.ai, 'Field', `${view}/${f.id}`, f.ai && !f.ai.added && f.ai.name !== f.name ? T.aiField(f.ai.name) : '') + '</th>').join('');
+    const filters = fields.map((f) => `<th>${filterInput(view, s, f)}</th>`).join('');
     const body = rows.map((row) => `<tr class="align-middle" data-row="${attr(row.id)}">${fields.map((f) => `<td class="align-middle" data-field="${attr(f.id)}">${H.esc(shown(f, row.values[f.id]))}</td>`).join('')}` +
-      (markCol ? `<td><div class="grid gap-1">${canWrite ? `<div class="flex gap-1">${button(id, 'editRow', T.edit, `${id}/${row.id}`, ' data-variant="ghost"')}` +
-        `${button(id, 'deleteRow', s.asking === row.id ? T.reallyDel : T.del, `${id}/${row.id}`, ` data-variant="${s.asking === row.id ? 'destructive' : 'ghost'}"`)}</div>` : ''}` +
-        `${rowHint(id, s, fields, row)}</div></td>` : '') +
+      (markCol ? `<td><div class="grid gap-1">${canWrite ? `<div class="flex gap-1">${button(view, 'editRow', T.edit, `${view}/${row.id}`, ' data-variant="ghost"')}` +
+        `${button(view, 'deleteRow', s.asking === row.id ? T.reallyDel : T.del, `${view}/${row.id}`, ` data-variant="${s.asking === row.id ? 'destructive' : 'ghost'}"`)}</div>` : ''}` +
+        `${rowHint(view, s, fields, row)}</div></td>` : '') +
       '</tr>').join('');
     return `<div class="table-container"><table class="table"><thead><tr>${head}${markCol ? '<th></th>' : ''}</tr>` +
       `<tr>${filters}${markCol ? '<th></th>' : ''}</tr></thead><tbody>${body}</tbody></table></div>`;
   }
 
-  function body(d, helpers) {
+  /* body draws a view of a list: view is the view of the tab (T-142), else the ID of the list stands for it. */
+  function body(d, helpers, view) {
     H = helpers;
     const id = d.sid;
-    const s = state(id);
+    view = view || id;
+    const s = state(view, id);
     const error = s.error ? `<p class="text-destructive text-sm" role="status" data-list-error>${H.esc(s.error)}</p>` : '';
-    if (!s.data) return `<div data-list="${attr(id)}">${error || `<p class="text-muted-foreground text-sm" role="status">${H.esc(T.loading)}</p>`}${s.error ? button(id, 'refresh', T.refresh, undefined, ' data-variant="outline"') : ''}</div>`;
+    const at = `data-list="${attr(id)}" data-list-view="${attr(view)}"`;
+    if (!s.data) return `<div ${at}>${error || `<p class="text-muted-foreground text-sm" role="status">${H.esc(T.loading)}</p>`}${s.error ? button(view, 'refresh', T.refresh, undefined, ' data-variant="outline"') : ''}</div>`;
     const { fields, rows, total, canWrite } = s.data;
     const filtered = Object.values(s.filters).some((v) => v !== '');
     const bar = `<div class="flex flex-wrap items-center gap-2">` +
-      (canWrite && fields.length ? button(id, 'addRow', T.addRow) : '') +
-      (canWrite ? button(id, 'addField', T.addField, undefined, ' data-variant="outline"') : '') +
-      button(id, 'refresh', T.refresh, undefined, ' data-variant="ghost"') +
-      (filtered ? button(id, 'clear', T.clear, undefined, ' data-variant="ghost"') : '') +
+      (canWrite && fields.length ? button(view, 'addRow', T.addRow) : '') +
+      (canWrite ? button(view, 'addField', T.addField, undefined, ' data-variant="outline"') : '') +
+      button(view, 'refresh', T.refresh, undefined, ' data-variant="ghost"') +
+      (filtered ? button(view, 'clear', T.clear, undefined, ' data-variant="ghost"') : '') +
       `<span class="text-muted-foreground text-sm" data-list-count>${H.esc(T.count(rows.length, total))}</span>` +
       (s.data.marked ? `<span class="badge" data-variant="outline" data-list-marked>✦ ${H.esc(T.marked(s.data.marked))}</span>` : '') + '</div>';
     const empty = !fields.length ? T.noFields : !rows.length ? T.noRows : '';
-    return `<div class="grid gap-2" data-list="${attr(id)}">${bar}${error}${fields.length ? table(id, s) : ''}` +
+    return `<div class="grid gap-2" ${at}>${bar}${error}${fields.length ? table(view, s) : ''}` +
       (empty ? `<p class="text-muted-foreground text-sm">${H.esc(empty)}</p>` : '') +
-      (rows.length < total ? button(id, 'more', T.more, undefined, ' data-variant="outline"') : '') + '</div>';
+      (rows.length < total ? button(view, 'more', T.more, undefined, ' data-variant="outline"') : '') + '</div>';
   }
 
-  /* mounted asks for the rows once and wires the filters: every draw brings new elements. */
-  function mounted(el, d, helpers) {
+  /* mounted asks for the rows of a view once and wires its filters: every draw brings new elements. */
+  function mounted(el, d, helpers, view) {
     H = helpers;
     const id = d.sid;
-    const s = state(id);
+    view = view || id;
+    const s = state(view, id);
     if (people === null) loadPeople();
-    if (!s.data && !s.error && !s.seq) load(id);
+    if (!s.data && !s.error && !s.seq) load(view);
     el.querySelectorAll('[data-filter]').forEach((input) => {
       const apply = () => {
         if ((s.filters[input.dataset.filter] || '') === input.value) return;
         s.filters[input.dataset.filter] = input.value;
         s.want = PAGE;
-        load(id);
+        load(view);
       };
       input.addEventListener('change', apply);
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') apply(); });
@@ -238,9 +277,11 @@
     return d;
   }
 
-  /* openForm shows a form in the dialog; send answers with the response of the server, or null when nothing is to be
-     sent. After a change the rows are read again: the row may no longer fit the order or the filters. */
-  function openForm(id, title, content, send) {
+  /* openForm shows a form in the dialog of a view; send answers with the response of the server, or null when nothing is
+     to be sent. After a change the rows of every view of the list are read again: the row may no longer fit the order or
+     the filters, and another view would hold an old version. */
+  function openForm(view, title, content, send) {
+    const id = state(view).id;
     const d = dialog();
     d.innerHTML = `<form><header><h2 id="udlists-title">${H.esc(title)}</h2></header><section class="scrollbar -mx-4 grid max-h-96 gap-3 overflow-y-auto px-4">${content}</section>` +
       `<p class="text-destructive text-sm" role="status" data-form-error></p>` +
@@ -255,12 +296,12 @@
         const r = await send(form);
         if (r && !r.ok) {
           form.querySelector('[data-form-error]').textContent = await problem(r);
-          if (r.status === 409) load(id);
+          if (r.status === 409) reload(id);
           else submit.disabled = false;
           return;
         }
         d.close();
-        if (r) load(id);
+        if (r) reload(id);
       } catch (err) {
         form.querySelector('[data-form-error]').textContent = T.failed;
         submit.disabled = false;
@@ -329,10 +370,10 @@
     return before === after;
   }
 
-  function rowForm(id, row) {
-    const { fields } = state(id).data;
+  function rowForm(view, row) {
+    const { id, data: { fields } } = state(view);
     const content = fields.map((f, n) => control(f, row ? row.values[f.id] : undefined, n)).join('');
-    openForm(id, row ? T.editRow : T.addRow, content, (form) => {
+    openForm(view, row ? T.editRow : T.addRow, content, (form) => {
       const values = {};
       for (const f of fields) {
         const after = entered(f, form.querySelector(`[data-value-of="${CSS.escape(f.id)}"]`));
@@ -344,15 +385,38 @@
     });
   }
 
-  function fieldForm(id) {
-    const content = `<div class="field"><label class="label" for="udlists-name">${H.esc(T.name)}</label><input class="input" id="udlists-name" data-field-name required maxlength="100"></div>` +
+  const choicesOf = (form) => form.querySelector('[data-field-choices]').value.split(',').map((c) => c.trim()).filter(Boolean);
+  const choicesInput = (value) => `<div class="field"><label class="label" for="udlists-choices">${H.esc(T.choices)}</label><input class="input" id="udlists-choices" data-field-choices value="${attr(value)}"><p class="text-muted-foreground text-sm">${H.esc(T.choicesHint)}</p></div>`;
+  const nameInput = (value) => `<div class="field"><label class="label" for="udlists-name">${H.esc(T.name)}</label><input class="input" id="udlists-name" data-field-name required maxlength="100" value="${attr(value)}"></div>`;
+
+  function fieldForm(view) {
+    const { id } = state(view);
+    const content = nameInput('') +
       `<div class="field"><label class="label" for="udlists-type">${H.esc(T.type)}</label><select class="select" id="udlists-type" data-field-type>${options(TYPES, 'text')}</select></div>` +
-      `<div class="field"><label class="label" for="udlists-choices">${H.esc(T.choices)}</label><input class="input" id="udlists-choices" data-field-choices><p class="text-muted-foreground text-sm">${H.esc(T.choicesHint)}</p></div>`;
-    openForm(id, T.addField, content, (form) => {
+      choicesInput('');
+    openForm(view, T.addField, content, (form) => {
       const type = form.querySelector('[data-field-type]').value;
       const field = { name: form.querySelector('[data-field-name]').value.trim(), type };
-      if (type === 'select' || type === 'multiselect') field.choices = form.querySelector('[data-field-choices]').value.split(',').map((c) => c.trim()).filter(Boolean);
+      if (type === 'select' || type === 'multiselect') field.choices = choicesOf(form);
       return H.api(`/api/lists/${encodeURIComponent(id)}/fields`, { method: 'POST', body: JSON.stringify(field) });
+    });
+  }
+
+  /* renameForm gives a field a new name, and a choice field its choices (T-140); its type stays. Nothing changed, nothing
+     is sent. */
+  function renameForm(view, field) {
+    const { id } = state(view);
+    const choosing = field.type === 'select' || field.type === 'multiselect';
+    openForm(view, T.renameField(field.name), nameInput(field.name) + (choosing ? choicesInput((field.choices || []).join(', ')) : ''), (form) => {
+      const change = {};
+      const name = form.querySelector('[data-field-name]').value.trim();
+      if (name !== field.name) change.name = name;
+      if (choosing) {
+        const choices = choicesOf(form);
+        if (JSON.stringify(choices) !== JSON.stringify(field.choices || [])) change.choices = choices;
+      }
+      if (!Object.keys(change).length) return null;
+      return H.api(`/api/lists/${encodeURIComponent(id)}/fields/${encodeURIComponent(field.id)}`, { method: 'PATCH', body: JSON.stringify(change) });
     });
   }
 
@@ -363,62 +427,100 @@
   const review = (what, kind) => async (arg, helpers) => {
     H = helpers;
     const [rest, version] = split(arg);
-    const [id, item] = split(rest);
+    const [view, item] = split(rest);
+    const { id } = state(view);
     let error = '';
     try {
       const r = await H.api(`/api/lists/${encodeURIComponent(id)}/${what}/${encodeURIComponent(item)}/${kind}`, { method: 'POST', body: JSON.stringify({ version: Number(version) }) });
       if (!r.ok) error = await problem(r, true);
     } catch (e) { error = T.failed; }
-    await load(id);
-    if (error) { state(id).error = error; H.render(); }
+    await Promise.all(viewsOf(id).map(load));
+    if (error) { state(view).error = error; H.render(); }
   };
-  const rowOf = (id, rowID) => state(id).data.rows.find((r) => r.id === rowID);
+  const rowOf = (view, rowID) => state(view).data.rows.find((r) => r.id === rowID);
+  const fieldOf = (view, fieldID) => state(view).data.fields.find((f) => f.id === fieldID);
 
   const actions = {
-    refresh: (id, helpers) => { H = helpers; load(id); },
-    more: (id, helpers) => { H = helpers; state(id).want += PAGE; load(id); },
-    clear: (id, helpers) => {
+    refresh: (view, helpers) => { H = helpers; load(view); },
+    more: (view, helpers) => { H = helpers; state(view).want += PAGE; load(view); },
+    clear: (view, helpers) => {
       H = helpers;
-      const s = state(id);
-      // The workspace keeps what stands in an input through a draw, so the inputs are emptied first.
-      document.querySelectorAll(`[data-list="${CSS.escape(id)}"] [data-filter]`).forEach((input) => { input.value = ''; });
+      const s = state(view);
+      // The workspace keeps what stands in an input through a draw, so the inputs of this view are emptied first.
+      document.querySelectorAll(`[data-list-view="${CSS.escape(view)}"] [data-filter]`).forEach((input) => { input.value = ''; });
       s.filters = {};
       s.want = PAGE;
-      load(id);
+      load(view);
     },
     sort: (arg, helpers) => {
       H = helpers;
-      const [id, field] = split(arg);
-      const s = state(id);
+      const [view, field] = split(arg);
+      const s = state(view);
       // Up, then down, then the order of the list itself.
       if (s.sort !== field) { s.sort = field; s.desc = false; } else if (!s.desc) s.desc = true;
       else { s.sort = ''; s.desc = false; }
-      load(id);
+      load(view);
     },
-    addRow: (id, helpers) => { H = helpers; rowForm(id, null); },
+    addRow: (view, helpers) => { H = helpers; rowForm(view, null); },
     checkRow: review('rows', 'check'),
     takeBackRow: review('rows', 'takeback'),
     checkField: review('fields', 'check'),
     takeBackField: review('fields', 'takeback'),
-    addField: (id, helpers) => { H = helpers; fieldForm(id); },
+    addField: (view, helpers) => { H = helpers; fieldForm(view); },
     editRow: (arg, helpers) => {
       H = helpers;
-      const [id, rowID] = split(arg);
-      const row = rowOf(id, rowID);
-      if (row) rowForm(id, row);
+      const [view, rowID] = split(arg);
+      const row = rowOf(view, rowID);
+      if (row) rowForm(view, row);
     },
     /* Delete asks in place: the first click turns it into the question, the second deletes. */
     deleteRow: async (arg, helpers) => {
       H = helpers;
-      const [id, rowID] = split(arg);
-      const s = state(id);
+      const [view, rowID] = split(arg);
+      const s = state(view);
       if (s.asking !== rowID) { s.asking = rowID; H.render(); return; }
       s.asking = '';
       try {
-        const r = await H.api(`/api/lists/${encodeURIComponent(id)}/rows/${encodeURIComponent(rowID)}`, { method: 'DELETE' });
+        const r = await H.api(`/api/lists/${encodeURIComponent(s.id)}/rows/${encodeURIComponent(rowID)}`, { method: 'DELETE' });
         if (!r.ok) { s.error = await problem(r); H.render(); }
-        if (r.ok || r.status === 404) load(id);
+        if (r.ok || r.status === 404) reload(s.id);
       } catch (e) { s.error = T.failed; H.render(); }
+    },
+    renameField: (arg, helpers) => {
+      H = helpers;
+      const [view, fieldID] = split(arg);
+      const field = fieldOf(view, fieldID);
+      if (field) renameForm(view, field);
+    },
+    /* A field moves after another, or first where none is named (T-140). */
+    moveField: async (arg, helpers) => {
+      H = helpers;
+      const [view, fieldID, after] = String(arg).split('/');
+      const s = state(view);
+      try {
+        const r = await H.api(`/api/lists/${encodeURIComponent(s.id)}/fields/${encodeURIComponent(fieldID)}/move`, { method: 'POST', body: JSON.stringify({ after: after || '' }) });
+        if (!r.ok) { s.error = await problem(r); H.render(); }
+      } catch (e) { s.error = T.failed; H.render(); }
+      reload(s.id);
+    },
+    /* Deleting a field asks in place, as a row does: its values go from every row and every version. A view that
+       sorted or filtered by it does so no more. */
+    deleteField: async (arg, helpers) => {
+      H = helpers;
+      const [view, fieldID] = split(arg);
+      const s = state(view);
+      if (s.askingField !== fieldID) { s.askingField = fieldID; H.render(); return; }
+      s.askingField = '';
+      try {
+        const r = await H.api(`/api/lists/${encodeURIComponent(s.id)}/fields/${encodeURIComponent(fieldID)}`, { method: 'DELETE' });
+        if (!r.ok && r.status !== 404) { s.error = await problem(r); H.render(); return; }
+      } catch (e) { s.error = T.failed; H.render(); return; }
+      for (const v of viewsOf(s.id)) {
+        const other = views[v];
+        delete other.filters[fieldID];
+        if (other.sort === fieldID) { other.sort = ''; other.desc = false; }
+      }
+      reload(s.id);
     },
   };
 

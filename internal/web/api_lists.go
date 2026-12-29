@@ -32,6 +32,7 @@ func (h *handler) listDoors() []listDoor {
 		{"POST /api/lists/{id}/fields", h.apiAddListField},
 		{"PATCH /api/lists/{id}/fields/{field}", h.apiChangeListField},
 		{"DELETE /api/lists/{id}/fields/{field}", h.apiDeleteListField},
+		{"POST /api/lists/{id}/fields/{field}/move", h.apiMoveListField},
 		{"POST /api/lists/{id}/rows", h.apiAddListRow},
 		{"PATCH /api/lists/{id}/rows/{row}", h.apiChangeListRow},
 		{"DELETE /api/lists/{id}/rows/{row}", h.apiDeleteListRow},
@@ -259,6 +260,21 @@ func (h *handler) apiDeleteListField(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.failed(w, h.options.DB.DeleteListField(r.Context(), r.PathValue("id"), r.PathValue("field"), user.ID), "delete a field") {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// apiMoveListField puts a field after another ({"after": "<field>"}), or first ({"after": ""}).
+func (h *handler) apiMoveListField(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		After string `json:"after"`
+	}
+	user, ok := h.change(w, r, 1<<10, &in)
+	if !ok {
+		return
+	}
+	if h.failed(w, h.options.DB.MoveListField(r.Context(), r.PathValue("id"), r.PathValue("field"), user.ID, in.After), "move a field") {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

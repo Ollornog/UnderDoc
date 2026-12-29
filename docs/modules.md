@@ -104,6 +104,10 @@ UDModules.register({
   them.
 - `mounted(el, d, H)` runs after every draw of the workspace for each window body of an object of its kinds: `el` is
   that body (freshly drawn, so listeners go on again each time), `d` the object.
+- `body` and `mounted` get one argument more after `H`, the view (`body(d, H, view)`, `mounted(el, d, H, view)`): a key
+  of the tab the object is drawn in, the same
+  through every draw, another one for a tab split into a new column. A module that keeps a state per view (the grid of
+  a list keeps its order and filters, T-142) keys it by the view, so one object open in two windows keeps two states.
 - `badge(view, H)` gives a whole number shown at the entry of the view in nav1, 0 for none. It runs with every draw, so
   it answers from memory and never fetches.
 - `H` holds the helpers: `esc`, `icon`, `render()`, `open(id)` (a key of the workspace or the ID of an object; one not

@@ -296,6 +296,40 @@ func (db *DB) DeleteListField(ctx context.Context, listID, fieldID, viewer strin
 	})
 }
 
+// MoveListField puts a field after another, or first where after is empty (T-140). An agent moves no field: no hint of
+// AI could show or take back an order. A person's move ends no hint, it changes neither a name nor a value.
+func (db *DB) MoveListField(ctx context.Context, listID, fieldID, viewer, after string) error {
+	// Asked after the list is found: to a stranger's agent it is not there.
+	return db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
+		if err := noAgent(ctx); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, "SELECT id FROM list_fields WHERE list = $1 ORDER BY position, id", listID)
+		if err != nil {
+			return err
+		}
+		order, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		at := slices.Index(order, fieldID)
+		if at < 0 || after == fieldID || after != "" && !slices.Contains(order, after) {
+			return ErrNotFound
+		}
+		order = slices.Delete(order, at, at+1)
+		place := 0
+		if after != "" {
+			place = slices.Index(order, after) + 1
+		}
+		order = slices.Insert(order, place, fieldID)
+		if _, err := tx.Exec(ctx, `UPDATE list_fields f SET position = x.n FROM unnest($2::text[]) WITH ORDINALITY AS x(id, n)
+			WHERE f.list = $1 AND f.id = x.id AND f.position <> x.n`, listID, order); err != nil {
+			return err
+		}
+		return touchList(ctx, tx, listID)
+	})
+}
+
 // validValue tells whether v, as JSON reads it, is a value of the field f; whether a person is an account is for the
 // caller to ask. anyChoice lets a select hold a choice the field no longer offers, as a row keeps it until it is changed.
 func validValue(f ListField, v any, anyChoice bool) bool {

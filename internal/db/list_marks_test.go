@@ -4,6 +4,7 @@ package db
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -248,4 +249,53 @@ func must2[T, U any](a T, b U, err error) (T, U) {
 		panic(err)
 	}
 	return a, b
+}
+
+// TestMovingTheFieldsOfAList: a person puts a field after another or first (T-140), and the order holds for the fields
+// and the copy; an agent moves none, a reader neither, and a person's move ends no hint of AI.
+func TestMovingTheFieldsOfAList(t *testing.T) {
+	db, ctx := setup(t)
+	_, list := newList(t, db, ctx)
+	person := asPerson(anna)
+	field := func(name string) string {
+		return must(db.AddListField(person, list.ID, anna.ID, ListField{Name: name, Type: FieldText})).ID
+	}
+	a, b, c := field("A"), field("B"), field("C")
+	if _, err := db.ChangeListField(asAgent(anna), list.ID, b, anna.ID, ptr("B2"), nil); err != nil {
+		t.Fatal(err)
+	}
+	order := func() string {
+		t.Helper()
+		var names []string
+		for _, f := range must(db.ListFields(ctx, list.ID, anna.ID)) {
+			names = append(names, f.Name)
+		}
+		return strings.Join(names, ",")
+	}
+	if err := db.MoveListField(person, list.ID, c, anna.ID, ""); err != nil || order() != "C,A,B2" {
+		t.Fatalf("first: %s %v", order(), err)
+	}
+	if err := db.MoveListField(person, list.ID, c, anna.ID, b); err != nil || order() != "A,B2,C" {
+		t.Fatalf("last: %s %v", order(), err)
+	}
+	if err := db.MoveListField(person, list.ID, a, anna.ID, b); err != nil || order() != "B2,A,C" {
+		t.Fatalf("after another: %s %v", order(), err)
+	}
+	if marks := must(db.ListFieldMarks(ctx, list.ID, anna.ID)); len(marks) != 1 || marks[b].Name != "B" {
+		t.Errorf("a person's move ends a hint: %+v", marks)
+	}
+	for name, err := range map[string]error{
+		"an agent":            db.MoveListField(asAgent(anna), list.ID, a, anna.ID, ""),
+		"a field not there":   db.MoveListField(person, list.ID, "nofield", anna.ID, ""),
+		"after one not there": db.MoveListField(person, list.ID, a, anna.ID, "nofield"),
+		"after itself":        db.MoveListField(person, list.ID, a, anna.ID, a),
+		"a reader":            db.MoveListField(asPerson(bob), list.ID, a, bob.ID, ""),
+	} {
+		if err == nil {
+			t.Errorf("%s moves a field", name)
+		}
+	}
+	if order() != "B2,A,C" {
+		t.Errorf("a refused move changed the order: %s", order())
+	}
 }

@@ -19,9 +19,13 @@ Raster zeigt zuerst 500 Zeilen und auf Wunsch mehr.
 - Ein Klick auf den Kopf einer Spalte sortiert danach, ein zweiter dreht die Ordnung um, ein dritter bringt die Ordnung der
   Liste zurück.
 - Die Eingaben unter den Köpfen filtern die Zeilen, bestätigt mit Enter oder beim Verlassen.
+- **Rename** im Kopf einer Spalte gibt dem Feld einen neuen Namen und einem Auswahlfeld seine Auswahlen (T-140); sein Typ
+  bleibt. **←** und **→** verschieben es, und **Delete** fragt erst an Ort und Stelle nach, denn die Werte des Felds
+  verschwinden aus jeder Zeile und jeder Fassung.
+- Eine Liste, die in zwei Fenstern offen ist, behält in jedem ihre eigene Ordnung und ihre eigenen Filter (T-142); eine
+  Änderung in einem zeigt sich in beiden.
 
-Wer die Liste nur lesen darf, sortiert und filtert sie und bekommt keinen Weg, sie zu ändern. Felder umbenennen, löschen
-und umordnen geht nur über die API.
+Wer die Liste nur lesen darf, sortiert und filtert sie und bekommt keinen Weg, sie zu ändern, auch nicht ihre Felder.
 
 Die Oberfläche selbst ist bisher englisch.
 
@@ -95,6 +99,7 @@ Eine Kopie bekommt die Felder und die Zeilen im jetzigen Stand, ohne Verlauf.
 | `POST /api/lists/{id}/fields` `{"name":"Item","type":"text","choices":[]}` | fügt ein Feld hinzu |
 | `PATCH /api/lists/{id}/fields/{field}` `{"name":"Article"}` | ändert Name oder Auswahlen |
 | `DELETE /api/lists/{id}/fields/{field}` | löscht ein Feld |
+| `POST /api/lists/{id}/fields/{field}/move` `{"after":"<field>"}` | stellt ein Feld hinter ein anderes, mit `""` an den Anfang; nicht durch einen Agenten |
 | `POST /api/lists/{id}/rows` `{"values":{"<field>":"Cable"}}` | fügt eine Zeile hinzu |
 | `PATCH /api/lists/{id}/rows/{row}` `{"version":1,"values":{"<field>":null}}` | ändert die genannten Werte; `null` nimmt einen heraus |
 | `DELETE /api/lists/{id}/rows/{row}` | löscht eine Zeile |
