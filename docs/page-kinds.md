@@ -244,8 +244,10 @@ export names those it leaves out ([export.md](export.md#import)).
 - Only proposals of blocks and of a kind check that what they change is still what the person saw (a kind: that the text
   of the page did not change since; else `stale`, refused). Accepting a title, tags, a description, fields or a move
   sets the proposed value over what a person may have set meanwhile.
-- Files saved over the Samba share (ADR-30) come in by its own sync, not through a request of an agent; whether a
-  reviewed place should hold them back is open (follow-up).
+- Files saved over the Samba share (ADR-30, T-125) come in as the person who saved them, since people use the share:
+  a reviewed place takes them at once. A service account is an agent wherever it writes, so in a reviewed place its
+  save, new file, rename, move or deletion over SMB is refused and put back on disk ([samba.md](samba.md#the-working-copy)),
+  not proposed.
 - Agents reach no password of a page at all; the guard of the database also holds `page_secrets` and their versions and
   readers.
 - An attachment, a move across the border, the move of a block between pages and bringing something back from the trash

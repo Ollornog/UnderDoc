@@ -724,7 +724,7 @@ func (ts *tenantShare) diskToDB(ctx context.Context, root db.SharedRoot, dir str
 				actor, known := v.actor(full, nil)
 				if !known {
 					ts.putBack(ctx, v, n.ID, "a deletion")
-				} else if err := ts.m.db.Delete(ctx, n.ID, actor); err != nil {
+				} else if err := ts.m.db.Delete(ts.m.db.AsWriter(ctx, actor), n.ID, actor); err != nil {
 					ts.m.log.Warn("samba: a deletion was not taken", "object", n.ID, "account", actor, "err", err)
 				} else {
 					_ = ts.m.db.DeleteShareRecords(ctx, root.ID, n.ID)
@@ -751,12 +751,12 @@ func (ts *tenantShare) diskToDB(ctx context.Context, root db.SharedRoot, dir str
 				ts.putBack(ctx, v, n.ID, "a move or rename")
 			default:
 				if ok && parent != n.Parent {
-					if _, err := ts.m.db.Move(ctx, n.ID, actor, parent, ""); err != nil {
+					if _, err := ts.m.db.Move(ts.m.db.AsWriter(ctx, actor), n.ID, actor, parent, ""); err != nil {
 						ts.m.log.Warn("samba: a move was not taken", "object", n.ID, "account", actor, "err", err)
 					}
 				}
 				if name := path.Base(e.path); name != n.Name {
-					if _, err := ts.m.db.Rename(ctx, n.ID, actor, name); err != nil {
+					if _, err := ts.m.db.Rename(ts.m.db.AsWriter(ctx, actor), n.ID, actor, name); err != nil {
 						ts.m.log.Warn("samba: a rename was not taken", "object", n.ID, "account", actor, "err", err)
 					}
 				}
@@ -824,7 +824,7 @@ func (ts *tenantShare) diskToDB(ctx context.Context, root db.SharedRoot, dir str
 			continue
 		}
 		if e.dir {
-			o, err := ts.m.db.CreateFolder(ctx, accountUser(actor), name, parent)
+			o, err := ts.m.db.CreateFolder(ts.m.db.AsWriter(ctx, actor), accountUser(actor), name, parent)
 			if err != nil {
 				ts.m.log.Warn("samba: a new folder was not taken", "path", e.path, "account", actor, "err", err)
 				continue
@@ -842,7 +842,7 @@ func (ts *tenantShare) diskToDB(ctx context.Context, root db.SharedRoot, dir str
 			ts.m.log.Warn("samba: a new file could not be read", "path", e.path, "err", err)
 			continue
 		}
-		o, err := ts.m.db.ShareNewFile(ctx, actor, parent, name, sha, size, contentType)
+		o, err := ts.m.db.ShareNewFile(ts.m.db.AsWriter(ctx, actor), actor, parent, name, sha, size, contentType)
 		if err != nil {
 			ts.m.log.Warn("samba: a new file was not taken", "path", e.path, "account", actor, "err", err)
 			ts.refuse(ctx, v, root, e.path, "", actor, err)
@@ -874,7 +874,7 @@ func (ts *tenantShare) takeContent(ctx context.Context, root db.SharedRoot, e *e
 		ts.putBack(ctx, v, n.ID, "a save")
 		return
 	}
-	if _, err := ts.m.db.ShareNewVersion(ctx, actor, n.ID, sha, size, contentType); err != nil {
+	if _, err := ts.m.db.ShareNewVersion(ts.m.db.AsWriter(ctx, actor), actor, n.ID, sha, size, contentType); err != nil {
 		ts.m.log.Warn("samba: a save was not taken", "object", n.ID, "account", actor, "err", err)
 		ts.refuse(ctx, v, root, e.path, n.ID, actor, err)
 	}

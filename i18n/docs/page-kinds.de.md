@@ -263,8 +263,10 @@ entschieden wurde, nie nach dem Umschalten.
   Art: dass sich der Text der Seite seither nicht geändert hat; sonst `stale`, abgelehnt). Das Annehmen von Titel, Tags,
   einer Beschreibung, Feldern oder einer Verschiebung setzt den vorgeschlagenen Wert über das, was eine Person
   inzwischen gesetzt haben mag.
-- Über die Samba-Freigabe gespeicherte Dateien (ADR-30) kommen durch ihren eigenen Abgleich herein, nicht durch eine
-  Anfrage eines Agenten; ob ein geprüfter Ort sie zurückhalten soll, ist offen (Folgeaufgabe).
+- Über die Samba-Freigabe gespeicherte Dateien (ADR-30, T-125) kommen als die Person herein, die sie gespeichert hat,
+  denn die Freigabe benutzen Menschen: Ein geprüfter Ort nimmt sie sofort. Ein Dienstkonto ist überall ein Agent, wo es
+  schreibt; an einem geprüften Ort wird sein Speichern, seine neue Datei, sein Umbenennen, Verschieben oder Löschen über
+  SMB abgelehnt und auf der Platte zurückgesetzt ([samba.de.md](samba.de.md#die-arbeitskopie)), nicht vorgeschlagen.
 - Agenten erreichen überhaupt kein Passwort einer Seite; die Wache der Datenbank schützt auch `page_secrets` und deren
   Versionen und Leser.
 - Ein Anhang, eine Verschiebung über die Grenze, das Verschieben eines Blocks zwischen Seiten und das Zurückholen aus dem

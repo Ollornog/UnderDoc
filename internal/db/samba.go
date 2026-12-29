@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Ollornog/UnderDoc/internal/account"
 	"github.com/Ollornog/UnderDoc/internal/tenant"
 )
 
@@ -150,6 +151,17 @@ func (db *DB) guardFile(ctx context.Context, o Object) error {
 		return nil
 	}
 	return db.guard(ctx, o.ID)
+}
+
+// AsWriter is the context in which the working copy makes a change of an account (T-125): a person's change goes through
+// as theirs, and a service account is an agent wherever it writes, so a reviewed place refuses its change as it refuses
+// any agent's (T-35). An account the database cannot tell about writes as an agent: the doubt never lets a change pass.
+func (db *DB) AsWriter(ctx context.Context, accountID string) context.Context {
+	var service bool
+	if err := db.pool.QueryRow(ctx, "SELECT account_service($1)", accountID).Scan(&service); err != nil || service {
+		return account.With(ctx, account.User{ID: accountID, Kind: account.KindService})
+	}
+	return ctx
 }
 
 // SambaAccountOf returns the Samba user of an account, ErrNotFound for none.

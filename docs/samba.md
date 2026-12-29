@@ -137,7 +137,8 @@ save are put back from the database; something new stays on disk without becomin
 `samba`). The audit keeps only operations that change something (a listing or a read does not push them out), numbers
 them, and a pass that finds events missing since the one before says so in the log.
 
-Every change is made as the user who made it, through the same checks as the web. What the database refuses is put back
+Every change is made as the user who made it, through the same checks as the web; a service account (B-3) writes as
+an agent, so a [reviewed place](page-kinds.md#reviewed-folders) refuses its changes (T-125). What the database refuses is put back
 on disk (a rename, a move, a deletion) or stays there without a version (new content, for example over the quota). A
 change in the web writes to disk through a temporary file and a rename. **While a file is open over SMB the web changes
 nothing of it:** a new version, a restore, a rename, a move or a deletion answers `409` with who has it open. A full pass

@@ -152,7 +152,8 @@ Platte, ohne ein Objekt zu werden; das Protokoll nennt jedes (Aktion `samba`). D
 Vorgänge, die etwas ändern (ein Auflisten oder Lesen verdrängt sie nicht), nummeriert sie, und ein Durchgang, der seit
 dem vorigen fehlende Ereignisse findet, sagt das im Protokoll.
 
-Jede Änderung geschieht als der Benutzer, der sie machte, durch dieselben Prüfungen wie im Web. Was die Datenbank ablehnt,
+Jede Änderung geschieht als der Benutzer, der sie machte, durch dieselben Prüfungen wie im Web; ein Dienstkonto (B-3)
+schreibt als Agent, also lehnt ein [geprüfter Ort](page-kinds.de.md#geprüfte-ordner) seine Änderungen ab (T-125). Was die Datenbank ablehnt,
 wird auf der Platte zurückgesetzt (Umbenennen, Verschieben, Löschen) oder bleibt dort ohne Version (neuer Inhalt, etwa
 über dem Kontingent). Eine Änderung im Web schreibt über eine temporäre Datei und ein Umbenennen auf die Platte.
 **Solange eine Datei über SMB offen ist, ändert das Web nichts an ihr:** Neue Version, Wiederherstellen, Umbenennen,
