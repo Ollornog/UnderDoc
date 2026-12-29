@@ -655,6 +655,9 @@
   function wirePasswordToggle(btn) {
     if (btn.dataset.c22PwWired) return;
     btn.dataset.c22PwWired = '1';
+    // A sign-in form ships the button hidden (T-23): without JavaScript it would be a button that does nothing. Shown here,
+    // once it works.
+    btn.hidden = false;
     function setzen(zeigen) {
       var group = btn.closest('.input-group');
       var inp = group && group.querySelector("input[type='password'], input[data-pw='1']");
@@ -1852,6 +1855,10 @@
   //   pie/donut   Kreis (chartPie) — EINE Geometrie, "inner" ist das Loch (0 = volle Torte)
   //   radial      Radialbalken (chartRadial) — je Kategorie ein konzentrischer Bogen auf einer Spur
   //   radar       Netzdiagramm (chartRadar)
+  //   orientation "horizontal" (bar/bars/stacked): bars run to the right, categories down the left
+  //     (chartBarsHorizontal); without a height the box grows with the number of categories
+  //   area: true on a line type fills under every series (several overlap, faint); area "stacked"
+  //     stacks the series, each band filled between the one below and its own line (not with "step")
   // Tooltip-Ausführungen (alle Typen, Vorbild shadcn-Reiter „Tooltips"):
   //   tipIndicator "dot" (Standard) | "line" | "none"   ·   tipLabel:false = ohne Titelzeile
   //   tipTitle "…" = eigener Titel   ·   tipUnit "kcal" = gedämpfte Einheit hinter dem Wert
@@ -2041,8 +2048,12 @@
     else requestAnimationFrame(function () { show(pin); });
   }
 
+  // Sum of the series at category i — the top of a stack (stacked bars, stacked areas).
+  function chStackSum(series, i) { return series.reduce(function (a, se) { return a + (se.data[i] || 0); }, 0); }
+
   function chartCartesian(root, cfg) {
     var type = cfg.type;
+    if (cfg.orientation === 'horizontal' && (type === 'bar' || type === 'bars' || type === 'stacked')) return chartBarsHorizontal(root, cfg);
     var labels = cfg.labels || [];
     var series = cfg.series || [];
     var N = labels.length;
@@ -2060,9 +2071,15 @@
     var band = (x1 - x0) / N;
     function xc(i) { return x0 + band * (i + 0.5); }
 
-    var max = type === 'stacked'
-      ? (cfg.max || chNiceMax(Math.max.apply(null, labels.map(function (_, i) { return series.reduce(function (a, se) { return a + (se.data[i] || 0); }, 0); })) || 1))
+    var stackArea = cfg.area === 'stacked' && type !== 'step' && !/bar|stacked/.test(type);
+    var stacked = type === 'stacked' || stackArea;
+    var max = stacked
+      ? (cfg.max || chNiceMax(Math.max.apply(null, labels.map(function (_, i) { return chStackSum(series, i); })) || 1))
       : chSeriesMax(cfg, series);
+    // Stacked areas: the line of series si runs at the sum of the series up to it.
+    var cum = series.map(function (_, si) {
+      return labels.map(function (__, i) { return stackArea ? chStackSum(series.slice(0, si + 1), i) : (series[si].data[i] || 0); });
+    });
     function yv(v) { return y1 - (v / max) * (y1 - y0); }
 
     var ticks = cfg.ticks || 4, s = '';
@@ -2096,18 +2113,28 @@
         }
       }
     } else { // line | lines | step | smooth
+      var linePath = function (pts) {
+        if (type === 'smooth') return chSmooth(pts);
+        return 'M' + pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join('L');
+      };
+      var lines = '', fills = '';
       series.forEach(function (se, si) {
         var col = chCol(se.color, si);
-        var pts = se.data.map(function (v, i) { return [xc(i), yv(v)]; });
+        var pts = cum[si].map(function (v, i) { return [xc(i), yv(v)]; });
         var d;
         if (type === 'step') { d = 'M' + pts[0][0].toFixed(1) + ',' + pts[0][1].toFixed(1); for (var k = 1; k < pts.length; k++) d += 'H' + pts[k][0].toFixed(1) + 'V' + pts[k][1].toFixed(1); }
-        else if (type === 'smooth') { d = chSmooth(pts); }
-        else { d = 'M' + pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join('L'); }
-        if (cfg.area && series.length === 1 && type !== 'step') {
-          s += '<path d="' + d + 'L' + pts[pts.length - 1][0].toFixed(1) + ',' + y1 + 'L' + pts[0][0].toFixed(1) + ',' + y1 + 'Z" fill="' + col + '" fill-opacity="0.12"/>';
+        else d = linePath(pts);
+        if (stackArea) {
+          // The band between the line below (or the base line) and this one, the lower edge drawn backwards.
+          var unten = si === 0 ? pts.map(function (p) { return [p[0], y1]; }) : cum[si - 1].map(function (v, i) { return [xc(i), yv(v)]; });
+          fills += '<path d="' + d + linePath(unten.slice().reverse()).replace(/^M/, 'L') + 'Z" fill="' + col + '" fill-opacity="0.4"/>';
+        } else if (cfg.area && type !== 'step') {
+          fills += '<path d="' + d + 'L' + pts[pts.length - 1][0].toFixed(1) + ',' + y1 + 'L' + pts[0][0].toFixed(1) + ',' + y1 + 'Z" fill="' + col + '" fill-opacity="' + (series.length > 1 ? '0.1' : '0.12') + '"/>';
         }
-        s += '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>';
+        lines += '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="' + (stackArea ? '1.5' : '2.5') + '" stroke-linecap="round" stroke-linejoin="round"/>';
       });
+      // Every fill first, then every line: no fill covers a line of another series.
+      s += fills + lines;
       s += '<line data-focus-line x1="0" y1="' + y0 + '" x2="0" y2="' + y1 + '" stroke="var(--muted-foreground)" stroke-width="1" stroke-dasharray="4 3" opacity="0"/>';
       series.forEach(function (se, si) { s += '<circle data-focus-dot="' + si + '" r="4.5" fill="var(--background)" stroke="' + chCol(se.color, si) + '" stroke-width="2.5" opacity="0"/>'; });
     }
@@ -2129,21 +2156,101 @@
 
     function show(i) {
       var rows = chRows(series, i, cfg.unit, cfg);
-      if (type === 'stacked') rows.reverse();
+      if (stacked) rows.reverse();
       tip.innerHTML = chTipHtml(labels[i], rows, cfg, chTotal(cfg, series, i));
-      var topVal = type === 'stacked'
-        ? series.reduce(function (a, se) { return a + (se.data[i] || 0); }, 0)
+      var topVal = stacked
+        ? chStackSum(series, i)
         : Math.max.apply(null, series.map(function (se) { return se.data[i] || 0; }));
       chPlace(tip, svgEl, root, xc(i), yv(topVal), VB_W, VB_H);
       catRects.forEach(function (r) { r.style.opacity = (+r.getAttribute('data-cat') === i) ? '1' : '0.3'; });
       if (focusLine) { focusLine.setAttribute('x1', xc(i)); focusLine.setAttribute('x2', xc(i)); focusLine.setAttribute('opacity', '0.5'); }
-      focusDots.forEach(function (d, si) { d.setAttribute('cx', xc(i)); d.setAttribute('cy', yv(series[si].data[i] || 0)); d.setAttribute('opacity', '1'); });
+      focusDots.forEach(function (d, si) { d.setAttribute('cx', xc(i)); d.setAttribute('cy', yv(cum[si][i])); d.setAttribute('opacity', '1'); });
     }
     function hide() {
       tip.style.opacity = '0';
       catRects.forEach(function (r) { r.style.opacity = '1'; });
       if (focusLine) focusLine.setAttribute('opacity', '0');
       focusDots.forEach(function (d) { d.setAttribute('opacity', '0'); });
+    }
+    chHover(svgEl, show, hide, cfg);
+    if (cfg.selectable) chSelectable(root, svgEl, labels, series);
+    if (inPixels) chRedrawOnWidth(root, cfg, VB_W);
+  }
+
+  // Bars that run to the right (orientation "horizontal"): categories down the left edge, values along the width.
+  // Same config as the vertical bars (bar = one series, bars = grouped, stacked = one stack per category); the hit area
+  // is the whole row, the tooltip sits over the end of the bar. Long category names get the room they need, up to a
+  // third of the width.
+  function chartBarsHorizontal(root, cfg) {
+    var type = cfg.type;
+    var labels = cfg.labels || [];
+    var series = cfg.series || [];
+    var N = labels.length;
+    var grid = cfg.grid !== false;
+    var axis = !!cfg.axis;
+    var inPixels = cfg.height != null || cfg.aspect != null;
+    var fs = inPixels ? 12 : 10;
+    var padT = 8, padB = axis ? 24 : 8, padR = 14;
+    var VB_W = inPixels ? (root.clientWidth || CH_W) : CH_W;
+    var VB_H = inPixels ? Math.round(cfg.height || VB_W / cfg.aspect) : Math.max(CH_H, padT + padB + N * 24);
+    var longest = cfg.yLabels === false ? 0 : labels.reduce(function (a, l) { return Math.max(a, String(l).length); }, 1);
+    var padL = cfg.yLabels === false ? 14 : Math.min(Math.round(VB_W / 3), Math.ceil(longest * fs * 0.62) + 12);
+    var x0 = padL, x1 = VB_W - padR, y0 = padT, y1 = VB_H - padB;
+    var band = (y1 - y0) / N;
+    function yc(i) { return y0 + band * (i + 0.5); }
+    var max = type === 'stacked'
+      ? (cfg.max || chNiceMax(Math.max.apply(null, labels.map(function (_, i) { return chStackSum(series, i); })) || 1))
+      : chSeriesMax(cfg, series);
+    function xv(v) { return x0 + (v / max) * (x1 - x0); }
+
+    var ticks = cfg.ticks || 4, s = '';
+    for (var t = 0; t <= ticks; t++) {
+      var val = max * t / ticks, gx = xv(val);
+      if (grid) s += '<line x1="' + gx.toFixed(1) + '" y1="' + y0 + '" x2="' + gx.toFixed(1) + '" y2="' + y1 + '" stroke="var(--border)" stroke-width="1"/>';
+      if (axis) s += chText(gx, y1 + 16, chNum(val), t === 0 ? 'start' : t === ticks ? 'end' : 'middle', fs);
+    }
+    if (axis) s += '<line x1="' + x0 + '" y1="' + y1 + '" x2="' + x1 + '" y2="' + y1 + '" stroke="var(--muted-foreground)" stroke-width="1"/>';
+
+    var thick = band * 0.62;
+    if (type === 'stacked') {
+      for (var i = 0; i < N; i++) {
+        var acc = 0;
+        for (var si = 0; si < series.length; si++) {
+          var v = series[si].data[i] || 0, xa = xv(acc), xb = xv(acc + v);
+          s += '<rect data-cat="' + i + '" fill="' + chCol(series[si].color, si) + '" x="' + xa.toFixed(1) + '" y="' + (yc(i) - thick / 2).toFixed(1) +
+            '" width="' + Math.max(0, xb - xa).toFixed(1) + '" height="' + thick.toFixed(1) + '" rx="' + (si === series.length - 1 ? '3' : '0') + '"/>';
+          acc += v;
+        }
+      }
+    } else {
+      var m = type === 'bar' ? 1 : series.length, bh = thick / m;
+      series.forEach(function (se, si) {
+        var g = '<g fill="' + chCol(se.color, si) + '">';
+        for (var i = 0; i < N; i++) {
+          var cy = type === 'bar' ? yc(i) : (yc(i) - thick / 2 + bh * (si + 0.5));
+          g += '<rect data-cat="' + i + '" x="' + x0 + '" y="' + (cy - bh / 2).toFixed(1) + '" width="' + Math.max(0, xv(se.data[i] || 0) - x0).toFixed(1) +
+            '" height="' + bh.toFixed(1) + '" rx="3"/>';
+        }
+        s += g + '</g>';
+      });
+    }
+    if (cfg.yLabels !== false) for (var i = 0; i < N; i++) s += chText(x0 - 6, yc(i) + fs * 0.35, labels[i], 'end', fs);
+    for (var i = 0; i < N; i++) s += '<rect data-hit="' + i + '" x="' + x0 + '" y="' + (y0 + band * i).toFixed(1) + '" width="' + (x1 - x0) + '" height="' + band.toFixed(1) + '" fill="transparent"/>';
+
+    var mt = chMount(root, cfg, '<svg viewBox="0 0 ' + VB_W + ' ' + VB_H + '" style="display:block;width:100%" fill="none">' + s + '</svg>');
+    var svgEl = mt.svgEl, tip = mt.tip;
+    var catRects = [].slice.call(svgEl.querySelectorAll('rect[data-cat]'));
+    function show(i) {
+      var rows = chRows(series, i, cfg.unit, cfg);
+      if (type === 'stacked') rows.reverse();
+      tip.innerHTML = chTipHtml(labels[i], rows, cfg, chTotal(cfg, series, i));
+      var topVal = type === 'stacked' ? chStackSum(series, i) : Math.max.apply(null, series.map(function (se) { return se.data[i] || 0; }));
+      chPlace(tip, svgEl, root, xv(topVal), yc(i) - thick / 2, VB_W, VB_H);
+      catRects.forEach(function (r) { r.style.opacity = (+r.getAttribute('data-cat') === i) ? '1' : '0.3'; });
+    }
+    function hide() {
+      tip.style.opacity = '0';
+      catRects.forEach(function (r) { r.style.opacity = '1'; });
     }
     chHover(svgEl, show, hide, cfg);
     if (cfg.selectable) chSelectable(root, svgEl, labels, series);
@@ -2626,6 +2733,37 @@
     });
   }
 
+  // ---- Sidebar tree: a group that is a page itself (li[data-tree], T-25) ----------
+  // Following the group's link also opens the group, so its entries show beside the page that just opened (an app
+  // that swaps the content with htmx keeps the sidebar). It never closes a group: closing is the arrow's job. Once for
+  // the document, so a sidebar drawn later is covered too.
+  var treeWired = false;
+  function wireSidebarTree() {
+    if (treeWired) return;
+    treeWired = true;
+    document.addEventListener('click', function (e) {
+      var link = e.target.closest && e.target.closest('li[data-tree] > :is(a, button)');
+      if (!link) return;
+      var group = link.parentElement.querySelector(':scope > details');
+      if (group && !group.open) group.open = true;
+    });
+  }
+
+  // ---- Typed confirmation (input[data-confirm-value], danger zone) -------------------------
+  // Every submit button of the field's form stays disabled until the field holds exactly the value. Only a convenience:
+  // without JavaScript pattern + required stop a wrong value in the browser, and the server checks it in any case.
+  function wireConfirmValue(field) {
+    if (field.dataset.c22ConfirmWired || !field.form) return;
+    field.dataset.c22ConfirmWired = '1';
+    var buttons = [].slice.call(field.form.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]'));
+    var update = function () {
+      var ok = field.value === field.getAttribute('data-confirm-value');
+      buttons.forEach(function (b) { b.disabled = !ok; });
+    };
+    field.addEventListener('input', update);
+    update();
+  }
+
   // ---- Inline-editierbare Tabelle (PO) --------------------------------------
   // Markup: [data-edit-table] auf dem .table-container. Alle tbody-Zellen ohne
   // [data-noedit] werden contenteditable (plaintext-only — kein eingeschlepptes
@@ -2965,6 +3103,8 @@
     (root || document).querySelectorAll('[data-tab-hash]').forEach(wireTabHash);
     (root || document).querySelectorAll('[data-scroll-fade]').forEach(wireScrollFade);
     (root || document).querySelectorAll('[data-nav-select]').forEach(wireNavSelect);
+    if ((root || document).querySelector('li[data-tree]')) wireSidebarTree();
+    (root || document).querySelectorAll('input[data-confirm-value]').forEach(wireConfirmValue);
     (root || document).querySelectorAll('[data-edit-table]').forEach(wireEditTable);
     (root || document).querySelectorAll('[data-char-count]').forEach(wireCharCount);
     (root || document).querySelectorAll('[data-copy]').forEach(wireCopy);
