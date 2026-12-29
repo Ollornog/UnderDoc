@@ -16,7 +16,7 @@ Code, keine Texte, Assets oder Übersetzungen von dort, vor allem nicht aus Proj
 ## Ablauf
 
 - Arbeite auf einem **Feature-Branch**, nicht auf `main`.
-- Fahre vor dem Push die volle Suite: `scripts/check.sh`. Sie muss **zweimal hintereinander** grün sein. Sie braucht
+- Fahre vor dem Push die volle Suite: `scripts/check.sh`. Sie muss grün sein (ob sie wiederholbar ist, zeigt der nächtliche Lauf `nightly-repeat`). Sie braucht
   Go, Python, Node mit npm (für den Web-Editor, [docs/editor.md](../docs/editor.md)), Chrome oder Chromium und Docker
   (die Suchmaschinen und die Dienste mit einer echten Anmeldeschranke aus `scripts/check-services.sh`, wie die CI).
 - Doku und `CHANGELOG.md` gehören in **denselben Commit** wie die Änderung, die sie beschreiben.

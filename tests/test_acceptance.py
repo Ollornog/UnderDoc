@@ -6,6 +6,7 @@ notices of the Go modules must stay in the image.
 of deploy/compose.yml. That is only honest while a required check really runs them. What can decay without any run
 showing it, and is checked here:
 
+  - ci.yml runs scripts/check.sh exactly once (repeatability is shown by nightly-repeat.yml);
   - ci.yml has the steps `Container image` (scripts/check-image.sh) and `Services` (scripts/check-services.sh), each
     running its script, none filtered by `if:` or `paths:` (a skipped step is no check);
   - check-image.sh still holds the baseline of the base image (process 65532 only, Europe/Berlin zone data, CA bundle,
@@ -91,6 +92,10 @@ def findings(t):
                 found.append(f"the step `{name}` does not run {script}")
             if re.search(r"^\s+if:", body, re.M):
                 found.append(f"the step `{name}` is skipped by `if:`: a skipped step is no check")
+    runs = len(re.findall(r"^\s+(?:- )?run: scripts/check\.sh$", t["ci"], re.M))
+    if runs != 1:
+        found.append(f"ci.yml runs scripts/check.sh {runs} times, expected once: repeatability is nightly-repeat's, a "
+                     "second run here outgrows the time limit of the job")
     if re.search(r"^\s+paths:", t["ci"], re.M):
         found.append("ci.yml filters by `paths:`: a required check that never starts blocks for good")
     for token, why in (
@@ -170,6 +175,8 @@ def mutations(t):
     yield "Container image step runs another script", with_("ci", "run: scripts/check-image.sh", "run: scripts/check-samba.sh")
     yield "Services step skipped", with_("ci", "- name: Services\n", "- name: Services\n        if: false\n")
     yield "Services step runs another script", with_("ci", "run: scripts/check-services.sh", "run: scripts/check-samba.sh")
+    yield "check.sh twice in ci.yml", with_("ci", "run: scripts/check.sh\n", "run: scripts/check.sh\n      - name: again\n        run: scripts/check.sh\n")
+    yield "check.sh gone from ci.yml", with_("ci", "run: scripts/check.sh\n", "run: true\n")
     yield "ci.yml filtered by paths", with_("ci", "  pull_request:\n", "  pull_request:\n    paths: [Dockerfile]\n")
     yield "image check without uid check", {**t, "image": t["image"].replace("65532", "0")}
     yield "image check without zone data", with_("image", "/usr/share/zoneinfo/Europe/Berlin", "/etc/hostname")
