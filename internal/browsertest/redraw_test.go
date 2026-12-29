@@ -6,6 +6,7 @@ package browsertest
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -126,5 +127,41 @@ func TestARedrawAfterTheClickOrByAKeyDrawsAtOnce(t *testing.T) {
 	})()`)
 	if got != "Drawn by a key" {
 		t.Errorf("a redraw a key asked for while the button was held waited: %q", got)
+	}
+}
+
+// The drawer of the settings scrolls on its own. A redraw from the background (an answer of the server, a toast) drew it
+// anew at its top, and the field the reader was about to click moved away under the pointer: the click went elsewhere
+// and what was typed got lost (TestNetworkPlanSection under load, 2026-12-29). A redraw keeps where the drawer stood.
+func TestARedrawKeepsTheDrawerWhereItStood(t *testing.T) {
+	b, base := setupWithDatabase(t)
+	b.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 600, "deviceScaleFactor": 1, "mobile": false}, nil)
+	b.open(base + "/o/plan")
+	b.ready("Network plan")
+	page := makePage(b, "Scrolled", "Some text.")
+	b.open(base + "/o/" + page)
+	b.ready("Scrolled")
+	b.clickOn(`[data-win="0"] [data-act="gear"]`, 1)
+	drawer := `document.querySelector('[data-win="0"] aside[data-drawer]')`
+	if !b.waitFor(`!!document.querySelector('[data-win="0"] aside[data-drawer] [data-fieldin="status"]')`) {
+		t.Fatal("the settings with the fields did not open")
+	}
+	if got := b.eval(`String(` + drawer + `.scrollHeight - ` + drawer + `.clientHeight > 100)`); got != "true" {
+		t.Fatalf("the drawer does not scroll, so the test proves nothing: %s", b.eval(drawer+`.scrollHeight + ' ' + `+drawer+`.clientHeight`))
+	}
+	b.reachFor(`[data-fieldin="status"]`)
+	where := `Math.round(` + drawer + `.scrollTop) + ' ' + Math.round(document.querySelector('[data-fieldin="status"]').getBoundingClientRect().top)`
+	before := b.eval(where)
+	if strings.HasPrefix(before, "0 ") {
+		t.Fatalf("reaching the field did not scroll the drawer: %s", before)
+	}
+	b.eval(`S.toast = 'Drawn in the background'; render(); 1`)
+	if got := b.eval(where); got != before {
+		t.Errorf("a redraw moved the drawer: before %s, after %s", before, got)
+	}
+	// The field is still under the pointer: clicking where it was and typing fills it.
+	b.typeInto(`[data-fieldin="status"]`, "active")
+	if got := b.eval(`document.querySelector('[data-fieldin="status"]').value`); got != "active" {
+		t.Errorf("what was typed: %q", got)
 	}
 }

@@ -1036,6 +1036,10 @@ function render(){
   if(S.booted)saveSettings();
   /* The editor of a page keeps the focus through a render; S.focusNext asks for it, at a block if it names one. */
   const ae=document.activeElement,ren=ae&&ae.dataset&&ae.dataset.ren!==undefined?{v:ae.value,a:ae.selectionStart,b:ae.selectionEnd}:null,want=S.focusNext,edFocus=Object.keys(EDS).find(k=>EDS[k].ed.hasFocus);S.focusNext=null;
+  /* A drawer scrolls on its own (C22): a redraw keeps where it stood, or the field the reader was about to click moves
+     away under the pointer (TestNetworkPlanSection under load, 2026-12-29). */
+  const drawerAt=a=>(a.closest('[data-win]')?.dataset.win||'')+'|'+a.getAttribute('aria-label');
+  const drawers=[...document.querySelectorAll('aside[data-drawer]')].filter(a=>a.scrollTop).map(a=>[drawerAt(a),a.scrollTop]);
   const kept=[...document.querySelectorAll('[data-keep]')].map(n=>({k:n.dataset.keep,field:n.tagName==='INPUT',pick:n.tagName==='SELECT',v:n.value,f:n===ae,a:n.selectionStart,b:n.selectionEnd}));
   const root=document.documentElement,ph=phone();
   if(window.udSetTheme&&window.udTheme&&window.udTheme()!==S.theme)window.udSetTheme(S.theme);
@@ -1075,6 +1079,7 @@ function render(){
   kept.forEach(x=>{const n=[...document.querySelectorAll('[data-keep]')].find(m=>m.dataset.keep===x.k);if(!n)return;if(x.field||x.pick)n.value=x.v;
     if(x.f){n.focus({preventScroll:true});if(x.field&&x.a!==null)n.setSelectionRange(x.a,x.b);}});/* a number input has no selection */
   const tr=document.getElementById('tree');if(tr)tr.scrollTop=S.treeTop;
+  drawers.forEach(([k,top])=>{const a=[...document.querySelectorAll('aside[data-drawer]')].find(x=>drawerAt(x)===k);if(a)a.scrollTop=top;});
   /* A menu with no room below its heading opens above it. */
   /* A menu stays inside the window: at the edge it moves in, and a long one scrolls (2026-11-09). Its place lives in
      data-style, which is applied after a render, so a moved place is written there too. */
