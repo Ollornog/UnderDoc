@@ -5,6 +5,7 @@ package db
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -498,10 +499,13 @@ func (db *DB) SettleSignIns(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	// Each account in a transaction of its own: one that fails is told and tried again next time, the others are
+	// settled all the same (review of T-85).
 	n := 0
+	var failed error
 	for _, id := range ids {
 		if err := db.rights.lock(ctx); err != nil {
-			return n, err
+			return n, errors.Join(failed, err)
 		}
 		err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 			if err := lockRights(ctx, tx); err != nil {
@@ -515,11 +519,12 @@ func (db *DB) SettleSignIns(ctx context.Context) (int, error) {
 		})
 		db.rights.unlock()
 		if err != nil {
-			return n, err
+			failed = errors.Join(failed, fmt.Errorf("settling the sign-in of %s: %w", id, err))
+			continue
 		}
 		n++
 	}
-	return n, nil
+	return n, failed
 }
 
 // CountAccounts returns how many accounts the tenant has.

@@ -3,10 +3,13 @@
 package db
 
 import (
+	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
+	"github.com/Ollornog/UnderDoc/internal/tenant"
 )
 
 // A sign-in never waits for a change of rights (T-48), also not for one that makes its account a reader (review of
@@ -156,5 +159,126 @@ func TestTwoSignInsOfOneAccountGoOneAfterTheOther(t *testing.T) {
 	}
 	if !began(t, db, ctx, space.ID, a.ID) {
 		t.Error("settled, uma reads the space with the whole history")
+	}
+}
+
+// A service account turned into a person beside a change of rights keeps its groups in the mark (review of T-85): the
+// settling goes from them. Kept as none, the account seemed to read before what a group of it denied, and a folder it
+// begins to read only when it leaves that group kept the moment of the space above instead of the moment of settling.
+func TestAServiceAccountTurnedIntoAPersonKeepsItsGroupsInTheMark(t *testing.T) {
+	db, ctx, owner, _ := t85Setup(t)
+	extern, err := db.groupNamedForTest(ctx, "Extern")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := account.User{RemoteID: "8595", Login: "vic", Name: "Vic", Kind: account.KindService, AuthKind: account.AuthSession, Groups: []string{"Extern"}}
+	a, err := db.BindGate(ctx, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	space, err := db.CreateCollection(ctx, anna, "Space vic", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder, err := db.CreateFolder(ctx, anna, "Folder vic", space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetEntries(ctx, folder.ID, admin, ToGroup, extern, entries(ActRead, Deny), true); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetEntries(ctx, space.ID, admin, ToPerson, a.ID, entries(ActRead, Allow), true); err != nil {
+		t.Fatal(err)
+	}
+	_, spaceSince := sinceOf(t, db, ctx, space.ID, a.ID)
+	if spaceSince == nil || may(t, db, ctx, folder.ID, a.ID, ActRead) {
+		t.Fatalf("vic reads the space from %v, and the folder Extern denies: %v", spaceSince, may(t, db, ctx, folder.ID, a.ID, ActRead))
+	}
+	elsewhere, err := db.CreateCollection(ctx, anna, "Elsewhere vic", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := pausedRights(t, db, ctx, owner, func() error { return db.SetGrant(ctx, elsewhere.ID, admin, ToTenant, "", RoleRead) })
+	if err := db.SetServiceAccounts(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := release(); err != nil {
+		t.Fatal(err)
+	}
+	if !unsettled(t, db, ctx, a.ID) {
+		t.Fatal("turned into a person beside the change, vic was not marked")
+	}
+	// The next sign-in, as a person who left Extern, finds the lock free and settles.
+	settling := clock(t, db, ctx)
+	u.Kind, u.Groups = account.KindPerson, nil
+	if _, err := db.BindGate(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	if unsettled(t, db, ctx, a.ID) || !may(t, db, ctx, folder.ID, a.ID, ActRead) {
+		t.Fatal("settled, vic does not read the folder")
+	}
+	if _, since := sinceOf(t, db, ctx, folder.ID, a.ID); since == nil || since.Before(settling) {
+		t.Errorf("vic reads the folder Extern denied her from %v, want from the settling at %v (the space from %v)", since, settling, spaceSince)
+	}
+}
+
+// The hourly job settles every marked account of every tenant though one of them fails (review of T-85): each account
+// in a transaction of its own, each tenant and each job of it on its own; what fails is told and tried again next time.
+// Here the settling of bob fails; carl after him in the same tenant, and an account of another tenant, are settled.
+func TestTheHourlyJobSettlesTheOthersWhenOneFails(t *testing.T) {
+	db, ctx, owner, _ := t85Setup(t)
+	if _, err := db.CreateTenant(ctx, "acme", "Acme"); err != nil {
+		t.Fatal(err)
+	}
+	acme := tenant.With(context.Background(), "acme")
+	other := account.User{ID: "u-acme", Login: "x", Name: "X"}
+	if err := db.SeeAccount(acme, other); err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{
+		`UPDATE accounts SET unsettled = now() WHERE id IN ('u-bob', 'u-carl', 'u-acme')`,
+		`CREATE FUNCTION t85_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'bob fails'; END $$`,
+		`CREATE TRIGGER t85_fail BEFORE UPDATE ON accounts FOR EACH ROW
+			WHEN (OLD.id = 'u-bob' AND OLD.unsettled IS NOT NULL AND NEW.unsettled IS NULL) EXECUTE FUNCTION t85_fail()`,
+	} {
+		if _, err := owner.Exec(ctx, sql); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	marked := func(ctx context.Context, id string) bool {
+		t.Helper()
+		var out bool
+		if err := db.pool.QueryRow(ctx, "SELECT unsettled IS NOT NULL FROM accounts WHERE id = $1", id).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	jobCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	told := make(chan error, 10)
+	ran := make(chan struct{})
+	go func() {
+		db.KeepTrash(jobCtx, time.Hour, nil, func(err error) { told <- err })
+		close(ran)
+	}()
+	var got error
+	select {
+	case got = <-told:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the failing settling of bob was not told")
+	}
+	stop()
+	<-ran
+	if !strings.Contains(got.Error(), "bob fails") {
+		t.Errorf("told: %v", got)
+	}
+	if !marked(ctx, "u-bob") {
+		t.Error("bob, whose settling failed, lost his mark")
+	}
+	if marked(ctx, "u-carl") {
+		t.Error("carl, after bob in the same tenant, was not settled")
+	}
+	if marked(acme, "u-acme") {
+		t.Error("the account of the other tenant was not settled")
 	}
 }

@@ -385,12 +385,13 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   made a reader that neither of them settled, who read the whole history. Such a sign-in now settles nothing (it would
   write `read_since` beside the change and wait at its key for its commit; review of T-85) and only
   marks its account *unsettled*, keeping what the account was before it (its groups of the sign-in, a service account,
-  new; the first such sign-in's, until it is settled). While it is marked, the account sees the versions of nothing from
+  new; the first such sign-in's, until it is settled; a service account turned into a person keeps its groups). While it is marked, the account sees the versions of nothing from
   before now, and so does whoever took one of its links; owners and managers see all of them, as ever. A change of
   rights meanwhile settles such an account the same way (one function, `read_held`): where it read an object with no
   row, it is given the moment of the change, not the whole history; a row it had before its mark stays. The next sign-in
   that finds the lock free settles it (the door binds an unsettled account again at its next request instead of keeping
-  it for minutes), and so does the hourly job of the trash for one that does not come back: from the state kept to what
+  it for minutes), and so does the hourly job of the trash for one that does not come back (each account in a
+  transaction of its own: one that fails is told and tried again next time, the others are settled all the same): from the state kept to what
   holds then, against every change of rights committed meanwhile, with the moment of settling. Chosen over letting the
   sign-in wait for the lock (it would block a sign-in for as long as a large change of rights runs, and hold a
   connection the change needs) and over a short wait first (the same, only shorter): marking only ever narrows, for a

@@ -764,14 +764,11 @@ func (db *DB) KeepTrash(ctx context.Context, every time.Duration, on func(contex
 		}); err != nil && ctx.Err() == nil {
 			onError(err)
 		}
+		// Each tenant on its own, and each job of it: one that fails does not keep the others from running.
 		if err := db.ForEachTenant(ctx, func(ctx context.Context) error {
-			if _, err := db.ExpireLog(ctx, time.Now()); err != nil {
-				return err
-			}
-			if _, err := db.SettleSignIns(ctx); err != nil {
-				return err
-			}
-			return db.ExpireAgentReads(ctx)
+			_, expired := db.ExpireLog(ctx, time.Now())
+			_, settled := db.SettleSignIns(ctx)
+			return errors.Join(expired, settled, db.ExpireAgentReads(ctx))
 		}); err != nil && ctx.Err() == nil {
 			onError(err)
 		}

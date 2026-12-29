@@ -369,7 +369,13 @@ func (db *DB) SetServiceAccounts(ctx context.Context, remoteIDs []string) error 
 		}
 		for _, id := range persons {
 			if err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
-				return signInReads(ctx, tx, id, false, nil, nil, true, false, func() error {
+				// Its groups stay as they are; they are the state a mark keeps where the lock of the rights is taken, so
+				// that the settling does not take them for new (review of T-85).
+				var groups []string
+				if err := tx.QueryRow(ctx, "SELECT groups FROM accounts WHERE id = $1 FOR NO KEY UPDATE", id).Scan(&groups); err != nil {
+					return err
+				}
+				return signInReads(ctx, tx, id, false, groups, groups, true, false, func() error {
 					_, err := tx.Exec(ctx, "UPDATE accounts SET service = false WHERE id = $1", id)
 					return err
 				})
