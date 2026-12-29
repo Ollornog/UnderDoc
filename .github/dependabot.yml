@@ -28,20 +28,6 @@ updates:
       minor:
         patterns: ["*"]
         update-types: ["patch", "minor"]
-  # gridport (T-13), a module of its own; it requires nothing today, so this entry only keeps a future dependency from
-  # aging silently. It goes with the folder when gridport gets its repository.
-  - package-ecosystem: gomod
-    directory: /gridport
-    cooldown:
-      default-days: 3
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: "deps"
-    groups:
-      minor:
-        patterns: ["*"]
-        update-types: ["patch", "minor"]
   # The check tools (staticcheck, govulncheck). Without this entry the pin would age silently.
   - package-ecosystem: gomod
     directory: /audit
@@ -140,16 +126,6 @@ updates:
   # whenever scripts/t1 changes, so a green check is the acceptance and the auto-merge takes the base update.
   - package-ecosystem: docker
     directory: /scripts/t1
-    cooldown:
-      default-days: 3
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: "deps"
-  # LibreOffice of gridport (gridport/tools/libreoffice, run by hand for its fixtures and acceptance). It goes with the
-  # folder when gridport gets its repository.
-  - package-ecosystem: docker
-    directory: /gridport/tools/libreoffice
     cooldown:
       default-days: 3
     schedule:

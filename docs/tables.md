@@ -5,11 +5,10 @@ and Excel tables on them, and any range, in the reader's language. Nothing is co
 shows is what Excel or LibreOffice stored. This page says what is read, how it shows, and the limits that keep a file
 from harming the server.
 
-The reader is its own Go library, gridport ([gridport/README.md](../gridport/README.md), T-13): a module of its own in
-the folder `gridport/`, with nothing but the standard library, which `go.mod` replaces with that folder until it has a
-repository of its own (the steps are in its README). Reading, the model of a workbook, number formats, the grid and CSV
-are gridport's; the cache of what was read, the HTML of a grid, the anchors of a range and the text for the search stay
-in UnderDoc (`internal/sheet`). `scripts/check-gridport.sh` gives the module the Go part of the gate.
+The reader is its own Go library, [gridport](https://github.com/Ollornog/gridport) (T-13, T-103): a public repository and module of its own, with
+nothing but the standard library, which `go.mod` requires at a pinned version that Dependabot raises. Reading, the
+model of a workbook, number formats, the grid, CSV and writing are gridport's, with their tests; the cache of what was
+read, the HTML of a grid, the anchors of a range and the text for the search stay in UnderDoc (`internal/sheet`).
 
 ## What is read
 
@@ -48,13 +47,10 @@ answers why it cannot be read.
   saves over Samba (T-1).
 - Fonts, fills, borders, widths, charts, pictures, comments and conditional formats are not taken over.
 
-The number formats are held against LibreOffice: `gridport/tools/libreoffice/run.sh fixtures` makes a workbook in
-LibreOffice in a container (formats, dates, formulas, an error, merges, a hidden row, column and sheet, names, a database
-range), saves it as `.xlsx`, `.ods` and `.csv` into `gridport/testdata/libreoffice`, and writes what LibreOffice
-displays in each cell; `TestFixturesShowAsLibreOfficeShows` compares every cell. `gridport/tools/libreoffice/run.sh
-accept` has LibreOffice open the `.xlsx` and `.ods` gridport writes, and `TestWrittenFilesAcceptedByLibreOffice` holds
-each cell to what it showed (T-83). Run them by hand when LibreOffice moves or the writer changes (the image is
-gridport's own, `gridport/tools/libreoffice/Dockerfile`).
+The number formats are held against LibreOffice in gridport ([Fixtures](https://github.com/Ollornog/gridport#fixtures)): a workbook made by
+LibreOffice (formats, dates, formulas, an error, merges, a hidden row, column and sheet, names, a database range) and
+what LibreOffice displays in each cell, and the `.xlsx` and `.ods` gridport writes, opened by LibreOffice (T-83).
+UnderDoc's tests read that workbook from `internal/sheet/testdata/budget.xlsx`, a copy of gridport's.
 
 ## In the workspace
 

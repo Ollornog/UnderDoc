@@ -7,7 +7,7 @@ toolchain go1.27.5
 require (
 	github.com/Ollornog/EightPerDay v0.0.0-20261120205811-50e51209e223
 	github.com/Ollornog/TinySesam/clients/go v0.38.1
-	github.com/Ollornog/gridport v0.0.0
+	github.com/Ollornog/gridport v0.1.0
 	github.com/go-git/go-billy/v5 v5.9.2
 	github.com/go-git/go-git/v5 v5.19.5
 	github.com/google/jsonschema-go v0.4.4
@@ -61,6 +61,3 @@ require (
 	golang.org/x/time v0.16.0 // indirect
 	gopkg.in/warnings.v0 v0.1.2 // indirect
 )
-
-// The spreadsheet reader lives in gridport/ until it has a repository of its own (T-13, gridport/README.md).
-replace github.com/Ollornog/gridport => ./gridport

@@ -7,6 +7,8 @@ github.com/Ollornog/EightPerDay v0.0.0-20261120205811-50e51209e223 h1:fi0yTcEtYO
 github.com/Ollornog/EightPerDay v0.0.0-20261120205811-50e51209e223/go.mod h1:OEC6no4mphqASY8axaKvVotRpoi+dbE5IQnXkOn76oQ=
 github.com/Ollornog/TinySesam/clients/go v0.38.1 h1:fsjmV/a5ZoQX9KB7/XUVCJT3bCtFdS5Rw0ejdH2NKDk=
 github.com/Ollornog/TinySesam/clients/go v0.38.1/go.mod h1:4VcqUwgkE2ioOmP6QRON69mX1yicqFIcCtCRrmxFydg=
+github.com/Ollornog/gridport v0.1.0 h1:qnnur+rFBbIALoYYLM9hWTJLKnF6/tIPYwqB/lBH7dI=
+github.com/Ollornog/gridport v0.1.0/go.mod h1:PJUgf50izZ3SReSO4Ot0cprkmhOs5/WmZo/H6hBwnqo=
 github.com/ProtonMail/go-crypto v1.1.6 h1:ZcV+Ropw6Qn0AX9brlQLAUXfqLBc7Bl+f/DmNxpLfdw=
 github.com/ProtonMail/go-crypto v1.1.6/go.mod h1:rA3QumHc/FZ8pAHreoekgiAbzpNsfQAosU5td4SnOrE=
 github.com/anmitsu/go-shlex v0.0.0-20200514113438-38f4b401e2be h1:9AeTilPcZAjCFIImctFaOjnTIavg87rW78vTPkQqLI8=

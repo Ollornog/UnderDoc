@@ -72,6 +72,9 @@ becomes a password of the new page in the same transaction as the page, so no ve
   only a format OpenDocument cannot hold as gridport shows it is still written as its text (gridport README, Writing).
   LibreOffice opens the written files (T-83, `TestWrittenFilesAcceptedByLibreOffice`); before that it refused every ODS
   of gridport, whose mimetype entry carried a data descriptor.
+  Addendum 2026-12-29 (T-103): gridport is published as a repository of its own ([Ollornog/gridport](https://github.com/Ollornog/gridport),
+  maintainer decision 2026-12-29), with its history, its LibreOffice tools and its acceptance; UnderDoc requires it by
+  version (v0.1.0) and keeps no copy.
 - The PDF needs the Office module; without it, `GET /api/pages/{id}/pdf` answers 404 and the browser prints.
 - Built in steps (T-14): first gridport's writers and the API (export, PDF, import), then the workspace (downloads
   under each table, the menu entries for import and PDF) with its browser tests.

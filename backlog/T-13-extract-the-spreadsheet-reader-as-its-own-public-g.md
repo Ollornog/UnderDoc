@@ -26,4 +26,4 @@ Done when gridport is public with its own tests and UnderDoc reads spreadsheets 
 changelog and tests with the attack cases), and UnderDoc reads spreadsheets through it, `go.mod` replacing the module
 with that folder. Writing (`WriteXLSX`, `WriteODS`) comes with T-14 before anything is published. Publishing it as a
 repository of its own is the maintainer's decision and not part of this task; the steps of the move are in
-[gridport/README.md](../gridport/README.md#moving-to-its-own-repository).
+the README of gridport. **Published on 2026-12-29 (T-103):** [Ollornog/gridport](https://github.com/Ollornog/gridport).

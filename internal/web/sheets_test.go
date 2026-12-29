@@ -19,7 +19,7 @@ import (
 
 func sheetFixture(t *testing.T, name string) []byte {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "gridport", "testdata", "libreoffice", name))
+	b, err := os.ReadFile(filepath.Join("..", "sheet", "testdata", name))
 	if err != nil {
 		t.Fatal(err)
 	}
