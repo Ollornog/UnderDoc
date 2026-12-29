@@ -105,7 +105,7 @@ who takes reading from their agents leaves them nothing to ask about. Its use is
 
 With the module on and a model set up, the results page of the search has a button above its hits, **Ask the AI about
 “…”**: nothing is asked before it is pressed, since every use counts against the hour. The answer shows as text, with a
-hint to check it, and its sources below it, each opening its page where the hit pointed, marked *cited* where the answer
+hint to check it, and its sources below it (pages, files and attachments), each opening its page or file where the hit pointed, marked *cited* where the answer
 names it. A search without hits has **Ask the AI for other searches** instead, and each suggestion that finds something
 is a button that searches it. The script of the module (`internal/web/modassets/ai/script.js`) is in the page only
 while the module is on and not hidden for the person ([docs/modules.md](modules.md#the-script-of-a-module)).

@@ -409,3 +409,32 @@ func TestAPlantedTextOfAnAttachmentLeaksNothing(t *testing.T) {
 		}
 	}
 }
+
+// A reader who came later (T-67): bob may read a collection of files only after its file has a second version. The
+// older version, from before he could read it, never reaches the model for him, in the web nor over MCP; before he may
+// read it, nothing of the file does.
+func TestALaterReaderOfAFileGetsOnlyItsCurrentVersion(t *testing.T) {
+	s := withAIFiles(t)
+	collection := decode[apiNode](t, s.send(http.MethodPost, "/api/files/collections", `{"title":"Board files"}`, sameSite))
+	plan := s.file(`"parent":"`+collection.ID+`"`, "plan.txt", "The old plan, markeroldversion.")
+	s.file(`"file":"`+plan+`"`, "plan.txt", "The plan of today, markercurrent.")
+	s.engine.setDocs(fileDoc(plan))
+	s.model.Reply = obedient
+	before := len(s.model.Requests())
+	if _, answer, raw := s.ask("What is the plan?", plain); answer.Notice != aiNothing || len(s.model.Requests()) != before {
+		t.Fatalf("bob before he may read the collection: %s", raw)
+	}
+	if got := s.send(http.MethodPut, "/api/objects/"+collection.ID+"/grants", `{"kind":"person","who":"1002","role":"read"}`, sameSite).Code; got != http.StatusNoContent {
+		t.Fatalf("bob reads the collection: %d", got)
+	}
+	_, answer, raw := s.ask("What is the plan?", plain)
+	sent := s.model.Requests()[before:]
+	if len(sent) != 1 || !strings.Contains(sent[0].Body, "markercurrent") || strings.Contains(sent[0].Body, "markeroldversion") ||
+		strings.Contains(raw, "markeroldversion") || len(answer.Sources) != 1 || answer.Sources[0].ID != plan {
+		t.Errorf("bob, a later reader: %s", raw)
+	}
+	got, failed := call(t, mcpSession(t, s.http, bobsAgent), "ask_ai", map[string]any{"question": "What is the plan?"})
+	if failed || !strings.Contains(got, "markercurrent") || strings.Contains(got, "markeroldversion") {
+		t.Errorf("bob's agent, a later reader:\n%s", got)
+	}
+}

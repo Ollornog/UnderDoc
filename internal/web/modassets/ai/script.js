@@ -4,7 +4,7 @@
    <section data-ai-answer="<query>"> above the hits, with data-ai-none where the search found nothing; this script fills
    it with its own DOM, as sources.js does:
 
-   - with hits, a button that asks the AI, then the answer and the pages it came from;
+   - with hits, a button that asks the AI, then the answer and the pages, files and attachments it came from;
    - without hits, a button that asks the AI for other searches, then those of them that find something, each a button
      that searches it.
 
@@ -18,9 +18,9 @@
   const TEXT = {
     ask: q => `Ask the AI about “${q}”`,
     asking: 'The AI is reading what you may read…',
-    sources: 'From these pages',
+    sources: 'From these sources',
     cited: 'cited',
-    hint: 'Made from the pages you may read. Check what it says against its sources.',
+    hint: 'Made from what you may read: pages, files and attachments. Check what it says against its sources.',
     failed: 'The AI gave no answer.',
     again: 'Ask again',
     suggest: 'Ask the AI for other searches',

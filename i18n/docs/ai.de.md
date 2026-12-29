@@ -108,7 +108,7 @@ Die Nutzung zählt für die Person und wird als die eines Agenten protokolliert.
 
 Ist das Modul an und ein Modell eingerichtet, hat die Ergebnisseite der Suche über den Treffern einen Knopf **Ask the AI
 about „…“**: Vor dem Drücken wird nichts gefragt, denn jede Nutzung zählt gegen die Stunde. Die Antwort erscheint als
-Text, mit dem Hinweis, sie zu prüfen, darunter ihre Quellen. Jede öffnet ihre Seite dort, wo der Treffer hinzeigte, und
+Text, mit dem Hinweis, sie zu prüfen, darunter ihre Quellen (Seiten, Dateien und Anhänge). Jede öffnet ihre Seite oder Datei dort, wo der Treffer hinzeigte, und
 ist als *cited* markiert, wenn die Antwort sie nennt. Eine Suche ohne Treffer hat stattdessen **Ask the AI for other
 searches**, und jeder Vorschlag, der etwas findet, ist ein Knopf, der ihn sucht. Das Skript des Moduls
 (`internal/web/modassets/ai/script.js`) steht nur in der Seite, solange das Modul an und für die Person nicht versteckt
