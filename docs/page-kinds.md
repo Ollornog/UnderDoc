@@ -241,8 +241,9 @@ export names those it leaves out ([export.md](export.md#import)).
 
 - A reviewed page that embeds a part of a free page shows that part as it is now.
 - Boards of notes are not reviewed.
-- Only proposals of blocks check that what they change is still what the person saw. Accepting a title, tags, a kind, a
-  description, fields or a move sets the proposed value over what a person may have set meanwhile.
+- Only proposals of blocks and of a kind check that what they change is still what the person saw (a kind: that the text
+  of the page did not change since; else `stale`, refused). Accepting a title, tags, a description, fields or a move
+  sets the proposed value over what a person may have set meanwhile.
 - Files saved over the Samba share (ADR-30) come in by its own sync, not through a request of an agent; whether a
   reviewed place should hold them back is open (follow-up).
 - Agents reach no password of a page at all; the guard of the database also holds `page_secrets` and their versions and

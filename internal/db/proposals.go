@@ -680,7 +680,7 @@ type Proposal struct {
 	Align   *string
 	After   *string
 	// Now is the text of the block as readers see it, Version its latest version (0 when it has none), which accepting
-	// names, Stale that the block changed since the agent proposed it.
+	// names, Stale that the block changed since the agent proposed it, or for a kind that the text of the page did.
 	Now     string
 	Version int64
 	Stale   bool
@@ -697,6 +697,13 @@ type Proposal struct {
 	// Older tells that the proposal, or the version of the block it was made against, is older than the horizon of the
 	// viewer (T-67): it shows no text and cannot be accepted by them, as the change of an agent older than it (T-40).
 	Older bool
+}
+
+// changedSince tells whether the text of a page changed after at, for a proposal of its kind (review of T-35).
+func changedSince(ctx context.Context, q execer, pageID string, at time.Time) (bool, error) {
+	var changed bool
+	err := q.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM block_versions WHERE page = $1 AND at > $2)", pageID, at).Scan(&changed)
+	return changed, err
 }
 
 // ErrProposalOlder is accepting a proposal older than the horizon of the viewer.
@@ -777,6 +784,11 @@ func (db *DB) Proposals(ctx context.Context, objectID, viewer string) ([]Proposa
 			p.Stale = !p.New && x.base != p.Version
 		} else {
 			p.Value, p.Current, p.Page = db.describe(ctx, o, viewer, p.Op, x.payload)
+		}
+		if p.Op == ProposeKind {
+			if p.Stale, err = changedSince(ctx, db.pool, o.ID, p.At); err != nil {
+				return nil, err
+			}
 		}
 		if p.Older, err = db.proposalOlder(ctx, o.ID, viewer, p.At, x.base); err != nil {
 			return nil, err
@@ -915,22 +927,37 @@ func (db *DB) AcceptProposal(ctx context.Context, id int64, viewer string, versi
 	if p.op == ProposeBlock {
 		return o.ID, db.acceptBlock(ctx, p, o, viewer, version, ways)
 	}
-	made := o.ID
+	// A kind makes the whole text human documentation (or takes it out): only the text as it stood when it was proposed.
+	if p.op == ProposeKind {
+		if stale, err := changedSince(ctx, db.pool, o.ID, p.at); err != nil || stale {
+			if err == nil {
+				err = ErrProposalStale
+			}
+			return "", err
+		}
+	}
+	// The change runs through the normal doors, each in a transaction of its own, so the proposal is taken first: once,
+	// and never left standing after its change was made (review of T-35). If the change fails it is put back as it was.
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
-		// The row stays locked while the change runs, so the proposal is accepted once.
 		if _, err := db.proposal(ctx, tx, id, true); err != nil {
-			return err
-		}
-		if err := db.applyProposal(ctx, p, o, viewer, &made); err != nil {
-			return err
-		}
-		if err := endWindow(ctx, tx, p, viewer); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, "DELETE FROM proposals WHERE id = $1", id)
 		return err
 	})
-	return made, err
+	if err != nil {
+		return "", err
+	}
+	made := o.ID
+	if err := db.applyProposal(ctx, p, o, viewer, &made); err != nil {
+		if _, back := db.pool.Exec(ctx, `INSERT INTO proposals (id, object, op, block, base, body, align, after, payload, author, wider, at)
+			OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+			p.id, p.object, p.op, p.block, p.base, p.body, p.align, p.after, p.payload, p.author, p.wider, p.at); back != nil {
+			return "", errors.Join(err, back)
+		}
+		return "", err
+	}
+	return made, pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error { return endWindow(ctx, tx, p, viewer) })
 }
 
 // applyProposal makes a change of the page that a proposal holds, as the viewer.

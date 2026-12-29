@@ -456,3 +456,105 @@ func TestAProposalShowsNothingOlderThanTheHorizon(t *testing.T) {
 		t.Errorf("anna accepts: %v", err)
 	}
 }
+
+// TestAnAgentKeepsNoTableOfAReviewedFile (review of T-35): confirming that a range of a file changed is a person's, so in
+// a reviewed place an agent does not reset its anchor and the hint of the pages that embed it.
+func TestAnAgentKeepsNoTableOfAReviewedFile(t *testing.T) {
+	db := open(t)
+	inbox, file := notesFile(t, db)
+	rng := FileTable{Kind: TableRange, Sheet: "S1", Range: "A1:B1", Anchor: []string{"a", "b"}, FoundBlob: sha(1)}
+	table, _, err := db.ChooseTable(inMain(), file.ID, anna.ID, rng)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetReviewed(asPerson(anna), inbox.ID, Actor{ID: anna.ID}, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.KeepTable(asAgent(anna), file.ID, table.ID, anna.ID, []string{"c", "d"}); !errors.Is(err, ErrReviewed) {
+		t.Errorf("an agent keeps a table in a reviewed place: %v", err)
+	}
+	if got, err := db.FileTableOf(inMain(), file.ID, table.ID, anna.ID); err != nil || got.Anchor[0] != "a" {
+		t.Errorf("the anchor stays: %+v %v", got, err)
+	}
+	if err := db.KeepTable(asPerson(anna), file.ID, table.ID, anna.ID, []string{"c", "d"}); err != nil {
+		t.Errorf("a person keeps it: %v", err)
+	}
+}
+
+// TestAProposalThatFailsStays (review of T-35): accepting a change of a page takes the proposal and makes the change
+// through its door; when the change fails, the proposal is there again as it was, and when it is made, the proposal is
+// gone and not accepted twice.
+func TestAProposalThatFailsStays(t *testing.T) {
+	db := open(t)
+	agent, person := asAgent(anna), asPerson(anna)
+	_, folder, guide, _, _ := reviewedGuide(t, db)
+	target, err := db.CreateFolder(person, anna, "Older", folder.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Move(agent, guide.ID, anna.ID, target.ID, "")
+	id := proposed(t, err)[0]
+	before := proposalOf(t, db, guide.ID, anna.ID, id)
+	if err := db.Delete(person, target.ID, anna.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AcceptProposal(person, id, anna.ID, 0, nil); err == nil {
+		t.Fatal("a move into a folder in the trash is accepted")
+	}
+	if again := proposalOf(t, db, guide.ID, anna.ID, id); again.Op != before.Op || again.Author != before.Author || !again.At.Equal(before.At) {
+		t.Errorf("the proposal is back as it was: %+v, was %+v", again, before)
+	}
+	if _, err := db.Restore(person, target.ID, anna.ID); err != nil {
+		t.Fatal(err)
+	}
+	if p := proposalOf(t, db, guide.ID, anna.ID, id); p.Value != before.Value {
+		t.Errorf("where it moves, again: %q, was %q", p.Value, before.Value)
+	}
+	if _, err := db.AcceptProposal(person, id, anna.ID, 0, nil); err != nil {
+		t.Fatalf("accepted once the folder is back: %v", err)
+	}
+	if moved, err := db.Object(inMain(), guide.ID, anna.ID); err != nil || moved.Parent != target.ID {
+		t.Errorf("the guide moved: %+v %v", moved, err)
+	}
+	if _, err := db.AcceptProposal(person, id, anna.ID, 0, nil); !errors.Is(err, ErrProposalStale) {
+		t.Errorf("accepted twice: %v", err)
+	}
+}
+
+// TestAKindIsAcceptedForTheTextAsItWas (review of T-35): an agent proposes to make its reference page a how-to, then
+// goes on changing the page, which is still its own side. Accepting the kind would make text the person did not see
+// human documentation, so the proposal says it is stale and is refused until the agent proposes anew.
+func TestAKindIsAcceptedForTheTextAsItWas(t *testing.T) {
+	db := open(t)
+	agent, person := asAgent(anna), asPerson(anna)
+	_, folder, _, _, _ := reviewedGuide(t, db)
+	ref, err := db.CreatePageOf(agent, anna, "API", folder.ID, "", pagekind.Reference)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := db.AddBlock(agent, ref.ID, anna.ID, "", "GET /api/doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.SetPageKind(agent, ref.ID, anna.ID, pagekind.HowTo)
+	id := proposed(t, err)[0]
+	if p := proposalOf(t, db, ref.ID, anna.ID, id); p.Stale {
+		t.Errorf("nothing changed yet: %+v", p)
+	}
+	time.Sleep(5 * time.Millisecond)
+	if _, err := db.EditBlock(agent, ref.ID, b.ID, anna.ID, "GET /api/doc and more the person never saw"); err != nil {
+		t.Fatal(err)
+	}
+	if p := proposalOf(t, db, ref.ID, anna.ID, id); !p.Stale {
+		t.Errorf("the kind of a page changed since: %+v", p)
+	}
+	if _, err := db.AcceptProposal(person, id, anna.ID, 0, nil); !errors.Is(err, ErrProposalStale) {
+		t.Errorf("a kind accepted over text the person did not see: %v", err)
+	}
+	// Proposed anew, it is accepted.
+	_, err = db.SetPageKind(agent, ref.ID, anna.ID, pagekind.HowTo)
+	again := proposed(t, err)[0]
+	if _, err := db.AcceptProposal(person, again, anna.ID, 0, nil); err != nil {
+		t.Errorf("proposed anew: %v", err)
+	}
+}

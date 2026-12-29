@@ -759,15 +759,6 @@ func (db *DB) finishUpload(ctx context.Context, uploadID, viewer, sha string, si
 			err = db.mayDo(ctx, target, viewer, ActWrite)
 		}
 	}
-	// The one-time link of an agent carries no sign-in, so the guard of reviewed places in mayDo does not see the agent
-	// (T-35): asked here, also for a place switched to reviewed since the upload began.
-	if err == nil && byAgent {
-		action := ActWrite
-		if u.Parent != "" {
-			action = ActCreate
-		}
-		err = reviewedRefuse(ctx, db.pool, target, action)
-	}
 	if err != nil {
 		return Finished{}, err
 	}
@@ -775,6 +766,21 @@ func (db *DB) finishUpload(ctx context.Context, uploadID, viewer, sha string, si
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1)", lockBlobs); err != nil {
 			return err
+		}
+		// The one-time link of an agent carries no sign-in, so neither the guard of reviewed places in mayDo nor the one
+		// of the database sees the agent (T-35): asked here, in the transaction and under the lock of the mode, so a place
+		// switched to reviewed since the upload began, or while it ends, refuses it.
+		if byAgent {
+			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1)", lockReviewed); err != nil {
+				return err
+			}
+			action := ActWrite
+			if u.Parent != "" {
+				action = ActCreate
+			}
+			if err := reviewedRefuse(ctx, tx, target, action); err != nil {
+				return err
+			}
 		}
 		tag, err := tx.Exec(ctx, "DELETE FROM uploads WHERE id = $1 AND owner = $2 AND received = size", uploadID, viewer)
 		if err != nil {

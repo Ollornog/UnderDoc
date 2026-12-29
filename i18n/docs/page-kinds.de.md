@@ -259,9 +259,10 @@ entschieden wurde, nie nach dem Umschalten.
 
 - Eine geprüfte Seite, die einen Teil einer freien Seite einbettet, zeigt diesen Teil, wie er jetzt ist.
 - Boards mit Notizen werden nicht geprüft.
-- Nur Vorschläge von Blöcken prüfen, dass das, was sie ändern, noch das ist, was die Person gesehen hat. Das Annehmen von
-  Titel, Tags, einer Art, einer Beschreibung, Feldern oder einer Verschiebung setzt den vorgeschlagenen Wert über das,
-  was eine Person inzwischen gesetzt haben mag.
+- Nur Vorschläge von Blöcken und einer Art prüfen, dass das, was sie ändern, noch das ist, was die Person gesehen hat (eine
+  Art: dass sich der Text der Seite seither nicht geändert hat; sonst `stale`, abgelehnt). Das Annehmen von Titel, Tags,
+  einer Beschreibung, Feldern oder einer Verschiebung setzt den vorgeschlagenen Wert über das, was eine Person
+  inzwischen gesetzt haben mag.
 - Über die Samba-Freigabe gespeicherte Dateien (ADR-30) kommen durch ihren eigenen Abgleich herein, nicht durch eine
   Anfrage eines Agenten; ob ein geprüfter Ort sie zurückhalten soll, ist offen (Folgeaufgabe).
 - Agenten erreichen überhaupt kein Passwort einer Seite; die Wache der Datenbank schützt auch `page_secrets` und deren

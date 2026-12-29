@@ -180,8 +180,9 @@ func (db *DB) KeepTable(ctx context.Context, fileID, id, viewer string, anchor [
 	if err != nil {
 		return err
 	}
-	if !db.MayEdit(ctx, f.Object, viewer) {
-		return ErrNotAllowed
+	// mayDo, not only the right: in a reviewed place (T-35) an agent does not confirm a change of the table for people.
+	if err := db.mayDo(ctx, f.Object, viewer, ActWrite); err != nil {
+		return err
 	}
 	tag, err := db.pool.Exec(ctx, `UPDATE file_tables SET anchor = $3, changed = false, moved_from = '' WHERE file = $1 AND id = $2 AND kind = 'range'`,
 		fileID, id, nonNil(anchor))
