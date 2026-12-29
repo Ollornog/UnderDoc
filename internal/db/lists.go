@@ -1,0 +1,535 @@
+// SPDX-License-Identifier: MIT
+
+package db
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/Ollornog/UnderDoc/internal/id"
+)
+
+// Native lists (T-107, ADR-27): a list is an object of the kind "list" of the module Lists, with typed fields and rows.
+// The fields are data, the values of a row a JSON object keyed by the IDs of the fields, and every version of a row is
+// kept. The rights are those of the object: whoever reads it reads its rows and their history (from their horizon on,
+// T-67), whoever may write it changes fields and rows. Agents read lists and change no field or row:
+// such a change by an agent has no mark to check yet (T-38). Deleting a row or a field takes its history along.
+
+// KindList is the kind of object of a native list; the module Lists registers it (ADR-38).
+const KindList = "list"
+
+// Types of fields.
+const (
+	FieldText        = "text"
+	FieldNumber      = "number"
+	FieldDate        = "date"
+	FieldCheckbox    = "checkbox"
+	FieldRating      = "rating"
+	FieldSelect      = "select"
+	FieldMultiSelect = "multiselect"
+	FieldPerson      = "person"
+)
+
+var fieldTypes = []string{FieldText, FieldNumber, FieldDate, FieldCheckbox, FieldRating, FieldSelect, FieldMultiSelect, FieldPerson}
+
+// Limits of a list.
+const (
+	MaxListFields  = 100
+	MaxListChoices = 200
+	MaxListText    = 10000
+	MaxListRating  = 10
+	// MaxListRows is the aim of ADR-27: a list of this many rows still feels quick.
+	MaxListRows = 200000
+	// MaxListPage is how many rows one request reads at most.
+	MaxListPage = 500
+)
+
+var (
+	// ErrList is a field or a value of a list that cannot be.
+	ErrList = errors.New("this is not a field or a value of the list")
+	// ErrRowChanged is a change of a row made against a version that is not the newest any more.
+	ErrRowChanged = errors.New("the row was changed meanwhile: read it again")
+)
+
+// ListField is a field of a list.
+type ListField struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Type    string   `json:"type"`
+	Choices []string `json:"choices,omitempty"`
+}
+
+// ListRow is a row of a list: its values by the IDs of the fields; a field without a value is left out.
+type ListRow struct {
+	ID        string
+	Version   int
+	Data      map[string]any
+	CreatedBy string
+	Created   time.Time
+	ChangedBy string
+	Changed   time.Time
+}
+
+// ListRowVersion is one version of a row.
+type ListRowVersion struct {
+	Version int
+	Data    map[string]any
+	Author  string
+	At      time.Time
+}
+
+// listObject returns the object of a list the viewer reads; anything else is not found.
+func (db *DB) listObject(ctx context.Context, listID, viewer string) (Object, error) {
+	o, err := db.Object(ctx, listID, viewer)
+	if err == nil && o.Kind != KindList {
+		err = ErrNotFound
+	}
+	return o, err
+}
+
+// listChange runs a change of a list: whoever may write the list, never an agent, and not in an archived space. The
+// changes of one list wait for each other, so two rows do not take one place, a row is not written against a field that
+// goes, and the lock on the list is not raised by two at once.
+func (db *DB) listChange(ctx context.Context, listID, viewer string, do func(tx pgx.Tx) error) error {
+	o, err := db.listObject(ctx, listID, viewer)
+	if err != nil {
+		return err
+	}
+	if err := noAgent(ctx); err != nil {
+		return err
+	}
+	if err := db.mayDo(ctx, o, viewer, ActWrite); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if err := holdSpace(ctx, tx, listID); err != nil {
+			return err
+		}
+		var gone bool
+		err := tx.QueryRow(ctx, "SELECT deleted_at IS NOT NULL FROM objects WHERE id = $1 FOR NO KEY UPDATE", listID).Scan(&gone)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && gone {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		return do(tx)
+	})
+}
+
+// touchList sets when the list last changed, which orders it in the list of its module.
+func touchList(ctx context.Context, tx pgx.Tx, listID string) error {
+	_, err := tx.Exec(ctx, "UPDATE objects SET changed = now() WHERE id = $1", listID)
+	return err
+}
+
+func listFields(ctx context.Context, q interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, listID string) ([]ListField, error) {
+	rows, err := q.Query(ctx, "SELECT id, name, type, choices FROM list_fields WHERE list = $1 ORDER BY position, id", listID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ListField, error) {
+		var f ListField
+		err := row.Scan(&f.ID, &f.Name, &f.Type, &f.Choices)
+		return f, err
+	})
+}
+
+// ListFields returns the fields of a list the viewer reads.
+func (db *DB) ListFields(ctx context.Context, listID, viewer string) ([]ListField, error) {
+	if _, err := db.listObject(ctx, listID, viewer); err != nil {
+		return nil, err
+	}
+	return listFields(ctx, db.pool, listID)
+}
+
+// checkField tidies the name and the choices of a field and refuses what cannot be.
+func checkField(f *ListField) error {
+	f.Name = strings.TrimSpace(f.Name)
+	if n := len([]rune(f.Name)); n < 1 || n > 100 || !slices.Contains(fieldTypes, f.Type) {
+		return ErrList
+	}
+	if f.Type != FieldSelect && f.Type != FieldMultiSelect {
+		if len(f.Choices) != 0 {
+			return ErrList
+		}
+		f.Choices = []string{}
+		return nil
+	}
+	choices := []string{}
+	for _, c := range f.Choices {
+		c = strings.TrimSpace(c)
+		if n := len([]rune(c)); n < 1 || n > 100 || slices.Contains(choices, c) {
+			return ErrList
+		}
+		choices = append(choices, c)
+	}
+	if len(choices) == 0 || len(choices) > MaxListChoices {
+		return ErrList
+	}
+	f.Choices = choices
+	return nil
+}
+
+// sameName turns the refusal of a second field of one name into ErrList.
+func sameName(err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23505" {
+		return fmt.Errorf("%w: a field of this name is there already", ErrList)
+	}
+	return err
+}
+
+// AddListField adds a field after the others.
+func (db *DB) AddListField(ctx context.Context, listID, viewer string, f ListField) (ListField, error) {
+	if err := checkField(&f); err != nil {
+		return ListField{}, err
+	}
+	f.ID = id.New()
+	err := db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
+		var count, last int
+		if err := tx.QueryRow(ctx, "SELECT count(*), coalesce(max(position), 0) FROM list_fields WHERE list = $1", listID).Scan(&count, &last); err != nil {
+			return err
+		}
+		if count >= MaxListFields {
+			return ErrTooMany
+		}
+		if _, err := tx.Exec(ctx, "INSERT INTO list_fields (list, id, name, type, choices, position) VALUES ($1, $2, $3, $4, $5, $6)",
+			listID, f.ID, f.Name, f.Type, f.Choices, last+1); err != nil {
+			return sameName(err)
+		}
+		return touchList(ctx, tx, listID)
+	})
+	if err != nil {
+		return ListField{}, err
+	}
+	return f, nil
+}
+
+// ChangeListField gives a field a new name, and a select field new choices; nil leaves them. Its type stays. A choice
+// taken away stays in the rows that have it until they are changed.
+func (db *DB) ChangeListField(ctx context.Context, listID, fieldID, viewer string, name *string, choices []string) (ListField, error) {
+	var f ListField
+	err := db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, "SELECT id, name, type, choices FROM list_fields WHERE list = $1 AND id = $2", listID, fieldID).
+			Scan(&f.ID, &f.Name, &f.Type, &f.Choices)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if name != nil {
+			f.Name = *name
+		}
+		if choices != nil {
+			f.Choices = choices
+		}
+		if err := checkField(&f); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "UPDATE list_fields SET name = $3, choices = $4 WHERE list = $1 AND id = $2", listID, f.ID, f.Name, f.Choices); err != nil {
+			return sameName(err)
+		}
+		return touchList(ctx, tx, listID)
+	})
+	if err != nil {
+		return ListField{}, err
+	}
+	return f, nil
+}
+
+// DeleteListField takes a field away, and its values out of every row and every version of a row.
+func (db *DB) DeleteListField(ctx context.Context, listID, fieldID, viewer string) error {
+	return db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, "DELETE FROM list_fields WHERE list = $1 AND id = $2", listID, fieldID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		for _, strip := range []string{
+			"UPDATE list_rows SET data = data - $2::text WHERE list = $1 AND data ? $2::text",
+			"UPDATE list_row_history SET data = data - $2::text WHERE list = $1 AND data ? $2::text",
+		} {
+			if _, err := tx.Exec(ctx, strip, listID, fieldID); err != nil {
+				return err
+			}
+		}
+		return touchList(ctx, tx, listID)
+	})
+}
+
+// validValue tells whether v, as JSON reads it, is a value of the field f; whether a person is an account is for the
+// caller to ask. anyChoice lets a select hold a choice the field no longer offers, as a row keeps it until it is changed.
+func validValue(f ListField, v any, anyChoice bool) bool {
+	choice := func(item any) bool {
+		s, ok := item.(string)
+		return ok && (slices.Contains(f.Choices, s) || anyChoice && len([]rune(s)) <= 100 && !strings.ContainsRune(s, 0))
+	}
+	switch f.Type {
+	case FieldText:
+		s, ok := v.(string)
+		return ok && len([]rune(s)) <= MaxListText && !strings.ContainsRune(s, 0)
+	case FieldNumber:
+		_, ok := v.(float64)
+		return ok
+	case FieldDate:
+		s, ok := v.(string)
+		_, err := time.Parse(time.DateOnly, s)
+		return ok && err == nil
+	case FieldCheckbox:
+		_, ok := v.(bool)
+		return ok
+	case FieldRating:
+		n, ok := v.(float64)
+		return ok && n == math.Trunc(n) && n >= 0 && n <= MaxListRating
+	case FieldSelect:
+		return choice(v)
+	case FieldMultiSelect:
+		list, ok := v.([]any)
+		if !ok || len(list) > MaxListChoices || !anyChoice && len(list) > len(f.Choices) {
+			return false
+		}
+		var seen []any
+		for _, item := range list {
+			if !choice(item) || slices.Contains(seen, item) {
+				return false
+			}
+			seen = append(seen, item)
+		}
+		return true
+	case FieldPerson:
+		_, ok := v.(string)
+		return ok
+	}
+	return false
+}
+
+// applyValues checks the values of a change against the fields and puts them into data: a value of null takes the
+// field out. A person is an account of the tenant.
+func applyValues(ctx context.Context, tx pgx.Tx, fields []ListField, data map[string]any, values map[string]json.RawMessage) error {
+	for fieldID, raw := range values {
+		i := slices.IndexFunc(fields, func(f ListField) bool { return f.ID == fieldID })
+		if i < 0 {
+			return fmt.Errorf("%w: there is no field %q", ErrList, fieldID)
+		}
+		f := fields[i]
+		var v any
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return ErrList
+		}
+		if v == nil {
+			delete(data, fieldID)
+			continue
+		}
+		ok := validValue(f, v, false)
+		if person, isText := v.(string); ok && f.Type == FieldPerson && isText {
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1)", person).Scan(&ok); err != nil {
+				return err
+			}
+		}
+		if !ok {
+			return fmt.Errorf("%w: a value of the field %q", ErrList, f.Name)
+		}
+		data[fieldID] = v
+	}
+	return nil
+}
+
+const rowColumns = "id, version, data, created_by, created, changed_by, changed"
+
+func scanRow(row pgx.Row) (ListRow, error) {
+	var r ListRow
+	err := row.Scan(&r.ID, &r.Version, &r.Data, &r.CreatedBy, &r.Created, &r.ChangedBy, &r.Changed)
+	return r, err
+}
+
+// ListRows returns up to limit rows of a list the viewer reads, from the offset on, in their order, and how many there
+// are.
+func (db *DB) ListRows(ctx context.Context, listID, viewer string, offset, limit int) ([]ListRow, int, error) {
+	if _, err := db.listObject(ctx, listID, viewer); err != nil {
+		return nil, 0, err
+	}
+	var total int
+	if err := db.pool.QueryRow(ctx, "SELECT count(*) FROM list_rows WHERE list = $1", listID).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := db.pool.Query(ctx, "SELECT "+rowColumns+" FROM list_rows WHERE list = $1 ORDER BY position, id OFFSET $2 LIMIT $3",
+		listID, max(offset, 0), min(max(limit, 1), MaxListPage))
+	if err != nil {
+		return nil, 0, err
+	}
+	found, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ListRow, error) { return scanRow(row) })
+	return found, total, err
+}
+
+// keepImported keeps the row as it is now in its history; an import checks the storage of the tenant once, at its end.
+func keepImported(ctx context.Context, tx pgx.Tx, listID, rowID string) error {
+	_, err := tx.Exec(ctx, `INSERT INTO list_row_history (list, row_id, version, data, author, at)
+		SELECT list, id, version, data, changed_by, changed FROM list_rows WHERE list = $1 AND id = $2`, listID, rowID)
+	return err
+}
+
+// keepVersion keeps the row as it is now in its history. A version counts in the storage of the tenant (ADR-23), so a
+// change past its limit fails here; taking rows and fields away does not come here and always works.
+func keepVersion(ctx context.Context, tx pgx.Tx, listID, rowID string) error {
+	if err := keepImported(ctx, tx, listID, rowID); err != nil {
+		return err
+	}
+	return withinStorage(ctx, tx)
+}
+
+// AddListRow adds a row after the others.
+func (db *DB) AddListRow(ctx context.Context, listID, viewer string, values map[string]json.RawMessage) (ListRow, error) {
+	var made ListRow
+	err := db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
+		fields, err := listFields(ctx, tx, listID)
+		if err != nil {
+			return err
+		}
+		data := map[string]any{}
+		if err := applyValues(ctx, tx, fields, data, values); err != nil {
+			return err
+		}
+		var count, last int64
+		if err := tx.QueryRow(ctx, "SELECT count(*), coalesce(max(position), 0) FROM list_rows WHERE list = $1", listID).Scan(&count, &last); err != nil {
+			return err
+		}
+		if count >= MaxListRows {
+			return ErrTooMany
+		}
+		made, err = scanRow(tx.QueryRow(ctx, `INSERT INTO list_rows (list, id, position, data, created_by, changed_by)
+			VALUES ($1, $2, $3, $4, $5, $5) RETURNING `+rowColumns, listID, id.New(), last+1, data, viewer))
+		if err != nil {
+			return err
+		}
+		if err := keepVersion(ctx, tx, listID, made.ID); err != nil {
+			return err
+		}
+		return touchList(ctx, tx, listID)
+	})
+	if err != nil {
+		return ListRow{}, err
+	}
+	return made, nil
+}
+
+// ChangeListRow changes the values named of a row, made against its version; the others stay. A change that changes
+// nothing makes no version.
+func (db *DB) ChangeListRow(ctx context.Context, listID, rowID, viewer string, version int, values map[string]json.RawMessage) (ListRow, error) {
+	var changed ListRow
+	err := db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
+		row, err := scanRow(tx.QueryRow(ctx, "SELECT "+rowColumns+" FROM list_rows WHERE list = $1 AND id = $2 FOR UPDATE", listID, rowID))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if row.Version != version {
+			return ErrRowChanged
+		}
+		fields, err := listFields(ctx, tx, listID)
+		if err != nil {
+			return err
+		}
+		before, err := json.Marshal(row.Data)
+		if err != nil {
+			return err
+		}
+		if err := applyValues(ctx, tx, fields, row.Data, values); err != nil {
+			return err
+		}
+		after, err := json.Marshal(row.Data)
+		if err != nil {
+			return err
+		}
+		if string(before) == string(after) {
+			changed = row
+			return nil
+		}
+		changed, err = scanRow(tx.QueryRow(ctx, `UPDATE list_rows SET data = $3, version = version + 1, changed_by = $4, changed = now()
+			WHERE list = $1 AND id = $2 RETURNING `+rowColumns, listID, rowID, row.Data, viewer))
+		if err != nil {
+			return err
+		}
+		if err := keepVersion(ctx, tx, listID, rowID); err != nil {
+			return err
+		}
+		return touchList(ctx, tx, listID)
+	})
+	if err != nil {
+		return ListRow{}, err
+	}
+	return changed, nil
+}
+
+// DeleteListRow takes a row away, with its history.
+func (db *DB) DeleteListRow(ctx context.Context, listID, rowID, viewer string) error {
+	return db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, "DELETE FROM list_rows WHERE list = $1 AND id = $2", listID, rowID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		return touchList(ctx, tx, listID)
+	})
+}
+
+// ListRowHistory returns the versions of a row the viewer sees, the newest first: those from their horizon on (T-67),
+// and always the one that stands.
+func (db *DB) ListRowHistory(ctx context.Context, listID, rowID, viewer string) ([]ListRowVersion, error) {
+	if _, err := db.listObject(ctx, listID, viewer); err != nil {
+		return nil, err
+	}
+	horizon, err := db.Horizon(ctx, listID, viewer)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.pool.Query(ctx, `SELECT h.version, h.data, h.author, h.at FROM list_row_history h
+		JOIN list_rows r ON r.list = h.list AND r.id = h.row_id
+		WHERE h.list = $1 AND h.row_id = $2 AND (h.at >= $3 OR h.version = r.version) ORDER BY h.version DESC`, listID, rowID, horizon)
+	if err != nil {
+		return nil, err
+	}
+	versions, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ListRowVersion, error) {
+		var v ListRowVersion
+		err := row.Scan(&v.Version, &v.Data, &v.Author, &v.At)
+		return v, err
+	})
+	if err == nil && len(versions) == 0 {
+		err = ErrNotFound
+	}
+	return versions, err
+}
+
+// copyList gives the copy of a list its fields and its rows as they stand, without their history, made by whoever
+// copies: as the copy of a file starts without its history.
+func copyList(ctx context.Context, tx pgx.Tx, from, to, viewer string) error {
+	if _, err := tx.Exec(ctx, `INSERT INTO list_fields (list, id, name, type, choices, position)
+		SELECT $2, id, name, type, choices, position FROM list_fields WHERE list = $1`, from, to); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO list_rows (list, id, position, data, created_by, changed_by)
+		SELECT $2, id, position, data, $3, $3 FROM list_rows WHERE list = $1`, from, to, viewer); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO list_row_history (list, row_id, version, data, author, at)
+		SELECT list, id, version, data, changed_by, changed FROM list_rows WHERE list = $1`, to)
+	return err
+}

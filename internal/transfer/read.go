@@ -610,9 +610,31 @@ func (r *reader) dir(dir, name string) (*db.Node, error) {
 	n.Entries = r.rights(path.Join(dir, MetaFile), m.Rights)
 	// Only a collection at the top is archived; the import makes it archived (T-34).
 	n.Archived = m.Archived && n.Kind == db.KindCollection
+	if n.Kind == db.KindList {
+		if err := r.list(dir, n); err != nil {
+			return nil, err
+		}
+	}
 	kids, err := r.children(dir, m.Order)
 	n.Kids = kids
 	return n, err
+}
+
+// list reads the ListFile of a list (T-107). A file that cannot be read stops the import: a list without its rows
+// would look complete.
+func (r *reader) list(dir string, n *db.Node) error {
+	text, err := fs.ReadFile(r.fsys, path.Join(dir, ListFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err == nil {
+		n.List = &db.ListData{}
+		err = json.Unmarshal(text, n.List)
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", path.Join(dir, ListFile), err)
+	}
+	return nil
 }
 
 func (r *reader) children(dir string, order []entry) ([]*db.Node, error) {

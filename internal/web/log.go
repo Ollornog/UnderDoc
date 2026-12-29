@@ -55,7 +55,7 @@ func (h *handler) noteMade(r *http.Request, objectID string) {
 
 // changeRoutes are the paths of the API under which a successful change changes the object named after their prefix.
 // The rights have entries of their own (note), with what was changed.
-var changeRoutes = []string{"/api/objects/", "/api/pages/", "/api/files/"}
+var changeRoutes = []string{"/api/objects/", "/api/pages/", "/api/files/", "/api/lists/"}
 
 // rightsPaths end the paths whose changes are logged by their handlers, with what was granted or taken back.
 var rightsPaths = []string{"/grants", "/inherit", "/owner", "/links", "/access"}

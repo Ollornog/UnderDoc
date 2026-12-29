@@ -11,7 +11,9 @@ import (
 
 // noBlobKept are the columns that look as if they could name a blob of the store and keep none there, with why.
 var noBlobKept = map[string]string{
-	"blobs.sha256": "the table of the store itself: the collection takes its rows",
+	"list_rows.data":        "the values of a list: texts, numbers, dates, choices and accounts; no field holds a file",
+	"list_row_history.data": "the earlier values of a list, as above",
+	"blobs.sha256":          "the table of the store itself: the collection takes its rows",
 	// Derived from a blob, and gone with it.
 	"file_texts.blob": "the text of a blob, removed with its row in blobs",
 	"text_jobs.blob":  "a text still to read, removed with its row in blobs",

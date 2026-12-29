@@ -55,6 +55,8 @@ type Node struct {
 	OwnerLogin string
 	// Pictures are the pictures a page brings into a place (T-111).
 	Pictures []Picture
+	// List is the content of a list (T-107): its fields and rows, the accounts in it by login.
+	List *ListData
 }
 
 // MaxSource is the largest record of a source an object keeps (T-28).
@@ -121,6 +123,9 @@ func (db *DB) Everything(ctx context.Context) (shared []*Node, private []Owned, 
 	}
 	logins, err := db.logins(ctx)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := db.fillLists(ctx, byID, logins); err != nil {
 		return nil, nil, err
 	}
 	for _, n := range nodes {
@@ -871,6 +876,19 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 					ON CONFLICT (tenant, account, object) DO NOTHING`, made, known); err != nil {
 					return err
 				}
+			}
+		}
+		// The lists, now that every object has its ID, which their texts may link (T-107).
+		for _, a := range all {
+			if a.n.List == nil {
+				continue
+			}
+			accounts, err := logins(tx)
+			if err != nil {
+				return err
+			}
+			if err := importList(ctx, tx, a.id, a.owner, a.n, accounts, byLogin, ids, &result); err != nil {
+				return fmt.Errorf("%s: %w", a.n.Title, err)
 			}
 		}
 		for _, a := range all {

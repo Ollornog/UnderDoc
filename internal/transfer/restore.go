@@ -21,7 +21,9 @@ import (
 func hasHistory(tops []db.Top) bool {
 	var has func(n *db.Node) bool
 	has = func(n *db.Node) bool {
-		return len(n.History) > 0 || slices.ContainsFunc(n.Kids, has)
+		// The rows of a list carry their versions too (T-107).
+		rows := n.List != nil && slices.ContainsFunc(n.List.Rows, func(r db.ListRowData) bool { return len(r.History) > 0 })
+		return len(n.History) > 0 || rows || slices.ContainsFunc(n.Kids, has)
 	}
 	return slices.ContainsFunc(tops, func(t db.Top) bool { return has(t.Node) })
 }

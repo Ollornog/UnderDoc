@@ -334,8 +334,31 @@ func (w *writer) node(dir string, names *namer, n *db.Node) (entry, error) {
 		}
 		m := dirMeta{ID: n.ID, Kind: n.Kind, Title: n.Title, Description: n.Description, Access: n.Access, Inherit: inheritOf(n.Object), Private: n.Private,
 			Owner: owner, Archived: n.Archived && n.Parent == "", Tags: n.Tags, Rights: rightsOut(n.Entries), Order: order}
+		if n.List != nil {
+			if err := w.list(sub, n.List); err != nil {
+				return entry{}, err
+			}
+		}
 		return entry{Name: stem}, w.meta(sub, m)
 	}
+}
+
+// ListFile lies in the directory of a list and holds its fields and rows (T-107).
+const ListFile = ".underdoc-list.json"
+
+// list writes the ListFile of a list: the history of its rows only into the backup of the command line (T-109).
+func (w *writer) list(dir string, data *db.ListData) error {
+	out := db.ListData{Fields: data.Fields, Rows: slices.Clone(data.Rows)}
+	if w.backup == nil {
+		for i := range out.Rows {
+			out.Rows[i].History = nil
+		}
+	}
+	text, err := json.Marshal(out)
+	if err != nil {
+		return err
+	}
+	return w.put(path.Join(dir, ListFile), text)
 }
 
 // inheritOf is what an export says of the inheritance of roles: false where an object breaks it, nothing otherwise.

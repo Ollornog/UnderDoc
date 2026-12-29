@@ -3,6 +3,8 @@
 package main
 
 import (
+	"slices"
+
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/module"
 	"github.com/Ollornog/UnderDoc/internal/web"
@@ -24,7 +26,7 @@ func pluginModules() []module.Module {
 // learnKinds tells the database the kinds of every module of the binary, on or not, before anything writes: the web,
 // the command line and an import alike (ADR-38).
 func learnKinds() error {
-	for _, m := range pluginModules() {
+	for _, m := range append(slices.Clone(module.All), pluginModules()...) {
 		for _, k := range m.Kinds {
 			if err := db.AddKinds(k.ID); err != nil {
 				return err

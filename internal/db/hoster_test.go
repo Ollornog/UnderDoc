@@ -168,7 +168,8 @@ func TestTheStorageLimitCountsFiles(t *testing.T) {
 // storageSummed is the storage of the tenant of the connection counted the long way, which the counter must equal.
 const storageSummed = `((SELECT coalesce(sum(octet_length(body)), 0) FROM blocks)
 	+ (SELECT coalesce(sum(size), 0) FROM file_versions) + (SELECT coalesce(sum(size), 0) FROM attachments)
-	+ (SELECT coalesce(sum(size), 0) FROM uploads) + (SELECT coalesce(sum(size), 0) FROM web_tool_versions))`
+	+ (SELECT coalesce(sum(size), 0) FROM uploads) + (SELECT coalesce(sum(size), 0) FROM web_tool_versions)
+	+ (SELECT coalesce(sum(size), 0) FROM list_rows) + (SELECT coalesce(sum(size), 0) FROM list_row_history))`
 
 // TestTheStorageCounterFollowsEveryWay: blocks written, changed and deleted, pages purged, files with versions,
 // attachments, uploads started and cancelled, in two tenants: the counter of each always equals its storage counted the

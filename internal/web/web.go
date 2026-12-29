@@ -208,6 +208,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 		}
 	}
 	doc, fil := routes(module.Documents), routes(module.Files)
+	h.listRoutes(routes(module.Lists))
 	for _, pattern := range []string{"GET /{$}", "GET /profile"} {
 		mux.HandleFunc(pattern, h.app)
 	}

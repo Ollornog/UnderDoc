@@ -72,7 +72,11 @@ func TestModulesOfTheBinary(t *testing.T) {
 	if _, ok := p.KindOf("page"); ok {
 		t.Error("a kind of the core belongs to no module")
 	}
-	if len(p.States(Tenant{})) != len(All)+1 || len(p.Kinds()) != 1 {
+	builtIn := 0
+	for _, m := range All {
+		builtIn += len(m.Kinds)
+	}
+	if len(p.States(Tenant{})) != len(All)+1 || len(p.Kinds()) != builtIn+1 {
 		t.Errorf("states %d, kinds %v", len(p.States(Tenant{})), p.Kinds())
 	}
 	if _, ok := Find("sample"); ok {
