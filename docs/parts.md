@@ -100,8 +100,8 @@ its own embeddings get everywhere or copies. Of a page the viewer may not see no
 - API: `PUT …/blocks/{block} {"md", "ways"}`, `DELETE …/blocks/{block} {"ways"}`, `DELETE /api/objects/{id} {"ways"}`,
   with `ways` keyed by the target (`b3.t2`), the address, or `*` for all: `{"way": "everywhere" | "copies" | "master",
   "master": "<page>#<block>"}`. `POST /api/removed/{id}/restore`, `POST /api/removed/{id}/copy {"page"}`.
-- Notices (`notices`, `GET /api/notices`) are kept for the inbox of M-16, which shows them; until then the dialog says
-  that owners are told.
+- Notices (`notices`, `GET /api/notices`) show in the [inbox](page-kinds.md#the-inbox) of the owner, who marks them
+  read by opening them; the dialog says that owners are told.
 - The version history notes where a copy came from and where moved text went (`origin` of a version), also for a text
   copied through the clipboard ([below](#where-a-copy-came-from)).
 - **Moving a block into another page** (`POST …/blocks/{block}/move {"page", "after"}`, who may change both pages) takes

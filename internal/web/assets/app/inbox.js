@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: MIT
+
+// The inbox (T-97, T-36, docs/page-kinds.md#the-inbox): what waits for the person in one view of nav1, with its count. Three sections:
+// the proposals of agents in reviewed places to decide (T-35), the changes of agents to human documentation nobody
+// checked yet (T-36), and the notices about pages of theirs. Each entry opens its page, where the proposal or the change
+// is decided as always; a notice is marked as read when it is opened. The lists come from /api/inbox, read when the
+// workspace starts, every minute after, and after each own action; the count in nav1 answers from that memory. It is a
+// part of the core and draws through the register of modules (docs/modules.md#the-script-of-a-module). Every word it
+// shows stands in T, so a translation finds them in one place.
+(function () {
+  'use strict';
+
+  const T = {
+    view: 'Inbox',
+    proposals: 'Proposals',
+    toCheck: 'To check',
+    notices: 'Notices',
+    proposal: (title, by) => `${title}: proposed by ${by}`,
+    newPage: (title, by) => `New page in ${title}, by ${by}`,
+    older: ' (older than what you may read)',
+    stale: ' (the page changed since)',
+    change: (title, by) => `${title}: changed by an agent for ${by}`,
+    deleted: (title, by) => `${title}: a block deleted by an agent for ${by}`,
+    unread: '● ',
+  };
+
+  // Reading the list again: once a minute, and right after the person acted.
+  const every = 60 * 1000;
+  let box = { notices: [], toCheck: [], proposals: [], counts: { notices: 0, unread: 0, toCheck: 0, proposals: 0 } };
+  let helpers = null;
+  let started = false;
+
+  // Only a person in the browser with the database has an inbox (/api/state: user.inbox); an agent, a key or the
+  // mockup sees no entry and reads nothing. S is the state of the shell, there once it calls a hook.
+  const mine = () => {
+    try {
+      return !!(S && S.real && S.user && S.user.inbox === true);
+    } catch (e) {
+      return false;
+    }
+  };
+
+  async function load() {
+    if (!helpers) return;
+    try {
+      const r = await helpers.api('/api/inbox', { headers: { Accept: 'application/json' } });
+      if (!r.ok) return;
+      const got = await r.json();
+      if (!got || !got.counts || JSON.stringify(got) === JSON.stringify(box)) return;
+      box = got;
+      helpers.render();
+    } catch (e) {
+      // Offline or a server without the database: the inbox keeps what it had.
+    }
+  }
+
+  // The first hook of the shell hands the helpers; the reading starts once, not with every draw.
+  function start(H) {
+    helpers = H;
+    if (started || !mine()) return;
+    started = true;
+    setTimeout(load, 0);
+    setInterval(load, every);
+  }
+
+  const count = (n, total) => (total > n.length ? `${n.length} of ${total}` : String(total));
+
+  UDModules.register({
+    id: 'inbox',
+    core: true,
+    get views() {
+      return mine() ? [{ id: 'inbox', name: T.view, icon: 'mail' }] : [];
+    },
+    badge(view, H) {
+      start(H);
+      return (box.counts.proposals || 0) + (box.counts.toCheck || 0) + (box.counts.unread || 0);
+    },
+    sections(view, H) {
+      start(H);
+      return [
+        { id: 'proposals', name: `${T.proposals} (${count(box.proposals, box.counts.proposals)})`, icon: 'check' },
+        { id: 'check', name: `${T.toCheck} (${count(box.toCheck, box.counts.toCheck)})`, icon: 'ai' },
+        { id: 'notices', name: `${T.notices} (${box.counts.unread}/${box.counts.notices})`, icon: 'flag' },
+      ];
+    },
+    list(view, sec, H) {
+      start(H);
+      if (sec === 'check') {
+        return box.toCheck.map((c) => ({ act: 'open', arg: c.page, icon: 'ai', name: (c.deleted ? T.deleted : T.change)(c.title, c.by) }));
+      }
+      if (sec === 'notices') {
+        return box.notices.map((n) => ({ act: 'notice', arg: `${n.id}/${n.page}`, icon: 'flag', name: (n.read ? '' : T.unread) + n.text }));
+      }
+      return box.proposals.map((p) => ({
+        act: 'open',
+        arg: p.object,
+        icon: 'check',
+        name: (p.op === 'page' ? T.newPage : T.proposal)(p.title, p.by) + (p.older ? T.older : '') + (p.stale ? T.stale : ''),
+      }));
+    },
+    actions: {
+      open(id, H) {
+        H.open(id);
+      },
+      async notice(arg, H) {
+        const [id, ...page] = String(arg).split('/');
+        try {
+          await H.api(`/api/inbox/notices/${encodeURIComponent(id)}/read`, { method: 'POST', headers: { Accept: 'application/json' } });
+        } catch (e) {
+          // The page opens all the same; the notice stays unread.
+        }
+        await load();
+        if (page.join('/')) H.open(page.join('/'));
+      },
+    },
+  });
+
+  window.UDInbox = { T, load };
+})();

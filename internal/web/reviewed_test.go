@@ -22,7 +22,13 @@ type reviewedSite struct {
 
 func withReviewed(t *testing.T) *reviewedSite {
 	t.Helper()
-	s := &reviewedSite{site: withDatabase(t)}
+	return reviewedOn(t, withDatabase(t))
+}
+
+// reviewedOn sets the team, the reviewed folder Guides and its how-to Restore up on a site with a database.
+func reviewedOn(t *testing.T, on *site) *reviewedSite {
+	t.Helper()
+	s := &reviewedSite{site: on}
 	s.getWith("/api/state", plain)
 	s.team = s.sharedCollection(`{"title":"Team"}`, sameSite).ID
 	s.folder = decode[apiNode](t, s.send(http.MethodPost, "/api/folders", `{"title":"Guides","parent":"`+s.team+`"}`, sameSite)).ID

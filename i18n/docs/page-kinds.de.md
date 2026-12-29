@@ -185,7 +185,7 @@ Menschen dürfen die Seite weiterhin bearbeiten. Strukturseiten tragen keines vo
 Seite. `pagekind.ParseChecked` liest sie, und `db.MarkPageChecked` gibt die Markierung jedem Block der Seite und beendet
 ihre Hinweise. Sie hat keinen Zugang in der API, und Agenten dürfen sie nicht aufrufen.
 
-Noch nicht: die Eingangsliste (T-36, M-16), die auch die Vorschläge [geprüfter Ordner](#geprüfte-ordner) sammelt.
+Die [Inbox](#die-inbox) listet diese Hinweise für jede Seite, die die Person ändern darf, neben den Vorschlägen [geprüfter Ordner](#geprüfte-ordner).
 
 ## Geprüfte Ordner
 
@@ -280,9 +280,35 @@ entschieden wurde, nie nach dem Umschalten.
 | `POST /api/proposals/<id>/drop` | zurücknehmen |
 | jedes Schreiben eines Agenten | `202 {"proposed": [ids], "message"}` statt der Änderung; MCP antwortet „Proposed, not saved: …“ |
 
-Für die Eingangsliste (T-36): Eine Liste dessen, was wartet, ist `SELECT … FROM proposals`, mit `objects` verknüpft für
-die Orte, die die betrachtende Person ändern darf; `db.Proposals` entscheidet für ein Objekt, was sie sehen darf, und
-`AcceptProposal`/`DropProposal` sind neben dem Löschen seines Objekts die einzigen Wege, einen Vorschlag zu beenden.
+Die [Inbox](#die-inbox) listet sie für jeden Ort, über den die Person entscheiden darf; `db.Proposals` entscheidet für ein
+Objekt, was sie sehen darf, und `AcceptProposal`/`DropProposal` sind neben dem Löschen seines Objekts die einzigen Wege,
+einen Vorschlag zu beenden.
+
+## Die Inbox
+
+**Inbox** in nav1 (T-97, T-36) ist, was auf die Person wartet, mit der Zahl am Eintrag: die Vorschläge von Agenten zum
+Entscheiden, die Änderungen von Agenten zum Prüfen und die ungelesenen Hinweise. Sie hat drei Abschnitte, das Neueste
+zuerst:
+
+- **Proposals** (Vorschläge): die Vorschläge in [geprüften Ordnern](#geprüfte-ordner) zu den Objekten, die die Person
+  ändern darf (bei einer neuen Seite: an den Orten, an denen sie anlegen darf), mit dem Ort, für wen der Agent arbeitet,
+  und ob er `older` (älter als der [Horizont](../../docs/rights.md) der Person) oder `stale` ist. Sein Text steht nur
+  auf seiner Seite, mit Checked und Take back.
+- **To check** (zu prüfen): die offenen [Hinweise auf KI-Änderungen](#änderungen-durch-agenten) auf Seiten, die die
+  Person ändern darf, ein Eintrag je Block: menschliche Dokumentation oder eine Seite für Agenten, die als nach dem
+  Lesen engeren Inhalts geschrieben markiert ist (T-38).
+- **Notices** (Hinweise): was der Person über ihre Seiten mitgeteilt wurde (eine Seite in ihre verschoben, ein
+  eingebetteter Block weg), nur zu Seiten, die sie noch sieht. Öffnen markiert ihn als gelesen.
+
+Jeder Eintrag öffnet seine Seite; entschieden wird dort, wie immer. Der Arbeitsbereich liest die Liste beim Start,
+danach jede Minute und nach jeder eigenen Aktion. Die Inbox gehört der Person allein: nur in ihrer Browsersitzung, nie
+für einen Agenten, einen Schlüssel oder ein App-Passwort (403), und sie nennt nur, was die Person lesen und ändern darf.
+Jede Liste zeigt höchstens 200 Einträge; die Zahlen sagen, wie viele es sind.
+
+| Zugang | Was |
+|---|---|
+| `GET /api/inbox` | `{"notices", "toCheck", "proposals", "counts": {"notices", "unread", "toCheck", "proposals"}}` |
+| `POST /api/inbox/notices/<id>/read` | markiert einen Hinweis der Person als gelesen |
 
 ## Die Liste der Probleme
 

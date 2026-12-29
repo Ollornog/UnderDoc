@@ -171,7 +171,7 @@ People may still edit it. Structure pages carry neither.
 page. `pagekind.ParseChecked` reads it, and `db.MarkPageChecked` gives the mark to every block of the page and ends its
 hints. It has no door in the API, and agents may not call it.
 
-Not yet: the inbox list (T-36, M-16), which collects the proposals of [reviewed folders](#reviewed-folders) as well.
+The [inbox](#the-inbox) lists these hints for every page the person may change, next to the proposals of [reviewed folders](#reviewed-folders).
 
 ## Reviewed folders
 
@@ -261,9 +261,32 @@ export names those it leaves out ([export.md](export.md#import)).
 | `POST /api/proposals/<id>/drop` | take it back |
 | any write of an agent | `202 {"proposed": [ids], "message"}` instead of the change; MCP answers "Proposed, not saved: …" |
 
-For the inbox (T-36): a list of what waits is `SELECT … FROM proposals` joined with `objects` for the places the viewer
-may change; `db.Proposals` decides for one object what the viewer may see, and `AcceptProposal`/`DropProposal` are the
-only ways to end a proposal besides the deletion of its object.
+The [inbox](#the-inbox) lists them for every place the person may decide; `db.Proposals` decides for one object what the
+viewer may see, and `AcceptProposal`/`DropProposal` are the only ways to end a proposal besides the deletion of its
+object.
+
+## The inbox
+
+**Inbox** in nav1 (T-97, T-36) is what waits for the person, its count at the entry: the proposals of agents to decide,
+the changes of agents to check and the unread notices. It has three sections, newest first:
+
+- **Proposals**: the proposals in [reviewed folders](#reviewed-folders) of the objects the person may change (a new
+  page: of the places they may create in), with the place, whom the agent works for, and whether it is `older` than
+  the [horizon](rights.md) of the person or `stale`. Its text shows only on its page, with Checked and Take back.
+- **To check**: the open [hints of AI changes](#changes-by-agents) on pages the person may change, one entry per
+  block: human documentation, or a page of agents marked as written after reading narrower content (T-38).
+- **Notices**: what was told to the person about pages of theirs (a page moved into theirs, an embedded block gone),
+  only of pages they still see. Opening one marks it read.
+
+Each entry opens its page; the decision happens there, as always. The workspace reads the list when it starts, every
+minute after and after each own action. The inbox is the person's own: only in their browser session, never for an
+agent, a key or an app password (403), and it names only what the person may read and change. Each list shows at
+most 200 entries; the counts say how many there are.
+
+| Door | What |
+|---|---|
+| `GET /api/inbox` | `{"notices", "toCheck", "proposals", "counts": {"notices", "unread", "toCheck", "proposals"}}` |
+| `POST /api/inbox/notices/<id>/read` | marks a notice of the person read |
 
 ## The list of problems
 
