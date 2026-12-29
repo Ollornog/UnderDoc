@@ -376,10 +376,25 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   administrator decides there for objects they may not manage, against the rule that only who sees the whole history
   gives it along. It is set at `/admin/history` (linked from the page of the modules), off by default; every change goes
   into the log with who made it and what it was before (action `history for later readers`). A sign-in takes the lock of the rights only where it is free and settles all the same: it
-  never waits for a change of rights and never fails as busy; what can slip through is an entry given at the very
-  moment of a sign-in that brings new groups, which neither of the two sees. A sign-in that changes nothing writes
+  never waits for a change of rights and never fails as busy. **A sign-in beside a change of rights** (T-85,
+  2026-12-29): where the lock is taken, the change and the sign-in do not see each other,
+  and an entry given at that very moment to a group the sign-in names newly, or to the whole tenant at a first sign-in,
+  made a reader that neither of them settled, who read the whole history. Such a sign-in now settles what it sees and
+  marks its account *unsettled*, keeping what the account was before it (its groups of the sign-in, a service account,
+  new; the first such sign-in's, until it is settled). While it is marked, the account sees the versions of nothing from
+  before now, and so does whoever took one of its links; owners and managers see all of them, as ever. The next sign-in
+  that finds the lock free settles it (the door binds an unsettled account again at its next request instead of keeping
+  it for minutes), and so does the hourly job of the trash for one that does not come back: from the state kept to what
+  holds then, against every change of rights committed meanwhile, with the moment of settling. Chosen over letting the
+  sign-in wait for the lock (it would block a sign-in for as long as a large change of rights runs, and hold a
+  connection the change needs) and over a short wait first (the same, only shorter): marking only ever narrows, for a
+  moment, and nothing waits. A sign-in that changes nothing writes
   nothing; one that loses a deadlock to a deletion, a move or a change of rights is made again, up to three times
-  (review by the team server, N19). A join or a leave waits for a change of rights running at the same moment. The text
+  (review by the team server, N19). A join or a leave, a link taken, an unlock and **Remove from my groups** (which
+  settles leaving a group that denies, as a leave does) wait for a change of rights running at the same moment, also in
+  another instance (found beside T-85). A move to another place and a restore from the trash take no lock of the rights,
+  but hold the way up to where they go, which a change of entries there and a join that widens it hold as well, so they
+  wait for those and settle against them. The text
   before an open change of an agent is a version too: older than the horizon of the account, its diff says so instead
   of showing it, and only the owner or a manager takes the change back. **Managers** are not held by the horizon:
   whoever is given Manage later sees the whole history, as a new owner does (a known limit). Measured with 10,000

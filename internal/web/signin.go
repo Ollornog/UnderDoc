@@ -101,9 +101,13 @@ func (h *handler) bindGate(ctx context.Context, user account.User) (account.User
 			return account.User{}, err
 		}
 		b = boundAccount{id: a.ID, admin: a.Admin, locked: a.Locked, at: time.Now()}
-		h.boundMu.Lock()
-		h.bound[key] = b
-		h.boundMu.Unlock()
+		// An account whose sign-in beside a change of rights is still to be settled is bound again at its next request,
+		// which settles it once the lock of the rights is free (T-85).
+		if !a.Unsettled {
+			h.boundMu.Lock()
+			h.bound[key] = b
+			h.boundMu.Unlock()
+		}
 	}
 	// An account UnderDoc locked comes in through no way: the workspace, the API and MCP alike (T-33).
 	if b.locked {

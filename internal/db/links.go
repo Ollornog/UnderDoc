@@ -255,9 +255,17 @@ func (db *DB) RenewLink(ctx context.Context, linkID string, actor Actor, frozen 
 }
 
 // UseLink gives an account the role of a link to comment or edit, from now on and as long as the link lives. Taking it
-// is when the account begins to read through it (T-67), not the making of the link.
+// is when the account begins to read through it (T-67), not the making of the link. It is settled under the lock of
+// the rights, so a change of rights at the same moment and the link taken see each other (found beside T-85).
 func (db *DB) UseLink(ctx context.Context, linkID, accountID string) error {
+	if err := db.rights.lock(ctx); err != nil {
+		return err
+	}
+	defer db.rights.unlock()
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if err := lockRights(ctx, tx); err != nil {
+			return err
+		}
 		var object string
 		err := tx.QueryRow(ctx, `SELECT l.object FROM share_links l WHERE l.id = $1 AND l.mode IN ('comment', 'edit')
 			AND NOT EXISTS (SELECT 1 FROM share_link_users u WHERE u.link = l.id AND u.account = $2)`, linkID, accountID).Scan(&object)

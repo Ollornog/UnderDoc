@@ -749,8 +749,9 @@ func (told aliveTold) tell(t string, alive *AliveInTrash, onError func(error)) e
 }
 
 // KeepTrash empties the trash of every tenant where on says it is on (nil: everywhere) of what lies there longer than
-// TrashDays, deletes the entries of the log of every tenant older than it keeps them (ExpireLog) and the reads of agents
-// after their window (ExpireAgentReads), at once and then every so often, until ctx ends. What fails is told to onError
+// TrashDays, deletes the entries of the log of every tenant older than it keeps them (ExpireLog), settles the sign-ins
+// made beside a change of rights (SettleSignIns, T-85) and deletes the reads of agents after their window
+// (ExpireAgentReads), at once and then every so often, until ctx ends. What fails is told to onError
 // and tried again next time. Something alive in the trash is told as an *AliveInTrash with its tenant, once per tenant
 // and set of objects (T-53): it is no failure of the run, and an administrator repairs it (RepairOrphans).
 func (db *DB) KeepTrash(ctx context.Context, every time.Duration, on func(context.Context) bool, onError func(error)) {
@@ -765,6 +766,9 @@ func (db *DB) KeepTrash(ctx context.Context, every time.Duration, on func(contex
 		}
 		if err := db.ForEachTenant(ctx, func(ctx context.Context) error {
 			if _, err := db.ExpireLog(ctx, time.Now()); err != nil {
+				return err
+			}
+			if _, err := db.SettleSignIns(ctx); err != nil {
 				return err
 			}
 			return db.ExpireAgentReads(ctx)

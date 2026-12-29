@@ -47,13 +47,17 @@ type Account struct {
 	Admin   bool
 	Service bool
 	Locked  bool
+	// Unsettled is an account whose sign-in beside a change of rights is still to be settled (T-85): its next sign-in
+	// settles it, so the door does not keep what it bound of it.
+	Unsettled bool
 }
 
-const accountColumns = `id, login, name, email, groups, source, admin, coalesce(remote_id, ''), gate_kind, service, locked IS NOT NULL`
+const accountColumns = `id, login, name, email, groups, source, admin, coalesce(remote_id, ''), gate_kind, service, locked IS NOT NULL,
+	unsettled IS NOT NULL`
 
 func scanAccount(row pgx.Row) (Account, error) {
 	var a Account
-	err := row.Scan(&a.ID, &a.Login, &a.Name, &a.Email, &a.Groups, &a.Source, &a.Admin, &a.RemoteID, &a.GateKind, &a.Service, &a.Locked)
+	err := row.Scan(&a.ID, &a.Login, &a.Name, &a.Email, &a.Groups, &a.Source, &a.Admin, &a.RemoteID, &a.GateKind, &a.Service, &a.Locked, &a.Unsettled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Account{}, ErrNotFound
 	}
@@ -187,9 +191,17 @@ func (db *DB) SetLocked(ctx context.Context, accountID string, locked bool, by s
 		return scanAccount(db.pool.QueryRow(ctx, `UPDATE accounts SET locked = coalesce(locked, now()), locked_by = $2
 			WHERE id = $1 RETURNING `+accountColumns, accountID, by))
 	}
-	// Unlocked, it begins to read again what it may read (T-67): from now on, as it read nothing while it was locked.
+	// Unlocked, it begins to read again what it may read (T-67): from now on, as it read nothing while it was locked. It
+	// is settled under the lock of the rights, so an entry given at the same moment is seen (found beside T-85).
+	if err := db.rights.lock(ctx); err != nil {
+		return Account{}, err
+	}
+	defer db.rights.unlock()
 	var a Account
 	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if err := lockRights(ctx, tx); err != nil {
+			return err
+		}
 		values, err := noHistory(ctx, tx)
 		if err != nil {
 			return err
@@ -258,7 +270,8 @@ func (db *DB) MarkInvited(ctx context.Context, accountID, by string) error {
 
 // RemoveFromMyGroups takes a person out of every group the actor administers that they are directly in, and returns
 // how many: what a lock by a group admin does (B-7), since the account itself is not theirs to lock. An archived group
-// keeps its members as they were (B-8): nobody changes it until it is restored.
+// keeps its members as they were (B-8): nobody changes it until it is restored. Leaving a group that denies reading
+// lets read as any leave does (M7): it is settled under the lock of the rights, without the history (found beside T-85).
 func (db *DB) RemoveFromMyGroups(ctx context.Context, actor Actor, personID string) (int, error) {
 	if err := noAgent(ctx); err != nil {
 		return 0, err
@@ -267,12 +280,31 @@ func (db *DB) RemoveFromMyGroups(ctx context.Context, actor Actor, personID stri
 	if err != nil {
 		return 0, err
 	}
-	tag, err := db.pool.Exec(ctx, `DELETE FROM group_members m USING groups g
-		WHERE g.id = m.grp AND g.source = 'local' AND g.archived IS NULL AND m.account = $1 AND m.grp = ANY ($2::text[])`, personID, mine)
-	if err != nil {
+	if err := db.rights.lock(ctx); err != nil {
 		return 0, err
 	}
-	return int(tag.RowsAffected()), nil
+	defer db.rights.unlock()
+	var n int
+	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if err := lockRights(ctx, tx); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT m.grp FROM group_members m JOIN groups g ON g.id = m.grp
+			WHERE g.source = 'local' AND g.archived IS NULL AND m.account = $1 AND m.grp = ANY ($2::text[]) ORDER BY 1`, personID, nonNil(mine))
+		if err != nil {
+			return err
+		}
+		groups, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil || len(groups) == 0 {
+			return err
+		}
+		n = len(groups)
+		return memberChange(ctx, tx, personID, groups, Deny, false, func() error {
+			_, err := tx.Exec(ctx, "DELETE FROM group_members WHERE account = $1 AND grp = ANY ($2::text[])", personID, groups)
+			return err
+		})
+	})
+	return n, err
 }
 
 // seeExternal records a user under the ID it carries, never under the key or the login of an account made locally before.
@@ -328,18 +360,65 @@ func (db *DB) seeExternal(ctx context.Context, user account.User, source string)
 // that exists, what a group the sign-in names newly allows it (for a service account such an allow does not hold), what
 // a group it no longer names denied it, and everything a service account turned into a person was kept from. Without
 // history: nobody was asked. The lists are compared first, so nearly every request does nothing more. The lock of the
-// rights is taken only where it is free: a sign-in never waits for a change of rights and never fails as busy, and
-// settles all the same; what can slip through is an entry given at the same moment, which this sign-in does not see
-// yet and whose change does not see the sign-in (docs/rights.md).
+// rights is taken only where it is free: a sign-in never waits for a change of rights and never fails as busy.
+//
+// Where the lock is taken, a change of rights runs beside the sign-in and neither sees the other: an entry it gives to a
+// group the sign-in names newly would make a reader nobody settled (T-85). Such a sign-in settles what it sees and marks
+// the account unsettled, with what it was before (the first such sign-in's, until it is settled): while marked, the
+// account sees no old versions (read_since_of), and the next sign-in that finds the lock free, or the hourly job
+// (SettleSignIns), settles it from that state to what holds then, with the moment of settling (docs/rights.md).
 func signInReads(ctx context.Context, tx pgx.Tx, accountID string, fresh bool, before, after []string, wasService, service bool, change func() error) error {
-	joined, left := setDiff(after, before), setDiff(before, after)
-	person := wasService && !service
-	if !fresh && len(joined) == 0 && len(left) == 0 && !person {
-		return change()
-	}
-	if _, err := tx.Exec(ctx, "SELECT pg_try_advisory_xact_lock(hashtext('underdoc rights ' || coalesce(current_setting('underdoc.tenant', true), '')))"); err != nil {
+	var marked, markedService, markedFresh, nowService bool
+	var markedGroups, nowGroups []string
+	err := tx.QueryRow(ctx, `SELECT unsettled IS NOT NULL, unsettled_groups, unsettled_service, unsettled_fresh, groups, service
+		FROM accounts WHERE id = $1 FOR UPDATE`, accountID).Scan(&marked, &markedGroups, &markedService, &markedFresh, &nowGroups, &nowService)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
+	joined, left := setDiff(after, before), setDiff(before, after)
+	person := wasService && !service
+	if !marked && !fresh && len(joined) == 0 && len(left) == 0 && !person {
+		return change()
+	}
+	var free bool
+	if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(hashtext('underdoc rights ' || coalesce(current_setting('underdoc.tenant', true), '')))").Scan(&free); err != nil {
+		return err
+	}
+	if !free {
+		// Settled as far as it sees, and marked to be settled again once the lock is free; a mark there already keeps
+		// the state of the first sign-in.
+		if err := settleSignIn(ctx, tx, accountID, fresh, joined, left, person, change); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE accounts SET unsettled = now(), unsettled_groups = $2, unsettled_service = $3, unsettled_fresh = $4
+			WHERE id = $1 AND unsettled IS NULL`, accountID, nonNil(before), wasService, fresh)
+		return err
+	}
+	if !marked {
+		return settleSignIn(ctx, tx, accountID, fresh, joined, left, person, change)
+	}
+	// Under the lock, every change of rights beside the marked sign-in has committed: the account goes from the state it
+	// had before that sign-in to what this one leaves, against all of them. It is put back into that state first, in this
+	// transaction alone, and the change takes it to the state of now and then to what this sign-in brings.
+	final := append(setDiff(nowGroups, left), setDiff(joined, nowGroups)...)
+	if _, err := tx.Exec(ctx, "UPDATE accounts SET groups = $2, service = $3 WHERE id = $1", accountID, nonNil(markedGroups), markedService); err != nil {
+		return err
+	}
+	settle := func() error {
+		if _, err := tx.Exec(ctx, `UPDATE accounts SET groups = $2, service = $3, unsettled = NULL, unsettled_groups = '{}',
+			unsettled_service = false, unsettled_fresh = false WHERE id = $1`, accountID, nonNil(nowGroups), nowService); err != nil {
+			return err
+		}
+		return change()
+	}
+	return settleSignIn(ctx, tx, accountID, fresh || markedFresh, setDiff(final, markedGroups), setDiff(markedGroups, final),
+		markedService && !service, settle)
+}
+
+// settleSignIn runs change, what a sign-in changes of an account, and settles what the account begins to read through
+// it: everything for a new account (fresh), else what the groups it joined allow, what those it left denied, and, for a
+// service account turned into a person, everything it was kept from.
+func settleSignIn(ctx context.Context, tx pgx.Tx, accountID string, fresh bool, joined, left []string, person bool, change func() error) error {
 	values, err := noHistory(ctx, tx)
 	if err != nil {
 		return err
@@ -400,6 +479,42 @@ func setDiff(a, b []string) []string {
 		}
 	}
 	return out
+}
+
+// SettleSignIns settles every account of the tenant whose sign-in beside a change of rights is still to be settled
+// (T-85), one at a time under the lock of the rights, and returns how many: the hourly job does it for an account that
+// does not sign in again soon, and for whoever took one of its links. Waiting for the lock is fine here; no request waits.
+func (db *DB) SettleSignIns(ctx context.Context) (int, error) {
+	rows, err := db.pool.Query(ctx, "SELECT id FROM accounts WHERE unsettled IS NOT NULL ORDER BY id")
+	if err != nil {
+		return 0, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, id := range ids {
+		if err := db.rights.lock(ctx); err != nil {
+			return n, err
+		}
+		err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+			if err := lockRights(ctx, tx); err != nil {
+				return err
+			}
+			var service bool
+			if err := tx.QueryRow(ctx, "SELECT service FROM accounts WHERE id = $1", id).Scan(&service); err != nil {
+				return err
+			}
+			return signInReads(ctx, tx, id, false, nil, nil, service, service, func() error { return nil })
+		})
+		db.rights.unlock()
+		if err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
 }
 
 // CountAccounts returns how many accounts the tenant has.
