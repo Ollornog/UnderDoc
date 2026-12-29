@@ -448,6 +448,7 @@ func TestTenantsShareNoFiles(t *testing.T) {
 				{http.MethodDelete, "/api/objects/" + c.other.file, ""},
 				{http.MethodPut, "/api/files/" + c.other.file + "/text", `{"text":"planted"}`},
 				{http.MethodPut, "/api/files/" + c.other.file + "/tags", `{"tags":["planted"]}`},
+				{http.MethodPost, "/api/objects/" + c.other.page + "/import-zip", ""},
 			} {
 				if got := s.send(w.method, w.target, w.body, h); got.Code != http.StatusNotFound {
 					t.Errorf("%s %s: %d %s", w.method, w.target, got.Code, got.Body)

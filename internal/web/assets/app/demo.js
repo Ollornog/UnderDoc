@@ -348,7 +348,7 @@ Object.assign(I,{trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 1
 const CTXI={copen:'eye',cpin:'pin',collhead:'x',open:'eye',addmenu2:'plus',newcoll:'grid',n2line:'hr',n2space:'gap',linefirst:'hr',lineafter:'hr',lineend:'hr',spacefirst:'gap',spaceafter:'gap',spaceend:'gap',
   cgear:'gear',opengear:'gear',decodel:'trash',opentab:'layout',opencol:'split',addchild:'plus',copylink:'link',sec:'eye',secclose:'x',secup:'up',secdown:'down',none:'pencil',view:'eye',
   selopen:'layout',selpin:'pin',selclear:'x',dupl:'copy',sortaz:'sort',sortza:'sort',close:'x',closeothers:'x',closeright:'x',closeleft:'x',closeall:'x',keep:'pin',dup:'copy',copypath:'link',
-  newwin:'split',move:'split',closewin:'x',aid:'ai',split:'split',delobj:'trash',trash:'trash',export:'down',importtable:'excel',pdf:'down',problems:'info'};
+  newwin:'split',move:'split',closewin:'x',aid:'ai',split:'split',delobj:'trash',trash:'trash',export:'down',importtable:'excel',importzip:'folder',pdf:'down',problems:'info'};
 const mi=act=>icon(CTXI[act]||'more');
 /* A right click opens the menu of what is under it, everywhere: tab, collection, list entry, section, view. */
 /* Duplicate, where one may add next to it, and sort the children of anything that holds two or more. */
@@ -389,6 +389,7 @@ function exchangeItems(id){
   const d=D[id];if(!d||!d.db||!window.UDExchange)return '';
   const may=accOf(id)==='edit';
   return `<button type="button" role="menuitem" data-act="importtable" data-id="${id}"${may?'':` disabled title="${ACC[accOf(id)]}"`}>${mi('importtable')}Import a table…</button>`+
+    `<button type="button" role="menuitem" data-act="importzip" data-id="${id}"${may?'':` disabled title="${ACC[accOf(id)]}"`}>${mi('importzip')}Import a zip of Markdown files…</button>`+
     (S.pdf&&d.t==='page'?`<button type="button" role="menuitem" data-act="pdf" data-id="${id}">${mi('pdf')}Save as PDF</button>`:'');
 }
 function dupSort(id){
@@ -1249,6 +1250,7 @@ document.addEventListener('click',e=>{
     case 'export':location.href='/api/objects/'+encodeURIComponent(a.id)+'/export';break;
     case 'exportmd':location.href='/api/objects/'+encodeURIComponent(a.id)+'/export?format=markdown';break;
     case 'importtable':if(D[a.id]&&D[a.id].db&&window.UDExchange)UDExchange.importAsk(a.id,D[a.id].sid);break;
+    case 'importzip':if(D[a.id]&&D[a.id].db&&window.UDExchange)UDExchange.importZip(a.id,D[a.id].sid);break;
     case 'pdf':if(D[a.id]&&D[a.id].db)location.href='/api/pages/'+encodeURIComponent(D[a.id].sid)+'/pdf';break;
     case 'tokind':convertKind(a.id,a.k);break;
     case 'show':if(!aliasOf(a.id))C.push(asAlias(a.id));break;
@@ -2120,6 +2122,11 @@ function openMade(parent,node){
   if(!D[parent]||!node||!node.id)return;
   node.t='page';node.owner=S.user.name;node.mine=true;const id=addNode(node);D[id].canEdit=true;D[id].canComment=true;
   D[parent].kids.push(id);S.tog[parent]=true;rebuildPlaces();openDoc(id);S.just=id;render();
+}
+/* A folder made elsewhere below parent with what it holds (the import of a zip, exchange.js): into the tree, and opened. */
+function openMadeTree(parent,node){
+  if(!D[parent]||!node||!node.id)return;
+  const id=addNode(node);D[parent].kids.push(id);S.tog[parent]=true;S.tog[id]=true;rebuildPlaces();S.just=id;render();
 }
 async function createPage(parent,title,template){
   try{const r=await fetch('/api/pages',{...same,method:'POST',body:JSON.stringify({title,parent:D[parent].sid,template:template||''})});if(!r.ok)throw new Error(String(r.status));

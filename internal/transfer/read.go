@@ -381,6 +381,15 @@ func (r *reader) warn(name, message string) {
 // says so; a directory beside a page with the same name holds the children of that page. Entries starting with a dot
 // and anything that is not a regular file or directory are left out, other files are named in the warnings.
 func Read(fsys fs.FS) (*db.Node, []string, error) {
+	r, root, err := read(fsys)
+	if err != nil {
+		return nil, nil, err
+	}
+	return root, r.warnings, nil
+}
+
+// read is Read with the reader, which knows the file of every page (zip.go).
+func read(fsys fs.FS) (*reader, *db.Node, error) {
 	r := &reader{fsys: fsys}
 	root, err := r.dir(".", "")
 	if err != nil {
@@ -391,7 +400,7 @@ func Read(fsys fs.FS) (*db.Node, []string, error) {
 		return nil, nil, err
 	}
 	r.relink()
-	return root, r.warnings, nil
+	return r, root, nil
 }
 
 // maxSources bounds the SourcesFile of a collection.

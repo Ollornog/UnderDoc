@@ -483,6 +483,28 @@ func areaOf(o Object) string {
 	return o.Area
 }
 
+// holdParent holds the place something new comes into until the transaction ends: its space is not archived meanwhile
+// (B-6), and it is not in the trash. The parent is held FOR SHARE, which a deletion (FOR NO KEY UPDATE, holdTree) waits
+// for and which waits for a deletion, and it must be alive under that lock: otherwise the page landed, alive, below
+// something going into the trash at that moment (follow-up of B-12). FOR KEY SHARE, which the reference takes, waits for
+// neither. Pages made side by side in one place do not wait for each other.
+func holdParent(ctx context.Context, tx execer, parent string) error {
+	if err := holdSpace(ctx, tx, parent); err != nil {
+		return err
+	}
+	var gone bool
+	if err := tx.QueryRow(ctx, "SELECT deleted_at IS NOT NULL FROM objects WHERE id = $1 FOR SHARE", parent).Scan(&gone); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if gone {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // insertObject gives the object a new ID and puts it last at its place. A clash of IDs is drawn again.
 func insertObject(ctx context.Context, tx execer, o Object) (Object, error) {
 	o.Title = strings.TrimSpace(o.Title)
@@ -518,22 +540,8 @@ func insertObject(ctx context.Context, tx execer, o Object) (Object, error) {
 				return made, err
 			}
 		}
-		if err := holdSpace(ctx, tx, o.Parent); err != nil {
+		if err := holdParent(ctx, tx, o.Parent); err != nil {
 			return Object{}, err
-		}
-		// The parent is held FOR SHARE, which a deletion (FOR NO KEY UPDATE, holdTree) waits for and which waits for a
-		// deletion, and it must be alive under that lock: otherwise the page landed, alive, below something going into the
-		// trash at that moment (follow-up of B-12). FOR KEY SHARE, which the reference takes, waits for neither. Pages
-		// made side by side in one place do not wait for each other.
-		var gone bool
-		if err := tx.QueryRow(ctx, "SELECT deleted_at IS NOT NULL FROM objects WHERE id = $1 FOR SHARE", o.Parent).Scan(&gone); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return Object{}, ErrNotFound
-			}
-			return Object{}, err
-		}
-		if gone {
-			return Object{}, ErrNotFound
 		}
 	}
 	for attempt := 0; ; attempt++ {

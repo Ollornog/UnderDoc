@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Import a zip of Markdown folders
-status: offen
+status: erledigt
 id: T-111
 milestone: M-17
 points: 3

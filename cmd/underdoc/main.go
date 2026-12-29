@@ -34,6 +34,7 @@
 //
 //	underdoc export [--tenant <id>] <dir>                          every collection as normal files, private notes under private/<login>/
 //	underdoc import [--tenant <id>] --owner <login> <dir> <title>  a folder of Markdown files as a new collection of that account
+//	underdoc import [--tenant <id>] --into <object> [--plain] --owner <login> <zip> [<title>]  a zip of Markdown folders as a folder under that object
 //	underdoc import [--tenant <id>] --files --owner <login> <dir>  the files/ of an export, with UNDERDOC_STORE_DIR (docs/files.md)
 //	underdoc import [--tenant <id>] --backup --owner <login> <dir> a whole export back: groups, collections with their owners, private notes, files
 //	underdoc tenant add <id> <name>                                a new, empty tenant, reached at <id>.<domain>
@@ -65,6 +66,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -88,7 +90,7 @@ import (
 )
 
 const (
-	usage             = "usage: underdoc serve [folder] | underdoc export [--tenant <id>] <dir> | underdoc import [--tenant <id>] [--archived] --owner <login> <dir> <title> | underdoc import [--tenant <id>] --files --owner <login> <dir> | underdoc import [--tenant <id>] --backup --owner <login> <dir> | underdoc export [--tenant <id>] --wiki <dir> | underdoc import [--tenant <id>] --wiki [--archived] [--dry-run] [--ref <name>] --owner <login> <dir> [<title>] | underdoc tenant add <id> <name> | underdoc account [--tenant <id>] list | underdoc account [--tenant <id>] bind <key|login> <remote-id> | underdoc account [--tenant <id>] add <remote-id> <login> <name> | underdoc account [--tenant <id>] adopt [--dry-run] | underdoc admin [--tenant <id>] grant|revoke <remote-id> | underdoc reindex [--tenant <id>] | underdoc samba-users [--tenant <id>] remove | underdoc trash [--tenant <id>] repair [--dry-run] | underdoc rekey | underdoc probe | underdoc version"
+	usage             = "usage: underdoc serve [folder] | underdoc export [--tenant <id>] <dir> | underdoc import [--tenant <id>] [--archived] --owner <login> <dir> <title> | underdoc import [--tenant <id>] --files --owner <login> <dir> | underdoc import [--tenant <id>] --backup --owner <login> <dir> | underdoc export [--tenant <id>] --wiki <dir> | underdoc import [--tenant <id>] --into <object> [--plain] --owner <login> <zip> [<title>] | underdoc import [--tenant <id>] --wiki [--archived] [--dry-run] [--ref <name>] --owner <login> <dir> [<title>] | underdoc tenant add <id> <name> | underdoc account [--tenant <id>] list | underdoc account [--tenant <id>] bind <key|login> <remote-id> | underdoc account [--tenant <id>] add <remote-id> <login> <name> | underdoc account [--tenant <id>] adopt [--dry-run] | underdoc admin [--tenant <id>] grant|revoke <remote-id> | underdoc reindex [--tenant <id>] | underdoc samba-users [--tenant <id>] remove | underdoc trash [--tenant <id>] repair [--dry-run] | underdoc rekey | underdoc probe | underdoc version"
 	defaultAddr       = "127.0.0.1:8080"
 	defaultHealthAddr = "127.0.0.1:8081"
 )
@@ -172,6 +174,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		err = export(ctx, rest[0], stdout, stderr)
+	case args[0] == "import" && slices.ContainsFunc(args, func(a string) bool { return a == "--into" || strings.HasPrefix(a, "--into=") }):
+		plain := slices.Contains(args, "--plain")
+		ctx, rest, terr := tenantFlag(context.Background(), slices.DeleteFunc(slices.Clone(args[1:]), func(a string) bool { return a == "--plain" }))
+		into, rest, okInto := takeFlag(rest, "into")
+		owner, rest, ok := ownerFlag(rest)
+		if terr != nil || !ok || !okInto || into == "" || len(rest) < 1 || len(rest) > 2 {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		title := ""
+		if len(rest) == 2 {
+			title = rest[1]
+		}
+		err = importZip(ctx, owner, into, rest[0], title, plain, stdout, stderr)
 	case args[0] == "import":
 		// --archived makes the new space archived (T-34), as an export of an archived space says by itself.
 		archived := slices.Contains(args, "--archived")

@@ -206,6 +206,34 @@ backup/
 - The whole import is one transaction: it comes in whole or not at all. The import of one collection gives everything to
   the account of `--owner`, whatever owners the files name.
 
+## A zip of Markdown folders
+
+"Import a zip of Markdown files…" in the menu of a collection, folder or page, or on the command line, makes a new
+folder of pages below that place (T-111), for documentation that comes from outside. It reads the zip as the import
+above reads a directory, links between the pages included.
+
+```
+underdoc import [--tenant <id>] --into <object> [--plain] --owner <login> <zip> [<title>]
+POST /api/objects/{id}/import-zip      form fields file (the zip), title, plain
+```
+
+- **Who:** a person who may create in the place; an agent imports nothing. On the command line the account of `--owner`
+  must be allowed to create there, and it owns what comes in.
+- **The folder:** a zip whose pages all lie in one folder is that folder and takes its name; otherwise the title comes
+  from the form, or from the name of the file. So the zip of [a Markdown export](#a-folder-as-plain-markdown) comes back
+  as it was, with the pictures beside its folder. Collections in the zip become folders.
+- **Rights:** everything inherits the rights of the place. Nothing in the zip counts: rights, `access`, privacy, owners,
+  IDs, checks and records of a source are left out. A link by an ID the zip brings follows the page to its new ID.
+- **Pictures:** a picture a page shows by a relative address inside the zip (PNG, JPEG, GIF, WebP, AVIF or SVG, by its
+  content) becomes an attachment of that page. They count against the quotas like any upload. An instance without the
+  Files module takes no zip with pictures. Other files are named in the answer and left out. A picture named by a
+  reference (`![a][1]`) or by HTML (`<img>`) is not taken: its file is named as left out, its address stays as written.
+- **Text:** a password typed as text stops the import, as in the editor; the files are named, never the values, and the
+  person may say that none of them is a password (`plain`). A text that a writing rule blocks stops it too. Nothing is
+  imported then.
+- **Limits:** the upload at most 100 MiB; unpacked at most 200 MiB, 5000 entries and 16 folders deep. A name that leads
+  outside its folder, a symbolic link, a name twice or a size the zip does not tell truly refuses the whole zip.
+
 ## A whole backup
 
 `underdoc import --backup --owner <login> <dir>` brings back what `underdoc export <dir>` wrote (T-75), in this order:

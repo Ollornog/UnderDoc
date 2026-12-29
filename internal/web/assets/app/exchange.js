@@ -7,7 +7,10 @@
    - Import a table, in the menus of collections, folders and pages: a CSV, TSV, XLSX, XLSM or ODS file becomes a new
      page below (POST /api/objects/{id}/import-table). Cells that look like passwords typed as text are asked about as
      the editor asks: Keep it as a password (keep=1, each value a password of the new page) or It is not a password
-     (plain=1). Nothing is imported before the answer.
+     (plain=1). Nothing is imported before the answer;
+   - Import a zip of Markdown files, in the same menus (T-111): a zip of folders of Markdown files with their pictures
+     becomes a folder of pages below (POST /api/objects/{id}/import-zip). Files with values that look like passwords
+     typed as text are named first, and nothing is imported before the answer (plain=1). What was left out is listed.
 
    Save as PDF is an entry of the menu of a page that demo.js shows only when the server says it can print (state.pdf,
    the Office module); without it the browser prints. Every text from the server or a file goes in through textContent,
@@ -34,6 +37,17 @@
     keepHint: 'Keep it as a password: each value becomes a password of the new page, sealed; the table holds only its reference. It is not a password: the values come in as text.',
     made: title => `Imported as ${title}.`,
     failed: 'The table could not be imported.',
+    zipTitle: 'Import a zip of Markdown files',
+    zipHint: 'Folders of Markdown files with their pictures become a folder of pages here. Nothing of the zip sets a right; the pages have the rights of this place.',
+    zipFile: 'Zip file',
+    zipTitleField: 'Title of the new folder',
+    zipTitleHint: 'Empty: the folder in the zip, or the name of the file.',
+    zipAsked: 'These files hold text that looks like a password. Nothing is imported yet. Take the values out of the zip, or import them as text only if none of them is a password.',
+    zipPlain: 'None of these is a password',
+    zipMade: (title, objects) => `Imported as ${title}: ${objects} entries.`,
+    zipLeft: 'Imported. These were left out or changed:',
+    zipFailed: 'The zip could not be imported.',
+    close: 'Close',
   };
 
   const colName = c => { let s = ''; while (c > 0) { c--; s = String.fromCharCode(65 + c % 26) + s; c = Math.floor(c / 26); } return s; };
@@ -194,6 +208,87 @@
     form.elements.file.focus();
   }
 
+  /* ---- Import a zip of Markdown folders: the same dialog, a folder of pages instead of one page. */
+  function importZip(key, place) {
+    const d = dialog();
+    d.innerHTML = `<form data-import-form><header><h2 id="udexchange-import-title"></h2><p data-import-hint></p></header>
+      <section class="grid gap-3"><div class="field"><label class="label" for="udexchange-file"></label><input class="input" id="udexchange-file" type="file" name="file" required accept=".zip,application/zip"></div>
+      <div class="field"><label class="label" for="udexchange-title"></label><input class="input" id="udexchange-title" name="title" maxlength="200"><p class="text-muted-foreground text-xs" data-import-titlehint></p></div>
+      <div data-import-said aria-live="polite"></div></section>
+      <footer><button class="btn" data-variant="outline" type="button" data-import-cancel></button><button class="btn" type="submit" data-import-go></button></footer></form>`;
+    d.querySelector('#udexchange-import-title').textContent = TEXT.zipTitle;
+    d.querySelector('[data-import-hint]').textContent = TEXT.zipHint;
+    d.querySelector('label[for="udexchange-file"]').textContent = TEXT.zipFile;
+    d.querySelector('label[for="udexchange-title"]').textContent = TEXT.zipTitleField;
+    d.querySelector('[data-import-titlehint]').textContent = TEXT.zipTitleHint;
+    d.querySelector('[data-import-cancel]').textContent = TEXT.cancel;
+    d.querySelector('[data-import-go]').textContent = TEXT.importIt;
+    const form = d.querySelector('form');
+    const said = d.querySelector('[data-import-said]');
+    const close = () => { form.reset(); said.replaceChildren(); if (d.open) d.close(); };
+    d.querySelector('[data-import-cancel]').addEventListener('click', close);
+    d.addEventListener('cancel', close, { once: true });
+
+    const list = (lines) => {
+      const ul = document.createElement('ul');
+      ul.className = 'text-sm';
+      lines.slice(0, 20).forEach(l => ul.append(text('li', '', l)));
+      if (lines.length > 20) ul.append(text('li', 'text-muted-foreground', `… ${lines.length - 20}`));
+      return ul;
+    };
+    async function send(plain) {
+      const body = new FormData();
+      body.append('file', form.elements.file.files[0]);
+      body.append('title', form.elements.title.value.trim());
+      if (plain) body.append('plain', '1');
+      said.replaceChildren(quiet(TEXT.importing));
+      form.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      let r, a;
+      try {
+        r = await fetch(`/api/objects/${enc(place)}/import-zip`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body });
+        a = await r.json().catch(() => ({}));
+      } catch (e) {
+        r = { ok: false, status: 0 };
+        a = {};
+      }
+      form.querySelectorAll('button').forEach(b => { b.disabled = false; });
+      if (r.ok && a.node) {
+        if (typeof window.openMadeTree === 'function') window.openMadeTree(key, a.node);
+        say(TEXT.zipMade(a.node.n || '', a.objects));
+        if (!a.warnings || !a.warnings.length) { close(); return; }
+        const box = document.createElement('div');
+        box.dataset.importLeft = '';
+        box.append(text('p', 'text-sm', TEXT.zipLeft), list(a.warnings));
+        said.replaceChildren(box);
+        d.querySelector('[data-import-go]').hidden = true;
+        d.querySelector('[data-import-cancel]').textContent = TEXT.close;
+        return;
+      }
+      if (r.status === 422 && Array.isArray(a.plain) && a.plain.length && !plain) {
+        const box = document.createElement('div');
+        box.className = 'alert';
+        box.setAttribute('role', 'alert');
+        box.dataset.importAsk = '';
+        const sec = document.createElement('section');
+        const b = text('button', 'btn', TEXT.zipPlain);
+        b.type = 'button';
+        b.dataset.variant = 'outline';
+        b.dataset.size = 'sm';
+        b.dataset.importAnswer = 'plain';
+        b.addEventListener('click', () => send(true));
+        sec.append(text('p', 'text-sm', TEXT.zipAsked), list(a.plain), b);
+        box.append(sec);
+        said.replaceChildren(box);
+        return;
+      }
+      said.replaceChildren(failure(a.error || TEXT.zipFailed));
+    }
+
+    form.addEventListener('submit', e => { e.preventDefault(); send(false); });
+    if (!d.open) d.showModal();
+    form.elements.file.focus();
+  }
+
   function text(tag, cls, value) {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -211,5 +306,5 @@
     return a;
   }
 
-  window.UDExchange = { blockHtml, importAsk, TEXT };
+  window.UDExchange = { blockHtml, importAsk, importZip, TEXT };
 })();

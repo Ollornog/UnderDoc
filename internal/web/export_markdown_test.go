@@ -93,6 +93,17 @@ func TestExportAsMarkdown(t *testing.T) {
 	openName, closedName := "_pictures/"+plan+"-a1.png", "_pictures/"+hidden+"-a1.png"
 	logoName, ownName := "_pictures/"+logo+".png", "_pictures/"+own+"-v1.png"
 
+	// The zip comes back through the import of a zip (T-111): the folder itself with its four pictures and nothing left
+	// out, and "(password)" is no password typed as text.
+	raw := s.getWith("/api/objects/"+team.ID+"/export?format=markdown", merged(sameSite)).Body.Bytes()
+	back := s.importZip(s.sharedCollection(`{"title":"Back"}`, sameSite).ID, raw, nil, nil)
+	if back.Code != http.StatusCreated {
+		t.Fatalf("import of the export = %d %s", back.Code, back.Body.String())
+	}
+	if in := decode[zipAnswer](t, back); in.Node.Title != "Ops" || in.Pictures != 4 || len(in.Warnings) != 0 {
+		t.Errorf("the export came back as %+v", in)
+	}
+
 	anna := export(sameSite)
 	want := []string{"Ops/Facts.md", "Ops/Plan.md", "Ops/Plan/Payroll.md", openName, closedName, logoName, ownName}
 	slices.Sort(want)

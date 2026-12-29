@@ -53,6 +53,8 @@ type Node struct {
 	// OwnerLogin is the login of the owner of the object in UnderDoc's own backup (T-75); an import with
 	// ImportSet.Owners gives it to that account where it is here, else it belongs to the owner of what holds it.
 	OwnerLogin string
+	// Pictures are the pictures a page brings into a place (T-111).
+	Pictures []Picture
 }
 
 // MaxSource is the largest record of a source an object keeps (T-28).
@@ -331,6 +333,8 @@ type Imported struct {
 	Tools int
 	// Versions is how many versions from the history of the pages came with them (Node.History, T-109).
 	Versions int
+	// Pictures is how many pictures came as attachments of pages (T-111).
+	Pictures int
 }
 
 var blockID = regexp.MustCompile(`^b[1-9][0-9]{0,8}$`)
@@ -554,6 +558,10 @@ type ImportSet struct {
 	// Owners they stand for every login of the import. Every account here none of them names never read what the backup
 	// brings: it reads it from the restore on (T-109).
 	Accounts map[string]string
+	// Into makes the one top a folder under this object instead of a new collection (T-111): Viewer creates it and owns
+	// it, it inherits the rights of its place, and nothing of the tree sets a right, an ID or anything of the top.
+	Into   string
+	Viewer string
 }
 
 // ImportedGroup is a local group an import makes: its parent a group made before it in the same import or a local group
@@ -603,9 +611,19 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 	if err := noAgent(ctx); err != nil {
 		return Imported{}, err
 	}
-	owner, err := accountOf(ctx, db.pool, login)
-	if err != nil {
-		return Imported{}, err
+	owner, err := set.Viewer, error(nil)
+	if set.Into == "" || owner == "" {
+		if owner, err = accountOf(ctx, db.pool, login); err != nil {
+			return Imported{}, err
+		}
+	}
+	if set.Into != "" {
+		if err := checkInto(set); err != nil {
+			return Imported{}, err
+		}
+		if _, err := db.MayImportInto(ctx, set.Into, owner); err != nil {
+			return Imported{}, err
+		}
 	}
 	owners := make([]string, len(tops))
 	for i, t := range tops {
@@ -626,7 +644,18 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 		}
 		return accountsByLogin(ctx, tx)
 	}
+	// The ID each node of a tree into a place brought, for the links that name it.
+	before := map[*Node]string{}
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if set.Into != "" {
+			// The locks of the quotas and of the store come first, as for a copy.
+			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockQuota); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1)", lockBlobs); err != nil {
+				return err
+			}
+		}
 		archive, err := importGroups(ctx, tx, set.Groups, &result)
 		if err != nil {
 			return err
@@ -711,6 +740,9 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 			if n.Key != "" {
 				ids[n.Key] = m.ID
 			}
+			if was := before[n]; was != "" {
+				ids[was] = m.ID
+			}
 			result.Objects++
 			all = append(all, made{n, m.ID, owner})
 			for i, k := range n.Kids {
@@ -721,16 +753,23 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 			return m, nil
 		}
 		var position int
-		if err := tx.QueryRow(ctx, "SELECT coalesce(max(position) + 1, 0) FROM objects WHERE parent IS NULL").Scan(&position); err != nil {
+		if set.Into != "" {
+			if position, err = intoPosition(ctx, tx, set.Into); err != nil {
+				return err
+			}
+		} else if err := tx.QueryRow(ctx, "SELECT coalesce(max(position) + 1, 0) FROM objects WHERE parent IS NULL").Scan(&position); err != nil {
 			return err
 		}
 		private := map[*Node]bool{}
 		for i, t := range tops {
 			root := *t.Node
 			root.Kind, root.Title = KindCollection, t.Title
+			if set.Into != "" {
+				intoTree(&root, before)
+			}
 			owner = owners[i]
 			first := len(all)
-			m, err := write(&root, "", position+i)
+			m, err := write(&root, set.Into, position+i)
 			if err != nil {
 				return err
 			}
@@ -738,7 +777,7 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 				private[a.n] = root.Private
 			}
 			// An archived space arrives archived (T-34); nothing below the top is.
-			if t.Node.Archived && !root.Private {
+			if set.Into == "" && t.Node.Archived && !root.Private {
 				if _, err := tx.Exec(ctx, "UPDATE objects SET archived = now() WHERE id = $1", m.ID); err != nil {
 					return err
 				}
@@ -842,13 +881,32 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 				return err
 			}
 			next = max(next, kept)
+			var pictures *strings.Replacer
+			if len(a.n.Pictures) > 0 {
+				if set.Into == "" {
+					return errors.New("pictures of pages come only into a place")
+				}
+				if pictures, err = db.addPictures(ctx, tx, a.id, a.owner, a.n.Pictures, set.Have); err != nil {
+					return err
+				}
+				result.Pictures += len(a.n.Pictures)
+			}
 			for i, b := range a.n.Blocks {
 				if !blockID.MatchString(b.ID) {
 					return errors.New("block ID " + strconv.Quote(b.ID) + " is not valid")
 				}
 				body := relink(b.Body, ids)
+				if pictures != nil {
+					body = pictures.Replace(body)
+				}
 				if err := checkBody(body); err != nil {
 					return err
+				}
+				// A tree into a place meets the writing rules that block a write (T-20), as its text would in the editor.
+				if set.Into != "" {
+					if err := refuse(b.ID, body); err != nil {
+						return fmt.Errorf("%s: %w", a.n.Title, err)
+					}
 				}
 				number, _ := strconv.Atoi(b.ID[1:])
 				next = max(next, number+1)
