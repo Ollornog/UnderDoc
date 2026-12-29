@@ -6,6 +6,7 @@ package browsertest
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
@@ -55,4 +56,35 @@ func TestTheAuditorAndTheSelfDisclosureInTheTabRights(t *testing.T) {
 		t.Errorf("the export is in the log: %s", b.eval(section+`?.innerText`))
 	}
 	b.shot("log-auditor")
+}
+
+// TestAManagerReadsWhatHappenedNotWhoInTheTabRights: bob manages the team Anna made; in the Log of the tab Rights he
+// reads what happened to it, by "another person", without Anna's name (review round 5 of T-44).
+func TestAManagerReadsWhatHappenedNotWhoInTheTabRights(t *testing.T) {
+	b, base := setupWithDatabase(t)
+	b.signInWith("bob", "Bob", "")
+	b.open(base + "/o/plan")
+	b.ready("Network plan")
+	b.signIn(true)
+	b.open(base + "/o/plan")
+	b.ready("Network plan")
+	team := makeTeam(b)
+	b.eval(`window.done = null; fetch('/api/objects/` + team + `/grants', {method: 'PUT', headers: {'Content-Type': 'application/json'},
+		body: JSON.stringify({kind: 'person', who: '` + remoteID("bob") + `', role: 'manage'})}).then(r => { window.done = r.status; })`)
+	if !b.waitFor(`window.done === 204`) {
+		t.Fatalf("bob was not made a manager of the team: %s", b.eval(`String(window.done)`))
+	}
+	b.signInWith("bob", "Bob", "")
+	b.open(base + "/o/" + team)
+	b.ready("Team")
+	b.clickOn(`[data-act="view"][data-id="rights"]`, 1)
+	b.clickOn(`[data-act="sec"][data-id="log"]`, 1)
+	section := `document.querySelector('[data-rights="log"]')`
+	if !b.waitFor(`!!document.querySelector('[data-rights="log"] li[data-entry="grant"]') && [...document.querySelectorAll('[data-rights="log"] li[data-entry="grant"] header span')].some(s => s.innerText === 'another person')`) {
+		t.Fatalf("bob reads what happened to the team, by another person: %s", b.eval(section+`?.innerText`))
+	}
+	if text := b.eval(section + `?.innerText || ''`); strings.Contains(text, "Anna") || strings.Contains(text, "someone with a link") {
+		t.Errorf("bob reads who did it: %s", text)
+	}
+	b.signIn(true)
 }

@@ -169,6 +169,10 @@ func TestTheSelfDisclosureMasksThoseNoAccountHas(t *testing.T) {
 	if _, err := db.pool.Exec(ctx, "UPDATE accounts SET remote_id = '1002', email = 'bob@example.org' WHERE id = $1", bob.ID); err != nil {
 		t.Fatal(err)
 	}
+	// Erin and bob have Samba users; Erin's is named in a note of bob, where no account stands.
+	if _, err := db.pool.Exec(ctx, `INSERT INTO samba_accounts (account, name, uid, nt_hash) VALUES ('u-erin', 'smb.erin', 3001, '\x00'), ($1, 'smb.bob', 3002, '\x00')`, bob.ID); err != nil {
+		t.Fatal(err)
+	}
 	// Frank had an account; it is gone, his entries name him still.
 	if _, err := db.pool.Exec(ctx, "INSERT INTO accounts (id, remote_id, login, name, groups) VALUES ('u-frank', '5150', 'frank', 'Frank Ode', '{}')"); err != nil {
 		t.Fatal(err)
@@ -184,6 +188,8 @@ func TestTheSelfDisclosureMasksThoseNoAccountHas(t *testing.T) {
 	write(LogInvited, "e.rand@example.org (gate 4712) into group g-x with read; on behalf of 1002")
 	write(LogGrant, "renamed g-1 to ERIN RAND support")
 	write(LogGrant, "a note to E.Rand@example.org")
+	write("app password", "copied the files of SMB.ERIN to the share")
+	write("app password", "Samba user smb.bob of "+bob.ID)
 	write(LogMember, "u-frank into g-sales")
 	write(LogGrant, "person u-frank read")
 	write(LogOwner, "to u-frank")
@@ -210,6 +216,8 @@ func TestTheSelfDisclosureMasksThoseNoAccountHas(t *testing.T) {
 		"someone (gate someone) into group g-x with read; on behalf of 1002",
 		"renamed g-1 to someone support",
 		"a note to someone",
+		"copied the files of someone to the share",
+		"Samba user smb.bob of " + bob.ID,
 		"someone into g-sales",
 		"person someone read",
 		"to someone",
