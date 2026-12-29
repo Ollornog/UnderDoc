@@ -150,7 +150,8 @@ own, `![name](/api/pages/<page>/attachments/<id>)`. They belong to the page like
 The facts of the page list them. A copy of the page has copies of them. "Move to the files"
 (`POST /api/pages/<page>/attachments/<id>/move` with `{"parent": "<folder>"}`) makes one a file in a folder, and every
 block of the page shows the file from then on, as a new version of the block. The workspace moves it into the files
-linked to the space of the page, or else into the user's own folder.
+linked to the space of the page, or else into the user's own folder. Moving is no check: the mark of an agent's upload
+(T-40) goes with it to the version it becomes (T-127).
 
 ## Notes and a summary
 

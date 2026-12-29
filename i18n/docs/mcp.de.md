@@ -118,7 +118,8 @@ sichtbar:
   Blocks, den ein Agent änderte und niemand prüfte, mit dem, für wen der Agent arbeitete, wann, und *after reading what
   fewer may read*; in der Kopie ist der Block neu, einen Text davor gibt es dort nicht, und **Take back** entfernt ihn. Auch
   die Markierungen der Anhänge und der Version, mit der eine Datei kopiert wird, gehen mit. Eine Prüfung der Kopie lässt
-  das Original, wie es ist.
+  das Original, wie es ist. Ein Anhang, der zu den Dateien verschoben wird, behält seine Markierung an der Version, die er
+  wird (T-127).
 - **Nur MCP:** Lesevorgänge, Leserzeile und Markierung gelten für Agenten über MCP. Ein Agent mit Schlüssel über die
   REST-API, WebDAV oder Samba wird nicht verfolgt (B-7); seine Änderungen tragen weiterhin den Hinweis auf Änderungen
   durch Agenten, wo sie von Agenten stammen. Die Markierung ist ein Hinweis, keine Schranke: Kann UnderDoc Leser oder

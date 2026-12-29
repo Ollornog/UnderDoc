@@ -1203,8 +1203,15 @@ func (db *DB) MoveAttachment(ctx context.Context, pageID, attachmentID, viewer, 
 		if file, err = insertObject(ctx, tx, Object{Kind: KindFile, Title: name, Owner: viewer, Parent: parentID}); err != nil {
 			return err
 		}
-		if _, err := addVersion(ctx, tx, file.ID, viewer, a.Blob, a.Size, name, a.ContentType); err != nil {
+		number, err := addVersion(ctx, tx, file.ID, viewer, a.Blob, a.Size, name, a.ContentType)
+		if err != nil {
 			return err
+		}
+		// Moving is no check (T-127): the mark of an agent's upload goes with the content to the version it becomes.
+		if a.Wider {
+			if _, err := tx.Exec(ctx, "UPDATE file_versions SET wider = true WHERE file = $1 AND number = $2", file.ID, number); err != nil {
+				return err
+			}
 		}
 		tag, err := tx.Exec(ctx, "DELETE FROM attachments WHERE page = $1 AND id = $2", pageID, attachmentID)
 		if err != nil {

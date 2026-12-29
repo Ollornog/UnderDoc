@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Moving an attachment keeps its AI mark
-status: offen
+status: erledigt
 id: T-127
 milestone: M-31
 points: 1
