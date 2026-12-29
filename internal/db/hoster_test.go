@@ -169,7 +169,8 @@ func TestTheStorageLimitCountsFiles(t *testing.T) {
 const storageSummed = `((SELECT coalesce(sum(octet_length(body)), 0) FROM blocks)
 	+ (SELECT coalesce(sum(size), 0) FROM file_versions) + (SELECT coalesce(sum(size), 0) FROM attachments)
 	+ (SELECT coalesce(sum(size), 0) FROM uploads) + (SELECT coalesce(sum(size), 0) FROM web_tool_versions)
-	+ (SELECT coalesce(sum(size), 0) FROM list_rows) + (SELECT coalesce(sum(size), 0) FROM list_row_history))`
+	+ (SELECT coalesce(sum(size), 0) FROM list_rows) + (SELECT coalesce(sum(size), 0) FROM list_row_history)
+	+ (SELECT coalesce(sum(octet_length(coalesce(body, '')) + octet_length(payload::text)), 0) FROM proposals))`
 
 // TestTheStorageCounterFollowsEveryWay: blocks written, changed and deleted, pages purged, files with versions,
 // attachments, uploads started and cancelled, in two tenants: the counter of each always equals its storage counted the
@@ -247,6 +248,27 @@ func TestTheStorageCounterFollowsEveryWay(t *testing.T) {
 			t.Fatal(err)
 		}
 		same(ctx, "an upload cancelled")
+		// Proposals of agents (T-35): kept, changed and taken back.
+		for _, sql := range []string{
+			"INSERT INTO proposals (object, op, block, body, author) VALUES ($1, 'block', $2, 'Grüße, proposed', 'u-anna')",
+			`INSERT INTO proposals (object, op, payload, author) VALUES ($1, 'title', '"Plan B"', 'u-anna')`,
+			"UPDATE proposals SET body = body || ' and longer' WHERE object = $1 AND op = 'block'",
+			"DELETE FROM proposals WHERE object = $1 AND op = 'title'",
+		} {
+			args := []any{p.ID}
+			if strings.Count(sql, "$") == 2 {
+				args = append(args, b2.ID)
+			}
+			if _, err := db.pool.Exec(ctx, sql, args...); err != nil {
+				t.Fatal(err)
+			}
+			same(ctx, "a proposal")
+		}
+		// One that stays, for the count of the migration below.
+		if _, err := db.pool.Exec(ctx, `INSERT INTO proposals (object, op, payload, author) VALUES ($1, 'title', '"Things to keep"', 'u-anna')`, c.ID); err != nil {
+			t.Fatal(err)
+		}
+		same(ctx, "a proposal that stays")
 		// Versions of a web tool, beyond what it keeps, then the tool deleted.
 		var tool Tool
 		for n := range MaxToolVersions + 2 {
@@ -281,7 +303,7 @@ func TestTheStorageCounterFollowsEveryWay(t *testing.T) {
 	// The migrations count what every tenant used before them: their last parts, run again on empty counters, come to the
 	// same (021 the pages and files, 110 the web tools on top).
 	var fills []string
-	for _, name := range []string{"migrations/021_storage_counter.sql", "migrations/110_web_tool_storage.sql"} {
+	for _, name := range []string{"migrations/021_storage_counter.sql", "migrations/088_proposal_storage.sql", "migrations/110_web_tool_storage.sql"} {
 		sql, err := migrations.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)

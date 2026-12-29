@@ -242,8 +242,11 @@ func (db *DB) proposeOr(ctx context.Context, o Object, viewer, op string, value 
 		if _, err := tx.Exec(ctx, "DELETE FROM proposals WHERE object = $1 AND op = $2 AND block = '' AND author = $3", o.ID, op, viewer); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, "INSERT INTO proposals (object, op, payload, author, wider) VALUES ($1, $2, $3, $4, $5) RETURNING id",
-			o.ID, op, payload, viewer, requestWider(ctx)).Scan(&id)
+		if err := tx.QueryRow(ctx, "INSERT INTO proposals (object, op, payload, author, wider) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+			o.ID, op, payload, viewer, requestWider(ctx)).Scan(&id); err != nil {
+			return err
+		}
+		return withinStorage(ctx, tx)
 	})
 	if err != nil {
 		return err
@@ -381,8 +384,11 @@ func (db *DB) proposePage(ctx context.Context, parent Object, viewer, title, kin
 		if err := roomForProposals(ctx, tx, parent.ID, viewer); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, "INSERT INTO proposals (object, op, payload, author, wider) VALUES ($1, 'page', $2, $3, $4) RETURNING id",
-			parent.ID, payload, viewer, requestWider(ctx)).Scan(&id)
+		if err := tx.QueryRow(ctx, "INSERT INTO proposals (object, op, payload, author, wider) VALUES ($1, 'page', $2, $3, $4) RETURNING id",
+			parent.ID, payload, viewer, requestWider(ctx)).Scan(&id); err != nil {
+			return err
+		}
+		return withinStorage(ctx, tx)
 	})
 	if err != nil {
 		return err
@@ -461,6 +467,10 @@ func storeBlockPlans(ctx context.Context, tx pgx.Tx, pageID, viewer string, plan
 			return err
 		}
 		out.IDs = append(out.IDs, id)
+	}
+	// Proposals count in the storage of the tenant (migration 088).
+	if err := withinStorage(ctx, tx); err != nil {
+		return err
 	}
 	return out
 }

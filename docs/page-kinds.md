@@ -205,7 +205,7 @@ object, what it changes (`op`: block, title, tags, kind, description, fields, mo
 of the block it was made against (`base`), and whose agent made it. One proposal per object, kind of change, block and
 person: a newer one of the same person's agents takes the place of the older under a new ID, so a person never accepts
 what they did not see. New pages are the exception: each `create_page` is a proposal of its own. A new block gets the ID it will have and the block it comes after. At most 500 wait per person and
-object. Proposals do not count against the storage of a person yet.
+object. Proposals count in the storage of the tenant with their text and value (`tenant_storage`, migration 088): past the limit of the hoster a proposal is refused (`ErrQuota`) and nothing is kept, and taking one back gives its room back.
 
 **Accepting ("Checked") and taking back.** Whoever may change the page (for a new page: create in the place) sees the
 proposals in the head of the page (**"n proposals by agents wait"**), opens them as diffs, and accepts or takes back

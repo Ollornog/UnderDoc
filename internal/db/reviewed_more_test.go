@@ -334,3 +334,62 @@ func TestTheRestOfTheDoors(t *testing.T) {
 		t.Errorf("a person restores it: %v", err)
 	}
 }
+
+// TestProposalsCountInTheStorage: what an agent proposes counts in the storage of the tenant, with its text and value;
+// past the limit of the hoster it is refused and nothing is kept, and taking a proposal back gives the room back
+// (migration 088).
+func TestProposalsCountInTheStorage(t *testing.T) {
+	db := open(t)
+	main, agent, person := inMain(), asAgent(anna), asPerson(anna)
+	_, folder, guide, _, second := reviewedGuide(t, db)
+	used := func() int64 {
+		t.Helper()
+		var n int64
+		if err := db.pool.QueryRow(main, `SELECT `+storageUsed).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	count := func() int {
+		t.Helper()
+		var n int
+		if err := db.pool.QueryRow(main, "SELECT count(*) FROM proposals").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := used()
+	text := "1. Open the backup of last night."
+	_, err := db.EditBlock(agent, guide.ID, second.ID, anna.ID, text)
+	edit := proposed(t, err)[0]
+	if grown := used() - before; grown != int64(len(text))+2 {
+		t.Errorf("a proposal of a block takes its text: grew by %d", grown)
+	}
+	// The limit is what is used now: no proposal of any kind fits any more, and none is kept.
+	full := used()
+	if err := db.SetTenantLimits(main, tenant.Main, HosterLimits{MaxStorage: &full}); err != nil {
+		t.Fatal(err)
+	}
+	n := count()
+	if _, err := db.AddBlock(agent, guide.ID, anna.ID, second.ID, "2. Copy the files back."); !errors.Is(err, ErrQuota) {
+		t.Errorf("a block past the limit: %v", err)
+	}
+	if _, err := db.Rename(agent, guide.ID, anna.ID, "Restore a backup"); !errors.Is(err, ErrQuota) {
+		t.Errorf("a title past the limit: %v", err)
+	}
+	if _, err := db.CreatePageOf(agent, anna, "Check a backup", folder.ID, "", pagekind.HowTo); !errors.Is(err, ErrQuota) {
+		t.Errorf("a new page past the limit: %v", err)
+	}
+	if count() != n || used() != full {
+		t.Errorf("nothing is kept past the limit: %d proposals (were %d), %d bytes (were %d)", count(), n, used(), full)
+	}
+	// Taking one back gives its room back.
+	if _, err := db.DropProposal(person, edit, anna.ID); err != nil {
+		t.Fatal(err)
+	}
+	if used() != before {
+		t.Errorf("a proposal taken back frees its room: %d, was %d", used(), before)
+	}
+	_, err = db.Rename(agent, guide.ID, anna.ID, "Restore a backup")
+	proposed(t, err)
+}
