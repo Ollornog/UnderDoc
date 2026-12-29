@@ -40,20 +40,25 @@ type Restored struct {
 // never given to someone else. The files below FilesDir are not read here: the command line brings them after it.
 func Restore(ctx context.Context, database *db.DB, fsys fs.FS, fallback string) (Restored, error) {
 	var out Restored
-	accounts, err := database.Accounts(ctx)
+	warn := func(format string, args ...any) { out.Warnings = append(out.Warnings, fmt.Sprintf(format, args...)) }
+	// One account for each login, for owners, groups, private notes, versions and horizons alike: by the ID of the gate
+	// that AccountsFile gives, else by a login one account alone has here (db.AccountsOfBackup).
+	refs, err := readAccounts(fsys)
 	if err != nil {
 		return out, err
 	}
-	byLogin := map[string]string{}
-	for _, a := range accounts {
-		if _, seen := byLogin[a.Login]; !seen && a.Login != "" {
-			byLogin[a.Login] = a.ID
-		}
+	byLogin, problems, err := database.AccountsOfBackup(ctx, refs)
+	if err != nil {
+		return out, err
 	}
-	if _, ok := byLogin[fallback]; !ok {
-		return out, fmt.Errorf("--owner %q: %w", fallback, db.ErrNoAccount)
+	for _, p := range problems {
+		warn("%s", p)
 	}
-	warn := func(format string, args ...any) { out.Warnings = append(out.Warnings, fmt.Sprintf(format, args...)) }
+	if here, _, err := database.AccountsOfBackup(ctx, nil); err != nil {
+		return out, err
+	} else if _, ok := here[fallback]; !ok {
+		return out, fmt.Errorf("--owner %q names no account here, or more than one: %w", fallback, db.ErrNoAccount)
+	}
 	var root dirMeta
 	data, err := fs.ReadFile(fsys, MetaFile)
 	if err != nil {
@@ -97,6 +102,20 @@ func Restore(ctx context.Context, database *db.DB, fsys fs.FS, fallback string) 
 		tree.OwnerLogin = ""
 		set.Tops = append(set.Tops, db.Top{Title: tree.Title, Node: tree, Owner: owner})
 		return nil
+	}
+	ordered := map[string]bool{PrivateDir: true, FilesDir: true}
+	for _, e := range root.Order {
+		ordered[e.Name] = true
+	}
+	// A directory the order does not name is no collection of the backup; it is left out, named (review of T-75).
+	top, err := fs.ReadDir(fsys, ".")
+	if err != nil {
+		return out, err
+	}
+	for _, d := range top {
+		if d.IsDir() && !ordered[d.Name()] && !strings.HasPrefix(d.Name(), ".") {
+			warn("%s: the order of %s does not name it, it was left out", d.Name(), MetaFile)
+		}
 	}
 	for _, e := range root.Order {
 		if e.Name == "" {
@@ -151,13 +170,13 @@ func Restore(ctx context.Context, database *db.DB, fsys fs.FS, fallback string) 
 	if set.Groups, err = readGroups(fsys, byLogin, warn); err != nil {
 		return out, err
 	}
-	set.Owners = true
-	if set.ReadSince, set.BackupLogins, err = readReaders(fsys); err != nil {
+	set.Owners, set.Accounts = true, byLogin
+	if set.ReadSince, err = readReaders(fsys); err != nil {
 		return out, err
 	}
-	if set.BackupLogins == nil && hasHistory(set.Tops) {
-		// The history without the horizons would show every reader all of it (T-67).
-		return out, fmt.Errorf("the backup holds versions but no %s: it is not complete", ReadersFile)
+	if (set.ReadSince == nil || refs == nil) && hasHistory(set.Tops) {
+		// The history without the horizons, or without the accounts it knew, would show readers more of it (T-67).
+		return out, fmt.Errorf("the backup holds versions but no %s or %s: it is not complete", ReadersFile, AccountsFile)
 	}
 	done, err := database.ImportAll(ctx, fallback, set)
 	if err != nil {

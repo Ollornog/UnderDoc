@@ -3,6 +3,8 @@
 package transfer
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,11 +28,34 @@ const GroupsFile = ".underdoc-groups.yaml"
 // that the owners of the objects go with them, and the groups. The zip of the web has neither.
 type Backup struct {
 	Logins map[string]string
-	Groups []db.GroupOut
+	// RemoteIDs are the lasting IDs of the gate by account (ADR-35): AccountsFile names each login with it, and a restore
+	// finds an account by it first.
+	RemoteIDs map[string]string
+	Groups    []db.GroupOut
 	// History are the versions of the blocks of each page by its ID, oldest first, and ReadSince when each account began
 	// to read an object (T-109): they go together, so a restore shows no reader more of the history than before.
 	History   map[string][]db.VersionOut
 	ReadSince []db.ReadSince
+}
+
+// BackupOf reads what only the backup of the command line carries from the database of ctx: the accounts by login and
+// ID of the gate, the groups (T-75), the versions of the pages and when each account began to read (T-109).
+func BackupOf(ctx context.Context, database *db.DB) (*Backup, error) {
+	rights, err := database.RightsOut(ctx)
+	if err != nil {
+		return nil, err
+	}
+	b := &Backup{Logins: map[string]string{}, RemoteIDs: map[string]string{}, Groups: rights.Groups}
+	for _, a := range rights.Accounts {
+		b.Logins[a.ID] = a.Login
+		if a.RemoteID != "" {
+			b.RemoteIDs[a.ID] = a.RemoteID
+		}
+	}
+	if b.History, b.ReadSince, err = database.HistoryOut(ctx); err != nil {
+		return nil, err
+	}
+	return b, nil
 }
 
 // HistoryFile lies at the root of each collection of UnderDoc's own backup and holds the versions of the blocks of its
@@ -40,6 +65,12 @@ const (
 	HistoryFile = ".underdoc-history.json"
 	ReadersFile = ".underdoc-readers.json"
 )
+
+// AccountsFile at the root of UnderDoc's own backup names every account the backup knows: its login, and the lasting ID
+// of the gate where it has one (review of T-75). A restore finds the account of each login by it (db.AccountsOfBackup),
+// and every account here that none names reads what it brings from the restore on (T-109). Only the command line writes
+// it.
+const AccountsFile = ".underdoc-accounts.json"
 
 // maxHistory bounds the HistoryFile of a collection and the ReadersFile.
 const maxHistory = 1 << 30
@@ -53,10 +84,9 @@ type historyVersion struct {
 	Origin       string    `json:"origin,omitempty"`
 }
 
-// readersFile is the ReadersFile: the logins of every account the backup knew, and when each began to read an object.
+// readersFile is the ReadersFile: when each account began to read an object.
 type readersFile struct {
-	Accounts []string        `json:"accounts"`
-	Readers  []historyReader `json:"readers"`
+	Readers []historyReader `json:"readers"`
 }
 
 type historyReader struct {
@@ -89,16 +119,40 @@ func (w *writer) writeHistory(dir string, top *db.Node) error {
 	return w.put(path.Join(dir, HistoryFile), data)
 }
 
-// writeReaders writes the ReadersFile.
-func (w *writer) writeReaders() error {
-	file := readersFile{Accounts: []string{}, Readers: []historyReader{}}
-	for _, login := range w.backup.Logins {
+// writeAccounts writes the AccountsFile, by login and ID.
+func (w *writer) writeAccounts() error {
+	refs := []db.AccountRef{}
+	for id, login := range w.backup.Logins {
 		if login != "" {
-			file.Accounts = append(file.Accounts, login)
+			refs = append(refs, db.AccountRef{Login: login, RemoteID: w.backup.RemoteIDs[id]})
 		}
 	}
-	slices.Sort(file.Accounts)
-	file.Accounts = slices.Compact(file.Accounts)
+	slices.SortFunc(refs, func(a, b db.AccountRef) int {
+		return cmp.Or(cmp.Compare(a.Login, b.Login), cmp.Compare(a.RemoteID, b.RemoteID))
+	})
+	data, err := json.Marshal(refs)
+	if err != nil {
+		return err
+	}
+	return w.put(AccountsFile, data)
+}
+
+// readAccounts reads the AccountsFile of a backup, nil where it has none.
+func readAccounts(fsys fs.FS) ([]db.AccountRef, error) {
+	data, err := readBounded(fsys, AccountsFile)
+	if err != nil || data == nil {
+		return nil, err
+	}
+	refs := []db.AccountRef{}
+	if err := json.Unmarshal(data, &refs); err != nil {
+		return nil, fmt.Errorf("%s: %w", AccountsFile, err)
+	}
+	return refs, nil
+}
+
+// writeReaders writes the ReadersFile.
+func (w *writer) writeReaders() error {
+	file := readersFile{Readers: []historyReader{}}
 	for _, r := range w.backup.ReadSince {
 		file.Readers = append(file.Readers, historyReader{Login: r.Login, Object: r.Object, Since: r.Since})
 	}
@@ -134,24 +188,21 @@ func readHistory(fsys fs.FS, top *db.Node) error {
 	return nil
 }
 
-// readReaders reads the ReadersFile of a backup: the horizons, and the accounts it knew; nil for both without one.
-func readReaders(fsys fs.FS) ([]db.ReadSince, []string, error) {
+// readReaders reads the ReadersFile of a backup: the horizons, nil without one.
+func readReaders(fsys fs.FS) ([]db.ReadSince, error) {
 	data, err := readBounded(fsys, ReadersFile)
 	if err != nil || data == nil {
-		return nil, nil, err
+		return nil, err
 	}
 	var file readersFile
 	if err := json.Unmarshal(data, &file); err != nil {
-		return nil, nil, fmt.Errorf("%s: %w", ReadersFile, err)
-	}
-	if file.Accounts == nil {
-		return nil, nil, fmt.Errorf("%s names no accounts", ReadersFile)
+		return nil, fmt.Errorf("%s: %w", ReadersFile, err)
 	}
 	out := make([]db.ReadSince, len(file.Readers))
 	for i, r := range file.Readers {
 		out[i] = db.ReadSince{Login: r.Login, Object: r.Object, Since: r.Since}
 	}
-	return out, file.Accounts, nil
+	return out, nil
 }
 
 // readBounded reads a file of a backup up to maxHistory; nil where there is none.

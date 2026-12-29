@@ -89,22 +89,10 @@ func export(ctx context.Context, dir string, stdout, stderr io.Writer) error {
 	return exportFiles(ctx, database, root, stdout)
 }
 
-// backupOf reads what only the backup of the command line carries (T-75): the logins of the accounts and the groups.
-// Whoever runs the command line runs the server, so RightsOut hands over every group with its members.
+// backupOf reads what only the backup of the command line carries (transfer.BackupOf). Whoever runs the command line
+// runs the server, so it hands over every group with its members.
 func backupOf(ctx context.Context, database *db.DB) (*transfer.Backup, error) {
-	rights, err := database.RightsOut(ctx)
-	if err != nil {
-		return nil, err
-	}
-	b := &transfer.Backup{Logins: map[string]string{}, Groups: rights.Groups}
-	for _, a := range rights.Accounts {
-		b.Logins[a.ID] = a.Login
-	}
-	// The versions of the pages, with when each account began to read, so a restore shows no one more (T-109).
-	if b.History, b.ReadSince, err = database.HistoryOut(ctx); err != nil {
-		return nil, err
-	}
-	return b, nil
+	return transfer.BackupOf(ctx, database)
 }
 
 // importBackup brings a whole export of `underdoc export` back (T-75, docs/export.md#a-whole-backup): the groups and

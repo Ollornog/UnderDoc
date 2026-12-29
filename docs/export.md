@@ -42,6 +42,7 @@ backup/
   .underdoc.yaml                format, and the order of the collections at the top
   .underdoc-groups.yaml         the groups, only in the export of the command line (T-75)
   .underdoc-readers.json        when each account began to read an object, only there (T-109)
+  .underdoc-accounts.json       every account by login and lasting ID of the gate, only there
   Team/                         a collection
     .underdoc.yaml              id, kind, title, description, access, owner, and the order of what lies in it
     .underdoc-sources.json      where its objects came from, only where an import kept it (T-56)
@@ -213,22 +214,30 @@ backup/
 2. The files below `files/` ([files.md](files.md#backup)), with `UNDERDOC_STORE_DIR`. A backup that has `files/` is
    refused before anything changes when there is no store.
 
-- **People** are found by login: their accounts must be there before, as for every import (signed in once, or made with
-  `underdoc account add`). What belongs to an account that is not here belongs to the account of `--owner`, and the
-  command names each; the private notes of such an account are left out and named, never given to someone else. An admin
-  or member of a group who is not here is left out and named.
+- **People** are found once, the same way for owners, groups, private notes, versions and horizons: by the lasting ID of
+  the gate that `.underdoc-accounts.json` names (ADR-35), and only where that account has the same login here; else, for
+  a local account, by a login one account alone has here. Their accounts must be there before, as for every import
+  (signed in once, or made with `underdoc account add`). A login that names two accounts here (accounts of the gate may
+  share one) or two in the backup names neither, and an ID whose account has another login here gives it nothing; the
+  command names each. What belongs to an account that is not found belongs to the account of `--owner`, which must name
+  exactly one account; the private notes of such an account are left out and named, never given to someone else. An
+  admin or member of a group who is not found is left out and named.
 - **Groups** come back as they were: a group in each group it lay in, its admins as admins only (an admin is no member
   unless the file says so, review M9), its archive at its time. An archived group is archived at the end, after the
   entries of rights, so its denies keep holding and none of its entries is lost. A local group of the same name that is
-  here already stays as it is, and the command names it. A group of the sign-in is never made: it goes into its groups
-  where the sign-in brought it already, and the command names it where not.
+  here already stays as it is, and the command names it. A group goes only inside a group the restore made itself:
+  never inside one that was here already, even where the backup names it too, since its members would read what that
+  group reads; the command names it, and an administrator puts it there. A group of the sign-in is never made: it goes
+  into the groups the restore made where the sign-in brought it already, and the command names it where not.
+- A directory at the top that the order of `.underdoc.yaml` does not name is no collection of the backup: it is left
+  out and named.
 - Private notes that an account got at its first sign-in stay as they are; those of the backup come beside them, and the
   command names it.
 - **The history** comes back with the pages: every version by the account that wrote it where it is here (else by the
   owner of the page, with the login of its writer shown as its author, so their text is still not the owner's), at its time, with the links in it following the objects that got a new ID, and no version of its own of
   the restore where the history ends with today's text. Who began to read an object when comes back for the accounts
-  that are here (T-67); an account here that the backup did not know reads the restored objects from the restore on.
-  `.underdoc-readers.json` names the logins the backup knew for that.
+  that are found (T-67); every other account here reads the restored objects from the restore on, so nobody reads more
+  of the history than before.
 - Everything else is as in the import of one collection: IDs are kept where they are free, entries whose holder is not
   here are left out and named (`rights: …`).
 - The export warns about a block that would not come back exactly, for example one that holds a line like a marker or a
@@ -477,7 +486,9 @@ spaces:
   `everyone` the whole tenant with Read or Edit ([rights.md](rights.md)). A group holds for the groups inside it only
   with `subteams: true`. Whoever is in several lists has the strongest, as UnderDoc unites what is allowed.
 - **Groups** become local groups with their leaders as admins and members; `parent` puts one inside another, `archived`
-  archives it, and an archived group goes inside nothing. A local group of the same name is kept as it is.
+  archives it, and an archived group goes inside nothing. A local group of the same name is kept as it is. `parent`
+  puts a group only inside one the same import made: inside a local group that is here already it puts none (its
+  members would read what that group reads), and the import names it for an administrator.
 - **A rule on a path** (a folder or page relative to the repository) holds for it and everything below it; the longest
   rule holds alone. UnderDoc breaks the inheritance there and writes the rights in full, worked out from the roles of
   the space, never from a rule further out. In a rule `only` comes first: only these persons see it, each with the role

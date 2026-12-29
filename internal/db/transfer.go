@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -372,17 +373,22 @@ func importGroups(ctx context.Context, tx pgx.Tx, groups []ImportedGroup, result
 	}
 	made := map[string]string{}
 	var archive []groupArchive
-	// parentOf is a local group by name: made before in this import, else one that is here and not archived.
-	parentOf := func(name, parent string) (string, error) {
+	// parentOf is a local group by name that this import made before: only into such a group does it put another. Into
+	// a group that is here it puts none, since its members would read all that group reads (review of T-75); Skipped
+	// says so, and an administrator puts it there. A parent that is neither stops the import.
+	parentOf := func(name, parent string) (string, bool, error) {
 		if id, ok := made[parent]; ok {
-			return id, nil
+			return id, true, nil
 		}
 		var id string
 		err := tx.QueryRow(ctx, "SELECT id FROM groups WHERE name = $1 AND source = 'local' AND archived IS NULL", parent).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return "", fmt.Errorf("group %q: its parent %q is no local group here nor made before it", name, parent)
+			return "", false, fmt.Errorf("group %q: its parent %q is no local group here nor made before it", name, parent)
+		} else if err != nil {
+			return "", false, err
 		}
-		return id, err
+		result.Skipped = append(result.Skipped, fmt.Sprintf("group %q was not put inside the group %q that is here already: that would let its members read what %q reads; an administrator puts it there", name, parent, parent))
+		return "", false, nil
 	}
 	for _, g := range groups {
 		name, description := strings.TrimSpace(g.Name), strings.TrimSpace(g.Description)
@@ -398,9 +404,11 @@ func importGroups(ctx context.Context, tx pgx.Tx, groups []ImportedGroup, result
 				return nil, err
 			}
 			for _, parent := range g.Parents {
-				parentID, err := parentOf(name, parent)
+				parentID, ok, err := parentOf(name, parent)
 				if err != nil {
 					return nil, err
+				} else if !ok {
+					continue
 				}
 				if _, err := tx.Exec(ctx, "INSERT INTO group_groups (grp, member) VALUES ($1, $2) ON CONFLICT DO NOTHING", parentID, id); err != nil {
 					return nil, fmt.Errorf("group %q inside %q: %w", name, parent, err)
@@ -426,21 +434,28 @@ func importGroups(ctx context.Context, tx pgx.Tx, groups []ImportedGroup, result
 		}
 		made[name] = groupID
 		if parent := strings.TrimSpace(g.Parent); parent != "" {
-			parentID, err := parentOf(name, parent)
+			parentID, ok, err := parentOf(name, parent)
 			if err != nil {
 				return nil, err
 			}
-			if g.Archived {
+			switch {
+			case !ok:
+				// parentOf named it in Skipped.
+			case g.Archived:
 				result.Skipped = append(result.Skipped, fmt.Sprintf("group %q is archived, so it goes inside nothing, also not %q", name, parent))
-			} else if _, err := tx.Exec(ctx, "INSERT INTO group_groups (grp, member) VALUES ($1, $2)", parentID, groupID); err != nil {
-				return nil, fmt.Errorf("group %q inside %q: %w", name, parent, err)
+			default:
+				if _, err := tx.Exec(ctx, "INSERT INTO group_groups (grp, member) VALUES ($1, $2)", parentID, groupID); err != nil {
+					return nil, fmt.Errorf("group %q inside %q: %w", name, parent, err)
+				}
 			}
 		}
 		// The groups of a backup: every one it lay in, also for an archived group, which is archived only at the end.
 		for _, parent := range g.Parents {
-			parentID, err := parentOf(name, strings.TrimSpace(parent))
+			parentID, ok, err := parentOf(name, strings.TrimSpace(parent))
 			if err != nil {
 				return nil, err
+			} else if !ok {
+				continue
 			}
 			if _, err := tx.Exec(ctx, "INSERT INTO group_groups (grp, member) VALUES ($1, $2) ON CONFLICT DO NOTHING", parentID, groupID); err != nil {
 				return nil, fmt.Errorf("group %q inside %q: %w", name, parent, err)
@@ -531,11 +546,12 @@ type ImportSet struct {
 	// DryRun runs the whole import with every check and rolls it back at the end (T-22a): the result says what it would
 	// make and leave out, and nothing changes.
 	DryRun bool
-	// ReadSince are the horizons of the accounts of a backup (T-109), by the IDs the objects had there, and BackupLogins
-	// the accounts the backup knew: every other account here begins to read the objects at the restore, as it never
-	// read them before. Only with Owners.
-	ReadSince    []ReadSince
-	BackupLogins []string
+	// ReadSince are the horizons of the accounts of a backup (T-109), by the IDs the objects had there. Only with Owners.
+	ReadSince []ReadSince
+	// Accounts are the logins of a backup with the account here each names (resolveLogins, AccountsOfBackup); with
+	// Owners they stand for every login of the import. Every account here none of them names never read what the backup
+	// brings: it reads it from the restore on (T-109).
+	Accounts map[string]string
 }
 
 // ImportedGroup is a local group an import makes: its parent a group made before it in the same import or a local group
@@ -560,11 +576,18 @@ type ImportedGroup struct {
 // accountOf is the account with a login, the one seen first where two share it.
 func accountOf(ctx context.Context, q execer, login string) (string, error) {
 	var id string
-	err := q.QueryRow(ctx, "SELECT id FROM accounts WHERE login = $1 ORDER BY first_seen LIMIT 1", login).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", ErrNoAccount
+	var n int
+	if err := q.QueryRow(ctx, "SELECT count(*), coalesce(min(id), '') FROM accounts WHERE login = $1", login).Scan(&n, &id); err != nil {
+		return "", err
 	}
-	return id, err
+	switch {
+	case n == 0:
+		return "", ErrNoAccount
+	case n > 1:
+		// Two accounts of the gate may share a login: it names neither, as in resolveLogins.
+		return "", fmt.Errorf("the login %q names %d accounts: %w", login, n, ErrNoAccount)
+	}
+	return id, nil
 }
 
 // ImportAll is ImportMany with the local groups the rights of the import name (T-28), all in one transaction: first the
@@ -585,13 +608,22 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 	owners := make([]string, len(tops))
 	for i, t := range tops {
 		owners[i] = owner
-		if t.Owner != "" {
+		if id, ok := set.Accounts[t.Owner]; ok && set.Owners {
+			owners[i] = id
+		} else if t.Owner != "" {
 			if owners[i], err = accountOf(ctx, db.pool, t.Owner); err != nil {
 				return Imported{}, fmt.Errorf("the owner %q of %q: %w", t.Owner, t.Title, err)
 			}
 		}
 	}
 	result := Imported{Renamed: map[string]string{}}
+	// logins are the accounts by login: those of a backup as its restore found them, else every login one account has.
+	logins := func(tx pgx.Tx) (map[string]string, error) {
+		if set.Owners && set.Accounts != nil {
+			return set.Accounts, nil
+		}
+		return accountsByLogin(ctx, tx)
+	}
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		archive, err := importGroups(ctx, tx, set.Groups, &result)
 		if err != nil {
@@ -618,7 +650,7 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 			if set.Have == nil {
 				return errors.New("files to import, but no content store")
 			}
-			accounts, err := accountsByLogin(ctx, tx)
+			accounts, err := logins(tx)
 			if err != nil {
 				return err
 			}
@@ -638,7 +670,7 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 		ids := map[string]string{}
 		var byLogin map[string]string
 		if set.Owners {
-			if byLogin, err = accountsByLogin(ctx, tx); err != nil {
+			if byLogin, err = logins(tx); err != nil {
 				return err
 			}
 		}
@@ -718,7 +750,7 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 				}
 			}
 			if len(t.Tools) > 0 {
-				accounts, err := accountsByLogin(ctx, tx)
+				accounts, err := logins(tx)
 				if err != nil {
 					return err
 				}
@@ -786,15 +818,16 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 			}
 			// An account the backup did not know never read the objects there: it reads from now on, on every level
 			// whose rows hold for what lies below it (read_levels, T-67), as when it begins to read anything.
-			if set.BackupLogins != nil {
+			if set.Accounts != nil {
 				made := make([]string, len(all))
 				for i, a := range all {
 					made[i] = a.id
 				}
+				known := slices.Collect(maps.Values(set.Accounts))
 				if _, err := tx.Exec(ctx, `INSERT INTO read_since (account, object, since)
 					SELECT a.id, o.id, now() FROM accounts a CROSS JOIN objects o
-					WHERE o.id = ANY($1) AND (o.parent IS NULL OR NOT o.inherit) AND NOT (a.login = ANY($2))
-					ON CONFLICT (tenant, account, object) DO NOTHING`, made, set.BackupLogins); err != nil {
+					WHERE o.id = ANY($1) AND (o.parent IS NULL OR NOT o.inherit) AND NOT (a.id = ANY($2))
+					ON CONFLICT (tenant, account, object) DO NOTHING`, made, known); err != nil {
 					return err
 				}
 			}

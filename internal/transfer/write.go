@@ -204,6 +204,9 @@ func Write(t Tree, put Put) ([]string, error) {
 		if err := w.writeGroups(t.Backup); err != nil {
 			return nil, err
 		}
+		if err := w.writeAccounts(); err != nil {
+			return nil, err
+		}
 		if err := w.writeReaders(); err != nil {
 			return nil, err
 		}

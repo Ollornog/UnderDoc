@@ -33,15 +33,7 @@ func backupFS(t *testing.T, database *db.DB, withBackup bool) fstest.MapFS {
 	}
 	tree := Tree{Shared: shared, Private: private, Sources: withBackup}
 	if withBackup {
-		rights, err := database.RightsOut(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		tree.Backup = &Backup{Logins: map[string]string{}, Groups: rights.Groups}
-		for _, a := range rights.Accounts {
-			tree.Backup.Logins[a.ID] = a.Login
-		}
-		if tree.Backup.History, tree.Backup.ReadSince, err = database.HistoryOut(ctx); err != nil {
+		if tree.Backup, err = BackupOf(ctx, database); err != nil {
 			t.Fatal(err)
 		}
 	}

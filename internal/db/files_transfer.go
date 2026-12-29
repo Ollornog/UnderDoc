@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -248,22 +250,94 @@ func (db *DB) ImportFiles(ctx context.Context, ownerLogin string, roots []*FileN
 	return result, err
 }
 
-// accountsByLogin reads every account by its login, the one seen first where two share it.
-func accountsByLogin(ctx context.Context, q interface {
+// AccountRef is an account as UnderDoc's own backup names it (T-75): its login, and the lasting ID of its person in the
+// gate where it has one, which is who it is (ADR-35).
+type AccountRef struct {
+	Login    string `json:"login"`
+	RemoteID string `json:"remote_id,omitempty"`
+}
+
+type querier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
-}) (map[string]string, error) {
-	accounts := map[string]string{}
-	rows, err := q.Query(ctx, "SELECT login, id FROM accounts ORDER BY first_seen DESC")
-	if err != nil {
-		return nil, err
-	}
-	err = forEach(rows, func(row pgx.CollectableRow) error {
-		var login, id string
-		err := row.Scan(&login, &id)
-		accounts[login] = id
-		return err
-	})
+}
+
+// accountsByLogin reads every account by its login, where one account alone has it: two accounts of the gate may share
+// a login, and then it names neither.
+func accountsByLogin(ctx context.Context, q querier) (map[string]string, error) {
+	accounts, _, err := resolveLogins(ctx, q, nil)
 	return accounts, err
+}
+
+// AccountsOfBackup finds the accounts here that the logins of a backup name, by resolveLogins; refs nil for a backup
+// that does not list its accounts.
+func (db *DB) AccountsOfBackup(ctx context.Context, refs []AccountRef) (map[string]string, []string, error) {
+	return resolveLogins(ctx, db.pool, refs)
+}
+
+// resolveLogins is the one way an import finds the accounts its logins name (review of T-75), for owners, groups,
+// private notes, versions and horizons alike. Without refs it is every login here that one account alone has. With refs
+// (the accounts of a backup) it is each of their logins: by the lasting ID of the gate where the backup gives one, and
+// only where the account of that ID has the same login here; else by the login, where one account alone has it here.
+// A login that names several accounts, here or in the backup, or whose ID has another login here, names none, and the
+// warnings say so: what it owned goes to whoever imports, it goes into no group, and its private notes stay out.
+func resolveLogins(ctx context.Context, q querier, refs []AccountRef) (map[string]string, []string, error) {
+	rows, err := q.Query(ctx, "SELECT id, login, coalesce(remote_id, '') FROM accounts")
+	if err != nil {
+		return nil, nil, err
+	}
+	byLogin := map[string][]string{}
+	type here struct{ id, login string }
+	byRemote := map[string]here{}
+	if err := forEach(rows, func(row pgx.CollectableRow) error {
+		var id, login, remote string
+		if err := row.Scan(&id, &login, &remote); err != nil {
+			return err
+		}
+		byLogin[login] = append(byLogin[login], id)
+		if remote != "" {
+			byRemote[remote] = here{id, login}
+		}
+		return nil
+	}); err != nil {
+		return nil, nil, err
+	}
+	out := map[string]string{}
+	if refs == nil {
+		for login, ids := range byLogin {
+			if login != "" && len(ids) == 1 {
+				out[login] = ids[0]
+			}
+		}
+		return out, nil, nil
+	}
+	named := map[string][]AccountRef{}
+	for _, r := range refs {
+		if r.Login != "" {
+			named[r.Login] = append(named[r.Login], r)
+		}
+	}
+	var warnings []string
+	for _, login := range slices.Sorted(maps.Keys(named)) {
+		switch r := named[login]; {
+		case len(r) > 1:
+			warnings = append(warnings, fmt.Sprintf("the backup has %d accounts with the login %s: it gives none of them to an account here", len(r), login))
+		case r[0].RemoteID != "":
+			a, ok := byRemote[r[0].RemoteID]
+			if !ok {
+				continue
+			}
+			if a.login != login {
+				warnings = append(warnings, fmt.Sprintf("the account %s of the backup has the login %s here: it gives it nothing", login, a.login))
+				continue
+			}
+			out[login] = a.id
+		case len(byLogin[login]) > 1:
+			warnings = append(warnings, fmt.Sprintf("the login %s names %d accounts here: the backup gives none of them anything", login, len(byLogin[login])))
+		case len(byLogin[login]) == 1:
+			out[login] = byLogin[login][0]
+		}
+	}
+	return out, warnings, nil
 }
 
 // importFilesIn is ImportFiles in the transaction of its caller, so that an import of documents brings files along in
