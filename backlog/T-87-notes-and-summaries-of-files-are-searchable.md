@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Notes and summaries of files are searchable
-status: offen
+status: erledigt
 sprint: S2
 id: T-87
 milestone: M-12

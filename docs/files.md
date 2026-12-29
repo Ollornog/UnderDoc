@@ -170,6 +170,7 @@ reads them; whoever may edit it changes them: in the browser ("Edit notes"), wit
   may edit the file: `POST /api/files/<id>/notes/check` with the `state` the notes were answered with) takes both off. A
   state that changed meanwhile is refused with 409, so nobody checks what they did not see. Copies keep the marks.
   Migration 073.
+- **Found by the search** (T-87, [search.md](search.md#what-is-found)), under the headings *Summary* and *Notes*.
 - **No passwords.** Every change meets the rule of passwords typed as text (ADR-7, [secrets.md](secrets.md), the browser
   too, as these fields have no editor that asks): a new value that looks like one is refused with 422, named by field
   and line, never by value. An agent names values that are none in `plain`, as for a page; a person in the browser

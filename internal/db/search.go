@@ -107,8 +107,9 @@ func (objectSource) Name() string { return SourceObjects }
 // of files and of the attachments of pages (M-2), 3 readers as persons, groups and the tenant (ADR-29), 4 paths without
 // the names of levels not every reader sees (ADR-29), 5 the cells of spreadsheets by sheet and range (ADR-31), 6 the
 // levels of entries on read with their denies and the denies on Agents (ADR-36), 7 the pages of a PDF as records of their
-// own (ADR-34), 8 the text of a merged area of a spreadsheet whose first cell is hidden, and rows hidden by default (B-2).
-func (objectSource) Version() string { return "8" }
+// own (ADR-34), 8 the text of a merged area of a spreadsheet whose first cell is hidden, and rows hidden by default (B-2),
+// 9 the summaries and notes of files (T-87).
+func (objectSource) Version() string { return "9" }
 
 // Keys lists every object there is to find, outside the trash: the documents, and the files of the view Files.
 func (s objectSource) Keys(ctx context.Context) ([]string, error) {
@@ -191,24 +192,11 @@ func (s objectSource) Docs(ctx context.Context, objectID string) ([]search.Doc, 
 	base.SetLevels(access.levels)
 	if self.kind == KindFile {
 		base.Type = search.TypeFile
-		var blob, contentType, name string
-		err := s.db.pool.QueryRow(ctx, `SELECT blob, content_type, name FROM file_versions WHERE file = $1 ORDER BY number DESC LIMIT 1`,
-			objectID).Scan(&blob, &contentType, &name)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return []search.Doc{base}, nil
-		}
+		docs, err := s.fileDocs(ctx, base, objectID)
 		if err != nil {
 			return nil, err
 		}
-		if docs, ok := s.sheetDocs(ctx, base, blob, contentType, name); ok {
-			return docs, nil
-		}
-		text, origin, err := s.bestText(ctx, blob)
-		if err != nil {
-			return nil, err
-		}
-		base.Origin = origin
-		return search.SectionDocs(base, search.FileSections(text, "", "")), nil
+		return s.noteDocs(ctx, docs, base, objectID)
 	}
 	// A page, and the board of quick notes, whose cards are its blocks (M-8), are found by their text.
 	if self.kind != KindPage && self.kind != KindNotes {
@@ -265,6 +253,50 @@ func (s objectSource) Docs(ctx context.Context, objectID string) ([]search.Doc, 
 		for _, section := range search.FileSections(text, anchor, a.name) {
 			file.Heading, file.Anchor, file.Body, file.Rank = section.Heading, section.Anchor, section.Text, len(docs)
 			docs = append(docs, file)
+		}
+	}
+	return docs, nil
+}
+
+// fileDocs returns the records of a file by the text of its current version: its cells for a spreadsheet, else its text.
+func (s objectSource) fileDocs(ctx context.Context, base search.Doc, objectID string) ([]search.Doc, error) {
+	var blob, contentType, name string
+	err := s.db.pool.QueryRow(ctx, `SELECT blob, content_type, name FROM file_versions WHERE file = $1 ORDER BY number DESC LIMIT 1`,
+		objectID).Scan(&blob, &contentType, &name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return []search.Doc{base}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if docs, ok := s.sheetDocs(ctx, base, blob, contentType, name); ok {
+		return docs, nil
+	}
+	text, origin, err := s.bestText(ctx, blob)
+	if err != nil {
+		return nil, err
+	}
+	base.Origin = origin
+	return search.SectionDocs(base, search.FileSections(text, "", "")), nil
+}
+
+// noteDocs adds to the records of a file those of its summary and notes (T-87), each under its own heading and after the
+// text of the file; whoever reads the file finds them, and a hit opens the file, where its window shows them. A field an
+// import keeps in the record of its source is empty here (T-28) and so never found.
+func (s objectSource) noteDocs(ctx context.Context, docs []search.Doc, base search.Doc, objectID string) ([]search.Doc, error) {
+	var summary, notes string
+	err := s.db.pool.QueryRow(ctx, `SELECT summary, notes FROM file_notes WHERE file = $1`, objectID).Scan(&summary, &notes)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return docs, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, field := range []struct{ heading, text string }{{"Summary", summary}, {"Notes", notes}} {
+		for _, section := range search.Sections(search.TextParts(field.text, "")) {
+			doc := base
+			doc.Heading, doc.Body, doc.Rank = field.heading, section.Text, len(docs)
+			docs = append(docs, doc)
 		}
 	}
 	return docs, nil

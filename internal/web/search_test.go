@@ -385,3 +385,79 @@ func TestSpreadsheetsAreFoundByTheirCells(t *testing.T) {
 		})
 	}
 }
+
+// TestFileNotesAreFoundThroughTheService (T-87): words of the summary and of the notes of a file find it through each
+// search service, named by where they stand; whoever may not read the file finds nothing, and what is taken out of them
+// is no longer found.
+func TestFileNotesAreFoundThroughTheService(t *testing.T) {
+	engines := map[string]func() search.Engine{
+		"meilisearch": func() search.Engine { return meiliEngine(t) },
+		"opensearch": func() search.Engine {
+			return opensearch.New(searchtest.URL(t, searchtest.EnvOpenSearch), "", "", searchtest.Prefix())
+		},
+	}
+	for name, make := range engines {
+		t.Run(name, func(t *testing.T) {
+			f := withFiles(t)
+			engine := make()
+			log := slog.New(slog.DiscardHandler)
+			options := Options{DB: f.db, Store: f.store}
+			f.site = newSite(t, options, sample)
+			options.Search = search.NewService(engine, TitleFallback(f.db, f.site.store), tenant.Main, log)
+			handler, err := New(f.site.store, log, options)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.http = handler
+			ctx := tenant.With(context.Background(), tenant.Main)
+			indexer := search.NewIndexer(engine, f.db, tenant.Main, log, f.db.SearchSource())
+			if err := indexer.Prepare(ctx); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = engine.Drop(context.Background(), tenant.Main) })
+			drain := func() {
+				t.Helper()
+				if err := indexer.Drain(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.getWith("/api/state", plain)
+			mine := f.root(nil, db.RootUser)
+			done := decode[finished](t, f.put(nil, `"parent":"`+mine.ID+`"`, "offer.bin", []byte("\x00\x01"), 64))
+			drain()
+			find := func(q string, headers map[string]string) apiSearchResult {
+				return decode[apiSearchResult](t, f.getWith("/api/search?q="+q, merged(headers)))
+			}
+			if got := find("Dachziegel", nil); len(got.Hits) != 0 {
+				t.Fatalf("before the notes: %+v", got.Hits)
+			}
+			url := "/api/files/" + done.ID + "/notes"
+			if got := f.send(http.MethodPut, url, `{"summary":"Angebot für Dachziegel.","notes":"Rücksprache mit Regenrinnen."}`, sameSite); got.Code != http.StatusOK {
+				t.Fatalf("set: %d %s", got.Code, got.Body)
+			}
+			drain()
+			// Meilisearch marks the parts of a compound word one by one.
+			unmark := strings.NewReplacer("<mark>", "", "</mark>", "")
+			for word, heading := range map[string]string{"Dachziegel": "Summary", "Regenrinnen": "Notes"} {
+				got := find(word, nil)
+				if len(got.Hits) != 1 || got.Hits[0].ID != done.ID || got.Hits[0].Kind != search.TypeFile || got.Hits[0].Heading != heading ||
+					!strings.Contains(got.Hits[0].Snippet, "<mark>") || !strings.Contains(unmark.Replace(got.Hits[0].Snippet), word) {
+					t.Errorf("%s: %+v", word, got.Hits)
+				}
+				if got := find(word, bob); len(got.Hits) != 0 {
+					t.Errorf("bob finds %s of Anna's file: %+v", word, got.Hits)
+				}
+			}
+			if got := f.send(http.MethodPut, url, `{"summary":"Angebot für Schindeln."}`, sameSite); got.Code != http.StatusOK {
+				t.Fatalf("set: %d %s", got.Code, got.Body)
+			}
+			drain()
+			if got := find("Dachziegel", nil); len(got.Hits) != 0 {
+				t.Errorf("a word taken out is still found: %+v", got.Hits)
+			}
+			if got := find("Schindeln", nil); len(got.Hits) != 1 {
+				t.Errorf("the new summary: %+v", got.Hits)
+			}
+		})
+	}
+}

@@ -401,3 +401,82 @@ func docReaders(d search.Doc) []string {
 	slices.Sort(got)
 	return slices.Compact(got)
 }
+
+// TestFileNotesAreRecordsOfTheSearch: the summary and the notes of a file are records of their own after its text (T-87),
+// read by whoever reads the file; each change of them queues the file, a new version keeps them, and what is removed or
+// kept out by an import is in none.
+func TestFileNotesAreRecordsOfTheSearch(t *testing.T) {
+	db, ctx := setup(t)
+	_, file := notesFile(t, db)
+	claimAll(t, db)
+	docs := func() []search.Doc {
+		t.Helper()
+		got, err := db.SearchSource().Docs(ctx, file.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	set := func(c NotesChange) {
+		t.Helper()
+		if _, err := db.SetFileNotes(ctx, file.ID, anna.ID, c); err != nil {
+			t.Fatal(err)
+		}
+		if got := claimAll(t, db); !slices.Equal(got, []string{file.ID}) {
+			t.Errorf("a change of notes queues the file: %v", got)
+		}
+	}
+	// A file without text: its name, then the notes.
+	set(NotesChange{Summary: ptr("Offer for the roof."), Notes: ptr("Ask Bob.\n\nSecond paragraph. ::secret{id=\"abc123\"}")})
+	got := docs()
+	if len(got) != 3 || got[0].Body != "" || got[1].Heading != "Summary" || got[1].Body != "Offer for the roof." || got[2].Heading != "Notes" ||
+		got[2].Body != "Ask Bob. Second paragraph." || got[2].Rank != 2 || got[1].Type != search.TypeFile || got[1].Origin != "" {
+		t.Fatalf("the records: %+v", got)
+	}
+	if !slices.Equal(got[1].Readers, got[0].Readers) || !slices.EqualFunc(got[1].Levels(), got[0].Levels(), func(a, b search.Level) bool {
+		return slices.Equal(a.Allow, b.Allow) && slices.Equal(a.Deny, b.Deny)
+	}) {
+		t.Errorf("the notes are read by whoever reads the file: %+v", got)
+	}
+	// A new version keeps them.
+	upload(t, db, anna.ID, UploadTarget{File: file.ID}, "offer.pdf", 20, sha(2))
+	claimAll(t, db)
+	if got := docs(); len(got) != 3 || got[1].Body != "Offer for the roof." {
+		t.Errorf("after a new version: %+v", got)
+	}
+	// Behind the text of the file, when it has one.
+	if err := db.QueueText(ctx, sha(2), "application/pdf", anna.ID, "server"); err != nil {
+		t.Fatal(err)
+	}
+	job, err := db.ClaimTextJob(ctx, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.FinishTextJob(ctx, job, "server", "Slates and nails.", nil); err != nil {
+		t.Fatal(err)
+	}
+	claimAll(t, db)
+	if got := docs(); len(got) != 3 || got[0].Body != "Slates and nails." || got[0].Origin != "server" || got[0].Heading != "" ||
+		got[1].Heading != "Summary" || got[1].Rank != 1 || got[1].Origin != "" || got[2].Heading != "Notes" || got[2].Rank != 2 || got[2].Origin != "" {
+		t.Errorf("with text: %+v", got)
+	}
+	// Removed, a field is in no record.
+	set(NotesChange{Summary: ptr("")})
+	if got := docs(); len(got) != 2 || got[0].Body == "" || got[1].Heading != "Notes" || got[1].Rank != 1 {
+		t.Errorf("without summary: %+v", got)
+	}
+	// What an import keeps in its record only is never in the index.
+	if _, err := db.pool.Exec(ctx, "UPDATE file_notes SET notes = '', notes_kept = true WHERE file = $1", file.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := docs(); len(got) != 1 || got[0].Body == "" {
+		t.Errorf("kept out: %+v", got)
+	}
+	claimAll(t, db)
+	if _, err := db.pool.Exec(ctx, "DELETE FROM file_notes WHERE file = $1", file.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := claimAll(t, db); !slices.Equal(got, []string{file.ID}) {
+		t.Errorf("a removed row queues the file: %v", got)
+	}
+}
