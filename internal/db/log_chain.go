@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -75,10 +76,50 @@ type ChainCheck struct {
 	Problems []string
 }
 
+// Head is the head of the chain the walk found, to keep outside the database and give to the next walk.
+func (c ChainCheck) Head() ChainHead {
+	h, _ := hex.DecodeString(c.HeadHash)
+	return ChainHead{Seq: c.HeadSeq, Hash: h}
+}
+
+// ChainHead is a place of the chain of the class audit and its hash, as a walk names its head: "<place>:<hash in
+// hex>", "0:" for a chain without a place. Kept outside the database and given to a later walk, it shows what whoever
+// can write the database could otherwise hide: a chain written anew, or entries younger than any retention deleted and
+// folded into the anchor with a place dated back after them (M12, ADR-41).
+type ChainHead struct {
+	Seq  int64
+	Hash []byte
+}
+
+// ErrChainHead is a head that is not "<place>:<hash>" as a walk names it.
+var ErrChainHead = errors.New(`a head of the chain is "<place>:<hash>" as underdoc log check names it, "0:" for none`)
+
+// ParseChainHead reads a head as String writes it.
+func ParseChainHead(s string) (ChainHead, error) {
+	place, hash, ok := strings.Cut(strings.TrimSpace(s), ":")
+	seq, err := strconv.ParseInt(place, 10, 64)
+	if !ok || err != nil || seq < 0 {
+		return ChainHead{}, ErrChainHead
+	}
+	h, err := hex.DecodeString(hash)
+	if err != nil || (seq == 0) != (len(h) == 0) || (seq > 0 && len(h) != sha256.Size) {
+		return ChainHead{}, ErrChainHead
+	}
+	return ChainHead{Seq: seq, Hash: h}, nil
+}
+
+// String is the head as a walk names it and ParseChainHead reads it.
+func (h ChainHead) String() string {
+	return strconv.FormatInt(h.Seq, 10) + ":" + hex.EncodeToString(h.Hash)
+}
+
 // CheckLogChain walks the chain of the class audit of the tenant of ctx, from its anchor to its head, as it is at one
 // moment. A place the retention left, or the anchor, younger at now than the shortest retention of the class is a
-// deletion outside the retention.
-func (db *DB) CheckLogChain(ctx context.Context, now time.Time) (ChainCheck, error) {
+// deletion outside the retention. With kept, a head an earlier walk named, the chain must still hold that place with
+// that hash: alive, left by the retention or as the anchor itself; past the head of the chain it was cut off, folded
+// into the anchor it was deleted outside the retention, provided the head was kept less than the shortest retention
+// ago (the walk cannot tell when it was kept).
+func (db *DB) CheckLogChain(ctx context.Context, now time.Time, kept *ChainHead) (ChainCheck, error) {
 	var out ChainCheck
 	young := now.AddDate(0, 0, -LogClasses[1].MinDays)
 	err := pgx.BeginTxFunc(ctx, db.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
@@ -99,6 +140,20 @@ func (db *DB) CheckLogChain(ctx context.Context, now time.Time) (ChainCheck, err
 			out.Problems = append(out.Problems, fmt.Sprintf("the start of the chain at place %d was changed", anchorSeq))
 		case anchorSeq > 0 && anchorAt.After(young):
 			out.Problems = append(out.Problems, fmt.Sprintf("the entries up to place %d were deleted outside the retention", anchorSeq))
+		}
+		// The head kept outside: past the head, folded or the anchor itself is told here, any other place in the walk.
+		keptSeen := kept == nil
+		if kept != nil {
+			keptSeen = kept.Seq > lastSeq || kept.Seq <= anchorSeq
+			switch {
+			case kept.Seq > lastSeq:
+				out.Problems = append(out.Problems, fmt.Sprintf("the head kept outside, place %d, is past the head of the chain at place %d: its end was cut off or the chain was written anew", kept.Seq, lastSeq))
+			case kept.Seq < anchorSeq:
+				out.Problems = append(out.Problems, fmt.Sprintf("the head kept outside, place %d, was folded into the start of the chain at place %d: entries were deleted outside the retention, unless the head was kept more than %d days ago",
+					kept.Seq, anchorSeq, LogClasses[1].MinDays))
+			case kept.Seq == anchorSeq && !bytes.Equal(anchorHash, kept.Hash):
+				out.Problems = append(out.Problems, fmt.Sprintf("the start of the chain at place %d is not the head kept outside", anchorSeq))
+			}
 		}
 		var unchained int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE class = 'audit' AND chain_seq IS NULL`).Scan(&unchained); err != nil {
@@ -158,7 +213,19 @@ func (db *DB) CheckLogChain(ctx context.Context, now time.Time) (ChainCheck, err
 				}
 				prevHash = want
 			}
+			if !keptSeen && p.seq == kept.Seq {
+				keptSeen = true
+				switch {
+				case !live && !known:
+					out.Problems = append(out.Problems, fmt.Sprintf("the head kept outside, place %d, follows a gap and cannot be confirmed", p.seq))
+				case !bytes.Equal(prevHash, kept.Hash):
+					out.Problems = append(out.Problems, fmt.Sprintf("the entry at place %d is not the head kept outside", p.seq))
+				}
+			}
 			prevSeq = p.seq
+		}
+		if !keptSeen {
+			out.Problems = append(out.Problems, fmt.Sprintf("the head kept outside, place %d, is gone without a trace", kept.Seq))
 		}
 		switch {
 		case prevSeq < lastSeq:

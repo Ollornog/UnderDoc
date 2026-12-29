@@ -1,0 +1,523 @@
+// SPDX-License-Identifier: MIT
+
+package db
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Ollornog/UnderDoc/internal/db/pgtest"
+	"github.com/Ollornog/UnderDoc/internal/tenant"
+)
+
+// placeHash is the stored hash of the live entry at a place of the chain of the tenant of ctx.
+func placeHash(t *testing.T, db *DB, ctx context.Context, seq int64) ChainHead {
+	t.Helper()
+	h := ChainHead{Seq: seq}
+	if err := db.pool.QueryRow(ctx, "SELECT chain_hash FROM audit_log WHERE chain_seq = $1", seq).Scan(&h.Hash); err != nil {
+		t.Fatalf("the hash of place %d: %v", seq, err)
+	}
+	return h
+}
+
+// problems are the problems of a walk in one line.
+func problems(c ChainCheck) string { return strings.Join(c.Problems, " | ") }
+
+// Whoever can write the database can delete every entry of the class audit, those younger than any retention too, and
+// fold them into the anchor with a place dated back after them, so the walk alone finds nothing (M12): an entry dated
+// back written after them, or a fresh one whose time is set back and whose hash is matched in the head. A head kept
+// outside before shows it: its place was folded, or the anchor at its place has another hash.
+func TestAHeadKeptOutsideShowsAFoldThatHidesYoungDeletions(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		// attack runs through the pool, with the rights of the application, after five young entries.
+		attack func(t *testing.T, db *DB, ctx context.Context)
+	}{
+		{"an entry dated back after them", func(t *testing.T, db *DB, ctx context.Context) {
+			if _, err := db.pool.Exec(ctx, "INSERT INTO audit_log (actor, action, detail, at) VALUES ('', $1, 'cover', now() - interval '400 days')", LogGrant); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.deleteAudit(ctx, "true"); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"a fresh entry set back, the head matched", func(t *testing.T, db *DB, ctx context.Context) {
+			if err := db.Log(ctx, bob.ID, LogGrant, "", "cover"); err != nil {
+				t.Fatal(err)
+			}
+			for _, sql := range []string{"UPDATE audit_log SET at = now() - interval '400 days' WHERE chain_seq = 6"} {
+				if _, err := db.pool.Exec(ctx, sql); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := db.deleteAudit(ctx, "true"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.pool.Exec(ctx, "UPDATE audit_chain SET last_hash = anchor_hash"); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			db := open(t)
+			ctx := inMain()
+			for i := range 5 {
+				if err := db.Log(ctx, bob.ID, LogGrant, "", fmt.Sprintf("young %d", i)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := checkChain(t, db, ctx)
+			if len(before.Problems) != 0 || before.Entries != 5 {
+				t.Fatalf("before: %+v", before)
+			}
+			kept := before.Head()
+			if got := checkKept(t, db, ctx, time.Now(), kept); len(got.Problems) != 0 {
+				t.Fatalf("the head just kept: %q", got.Problems)
+			}
+			c.attack(t, db, ctx)
+			alone := checkChain(t, db, ctx)
+			// The known limit (ADR-41): the walk alone sees nothing of it.
+			t.Logf("the walk without a head kept outside: %+v", alone)
+			got := checkKept(t, db, ctx, time.Now(), kept)
+			if want := "the head kept outside, place 5, was folded into the start of the chain at place 6"; !strings.Contains(problems(got), want) {
+				t.Errorf("five entries younger than any retention deleted and folded: the walk with the head found %q, want %q", got.Problems, want)
+			}
+		})
+	}
+	// The head kept after the fresh entry: the anchor stands at its place with another hash.
+	t.Run("the head kept after the fresh entry", func(t *testing.T) {
+		db := open(t)
+		ctx := inMain()
+		for i := range 6 {
+			if err := db.Log(ctx, bob.ID, LogGrant, "", fmt.Sprintf("young %d", i)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		kept := checkChain(t, db, ctx).Head()
+		for _, sql := range []string{"UPDATE audit_log SET at = now() - interval '400 days' WHERE chain_seq = 6"} {
+			if _, err := db.pool.Exec(ctx, sql); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := db.deleteAudit(ctx, "true"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.pool.Exec(ctx, "UPDATE audit_chain SET last_hash = anchor_hash"); err != nil {
+			t.Fatal(err)
+		}
+		if alone := checkChain(t, db, ctx); len(alone.Problems) != 0 {
+			t.Logf("the walk alone: %q", alone.Problems)
+		}
+		got := checkKept(t, db, ctx, time.Now(), kept)
+		if want := "the start of the chain at place 6 is not the head kept outside"; !strings.Contains(problems(got), want) {
+			t.Errorf("the walk with the head found %q, want %q", got.Problems, want)
+		}
+	})
+}
+
+// A head kept outside holds when its place is still there with its hash: alive, left by the retention, or the anchor
+// itself (M12). Each other state is a break: past the head, folded, another hash at the anchor, alive or left behind,
+// after a gap, or gone without a trace.
+func TestAHeadKeptOutside(t *testing.T) {
+	// chainWith: places 1-4 grant, owner, member, admin; 5-7 dated back 400, 10 and 500 days; 8 the agent's change.
+	type setup struct {
+		db   *DB
+		ctx  context.Context
+		hash map[int64]ChainHead
+	}
+	prepare := func(t *testing.T, expire bool) setup {
+		db, ctx, _ := chainWith(t)
+		s := setup{db: db, ctx: ctx, hash: map[int64]ChainHead{}}
+		for seq := int64(1); seq <= 8; seq++ {
+			s.hash[seq] = placeHash(t, db, ctx, seq)
+		}
+		if expire {
+			// 5 and 7 go and leave their places; the expiry joins at 9.
+			if _, err := db.ExpireLog(ctx, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return s
+	}
+	wrong := func(h ChainHead) ChainHead {
+		out := ChainHead{Seq: h.Seq, Hash: append([]byte(nil), h.Hash...)}
+		out.Hash[0] ^= 1
+		return out
+	}
+	t.Run("holds", func(t *testing.T) {
+		s := prepare(t, true)
+		for _, seq := range []int64{1, 4, 5, 7, 8} {
+			if got := checkKept(t, s.db, s.ctx, time.Now(), s.hash[seq]); len(got.Problems) != 0 {
+				t.Errorf("the head kept at place %d: %q", seq, got.Problems)
+			}
+		}
+		head := checkChain(t, s.db, s.ctx).Head()
+		if got := checkKept(t, s.db, s.ctx, time.Now(), head); len(got.Problems) != 0 || head.Seq != 9 {
+			t.Errorf("the head of the chain itself, %s: %q", head, got.Problems)
+		}
+		if got := checkKept(t, s.db, s.ctx, time.Now(), ChainHead{}); len(got.Problems) != 0 {
+			t.Errorf("the empty head, before the first entry: %q", got.Problems)
+		}
+		// A year and a half on everything before folds into the anchor: the anchor itself is a head that holds.
+		later := time.Now().AddDate(1, 6, 0)
+		if _, err := s.db.ExpireLog(s.ctx, later); err != nil {
+			t.Fatal(err)
+		}
+		anchor := ChainHead{}
+		if err := s.db.pool.QueryRow(s.ctx, "SELECT anchor_seq, anchor_hash FROM audit_chain").Scan(&anchor.Seq, &anchor.Hash); err != nil || anchor.Seq == 0 {
+			t.Fatalf("the anchor: %v %v", anchor, err)
+		}
+		if got := checkKept(t, s.db, s.ctx, later, anchor); len(got.Problems) != 0 {
+			t.Errorf("the anchor as the head kept, %s: %q", anchor, got.Problems)
+		}
+	})
+	for _, c := range []struct {
+		name   string
+		expire bool
+		kept   func(s setup) ChainHead
+		sql    string
+		want   string
+	}{
+		{"past the head", false, func(s setup) ChainHead { return ChainHead{Seq: 9, Hash: s.hash[8].Hash} }, "",
+			"the head kept outside, place 9, is past the head of the chain at place 8"},
+		{"the chain written anew", false, func(s setup) ChainHead { return s.hash[8] },
+			"DELETE FROM audit_log WHERE class = 'audit'; DELETE FROM audit_chain",
+			"the head kept outside, place 8, is past the head of the chain at place 0"},
+		{"folded", false, func(s setup) ChainHead { return s.hash[2] },
+			"UPDATE audit_chain c SET anchor_seq = 3, anchor_hash = l.chain_hash, anchor_prev = (SELECT chain_hash FROM audit_log WHERE chain_seq = 2), anchor_at = l.at - interval '400 days', anchor_content = audit_content(l.tenant, l.id, l.actor, l.via, l.action, l.object, l.detail) FROM audit_log l WHERE l.chain_seq = 3; DELETE FROM audit_log WHERE chain_seq <= 3",
+			"the head kept outside, place 2, was folded into the start of the chain at place 3"},
+		{"another hash at the anchor", false, func(s setup) ChainHead { return wrong(s.hash[3]) },
+			"UPDATE audit_chain c SET anchor_seq = 3, anchor_hash = l.chain_hash, anchor_prev = (SELECT chain_hash FROM audit_log WHERE chain_seq = 2), anchor_at = l.at - interval '400 days', anchor_content = audit_content(l.tenant, l.id, l.actor, l.via, l.action, l.object, l.detail) FROM audit_log l WHERE l.chain_seq = 3; DELETE FROM audit_log WHERE chain_seq <= 3",
+			"the start of the chain at place 3 is not the head kept outside"},
+		{"another hash alive", false, func(s setup) ChainHead { return wrong(s.hash[4]) }, "",
+			"the entry at place 4 is not the head kept outside"},
+		{"another hash left behind", true, func(s setup) ChainHead { return wrong(s.hash[5]) }, "",
+			"the entry at place 5 is not the head kept outside"},
+		{"left behind after a gap", true, func(s setup) ChainHead { return s.hash[5] }, "DELETE FROM audit_log WHERE chain_seq = 4",
+			"the head kept outside, place 5, follows a gap and cannot be confirmed"},
+		{"gone without a trace", false, func(s setup) ChainHead { return s.hash[3] }, "DELETE FROM audit_log WHERE chain_seq = 3",
+			"the head kept outside, place 3, is gone without a trace"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := prepare(t, c.expire)
+			kept := c.kept(s)
+			if c.sql != "" {
+				for _, sql := range strings.Split(c.sql, "; ") {
+					if _, err := s.db.pool.Exec(s.ctx, sql); err != nil {
+						t.Fatalf("%s: %v", sql, err)
+					}
+				}
+			}
+			got := checkKept(t, s.db, s.ctx, time.Now(), kept)
+			if !strings.Contains(problems(got), c.want) {
+				t.Errorf("the walk with %s found %q, want %q", kept, got.Problems, c.want)
+			}
+		})
+	}
+}
+
+// A head is read as the walk names it, and nothing else passes.
+func TestParseChainHead(t *testing.T) {
+	full := strings.Repeat("ab", 32)
+	for _, s := range []string{"0:", "8:" + full, " 12:" + strings.ToUpper(full) + "\n"} {
+		h, err := ParseChainHead(s)
+		if err != nil {
+			t.Errorf("%q: %v", s, err)
+			continue
+		}
+		if back, err := ParseChainHead(h.String()); err != nil || back.Seq != h.Seq || back.String() != h.String() {
+			t.Errorf("%q written and read again: %v %v", s, back, err)
+		}
+	}
+	for _, s := range []string{"", "8", "8:", ":" + full, "0:ab", "-1:", "-1:" + full, "x:" + full, "8:" + full[:62], "8:" + full + "ab", "8:" + strings.Repeat("zz", 32), "8 " + full} {
+		if _, err := ParseChainHead(s); !errors.Is(err, ErrChainHead) {
+			t.Errorf("%q: %v", s, err)
+		}
+	}
+}
+
+// A dump of the database brought back holds the head kept before it; a head kept after it is past the head of the
+// chain brought back, so the operator keeps the head anew after a restore (M12).
+func TestARestoreHoldsTheHeadKeptBeforeIt(t *testing.T) {
+	ctx := inMain()
+	url := pgtest.URL(t)
+	db, err := Open(context.Background(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for i := range 4 {
+		if err := db.Log(ctx, bob.ID, LogGrant, "", fmt.Sprintf("before %d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.pool.Exec(ctx, "INSERT INTO audit_log (actor, action, detail, at) VALUES ('', $1, 'old', now() - interval '400 days')", LogGrant); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Log(ctx, bob.ID, LogGrant, "", "after the old one"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExpireLog(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	before := checkChain(t, db, ctx)
+	if len(before.Problems) != 0 || before.Gone != 1 {
+		t.Fatalf("before the dump: %+v", before)
+	}
+	dump := filepath.Join(t.TempDir(), "dump")
+	if out, err := exec.Command(pgtest.Tool(t, "pg_dump"), "--format=custom", "--file="+dump, url).CombinedOutput(); err != nil {
+		t.Fatalf("pg_dump: %v %s", err, out)
+	}
+	if err := db.Log(ctx, bob.ID, LogGrant, "", "after the dump"); err != nil {
+		t.Fatal(err)
+	}
+	after := checkChain(t, db, ctx)
+	back := pgtest.URL(t)
+	if out, err := exec.Command(pgtest.Tool(t, "pg_restore"), "--exit-on-error", "--dbname="+back, dump).CombinedOutput(); err != nil {
+		t.Fatalf("pg_restore: %v %s", err, out)
+	}
+	restored, err := Open(context.Background(), back)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	if got := checkKept(t, restored, ctx, time.Now(), before.Head()); len(got.Problems) != 0 || got.Entries != before.Entries || got.Gone != 1 {
+		t.Errorf("the head kept before the dump, after the restore: %+v", got)
+	}
+	got := checkKept(t, restored, ctx, time.Now(), after.Head())
+	if want := fmt.Sprintf("the head kept outside, place %d, is past the head of the chain at place %d", after.HeadSeq, before.HeadSeq); !strings.Contains(problems(got), want) {
+		t.Errorf("the head kept after the dump, after the restore: %q, want %q", got.Problems, want)
+	}
+	// The chain brought back goes on.
+	if err := restored.Log(ctx, bob.ID, LogGrant, "", "after the restore"); err != nil {
+		t.Fatal(err)
+	}
+	if got := checkKept(t, restored, ctx, time.Now(), before.Head()); len(got.Problems) != 0 || got.HeadSeq != before.HeadSeq+1 {
+		t.Errorf("the next entry after the restore: %+v", got)
+	}
+}
+
+// K19: two retentions at once, forced into the one order that breaks without the lock on the row of the chain. X
+// (place 3) is held at its DELETE by a row lock of the test; Y (places 1-2) deletes and folds meanwhile and is held at
+// its commit by a deferred trigger on audit_chain that waits for an advisory lock of the test. Then X goes on: without
+// the lock its fold reads the anchor before Y's commit and writes it after, from a stale anchor, and the chain shows a
+// gap. With the lock X holds the row from its start, Y waits for it, and the chain is whole.
+func TestTwoRetentionsAtOnceKeepTheChainWhole(t *testing.T) {
+	db := open(t)
+	ctx := inMain()
+	for i, age := range []int{400, 390, 380, 1} {
+		if _, err := db.pool.Exec(ctx, "INSERT INTO audit_log (actor, action, detail, at) VALUES ('', $1, $2, now() - make_interval(days => $3))",
+			LogGrant, fmt.Sprintf("entry %d", i), age); err != nil {
+			t.Fatal(err)
+		}
+	}
+	owner, err := pgx.ConnectConfig(ctx, db.owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = owner.Close(context.Background()) }()
+	holder, err := pgx.ConnectConfig(ctx, db.owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Close(context.Background()) }()
+	for _, sql := range []string{
+		`CREATE FUNCTION k19_hold() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock_shared(4242019); RETURN NULL; END $$`,
+		`CREATE CONSTRAINT TRIGGER k19_hold AFTER UPDATE ON audit_chain DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION k19_hold()`,
+		`SELECT pg_advisory_lock(4242019)`,
+	} {
+		if _, err := owner.Exec(ctx, sql); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	held, err := holder.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{"SELECT set_config('underdoc.tenant', 'main', true)", "SELECT 1 FROM audit_log WHERE chain_seq = 3 FOR UPDATE"} {
+		if _, err := held.Exec(ctx, sql); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	waiters := func(event string) int {
+		var n int
+		if err := owner.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
+			AND wait_event_type = 'Lock' AND wait_event = $1`, event).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	until := func(what string, ok func() bool) {
+		deadline := time.Now().Add(20 * time.Second)
+		for !ok() {
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out waiting for %s (advisory %d, transactionid %d, tuple %d)", what,
+					waiters("advisory"), waiters("transactionid"), waiters("tuple"))
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		_, errs[0] = db.deleteAudit(ctx, "chain_seq = 3")
+	}()
+	until("X at the row of place 3", func() bool { return waiters("transactionid") == 1 })
+	go func() {
+		defer wg.Done()
+		_, errs[1] = db.deleteAudit(ctx, "chain_seq <= 2")
+	}()
+	// Without the lock Y runs through to its commit; with it, Y waits for X at the row of the chain.
+	until("Y at its commit or behind X", func() bool { return waiters("advisory") == 1 || waiters("transactionid") == 2 })
+	if err := held.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// One stands at its commit, the other waits for it at the row of the chain.
+	until("one at its commit, one behind it", func() bool { return waiters("advisory") == 1 && waiters("transactionid")+waiters("tuple") == 1 })
+	if _, err := owner.Exec(ctx, "SELECT pg_advisory_unlock(4242019)"); err != nil {
+		t.Fatal(err)
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Errorf("retention %d: %v", i+1, err)
+		}
+	}
+	got := checkChain(t, db, ctx)
+	var anchor int64
+	if err := db.pool.QueryRow(ctx, "SELECT anchor_seq FROM audit_chain").Scan(&anchor); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Problems) != 0 || anchor != 3 || got.Entries != 1 || got.HeadSeq != 4 {
+		t.Errorf("after two retentions at once: anchor %d, %+v", anchor, got)
+	}
+}
+
+// The whole chain under load (M12, as T-134): writers in two tenants, the retention of each three times at once, and
+// walks all the while, each with the head the walk before named. Entries dated back come before the load only, so the
+// retention takes them and folds the start while the heads kept are young: no walk finds a break that is none, and
+// nothing hangs.
+func TestTheChainUnderLoadHoldsTheHeadsKept(t *testing.T) {
+	db := open(t)
+	ctx := inMain()
+	if _, err := db.CreateTenant(ctx, "acme", "Acme"); err != nil {
+		t.Fatal(err)
+	}
+	acme := tenant.With(context.Background(), "acme")
+	tenants := []context.Context{ctx, acme}
+	for _, c := range tenants {
+		for i := range 20 {
+			if _, err := db.pool.Exec(c, "INSERT INTO audit_log (actor, action, detail, at) VALUES ('', $1, $2, now() - interval '400 days')",
+				LogGrant, fmt.Sprintf("old %d", i)); err != nil {
+				t.Fatal(err)
+			}
+			if i%4 == 3 {
+				if err := db.Log(c, bob.ID, LogGrant, "", fmt.Sprintf("young among the old %d", i)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	base, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	now := time.Now()
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var errs []string
+	fail := func(s string) { mu.Lock(); errs = append(errs, s); mu.Unlock() }
+	for _, c := range tenants {
+		for w := range 6 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for i := range 150 {
+					if err := db.Log(tenantCtx(base, c), bob.ID, LogGrant, "", fmt.Sprintf("writer %d %d", w, i)); err != nil {
+						fail(err.Error())
+						return
+					}
+				}
+			}()
+		}
+		for range 3 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for range 30 {
+					if _, err := db.ExpireLog(tenantCtx(base, c), now); err != nil {
+						fail("expire: " + err.Error())
+						return
+					}
+				}
+			}()
+		}
+	}
+	stop := make(chan struct{})
+	walked := make(chan int, 1)
+	kept := map[context.Context]*ChainHead{}
+	go func() {
+		walks := 0
+		for {
+			select {
+			case <-stop:
+				walked <- walks
+				return
+			default:
+			}
+			for _, c := range tenants {
+				got, err := db.CheckLogChain(tenantCtx(base, c), now, kept[c])
+				if err != nil {
+					fail("walk: " + err.Error())
+					continue
+				}
+				for _, p := range got.Problems {
+					fail("walk: " + p)
+				}
+				head := got.Head()
+				kept[c] = &head
+				walks++
+			}
+		}
+	}()
+	wg.Wait()
+	close(stop)
+	walks := <-walked
+	t.Logf("%d walks", walks)
+	if base.Err() != nil {
+		t.Fatal("the load did not finish in 3 minutes")
+	}
+	if len(errs) > 0 {
+		t.Errorf("%d problems, first: %q", len(errs), errs[:min(5, len(errs))])
+	}
+	if walks < 4 {
+		t.Errorf("only %d walks under the load", walks)
+	}
+	for _, c := range tenants {
+		got := checkKept(t, db, c, now, *kept[c])
+		var anchor int64
+		if err := db.pool.QueryRow(c, "SELECT anchor_seq FROM audit_chain").Scan(&anchor); err != nil {
+			t.Fatal(err)
+		}
+		// Every place after the anchor is alive or left behind; the old ones at the start folded.
+		if len(got.Problems) != 0 || anchor == 0 || int64(got.Entries+got.Gone)+anchor != got.HeadSeq {
+			t.Errorf("at the end: %+v, anchor %d", got, anchor)
+		}
+		t.Logf("end: entries %d, gone %d, anchor %d, head %d", got.Entries, got.Gone, anchor, got.HeadSeq)
+	}
+}
+
+// tenantCtx is base with the tenant of c.
+func tenantCtx(base, c context.Context) context.Context {
+	id, _ := tenant.From(c)
+	return tenant.With(base, id)
+}

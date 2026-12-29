@@ -615,7 +615,8 @@ place (`chain_seq`) and a SHA-256 over the hash before, the place, the time and 
 action, object and detail (`chain_hash`); the row of the tenant in `audit_chain` holds the head and is the last lock
 of the commit. The retention deletes through the chain: an entry that goes leaves its place, its time and the hash of
 its fields in `audit_chain_gone`, nothing of what it said, and the places from the start fold into the anchor.
-`underdoc log [--tenant <id>] check` walks the chain at one moment from the anchor and names each break, exit 1:
+`underdoc log [--tenant <id>] check [--head <seq>:<hash>]` walks the chain at one moment from the anchor and names each
+break, exit 1 (and a tenant that does not exist):
 
 ```text
 broken: the entry at place 3 was deleted outside the retention
@@ -623,7 +624,9 @@ broken: the entry at place 5 (id 812) was changed
 broken: the entry at place 7 was deleted outside the retention, younger than any retention
 broken: the entry at place 9 was deleted at the end of the chain
 broken: 1 entries of the class audit are not in the chain
-41 entries of the class audit, 2 places left by the retention, head 43 9f2c…
+broken: the head kept outside, place 38, was folded into the start of the chain at place 40: entries were deleted outside the retention, unless the head was kept more than 30 days ago
+41 entries of the class audit, 2 places left by the retention
+head 43:9f2c…
 ```
 
 It shows what the application's own rights can do, a trigger switched off included, and a place left as the
@@ -631,6 +634,22 @@ retention would leave it while the entry is younger than 30 days, the shortest r
 nothing. What stays unseen: an entry older than 30 days but within the retention set, deleted with its place left as
 the retention would, or the start moved over it. Whoever can write every table can write a whole new chain: only the
 head kept outside, and compared at the next check, shows that.
+
+**The head kept outside (M12).** The last line names the head as `--head` takes it. Keep it outside the database (a
+ticket, a mail to the works council) and give it to the next check, **at least every 30 days**; keep the new head only
+after a green check. With `--head` the place must still be there with that hash: alive, left by the retention, or the
+anchor itself (whose age is checked as before). Past the head of the chain it was cut off or the chain written anew;
+folded into the anchor, entries were deleted outside the retention, the young ones too, behind an entry dated back
+after them, which the walk alone does not see; after a gap it cannot be confirmed; elsewhere it is gone without a
+trace. Since the walk cannot tell when the head was kept, a head older than 30 days may be folded by the retention
+itself; compare in time. `0:` is the head of a chain without a place. After a restore from a dump the chain is as it
+was at the dump: a head kept before it holds, a later one is past its end, so keep the new head of the restored
+database.
+
+Taking the rights to change the log away from the application does not hold (ADR-41): a pool stepped down from a
+superuser leaves `underdoc_app` with `RESET ROLE`, and in the recommended setup the pool owns the tables. Whoever has
+the rights of the pool can switch the trigger off; only the head kept outside shows what they did before it was kept
+anew.
 
 ```text
 GET  /api/log/settings   {"classes": [{"name": "versions", "days": 365, "default": 365, "min": 30, "max": 3650}, …],

@@ -52,8 +52,9 @@
 //	                                                               passwords and a domain (T-42, docs/samba.md)
 //	underdoc trash [--tenant <id>] repair [--dry-run]              every object alive below something in the trash put into
 //	                                                               the trash after it (T-52, docs/rights.md)
-//	underdoc log [--tenant <id>] check                             the hash chain of the class audit walked: what was
-//	                                                               deleted or changed outside the retention (T-134)
+//	underdoc log [--tenant <id>] check [--head <seq>:<hash>]       the hash chain of the class audit walked: what was
+//	                                                               deleted or changed outside the retention (T-134), and
+//	                                                               whether the head an earlier check named still holds (M12)
 //	underdoc rekey                                                 every sealed value of every tenant sealed again under
 //	                                                               UNDERDOC_SECRET_KEY, opened with UNDERDOC_SECRET_KEY_OLD
 //
@@ -95,7 +96,7 @@ import (
 )
 
 const (
-	usage             = "usage: underdoc serve [folder] | underdoc export [--tenant <id>] <dir> | underdoc import [--tenant <id>] [--archived] --owner <login> <dir> <title> | underdoc import [--tenant <id>] --files --owner <login> <dir> | underdoc import [--tenant <id>] --backup --owner <login> <dir> | underdoc export [--tenant <id>] --wiki <dir> | underdoc import [--tenant <id>] --into <object> [--plain] --owner <login> <zip> [<title>] | underdoc import [--tenant <id>] --wiki [--archived] [--dry-run] [--ref <name>] --owner <login> <dir> [<title>] | underdoc tenant add <id> <name> | underdoc account [--tenant <id>] list | underdoc account [--tenant <id>] bind <key|login> <remote-id> | underdoc account [--tenant <id>] add <remote-id> <login> <name> | underdoc account [--tenant <id>] adopt [--dry-run] | underdoc admin [--tenant <id>] grant|revoke <remote-id> | underdoc reindex [--tenant <id>] | underdoc samba-users [--tenant <id>] remove | underdoc trash [--tenant <id>] repair [--dry-run] | underdoc log [--tenant <id>] check | underdoc rekey | underdoc probe | underdoc version"
+	usage             = "usage: underdoc serve [folder] | underdoc export [--tenant <id>] <dir> | underdoc import [--tenant <id>] [--archived] --owner <login> <dir> <title> | underdoc import [--tenant <id>] --files --owner <login> <dir> | underdoc import [--tenant <id>] --backup --owner <login> <dir> | underdoc export [--tenant <id>] --wiki <dir> | underdoc import [--tenant <id>] --into <object> [--plain] --owner <login> <zip> [<title>] | underdoc import [--tenant <id>] --wiki [--archived] [--dry-run] [--ref <name>] --owner <login> <dir> [<title>] | underdoc tenant add <id> <name> | underdoc account [--tenant <id>] list | underdoc account [--tenant <id>] bind <key|login> <remote-id> | underdoc account [--tenant <id>] add <remote-id> <login> <name> | underdoc account [--tenant <id>] adopt [--dry-run] | underdoc admin [--tenant <id>] grant|revoke <remote-id> | underdoc reindex [--tenant <id>] | underdoc samba-users [--tenant <id>] remove | underdoc trash [--tenant <id>] repair [--dry-run] | underdoc log [--tenant <id>] check [--head <seq>:<hash>] | underdoc rekey | underdoc probe | underdoc version"
 	defaultAddr       = "127.0.0.1:8080"
 	defaultHealthAddr = "127.0.0.1:8081"
 )
@@ -220,11 +221,23 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = repairTrash(ctx, dryRun, stdout)
 	case args[0] == "log":
 		ctx, rest, terr := tenantFlag(context.Background(), args[1:])
-		if terr != nil || len(rest) != 1 || rest[0] != "check" {
+		before := len(rest)
+		head, rest, hok := takeFlag(rest, "head")
+		var kept *db.ChainHead
+		// A head given is never dropped, an empty one neither: "0:" is the head of a chain without a place.
+		if hok && len(rest) < before {
+			h, herr := db.ParseChainHead(head)
+			if herr != nil {
+				fmt.Fprintln(stderr, herr)
+				return 2
+			}
+			kept = &h
+		}
+		if terr != nil || !hok || len(rest) != 1 || rest[0] != "check" {
 			fmt.Fprintln(stderr, usage)
 			return 2
 		}
-		err = checkLog(ctx, stdout)
+		err = checkLog(ctx, kept, stdout)
 	case args[0] == "rekey" && len(args) == 1:
 		err = rekey(context.Background(), stdout)
 	case args[0] == "tenant" && len(args) == 4 && args[1] == "add":

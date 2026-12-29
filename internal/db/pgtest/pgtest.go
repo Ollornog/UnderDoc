@@ -190,6 +190,16 @@ func Main(m *testing.M) int {
 	return code
 }
 
+// Tool returns the path of a client program of the server, such as pg_dump or pg_restore, of the same version.
+func Tool(t *testing.T, name string) string {
+	t.Helper()
+	bin, err := binaries()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(bin, name)
+}
+
 // URL returns the address of a new, empty database, only for this test.
 func URL(t *testing.T) string {
 	t.Helper()

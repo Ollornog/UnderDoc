@@ -43,8 +43,22 @@ import). The chain must survive that deletion and still show any other.
   repeatable read) from the anchor: a gap is an entry deleted outside the retention, a hash that does not follow is a
   changed entry, a place left or an anchor younger than the shortest retention of the class (30 days) is a deletion
   outside the retention, a walk that ends before the head is an end cut off, an entry of the class without a place
-  was written past the chain. It names the head; an operator keeps it outside (a ticket, a mail to the council) and
-  compares it at the next check.
+  was written past the chain. It names the head (`head <seq>:<hash>`); an operator keeps it outside (a ticket, a mail
+  to the council) and gives it to the next check.
+- **Addendum 2026-12-29 (review round 7, M12):** `check --head <seq>:<hash>` compares a head kept outside in the same
+  walk: the place must still be there with that hash, alive, left by the retention (its hash as the walk computes it)
+  or as the anchor itself (whose age is checked as before). A place past the head of the chain is an end cut off or a
+  chain written anew; a place folded into the anchor is a deletion outside the retention; a place after a gap cannot
+  be confirmed; a place in none of these is gone without a trace. The walk cannot tell when the head was kept, so the
+  rule "folded is a break" holds for a head kept less than the shortest retention (30 days) ago: the operator compares
+  at least every 30 days and keeps each new head only after a green check. A tenant that does not exist is an error.
+- **Rights instead (considered, M12, not built):** take UPDATE and DELETE on `audit_log`, `audit_chain` and
+  `audit_chain_gone` from the pool and let the retention delete through a SECURITY DEFINER function of the owner, by a
+  time the trigger sets. It does not hold in either setup of `docs/tenants.md`: a pool stepped down from a superuser
+  leaves `underdoc_app` with `RESET ROLE`, or with a single `SELECT set_config('role', 'none', false)`, and is a
+  superuser again; in the recommended setup the pool is the owner of the tables and grants itself back what was revoked,
+  or switches the trigger off. It would only hold with a pool that logs in as a role of its own, apart from the owner
+  that migrates (a second database URL); that is a decision of its own (follow-up for the product owner).
 
 ## Consequences
 
@@ -56,6 +70,14 @@ import). The chain must survive that deletion and still show any other.
   retention is the bound because the setting may change; a longer bound would be a false alarm after a change.
 - Whoever can write every table can write a whole new chain. Only a head kept outside shows that; the documentation
   says so.
+- **Known limit (M12):** whoever has the rights of the pool can today switch the trigger off, delete every entry of the
+  class, also those younger than 30 days, and fold them into an anchor dated back (an entry written dated back after
+  them, or a fresh one whose time is set back and whose head is matched). The walk alone sees nothing of it; only
+  `--head` with a head kept outside, and a pool with a role of its own, help against it. With `--head` it shows as a
+  head folded or an anchor with another hash. Still unseen: what was changed after the last head was kept (the next
+  head kept is then already the forged one), and a manipulation made before a head was kept, such as an entry dated
+  back that is itself the head kept. A restore from a dump brings the chain back as it was: it holds a head kept before
+  the dump, a head kept after it is past its end; the operator keeps a new head after a restore.
 - An entry joins the chain at commit, so the row of the chain is the last lock a transaction takes and is held only
   for its commit: a transaction that wrote an entry neither waits on nor deadlocks with another on the chain, and the
   order of the chain is that of the commits. Commits of entries of one tenant are one after the other.

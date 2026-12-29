@@ -53,7 +53,17 @@ func checkChain(t *testing.T, db *DB, ctx context.Context) ChainCheck {
 
 func checkChainAt(t *testing.T, db *DB, ctx context.Context, now time.Time) ChainCheck {
 	t.Helper()
-	got, err := db.CheckLogChain(ctx, now)
+	got, err := db.CheckLogChain(ctx, now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+// checkKept walks the chain as of now with a head kept outside.
+func checkKept(t *testing.T, db *DB, ctx context.Context, now time.Time, kept ChainHead) ChainCheck {
+	t.Helper()
+	got, err := db.CheckLogChain(ctx, now, &kept)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,7 +343,7 @@ func TestTheChainIsWalkedWhileItGrows(t *testing.T) {
 				return
 			default:
 			}
-			got, err := db.CheckLogChain(ctx, later)
+			got, err := db.CheckLogChain(ctx, later, nil)
 			if err != nil {
 				found = append(found, err.Error())
 			}
