@@ -120,6 +120,12 @@ sichtbar:
   die Markierungen der Anhänge und der Version, mit der eine Datei kopiert wird, gehen mit. Eine Prüfung der Kopie lässt
   das Original, wie es ist. Ein Anhang, der zu den Dateien verschoben wird, behält seine Markierung an der Version, die er
   wird (T-127).
+- **Eine Kopie durch einen Agenten ist ein Schreiben eines Agenten** (T-128): eine Kopie, die ein Agent über die API
+  macht, eine Kopie in jeder Verwendung (ADR-22) und **Keep a copy here** tragen den Hinweis auf Änderungen durch Agenten
+  und die Markierung wie jeder Block, den der Agent schreibt: Jeder Block einer kopierten Seite menschlicher Dokumentation
+  ist ein Block, den der Agent anlegte (**Take back** entfernt ihn aus der Kopie), und der Block einer Verwendung zeigt die
+  Einbettung als Text davor. Ein Hinweis, den das Original hatte, behält, für wen und wann. Die Kopie einer Person fügt
+  keinen Hinweis hinzu und beendet keinen.
 - **Nur MCP:** Lesevorgänge, Leserzeile und Markierung gelten für Agenten über MCP. Ein Agent mit Schlüssel über die
   REST-API, WebDAV oder Samba wird nicht verfolgt (B-7); seine Änderungen tragen weiterhin den Hinweis auf Änderungen
   durch Agenten, wo sie von Agenten stammen. Die Markierung ist ein Hinweis, keine Schranke: Kann UnderDoc Leser oder

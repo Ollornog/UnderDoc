@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Ollornog/UnderDoc/internal/pagekind"
 )
 
 // MaxCopy is how many objects one copy makes at most, so copying a large tree stays a deliberate act.
@@ -227,6 +229,18 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 				JOIN block_versions v ON v.page = $1 AND v.block = c.block
 				WHERE c.page = $2`, made.ID, n.o.ID); err != nil {
 				return Object{}, err
+			}
+			// A copy an agent makes is a write of an agent (T-128): every block of the copy carries the hint, as a block the
+			// agent made, where a change of an agent would (human documentation, or after reading narrower content). A hint
+			// the original had keeps for whom and when (T-110).
+			if requestAgent(ctx) {
+				if _, err := tx.Exec(ctx, `INSERT INTO ai_changes (page, block, head, wider)
+					SELECT $1, v.block, v.version, $3 FROM block_versions v JOIN objects o ON o.id = v.page
+					WHERE v.page = $1 AND ($3 OR o.kind = 'page' AND o.page_kind = ANY($2))
+					ON CONFLICT (tenant, page, block) DO UPDATE SET wider = ai_changes.wider OR EXCLUDED.wider`,
+					made.ID, pagekind.PeopleKinds, requestWider(ctx)); err != nil {
+					return Object{}, err
+				}
 			}
 			if _, err := tx.Exec(ctx, "INSERT INTO refs (page, block, target, target_block) SELECT $1, block, target, target_block FROM refs WHERE page = $2", made.ID, n.o.ID); err != nil {
 				return Object{}, err

@@ -319,6 +319,22 @@ func rewriteBlock(ctx context.Context, tx pgx.Tx, page, block, viewer, origin st
 	return err
 }
 
+// copyInto writes a copy of what is in use into a block in place of its embeddings, as a version that says "copy of
+// <address>". Copying is no check, and a copy an agent writes is a write of an agent (T-128): it carries the hint of a
+// change by an agent and the mark of reading narrower content as any other, where the block really changed. A person's
+// copy leaves the hints of the block as they are.
+func copyInto(ctx context.Context, tx pgx.Tx, page, block, viewer, ref string, change func(string) string) error {
+	changed := false
+	if err := rewriteBlock(ctx, tx, page, block, viewer, "copy of "+ref, func(body string) string {
+		next := change(body)
+		changed = next != body
+		return next
+	}); err != nil || !changed || !requestAgent(ctx) {
+		return err
+	}
+	return noteChange(ctx, tx, page, block, [2]string{})
+}
+
 // copyEverywhere turns every embedding the viewer may change into a copy; every other one keeps a placeholder, and the
 // owner of its page gets a notice.
 func (db *DB) copyEverywhere(ctx context.Context, tx pgx.Tx, page, viewer string, l lost) error {
@@ -342,7 +358,7 @@ func (db *DB) copyEverywhere(ctx context.Context, tx pgx.Tx, page, viewer string
 			}
 			continue
 		}
-		if err := rewriteBlock(ctx, tx, u.page, u.block, viewer, "copy of "+ref, func(body string) string {
+		if err := copyInto(ctx, tx, u.page, u.block, viewer, ref, func(body string) string {
 			body = line.ReplaceAllLiteralString(body, text)
 			return inline.ReplaceAllString(body, "${1}"+strings.ReplaceAll(strings.ReplaceAll(text, "$", "$$"), "\n", " "))
 		}); err != nil {
@@ -704,7 +720,7 @@ func (db *DB) KeepCopy(ctx context.Context, id int64, page, viewer string) error
 			return ErrNotFound
 		}
 		for _, b := range blocks {
-			if err := rewriteBlock(ctx, tx, page, b, viewer, "copy of "+ref, func(body string) string {
+			if err := copyInto(ctx, tx, page, b, viewer, ref, func(body string) string {
 				body = line.ReplaceAllLiteralString(body, text)
 				return inline.ReplaceAllString(body, "${1}"+strings.ReplaceAll(strings.ReplaceAll(text, "$", "$$"), "\n", " "))
 			}); err != nil {

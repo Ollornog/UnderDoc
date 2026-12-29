@@ -110,6 +110,11 @@ the chat (T-38). So the agent learns who reads before it writes, and what it doe
   the copy, so there is no text before, and **Take back** removes it there. The marks of attachments and of the version a
   file is copied with go along too. A check of the copy leaves the original as it is. An attachment moved to the files
   keeps its mark on the version it becomes (T-127).
+- **A copy by an agent is a write of an agent** (T-128): a copy an agent makes through the API, a copy in every use
+  (ADR-22) and **Keep a copy here** carry the hint of changes by agents and the mark, as any block the agent writes: every
+  block of a copied page of human documentation is a block the agent made (**Take back** removes it from the copy), and
+  the block of a use shows the embedding as the text before. A hint the original had keeps for whom and when. A
+  person's copy adds no hint and ends none.
 - **A file read and uploaded again** (T-40): an upload through a one-time link the agent asked for (`upload_link`) that
   holds the content the agent read within its window (the version of a file current when it read it, `read_file_page`,
   or an attachment of a page it read), to where more may read it, marks the version or attachment it makes; nothing is

@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Copies made by agents carry the AI mark
-status: offen
+status: erledigt
 id: T-128
 milestone: M-6
 points: 3
