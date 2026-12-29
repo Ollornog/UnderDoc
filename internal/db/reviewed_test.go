@@ -539,3 +539,66 @@ func TestSwitchingWaitsForAChangeAndAChangeForTheSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestTheFilesOfAReviewedSpace: the root of the view Files a space names as its files holds the mode of the space, so
+// an agent changes no file there, and it cannot take the link away to get free (migration 087). By the application
+// alone and with the guard of the database.
+func TestTheFilesOfAReviewedSpace(t *testing.T) {
+	for _, alone := range []bool{false, true} {
+		t.Run(map[bool]string{false: "both", true: "the application alone"}[alone], func(t *testing.T) {
+			db := open(t)
+			if alone {
+				withoutDatabaseGuard(t, db)
+			}
+			person, agent := asPerson(anna), asAgent(anna)
+			team, err := db.createShared(inMain(), anna, "Team")
+			if err != nil {
+				t.Fatal(err)
+			}
+			inbox, file := notesFile(t, db)
+			if err := db.LinkSpaceFiles(person, team.ID, anna.ID, inbox.ID); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.SetReviewed(person, team.ID, Actor{ID: anna.ID}, true); err != nil {
+				t.Fatal(err)
+			}
+			if s, err := db.ReviewStateOf(person, inbox.ID, anna.ID); err != nil || !s.Held || s.Here || s.From != team.ID {
+				t.Errorf("the files hold the mode of the space: %+v %v", s, err)
+			}
+			if _, err := db.StartUpload(agent, anna.ID, UploadTarget{Parent: inbox.ID}, "new.pdf", 10); !errors.Is(err, ErrReviewed) {
+				t.Errorf("no new file in the files of the space: %v", err)
+			}
+			if _, err := db.SetFileNotes(agent, file.ID, anna.ID, NotesChange{Notes: ptr("Sign it."), Agent: true}); !errors.Is(err, ErrReviewed) {
+				t.Errorf("no notes: %v", err)
+			}
+			if _, err := db.Rename(agent, file.ID, anna.ID, "other.pdf"); !errors.Is(err, ErrReviewed) {
+				t.Errorf("no new name: %v", err)
+			}
+			for _, root := range []string{"", file.ID} {
+				if err := db.LinkSpaceFiles(agent, team.ID, anna.ID, root); !errors.Is(err, ErrReviewed) && !(root != "" && errors.Is(err, ErrNotFound)) {
+					t.Errorf("an agent changes the files of the space (%q): %v", root, err)
+				}
+			}
+			if r, err := db.SpaceFiles(person, team.ID, anna.ID); err != nil || r.ID != inbox.ID {
+				t.Errorf("the link stays: %+v %v", r, err)
+			}
+			if !alone {
+				for what, sql := range map[string]string{
+					"link": "DELETE FROM space_files WHERE space = $1",
+					"file": "UPDATE objects SET title = 'Injected' WHERE kind = 'file' AND parent = (SELECT root FROM space_files WHERE space = $1)",
+				} {
+					if _, err := db.pool.Exec(agent, sql, team.ID); !errors.Is(Refusal(err), ErrReviewed) {
+						t.Errorf("%s: the database refuses it: %v", what, err)
+					}
+				}
+			}
+			// A person takes the link away; then the files are free again.
+			if err := db.LinkSpaceFiles(person, team.ID, anna.ID, ""); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.SetFileNotes(agent, file.ID, anna.ID, NotesChange{Notes: ptr("Sign it."), Agent: true}); err != nil {
+				t.Errorf("free files again: %v", err)
+			}
+		})
+	}
+}

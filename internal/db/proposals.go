@@ -161,8 +161,11 @@ func (db *DB) ReviewStateOf(ctx context.Context, objectID, viewer string) (Revie
 	if err := db.pool.QueryRow(ctx, `WITH RECURSIVE up AS (
 			SELECT id, parent, reviewed, 0 AS depth FROM objects WHERE id = $1
 			UNION ALL SELECT o.id, o.parent, o.reviewed, up.depth + 1 FROM objects o JOIN up ON o.id = up.parent WHERE NOT up.reviewed AND up.depth < 1000
-		) SELECT coalesce((SELECT reviewed FROM up WHERE depth = 0), false), coalesce(bool_or(reviewed), false),
-			coalesce((SELECT id FROM up WHERE reviewed AND depth > 0 LIMIT 1), '') FROM up`, o.ID).Scan(&s.Here, &s.Held, &s.From); err != nil {
+		) SELECT coalesce((SELECT reviewed FROM up WHERE depth = 0), false), object_reviewed($1),
+			coalesce((SELECT id FROM up WHERE reviewed AND depth > 0 LIMIT 1),
+				-- The files of a reviewed space hold its mode (migration 087).
+				(SELECT sf.space FROM space_files sf JOIN up ON sf.root = up.id WHERE space_reviewed(sf.space) LIMIT 1), '')
+			FROM up LIMIT 1`, o.ID).Scan(&s.Here, &s.Held, &s.From); err != nil {
 		return ReviewState{}, err
 	}
 	// Only a place above the viewer sees is named.

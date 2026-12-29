@@ -352,16 +352,35 @@ func (db *DB) LinkSpaceFiles(ctx context.Context, spaceID, viewer, rootID string
 	if space.Owner != viewer {
 		return ErrNotAllowed
 	}
-	if rootID == "" {
-		_, err := db.pool.Exec(ctx, "DELETE FROM space_files WHERE space = $1", spaceID)
-		return err
+	if rootID != "" {
+		if _, err := db.FileRoot(ctx, rootID, viewer); err != nil {
+			return err
+		}
 	}
-	if _, err := db.FileRoot(ctx, rootID, viewer); err != nil {
+	// The files of a reviewed space hold its mode: an agent may not change which they are (the database refuses it too),
+	// and a person changes it under the lock of the mode, as a switch of it.
+	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockReviewed); err != nil {
+			return err
+		}
+		if requestAgent(ctx) {
+			var held bool
+			if err := tx.QueryRow(ctx, `SELECT object_reviewed($1) OR EXISTS (
+					SELECT 1 FROM space_files WHERE space = $1 AND object_reviewed(root))`, spaceID).Scan(&held); err != nil {
+				return err
+			}
+			if held {
+				return ErrReviewed
+			}
+		}
+		if rootID == "" {
+			_, err := tx.Exec(ctx, "DELETE FROM space_files WHERE space = $1", spaceID)
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO space_files (space, root) VALUES ($1, $2)
+			ON CONFLICT (tenant, space) DO UPDATE SET root = EXCLUDED.root`, spaceID, rootID)
 		return err
-	}
-	_, err = db.pool.Exec(ctx, `INSERT INTO space_files (space, root) VALUES ($1, $2)
-		ON CONFLICT (tenant, space) DO UPDATE SET root = EXCLUDED.root`, spaceID, rootID)
-	return err
+	})
 }
 
 // SpaceFiles returns the root linked to a collection of the documents: ErrNotFound if the viewer does not see the

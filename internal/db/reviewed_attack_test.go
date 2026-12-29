@@ -67,7 +67,8 @@ func withoutDatabaseGuard(t *testing.T, db *DB) {
 		"ALTER TABLE objects DISABLE TRIGGER objects_reviewed", "ALTER TABLE attachments DISABLE TRIGGER attachments_reviewed",
 		"ALTER TABLE file_versions DISABLE TRIGGER file_versions_reviewed", "ALTER TABLE file_notes DISABLE TRIGGER file_notes_reviewed",
 		"ALTER TABLE page_secrets DISABLE TRIGGER page_secrets_reviewed", "ALTER TABLE page_secret_versions DISABLE TRIGGER page_secret_versions_reviewed",
-		"ALTER TABLE page_secret_readers DISABLE TRIGGER page_secret_readers_reviewed", "SET ROLE " + AppRole} {
+		"ALTER TABLE page_secret_readers DISABLE TRIGGER page_secret_readers_reviewed",
+		"ALTER TABLE space_files DISABLE TRIGGER space_files_reviewed", "SET ROLE " + AppRole} {
 		if _, err := conn.Exec(inMain(), sql); err != nil {
 			t.Fatal(err)
 		}

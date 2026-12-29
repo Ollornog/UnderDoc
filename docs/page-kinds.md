@@ -178,7 +178,9 @@ documentation is not saved but **waits as a proposal**, until a person accepts i
 as it was, and so do search, exports, embeds and the versions: a proposal is no version.
 
 **The mode.** `objects.reviewed` on a collection, space or folder; it holds for everything below, and nothing below
-switches it off. Only who manages the place switches it, in the browser (`PUT /api/objects/<id>/reviewed`
+switches it off. The files a space names (the root of the view Files linked as "files of this space", `space_files`)
+hold the mode of the space as well, and an agent may not change which root a reviewed space names. Only who manages
+the place switches it, in the browser (`PUT /api/objects/<id>/reviewed`
 `{"reviewed": true|false}`): never an agent, a key or an app password, also not on a page or in private notes. Switching it
 off applies nothing: what waits keeps waiting. The settings of the space or folder show the switch, and the head of each
 page below says **Reviewed** and, if it holds from above, from where.
@@ -221,7 +223,7 @@ door: an agent could change what a reviewed page shows through its attachments, 
 
 **The guard of the database.** Every write of the application checks the mode in Go (`mayDo`, the doors of blocks and
 pages). Behind it, constraint triggers on `blocks`, `objects`, `attachments`, `file_versions`, `file_notes`,
-`page_secrets`, `page_secret_versions` and `page_secret_readers` refuse at
+`page_secrets`, `page_secret_versions`, `page_secret_readers` and `space_files` refuse at
 commit, with SQLSTATE `UD035`, every change an agent's connection would make to human documentation of a reviewed place
 (`request_agent()`), so a door that forgets the check refuses as well. A trial that is rolled back (a dry run, the
 simulated write a proposal is made from) passes. Switching the mode and the decision of an agent's change take one lock
@@ -234,7 +236,6 @@ export names those it leaves out ([export.md](export.md#import)).
 **Known limits:**
 
 - A reviewed page that embeds a part of a free page shows that part as it is now.
-- The mode of a space does not reach the files of the space (they are a root of their own); switch it there too.
 - Boards of notes are not reviewed.
 - Only proposals of blocks check that what they change is still what the person saw. Accepting a title, tags, a kind, a
   description, fields or a move sets the proposed value over what a person may have set meanwhile.
