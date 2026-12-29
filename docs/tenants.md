@@ -38,6 +38,51 @@ proxy passes the tenant of the request on as `Remote-Tenant` (T-45).
   [samba.md](samba.md)), which reaches the directory of that tenant alone, and its app passwords are made on the web of
   that tenant, through the gate as above.
 
+### With the built-in gate
+
+The built-in gate ([sign-in.md](sign-in.md#the-built-in-gate)) carries many tenants as it is, with three additions:
+
+- **The gate's tenants**: the table `[tenants]` of TinySesam's template for tenants (its
+  `deploy/quickstart/tenants.toml`) at the end of `deploy/gate/tinysesam.toml`, and each tenant made through its hoster
+  API with a sign-in host of its own first and UnderDoc's host of that tenant after it, for example
+  `["acme.auth.example.com", "acme.wiki.example.com"]` (TinySesam's OPERATIONS.md, "Managing tenants").
+- **Caddy's sites**: `TS_AUTH_HOST` and `TS_APP_HOST` of the `caddy` service name more than one site, Caddy reads them as
+  site addresses, for example `TS_AUTH_HOST="auth.example.com, https://hoster.example.com, https://*.auth.example.com"`
+  and `TS_APP_HOST="wiki.example.com, https://*.wiki.example.com"`. Set them in the environment of the `caddy` service,
+  not in `.env`: there the gate takes `TS_APP_HOST` as one host. A wildcard needs `TS_TLS=dns` or `internal`; list the
+  hosts one by one otherwise. In a file next to `compose.yml`, started with `-f compose.yml -f tenants.yml`:
+
+  ```yaml
+  services:
+    caddy:
+      environment:
+        # each a list of site addresses for the Caddyfile: the gate's own host first, then the hoster and the tenants
+        TS_AUTH_HOST: "auth.example.com, https://hoster.example.com, https://*.auth.example.com"
+        TS_APP_HOST: "wiki.example.com, https://*.wiki.example.com"
+    underdoc:
+      environment:
+        UNDERDOC_TENANTS: many
+        UNDERDOC_TENANT_DOMAIN: wiki.example.com
+  ```
+- **UnderDoc**: `UNDERDOC_TENANTS=many`, `UNDERDOC_TENANT_DOMAIN=wiki.example.com`, and each tenant made here too
+  (`underdoc tenant add acme "Acme"`). The gate's account API, its approvals and its service key stay off, as above.
+
+`scripts/check-gate.sh` measures exactly this, after the stack of one tenant, from fresh volumes (T-116): two tenants of
+the gate, acme and globex, each with one person, both with the same lasting ID. Each works in the own workspace through
+every door (the start with its places, a page, the search, the people, the export, `/o/`, MCP) and finds nothing of
+the other. The session, the automation key and the password of one never reach UnderDoc on the hosts of the other: the
+gate sends them to that tenant's sign-in. Two hosts more are mistakes on purpose: `crossed.wiki.example.com` is a host
+of acme in the gate and the tenant crossed in UnderDoc, and there UnderDoc refuses acme's person at every door (403),
+also with a `Remote-Tenant` the browser sends; `stray.wiki.example.com` is a host of acme in the gate that UnderDoc
+does not know (404 of UnderDoc), and `nobody.wiki.example.com` one that neither knows (404 of the gate).
+
+The proxy strips a `Remote-Tenant` the browser sends and sets the gate's in its place; the check shows that the
+browser's never decides (a proxy that forgets both lets acme's person into crossed, and the check turns red). The strip
+alone it does not see through UnderDoc, since the gate's value replaces the browser's on every gated path and the open
+paths read no person.
+
+### Host names
+
 With many tenants, `acme.<UNDERDOC_TENANT_DOMAIN>` leads to the tenant `acme`, and a tenant may have domains of its own
 next to that. TLS for all of them is the job of the proxy in front, which passes the `Host` header on unchanged. Paths
 are never used to tell tenants apart, because tenants on one host would share cookies and the content security policy.
@@ -45,6 +90,10 @@ are never used to tell tenants apart, because tenants on one host would share co
 - An unknown host name, the bare domain and an archived tenant answer "Nothing here" (404).
 - A locked tenant answers "Locked" (403) and keeps everything.
 - The tenant `hoster` is reserved for the hoster administrators and is never a workspace.
+- The tenant ID `main` is reserved as well: it is the instance's own tenant, so `main.<UNDERDOC_TENANT_DOMAIN>` leads to
+  Main, with the folder source. Neither ID can be given to a new tenant (`underdoc tenant add main …` and the hoster
+  page refuse it). In the gate, `main` is the tenant of the host of its `base_url` and `hoster` the one of its
+  `hoster_host`; a tenant of the gate never takes either ID either.
 - The folder source (`UNDERDOC_DIR`) belongs to the instance, so only Main shows it.
 
 ```bash

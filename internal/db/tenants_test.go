@@ -322,6 +322,12 @@ func TestTenantsAndHosts(t *testing.T) {
 	if _, err := db.CreateTenant(ctx, "acme", "again"); !errors.Is(err, ErrTenantTaken) {
 		t.Errorf("twice: %v", err)
 	}
+	// The IDs of the instance's own tenants are reserved: main.<domain> leads to Main (review of T-45).
+	for _, id := range []string{tenant.Main, tenant.Hoster} {
+		if _, err := db.CreateTenant(ctx, id, "Mine"); !errors.Is(err, ErrReserved) {
+			t.Errorf("a new tenant %s: %v", id, err)
+		}
+	}
 	if err := db.AddTenantHost(ctx, "acme", "Docs.Acme.Example:443"); err != nil {
 		t.Fatal(err)
 	}

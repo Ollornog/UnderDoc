@@ -14,6 +14,11 @@
 #   4. The Go tests play the browser and the operator over TLS through Caddy (internal/account, internal/gateapi, tag
 #      gate): the door without a sign-in, local accounts, the provider, the account API, the reset of access, the
 #      approvals.
+#   5. Many tenants (T-116, docs/tenants.md#with-the-built-in-gate): the same stack again from fresh volumes, the gate
+#      with the table [tenants] of TinySesam's template and two tenants (scripts/gate/seed_tenants.py), Caddy with the
+#      sign-in hosts and the workspaces of the tenants in its two host names, UnderDoc with UNDERDOC_TENANTS=many and
+#      its tenants. The Go tests (internal/account, tag gate, TestTenantsOfTheBuiltInGate…) keep the tenants apart
+#      through every door, and refuse where the gate names another tenant than UnderDoc's for a host.
 #
 # Needs Docker (locally: sg docker -c scripts/check-gate.sh). Everything is this run's own: the project, the network,
 # the volumes, ports on loopback chosen by Docker; it all goes at the end, also on failure.
@@ -163,5 +168,72 @@ underdoc_ip="$(docker inspect -f '{{with index .NetworkSettings.Networks "'"$run
 export UNDERDOC_TEST_DIRECT="http://$underdoc_ip:8080"
 go test -count=1 -tags gate -run '^TestTheBuiltInGate' -v ./internal/account/ || { logs tinysesam underdoc; fail "UnderDoc behind its own gate does not sign in as it should"; }
 go test -count=1 -tags gate -run '^Test.*RealGate$' -v ./internal/gateapi/ || { logs tinysesam; fail "the gate's account API or its approvals do not answer as UnderDoc expects"; }
+
+echo "▸ many tenants: the same stack again, from fresh volumes, with the gate's [tenants] and UNDERDOC_TENANTS=many"
+compose down -v --remove-orphans --timeout 5 >/dev/null 2>&1 || fail "the stack of one tenant does not go"
+# deploy/gate/tinysesam.toml as it is, with the table [tenants] of TinySesam's template for tenants
+# (deploy/quickstart/tenants.toml of TinySesam, v0.39.1; docs/tenants.md#with-the-built-in-gate).
+{ cat deploy/gate/tinysesam.toml; printf '\n%s\n' '[tenants]' 'hoster_db = "/data/hoster.db"' 'directory = "/data/tenants"' \
+    'hoster_host = "hoster.example.com"'; } >"$work/tenants.toml"
+# Caddy serves the sign-in host of every tenant beside the gate's own, and every workspace beside UnderDoc's host: the
+# Caddyfile as it is, with more than one site address in its two host names (docs/tenants.md).
+cat >"$work/many.yml" <<EOF
+services:
+  tinysesam:
+    labels: ["underdoc.test=$run"]
+    volumes: !override
+      - $work/tenants.toml:/etc/tinysesam.toml:ro
+      - tinysesam:/data
+  caddy:
+    labels: ["underdoc.test=$run"]
+    ports: !override ["127.0.0.1::443"]
+    environment:
+      TS_AUTH_HOST: "$TS_AUTH_HOST, https://hoster.example.com, https://*.auth.example.com"
+      TS_APP_HOST: "$TS_APP_HOST, https://*.wiki.example.com"
+  underdoc:
+    labels: ["underdoc.test=$run"]
+    environment:
+      UNDERDOC_TENANTS: many
+      UNDERDOC_TENANT_DOMAIN: $TS_APP_HOST
+    volumes: !override
+      - $work/folder:/data:ro
+      - underdoc-store:/var/lib/underdoc
+  postgres:
+    labels: ["underdoc.test=$run"]
+EOF
+many() { docker compose -p "$run" --env-file "$work/empty.env" -f deploy/gate/compose.yml -f "$work/many.yml" "$@"; }
+logs() { many logs --no-color --tail 30 "$@" >&2 || true; }
+
+echo "▸ the gate's tenants and their people, made once on its volume (scripts/gate/seed_tenants.py)"
+many run --rm --no-deps -T -v "$PWD/scripts/gate:/gate:ro" -v "$work/out:/out" -e GATE_OUT=/out \
+    --entrypoint python tinysesam -I /gate/seed_tenants.py >/dev/null 2>"$work/seed.log" || { cat "$work/seed.log" >&2; fail "the gate's tenants are not made"; }
+[[ -s "$work/out/tenants.json" ]] || fail "seed_tenants.py wrote no facts"
+
+echo "▸ the gate with its tenants, its Caddy and PostgreSQL"
+many up -d --wait --wait-timeout 180 tinysesam caddy postgres >"$work/up.log" 2>&1 || { cat "$work/up.log" >&2; logs tinysesam caddy; fail "the gate of many tenants does not start"; }
+# A fresh volume is a fresh CA: its root and the certificates of the wildcards are taken anew.
+for name in "$TS_AUTH_HOST" "wildcard_.auth.example.com" "wildcard_.wiki.example.com"; do
+    for _ in $(seq 1 60); do
+        many exec -T caddy test -s "/data/caddy/certificates/local/$name/$name.crt" && break
+        sleep 1
+    done
+done
+many exec -T caddy cat /data/caddy/pki/authorities/local/root.crt >"$work/root.crt" || { logs caddy; fail "Caddy made no CA"; }
+
+echo "▸ UnderDoc's tenants: acme and globex, and crossed, whose host the gate gives to acme"
+for t in acme globex crossed; do
+    many run --rm --no-deps -T --entrypoint /underdoc underdoc tenant add "$t" "${t^}" >/dev/null 2>"$work/tenant.log" || { cat "$work/tenant.log" >&2; fail "UnderDoc's tenant $t is not made"; }
+done
+many up -d --wait --wait-timeout 120 underdoc >"$work/up.log" 2>&1 || { cat "$work/up.log" >&2; logs underdoc; fail "UnderDoc of many tenants does not start behind its gate"; }
+port="$(many port caddy 443 | sed 's/.*://')"
+export UNDERDOC_TEST_GATE_CA="$work/root.crt" UNDERDOC_TEST_GATE_CONNECT="127.0.0.1:$port" UNDERDOC_TEST_GATE_TENANTS="$work/out/tenants.json"
+underdoc_ip="$(docker inspect -f '{{with index .NetworkSettings.Networks "'"$run"'_edge"}}{{.IPAddress}}{{end}}' "$(many ps -q underdoc)")"
+[[ -n "$underdoc_ip" ]] || fail "UnderDoc has no address in the edge network"
+export UNDERDOC_TEST_DIRECT="http://$underdoc_ip:8080"
+go test -count=1 -tags gate -run '^TestTenantsOfTheBuiltInGate' -v ./internal/account/ | tee "$work/tenants.log" || { logs tinysesam underdoc; fail "the tenants of UnderDoc behind its own gate are not kept apart as they should"; }
+# A -run that matches nothing ends with 0: both tests must have run.
+for name in KeepThemApart RefuseAnotherTenant; do
+    grep -q "^=== RUN   TestTenantsOfTheBuiltInGate$name\$" "$work/tenants.log" || fail "TestTenantsOfTheBuiltInGate$name did not run"
+done
 
 printf '✓ UnderDoc with its own gate works\n'

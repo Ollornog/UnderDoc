@@ -93,6 +93,11 @@ func (db *DB) CreateTenant(ctx context.Context, tenantID, name string) (Tenant, 
 	if !tenant.Valid(tenantID) {
 		return Tenant{}, tenant.ErrID
 	}
+	// Main and the hoster tenant are the instance's (docs/tenants.md#host-names): their IDs are never a new tenant's,
+	// also not once a database lacks the row.
+	if tenantID == tenant.Main || tenantID == tenant.Hoster {
+		return Tenant{}, ErrReserved
+	}
 	name = strings.TrimSpace(name)
 	if n := len([]rune(name)); n < 1 || n > 200 {
 		return Tenant{}, ErrTitle
