@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Native lists: table model and API'
-status: offen
+status: erledigt
 id: T-107
 milestone: M-6
 points: 8
