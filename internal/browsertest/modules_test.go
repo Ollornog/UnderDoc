@@ -33,7 +33,9 @@ func TestSwitchingModulesWithTheMouse(t *testing.T) {
 	if !b.waitFor(`(document.querySelector('[aria-label=Nav3] aside.card')?.textContent || '').includes('✓ On')`) {
 		t.Fatalf("the profile lists the modules: %s", b.eval(`document.querySelector('[aria-label=Nav3] aside.card')?.textContent`))
 	}
-	b.clickOn(`a[href="/admin/modules"]`, 1)
+	// The link stands below the list of the modules, which grows with every module (Bookmarks and News, 2026-12-29):
+	// a hand scrolls to it, as pressOn does, and clicking where it is not in view clicks nothing.
+	b.pressOn(`a[href="/admin/modules"]`)
 	if !b.waitFor(`location.pathname === '/admin/modules'`) {
 		t.Fatal("the profile leads to the modules")
 	}
