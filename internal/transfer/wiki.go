@@ -164,6 +164,45 @@ type wikiTarget struct {
 	Moved                 bool
 	// File tells a file of the store of the space, whose path is ablage/<path>; the wiki links it as datei:<name>.
 	File bool
+	// page is the page and title the heading of level 1 the export writes for it, for the anchors of links to its
+	// headings (T-57); headings is worked out from them when a link needs it.
+	page     *db.Node
+	title    string
+	headings *headingAnchors
+}
+
+// githubAnchor is the anchor (with its #) the wiki links a heading of the target by: the slug GitHub gives the heading
+// whose anchor in UnderDoc this is. Any other anchor stays as it is.
+func (t *wikiTarget) githubAnchor(anchor string) string {
+	if t == nil || t.page == nil || !strings.HasPrefix(anchor, "#h-") {
+		return anchor
+	}
+	if t.headings == nil {
+		h := anchorsOf(t.title, t.page.Blocks)
+		t.headings = &h
+	}
+	if slug, ok := t.headings.back[anchor[1:]]; ok {
+		return "#" + slug
+	}
+	return anchor
+}
+
+// titleHeading is the text of the heading of level 1 that the export writes as the title of a page, "" for none: the
+// line it came with while the title is the same, a new one for a new title, none where the front matter holds it.
+func titleHeading(n *db.Node, src *pageSource, importedTitle string) string {
+	if src == nil {
+		src = &pageSource{}
+	}
+	switch {
+	case src.FrontTitle:
+	case n.Title == importedTitle && src.TitleLine != "":
+		if m := titleLine.FindStringSubmatch(src.TitleLine); m != nil {
+			return m[1]
+		}
+	case n.Title != importedTitle:
+		return n.Title
+	}
+	return ""
 }
 
 // wikiIndex finds the targets of links: by ID, and by the space and path they had at the import.
@@ -285,6 +324,8 @@ var (
 	fileContent  = regexp.MustCompile(`\]\(/api/files/([^\s)#/"?<>]+)/content(#[^)\s]*)?\)`)
 	embedTarget  = regexp.MustCompile(`(:embed\{ref=")([^"#]+)((?:#[^"]*)?)"`)
 	partAnchor   = regexp.MustCompile(`^#b[0-9]+\.(t[0-9]+)$`)
+	// ownHeading is a link to a heading of the page itself by the anchor of UnderDoc.
+	ownHeading = regexp.MustCompile(`\]\(#h-[^()\s<>]*\)`)
 )
 
 // page writes a page as the wiki holds it: the front matter as it came with what changed set in it, the title and tags
@@ -443,9 +484,12 @@ func (r *renderer) relinkLines(text string, self *wikiTarget) string {
 				case t.File:
 					return "](datei:" + path.Base(t.Path) + parts[2] + ")"
 				}
-				return "](" + wikiLinkTo(self, t) + parts[2] + ")"
+				return "](" + wikiLinkTo(self, t) + t.githubAnchor(parts[2]) + ")"
 			})
 		}
+		line = ownHeading.ReplaceAllStringFunc(line, func(m string) string {
+			return "](" + self.githubAnchor(m[2:len(m)-1]) + ")"
+		})
 		line = embedTarget.ReplaceAllStringFunc(line, func(m string) string {
 			parts := embedTarget.FindStringSubmatch(m)
 			t := r.index.byID[parts[2]]

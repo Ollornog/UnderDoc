@@ -296,7 +296,8 @@ func (a *wikiOut) place(kids []*db.Node, dir string, index *wikiIndex) error {
 				if src.Page != nil {
 					wikiID = src.Page.WikiID
 				}
-				w.target = &wikiTarget{ID: k.ID, Ref: a.src.Ref, Path: w.path, WikiID: wikiID, Moved: src.Path != w.path}
+				w.target = &wikiTarget{ID: k.ID, Ref: a.src.Ref, Path: w.path, WikiID: wikiID, Moved: src.Path != w.path,
+					page: k, title: titleHeading(k, src.Page, src.Title)}
 				index.byID[k.ID] = w.target
 				if src.Path != "" {
 					index.byImport[placeKey(a.src.Ref, src.Path)] = w.target

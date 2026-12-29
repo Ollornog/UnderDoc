@@ -52,6 +52,10 @@ type page struct {
 	Blocks   []db.Block
 	Next     int
 	Warnings []string
+	// Marked tells that its blocks came from the markers of an export; TitleHeading is the text of the heading of level 1
+	// that was left out as the title, or "". Anchors of links need both (T-57).
+	Marked       bool
+	TitleHeading string
 }
 
 // normalize accepts what editors write: a byte order mark, CRLF line ends and broken encodings.
@@ -131,8 +135,13 @@ func parsePage(content []byte, fileName string) page {
 		}
 		chunks[len(chunks)-1].lines = append(chunks[len(chunks)-1].lines, line)
 	}
+	p.Marked = marked
 	if !marked {
-		chunks = splitHeadings(dropTitle(lines, p.Title))
+		rest := dropTitle(lines, p.Title)
+		if len(rest) < len(lines) {
+			p.TitleHeading = titleLine.FindStringSubmatch(lines[len(lines)-len(rest)-1])[1]
+		}
+		chunks = splitHeadings(rest)
 	}
 	for _, c := range chunks {
 		text := trimBody(strings.Join(c.lines, "\n"))
@@ -310,6 +319,9 @@ type reader struct {
 type readPage struct {
 	file string
 	node *db.Node
+	// title is the heading of level 1 left out as the title, marked that the blocks came from markers (page).
+	title  string
+	marked bool
 }
 
 // tags keeps the tags of a file as the database keeps them; tags it cannot keep are named in the warnings and left out.
@@ -479,7 +491,7 @@ func (r *reader) relink() {
 	// become UnderDoc's (T-57), one that names no heading stays as written.
 	anchors := map[*db.Node]headingAnchors{}
 	for _, p := range r.pages {
-		anchors[p.node] = anchorsOf("", p.node.Blocks)
+		anchors[p.node] = anchorsOf(p.title, p.node.Blocks)
 	}
 	headingAt := func(to *readPage, a string) string {
 		if len(a) > 1 {
@@ -508,9 +520,12 @@ func (r *reader) relink() {
 					}
 					return m
 				})
-				line = selfLink.ReplaceAllStringFunc(line, func(m string) string {
-					return "](" + headingAt(&p, m[2:len(m)-1]) + ")"
-				})
+				// A page of an export keeps its text: its links within it are UnderDoc's already.
+				if !p.marked {
+					line = selfLink.ReplaceAllStringFunc(line, func(m string) string {
+						return "](" + headingAt(&p, m[2:len(m)-1]) + ")"
+					})
+				}
 				line = wikiLink.ReplaceAllStringFunc(line, func(m string) string {
 					parts := wikiLink.FindStringSubmatch(m)
 					if parts[1] == "" {
@@ -676,7 +691,7 @@ func (r *reader) page(file, name string) (*db.Node, error) {
 		r.warn(file, w)
 	}
 	n := &db.Node{Object: db.Object{ID: p.Meta.ID, Kind: db.KindPage, Title: p.Title, Description: strings.TrimSpace(p.Meta.Description), Tags: r.tags(file, p.Meta.Tags)}, Blocks: p.Blocks, NextBlock: p.Next}
-	r.pages = append(r.pages, readPage{file: file, node: n})
+	r.pages = append(r.pages, readPage{file: file, node: n, title: p.TitleHeading, marked: p.Marked})
 	if p.Meta.Fields != nil {
 		n.Fields = *p.Meta.Fields
 	}

@@ -879,7 +879,8 @@ func (r *wikiReader) wikiLinkTarget(p *wikiPage, target string) *wikiPage {
 func (r *wikiReader) check() {
 	index := newWikiIndex()
 	for _, p := range r.pages {
-		t := &wikiTarget{ID: p.node.Key, Ref: p.area.meta.Ref, Path: p.path, WikiID: p.src.WikiID}
+		t := &wikiTarget{ID: p.node.Key, Ref: p.area.meta.Ref, Path: p.path, WikiID: p.src.WikiID, page: p.node,
+			title: titleHeading(p.node, p.src, p.title)}
 		index.byID[t.ID] = t
 		index.byImport[placeKey(t.Ref, t.Path)] = t
 	}

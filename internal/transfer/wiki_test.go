@@ -505,7 +505,14 @@ func TestWikiAfterChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.AddBlock(ctx, made.ID, anna.ID, "", "See [devices](/o/"+overview.ID+") and [the team](/o/"+notes.ID+")."); err != nil {
+	// Links made in UnderDoc to headings, of a page elsewhere, of the moved page and of the page itself, go out by the
+	// slugs GitHub gives those headings (T-57).
+	first, err := database.AddBlock(ctx, made.ID, anna.ID, "", "See [devices](/o/"+overview.ID+") and [the team](/o/"+notes.ID+
+		"#h-first-steps) and [small](/o/"+printer.ID+"#h-small).")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.AddBlock(ctx, made.ID, anna.ID, first.ID, "## Two words & more\n\n[up](#h-two-words-more)"); err != nil {
 		t.Fatal(err)
 	}
 	got, written := exportWiki(t, database)
@@ -523,7 +530,8 @@ func TestWikiAfterChanges(t *testing.T) {
 	want["company/start.md"] = strings.Replace(strings.Replace(want["company/start.md"], "Tags: #start #overview", "Tags: #start", 1),
 		"[[drucker]]", "[Printer](Wiki/drucker.md)", 1)
 	want["team/Wiki/notes.md"] = strings.Replace(want["team/Wiki/notes.md"], "(firma:Wiki/geräte/drucker.md).\n\n", "(firma:Wiki/drucker.md).\n\nAdded.\n", 1)
-	want["company/Wiki/new-page.md"] = "# New page\n\nSee [devices](geräte/übersicht.md) and [the team](team:Wiki/notes.md).\n"
+	want["company/Wiki/new-page.md"] = "# New page\n\nSee [devices](geräte/übersicht.md) and [the team](team:Wiki/notes.md#first-steps) and " +
+		"[small](drucker.md#small).\n\n## Two words & more\n\n[up](#two-words--more)\n"
 	want["store:company/meta.json"] = storeMetaText(",\n  \"tags\": [\n   \"neu\"\n  ]")
 	// The changed table writes the keys of the tables anew at the end of the front matter, the file of the store by its
 	// name; the deleted one takes them out; the new one stays a block.

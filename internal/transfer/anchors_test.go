@@ -48,6 +48,13 @@ func TestGitHubSlugs(t *testing.T) {
 			t.Errorf("resolve(%q) = %q, it names no heading", none, got)
 		}
 	}
+	// The way out: an anchor of UnderDoc that several headings share goes out as the slug of the first, which a browser
+	// finds first in UnderDoc too.
+	for own, want := range map[string]string{"h-plan": "plan-1", "h-plan-2": "plan-2", "h-switches-cables": "switches--cables", "h-before": "before"} {
+		if got := h.back[own]; got != want {
+			t.Errorf("back[%q] = %q, want %q", own, got, want)
+		}
+	}
 	// [[page#heading]] names a heading by its text or by its slug.
 	for anchor, want := range map[string]string{"Switches & cables": "h-switches-cables", "abc---def-12072022": "h-abc-def-12-07-2022",
 		"Gone heading": "h-gone-heading"} {
@@ -62,16 +69,16 @@ func TestGitHubSlugs(t *testing.T) {
 // folder of Markdown files; an anchor that names no heading stays as written and the wiki import names it.
 func TestImportResolvesGitHubAnchors(t *testing.T) {
 	files := map[string]string{
-		"plan.md": "# Plan\n\n## Switches & cables\n\nText.\n\n## Rack (v1.2)\n\nMore.\n",
+		"plan.md": "# Plan\n\n## Switches & cables\n\nText.\n\n## Rack (v1.2)\n\nMore.\n\n## Plan\n\nAgain.\n",
 		"start.md": "# Start\n\nSee [cables](plan.md#switches--cables), [the rack](plan.md#rack-v12), [[plan#rack-v12|rack]], " +
-			"[nothing](plan.md#gone) and [below](#last-words).\n\n## Last words\n\nEnd.\n",
+			"[nothing](plan.md#gone), [again](plan.md#plan-1) and [below](#last-words).\n\n## Last words\n\nEnd.\n",
 	}
 	fsys := fstest.MapFS{}
 	for name, text := range files {
 		fsys[name] = &fstest.MapFile{Data: []byte(text)}
 	}
 	wants := []string{"(/o/{plan}#h-switches-cables)", "[the rack](/o/{plan}#h-rack-v1-2)", "[rack](/o/{plan}#h-rack-v1-2)",
-		"[nothing](/o/{plan}#gone)", "[below](#h-last-words)"}
+		"[nothing](/o/{plan}#gone)", "[again](/o/{plan}#h-plan)", "[below](#h-last-words)"}
 	check := func(name string, root *db.Node) {
 		t.Helper()
 		var start, plan *db.Node
@@ -118,4 +125,13 @@ func TestImportResolvesGitHubAnchors(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("folder", root)
+	// A page of UnderDoc's own export keeps its text: a link within it is left as it is.
+	own, _, err := Read(fstest.MapFS{"own.md": {Data: []byte("---\nid: 8p3n5v2w6h\ntitle: Own\n---\n\n<!-- block b1 -->\n" +
+		"## Last words\n\n[x](#last-words)\n")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body := own.Kids[0].Blocks[0].Body; !strings.Contains(body, "[x](#last-words)") {
+		t.Errorf("a page of an export changed its link: %q", body)
+	}
 }

@@ -18,6 +18,8 @@ import (
 type headingAnchors struct {
 	own    map[string]bool
 	github map[string]string
+	// back is the first slug of GitHub for each anchor of UnderDoc, for the way out.
+	back map[string]string
 }
 
 // embedOnLine is a line of a whole embedding. The page renders the text between such lines on its own (web, render),
@@ -27,7 +29,7 @@ var embedOnLine = regexp.MustCompile(`(?m)^[ \t]*::embed\{ref="[^"\n]*"\}[ \t]*$
 // anchorsOf reads the headings of the blocks of a page. title is the heading of level 1 the import took as the title
 // and left out of the blocks, or "": GitHub still counts it among the headings of the file.
 func anchorsOf(title string, blocks []db.Block) headingAnchors {
-	h := headingAnchors{own: map[string]bool{}, github: map[string]string{}}
+	h := headingAnchors{own: map[string]bool{}, github: map[string]string{}, back: map[string]string{}}
 	seen := map[string]int{}
 	if title != "" {
 		h.githubSlug(seen, title)
@@ -43,6 +45,9 @@ func anchorsOf(title string, blocks []db.Block) headingAnchors {
 				if slug := h.githubSlug(seen, p.Text); slug != "" {
 					if _, taken := h.github[slug]; !taken {
 						h.github[slug] = p.Anchor
+					}
+					if _, taken := h.back[p.Anchor]; !taken {
+						h.back[p.Anchor] = slug
 					}
 				}
 			}

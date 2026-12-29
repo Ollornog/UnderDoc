@@ -135,7 +135,8 @@ backup/
   code, stays as written, and the list of problems names it. **Anchors of headings** (T-57): a link to a heading by the
   anchor GitHub gives it (`plan.md#switches--cables`, also `[[plan#switches--cables]]` and `(#last-words)` within the
   page) gets the anchor of that heading in UnderDoc (`#h-switches-cables`), counted as GitHub counts headings of the same
-  text (`-1`, `-2`); an anchor of UnderDoc stays, and one that names no heading stays as written.
+  text (`-1`, `-2`), the heading of level 1 left out as the title included; an anchor of UnderDoc stays, and one that
+  names no heading stays as written. A page of UnderDoc's own export keeps its links within the page as they are.
 - **Blocks:** the markers give the blocks and their IDs. An ID is kept where it is valid and not used before in the same
   page; every other block gets the next number after the highest, and the next block of the page after that comes later
   still, never before `next_block`. A marker inside fenced code is text. A page without markers is split before each
@@ -266,7 +267,8 @@ underdoc export --wiki ./out                                      # every space 
   that finds nothing, links to files (`datei:…`) and anything in fenced code stay as written; the warnings name what finds
   nothing. An anchor of a heading by GitHub's slug, to another page or within the page, becomes the anchor of the
   heading in UnderDoc as in the import above, the heading that gave the title counted; one that names no heading stays
-  as written and is named. The export writes each such link back as the wiki wrote it.
+  as written and is named. The export writes each such link back as the wiki wrote it; where the page or its target
+  moved, and for a link made in UnderDoc, an anchor of a heading goes out as GitHub's slug of that heading.
 - **The export** writes each link the import made as it was written, while the page and its target lie where they came
   from; a moved page or target, and a link made in UnderDoc, get a relative path, or the name of the space in front. A
   page that moved gets a line `old<TAB>new` in `.umzuege`. Something new gets a lower-case name with hyphens; folders and
