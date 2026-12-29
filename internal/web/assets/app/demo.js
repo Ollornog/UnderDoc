@@ -1147,8 +1147,12 @@ function openDoc(id){
   const w=S.wins[S.focus]||S.wins[0];let k=w.tabs.findIndex(t=>t.d===id);
   if(k<0){k=0;w.tabs[0]=newTab(id,true);w.hist=[id,...(w.hist||[]).filter(x=>x!==id)].slice(0,15);}
   w.a=k;if(id.startsWith('mail:'))MAILS.find(m=>'mail:'+m.id===id).unread=false;if(phone())S.rail=false;
-  if(D[id]&&D[id].real){if(!D[id].loaded)loadDoc(id);const a=addressOf(id);if(location.pathname!==a)history.pushState({id},'',a);}
+  if(D[id]&&D[id].real&&!D[id].loaded)loadDoc(id);
+  if(addressed(id)){const a=addressOf(id);if(location.pathname!==a)history.pushState({id},'',a);}
 }
+/* What has an address of its own: a document of the server, and a file of the view Files by its ID (/o/<id>), which a
+   reload or a sent link opens again (T-154). */
+const addressed=id=>!!D[id]&&(!!D[id].real||D[id].t==='file'&&/^[0-9a-z]{10}$/.test(D[id].sid||''));
 /* What was opened here before and is not open as a tab of its own. */
 const olderOf=w=>(w.hist||[]).filter(x=>D[x]&&x!==w.tabs[0].d&&!w.tabs.some((t,j)=>j>0&&t.d===x));
 /* When the general tab gives up its document, the one opened before takes its place. */
@@ -1778,7 +1782,7 @@ function layoutQuery(){
 let fileStarting=false;
 function syncLayout(){
   if(!S.real||!S.booted||!S.wins.length||fileStarting)return;
-  const w=S.wins[S.focus],t=w&&w.tabs[w.a],p=t&&t.d&&D[t.d]&&D[t.d].real?addressOf(t.d):location.pathname,q=layoutQuery();
+  const w=S.wins[S.focus],t=w&&w.tabs[w.a],p=t&&t.d&&addressed(t.d)?addressOf(t.d):location.pathname,q=layoutQuery();
   if(location.pathname!==p||location.search!==q)history.replaceState(history.state,'',p+q+(p===location.pathname?location.hash:''));
 }
 function layoutFrom(search){

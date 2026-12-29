@@ -1,7 +1,7 @@
 ---
 type: Task
 title: A file opened from the list puts its path into the address
-status: offen
+status: erledigt
 id: T-154
 milestone: M-15
 points: 3

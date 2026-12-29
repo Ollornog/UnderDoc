@@ -73,6 +73,10 @@ func TestPDFOpensAtThePageOfAHit(t *testing.T) {
 	if len(id) != 10 {
 		t.Fatalf("the file: %q", id)
 	}
+	// The address of the hit opens afresh, as a link from elsewhere does: the file is in the address already (T-154), and
+	// the same address with an anchor only would not load the page again.
+	b.open(base + "/")
+	b.ready("")
 	b.open(base + "/o/" + id + "#page%3D31")
 	at := `(() => { const c = document.querySelector('article.typeset [data-pdf] canvas[data-page="31"]'); if (!c) return false;
 		const top = c.getBoundingClientRect().top; return top >= 0 && top < innerHeight / 3; })()`
