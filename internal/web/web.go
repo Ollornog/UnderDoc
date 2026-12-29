@@ -339,6 +339,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	fil("GET /api/files/{id}/tables", h.apiFileTables)
 	fil("POST /api/files/{id}/tables", h.apiChooseTable)
 	fil("POST /api/files/{id}/tables/{table}/keep", h.apiKeepTable)
+	fil("GET /api/files/{id}/tables/{table}/export", h.apiTableExport)
 	fil("GET /api/files/{id}/thumb", h.apiFileThumb)
 	fil("GET /api/files/{id}/text", h.apiFileText)
 	fil("PUT /api/files/{id}/text", h.apiPutFileText)

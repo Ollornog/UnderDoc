@@ -8,6 +8,7 @@ import (
 	"html"
 	"log/slog"
 	"net/http"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -419,6 +420,42 @@ func (h *handler) apiFileTables(w http.ResponseWriter, r *http.Request) {
 		out = append(out, tableOut(view, uses[t.ID]))
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// apiTableExport sends a table of a spreadsheet file, by its ID, as CSV, XLSX or ODS (T-90): where it stands in the
+// current version, as an embed of it shows, the visible cells only, for whoever reads the file.
+func (h *handler) apiTableExport(w http.ResponseWriter, r *http.Request) {
+	format, ok := tableFormat(r)
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "format is csv, xlsx or ods"})
+		return
+	}
+	if !h.filesReady(w) {
+		return
+	}
+	view, err := h.tableOf(r, r.PathValue("id"), r.PathValue("table"))
+	if h.failed(w, err, "export table") {
+		return
+	}
+	if view.problem != "" {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": view.problem})
+		return
+	}
+	part, err := view.wb.Extract(view.sheet, view.rect)
+	if tooLarge(w, err) || h.failed(w, err, "export table") {
+		return
+	}
+	// The file leaves from a page that embeds it, without having been opened: the download is logged as opening it.
+	user, _ := account.From(r.Context())
+	o, err := h.options.DB.Object(r.Context(), r.PathValue("id"), user.ID)
+	if h.failed(w, err, "export table") {
+		return
+	}
+	h.noteOpen(r, o)
+	name := strings.TrimSuffix(view.version.Name, path.Ext(view.version.Name)) + " - " + view.rec.Label()
+	if err := sendTable(w, part, format, name, gridport.LangOf(r.Header.Get("Accept-Language"))); tooLarge(w, err) || h.failed(w, err, "export table") {
+		return
+	}
 }
 
 // apiKeepTable keeps a range whose first row changed as it is now (ADR-31), for whoever may edit the file.

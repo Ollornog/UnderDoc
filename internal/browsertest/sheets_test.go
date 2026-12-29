@@ -128,6 +128,15 @@ func TestSpreadsheetInTheWorkspace(t *testing.T) {
 		t.Fatalf("the page does not show the table: %s", b.eval(`document.querySelector('article.typeset')?.innerHTML.slice(0, 800)`))
 	}
 	b.shot("sheet-in-page")
+	// Below the embedded table its downloads, from the file by the ID of the table (T-90).
+	row := `article.typeset figure.editor-embed [data-table-download]`
+	if got := b.eval(`[...document.querySelectorAll('` + row + `')].map(p => (p.previousElementSibling?.matches('table, .table-container') ? 'after ' : 'apart ') + [...p.querySelectorAll('a')].map(a => a.textContent).join('/')).join('; ')`); got != "after CSV/XLSX/ODS" {
+		t.Errorf("the downloads of the embedded table: %q", got)
+	}
+	got := fetchText(b, b.eval(`document.querySelector('`+row+` a[data-table-format="csv"]').getAttribute('href')`))
+	if !strings.HasPrefix(got, "200 ") || !strings.Contains(got, "Rent") {
+		t.Errorf("the embedded table as CSV: %q", got)
+	}
 
 	// An address of a hit of the search opens the view at its sheet.
 	file := b.eval(`(() => { const x = new XMLHttpRequest(); x.open('GET', '/api/doc/` + page + `', false); x.send(); return JSON.parse(x.responseText).embeds[0].ref.split('#')[0]; })()`)

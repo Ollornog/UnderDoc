@@ -211,6 +211,9 @@ In the workspace:
 
 - **Below each table of a page** stand its downloads: **CSV**, **XLSX** and **ODS**. A table of an embedded part or block
   belongs to another page and has none here; automatic tables (fields, network plans) have none either.
+- **Below an embedded table of a spreadsheet file** (`::embed{ref="<file>#x3"}`, [tables.md](tables.md)) stand the same
+  downloads: the table as it stands in the current version of the file, all its visible rows (not only the rows the page
+  shows), for whoever reads the file; a download is logged as opening the file. A table that no longer shows has none.
 - **A spreadsheet file** in its table view downloads the marked range, or the sheet, as **CSV**, **XLSX** or **ODS**.
 - **Import a table…** in the menu of a collection, folder or page (right click) asks for a file and a title and makes the
   new page below. Cells that look like passwords are named by sheet, row and column, never by value, and the dialog asks
@@ -223,6 +226,7 @@ In the workspace:
 |---|---|
 | `GET /api/pages/{id}/blocks/{block}/table?format=&n=` | a table of a block as `csv` (the default), `xlsx` or `ods`: a data table ([data-pages.md](data-pages.md)) with the rows its reader may read, at most 50,000; or the `n`-th Markdown table of the block (from 0), its cells as text |
 | `GET /api/files/{id}/sheets/export?sheet=&range=&format=` | a range of a sheet of a spreadsheet file ([tables.md](tables.md)), the visible cells only, number formats kept in XLSX |
+| `GET /api/files/{id}/tables/{table}/export?format=` | a table of a spreadsheet file by its ID (`x3`, [tables.md](tables.md)) where it stands in the current version; 409 with the reason when it no longer shows |
 | `GET /api/pages/{id}/pdf` | the page as PDF, as its reader sees it, made by the Office module (Gotenberg's Chromium); 404 without the module, then the browser prints |
 | `POST /api/objects/{id}/import-table` | a CSV, TSV, XLSX, XLSM or ODS file (form field `file`, at most 20 MiB; `title`, `keep`, `plain`) becomes a new page under the collection, folder or page |
 

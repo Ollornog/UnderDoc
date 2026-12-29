@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -256,6 +257,53 @@ func TestTablesFollowNewVersions(t *testing.T) {
 		!strings.Contains(got, "Followed from Data!A1:B2") {
 		t.Errorf("after rows above and a rename: %s", got)
 	}
+	// A download of a table by its ID takes it where it stands now (T-90).
+	download := func(table, format string, headers map[string]string) *httptest.ResponseRecorder {
+		return s.getWith("/api/files/"+file+"/tables/"+table+"/export?format="+format, merged(headers))
+	}
+	// Such a download is logged as opening the file, where reads are logged: Anna has not opened it otherwise.
+	if got := s.send(http.MethodPut, "/api/log/settings", `{"versions":365,"audit":365,"access":90,"accessOn":true,"confirm":true}`, sameSite).Code; got != http.StatusOK {
+		t.Fatalf("reads on = %d", got)
+	}
+	opens := func() int {
+		n := 0
+		for _, e := range decode[[]apiEntry](t, s.get("/api/log")) {
+			if e.Object == file && e.Action == "open" {
+				n++
+			}
+		}
+		return n
+	}
+	before := opens()
+	csv := download("x1", "csv", nil)
+	if got := opens(); before != 0 || got != 1 {
+		t.Errorf("opens of the file: %d before, %d after the download", before, got)
+	}
+	if csv.Code != http.StatusOK || !strings.HasPrefix(csv.Body.String(), `"Item","Amount"`) || !strings.Contains(csv.Body.String(), `"Rent","1000"`) ||
+		strings.Contains(csv.Body.String(), "Budget 2027") {
+		t.Errorf("the moved range as CSV: %d %q", csv.Code, csv.Body.String())
+	}
+	if got := csv.Header().Get("Content-Disposition"); !strings.Contains(got, "data - Numbers") || !strings.HasSuffix(got, `.csv"`) && !strings.HasSuffix(got, ".csv") {
+		t.Errorf("its name: %q", got)
+	}
+	for format, contentType := range map[string]string{"xlsx": "spreadsheetml.sheet", "ods": "opendocument.spreadsheet"} {
+		if got := download("x2", format, nil); got.Code != http.StatusOK || !strings.Contains(got.Header().Get("Content-Type"), contentType) || got.Body.Len() == 0 {
+			t.Errorf("%s: %d %s", format, got.Code, got.Header().Get("Content-Type"))
+		}
+	}
+	for what, want := range map[string]struct {
+		table, format string
+		headers       map[string]string
+		code          int
+	}{
+		"no such format": {"x1", "pdf", nil, http.StatusBadRequest},
+		"no such table":  {"x9", "csv", nil, http.StatusNotFound},
+		"not a reader":   {"x1", "csv", carlOf, http.StatusNotFound},
+	} {
+		if got := download(want.table, want.format, want.headers); got.Code != want.code || strings.Contains(got.Body.String(), "Rent") {
+			t.Errorf("%s: %d %s", what, got.Code, got.Body.String())
+		}
+	}
 	st := states()
 	if st["x1"].State != "moved" || st["x1"].Range != "A3:B4" || st["x1"].Sheet != "Numbers" || st["x4"].State != "moved" || st["x4"].Moved != "Data" {
 		t.Errorf("states: %+v", st)
@@ -295,6 +343,10 @@ func TestTablesFollowNewVersions(t *testing.T) {
 	}
 	if strings.Contains(got, "Rent") || strings.Contains(got, "1000") {
 		t.Errorf("a lost table shows content: %s", got)
+	}
+	if got := s.get("/api/files/" + file + "/tables/x1/export?format=csv"); got.Code != http.StatusConflict || !strings.Contains(got.Body.String(), "no longer") ||
+		strings.Contains(got.Body.String(), "Rent") {
+		t.Errorf("a lost table downloads: %d %s", got.Code, got.Body.String())
 	}
 	if st := states(); st["x2"].State != "lost" || !strings.Contains(st["x2"].Problem, "no longer") {
 		t.Errorf("states: %+v", st)

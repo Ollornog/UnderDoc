@@ -90,6 +90,8 @@ click away below.
 
 `GET /api/files/{id}/sheets/export?sheet=&range=&format=xlsx` (or `ods`, `csv`) downloads the same range as a workbook of
 its visible cells, values and number formats (ADR-37, [export.md](export.md#tables-in-and-out-a-page-as-pdf)).
+`GET /api/files/{id}/tables/{table}/export?format=` does the same for a table by its ID, where it stands now; the
+workspace offers it below an embedded table (T-90).
 
 Each answers only to whoever may read the file (ADR-29), else 404 as for any file. A file that cannot be read answers
 422 with the reason in a sentence, never an error of the server. Opening the sheets of a file is logged as opening it.

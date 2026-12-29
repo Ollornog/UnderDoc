@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Downloads (CSV/XLSX/ODS) under embedded table ranges from spreadsheet files
-status: offen
+status: erledigt
 sprint: S2
 id: T-90
 milestone: M-17

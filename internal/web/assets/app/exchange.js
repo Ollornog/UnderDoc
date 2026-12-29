@@ -2,7 +2,8 @@
 /* Data exchange in the workspace (ADR-37, T-14, docs/export.md#tables-in-and-out-a-page-as-pdf):
 
    - below each table of a page, its downloads as CSV, XLSX and ODS (GET /api/pages/{id}/blocks/{block}/table), with
-     what its reader may read: blockHtml adds them to the HTML of a block as the workspace (demo.js) draws it;
+     what its reader may read: blockHtml adds them to the HTML of a block as the workspace (demo.js) draws it. Below an
+     embedded table of a spreadsheet file the same, from its file (GET /api/files/{id}/tables/{table}/export);
    - Import a table, in the menus of collections, folders and pages: a CSV, TSV, XLSX, XLSM or ODS file becomes a new
      page below (POST /api/objects/{id}/import-table). Cells that look like passwords typed as text are asked about as
      the editor asks: Keep it as a password (keep=1, each value a password of the new page) or It is not a password
@@ -43,6 +44,8 @@
      automatic table (fields, network plans) to no block: those get none. The n-th own table is the n-th table the
      server finds in the text of the block, in the same order; a data block has one. */
   const SKIP = '.editor-embed, [data-embed-part], [data-fieldtable], [data-table-download]';
+  // An embedded table of a spreadsheet file: <file>#x3. An embed that cannot be shown has a data-state and no downloads.
+  const FILE_TABLE = /^([0-9a-hjkmnp-tv-z]{10})#(x[1-9][0-9]{0,8})$/;
   const DONE = new Map();
 
   function blockHtml(page, block) {
@@ -54,16 +57,25 @@
     t.content.querySelectorAll('table').forEach(table => {
       if (table.parentElement && table.parentElement.closest(SKIP)) return;
       const at = table.closest('.table-container') || table;
-      at.after(links(page, block.id, n));
+      at.after(links(`/api/pages/${enc(page)}/blocks/${enc(block.id)}/table`, n, { n: String(n) }));
       n++;
     });
-    const out = n ? t.innerHTML : block.html;
+    let changed = n > 0;
+    // An embedded table of a spreadsheet file downloads from its file, where the table stands now (T-90).
+    t.content.querySelectorAll('figure.editor-embed[data-ref]:not([data-state])').forEach(figure => {
+      const ref = FILE_TABLE.exec(figure.dataset.ref);
+      const table = ref && figure.querySelector('table');
+      if (!table) return;
+      (table.closest('.table-container') || table).after(links(`/api/files/${enc(ref[1])}/tables/${enc(ref[2])}/export`, 0, {}));
+      changed = true;
+    });
+    const out = changed ? t.innerHTML : block.html;
     if (DONE.size > 500) DONE.clear();
     DONE.set(key, out);
     return out;
   }
 
-  function links(page, block, n) {
+  function links(url, n, query) {
     const p = document.createElement('p');
     p.className = 'flex flex-wrap items-center gap-1.5 text-xs';
     p.dataset.tableDownload = String(n);
@@ -77,7 +89,7 @@
       a.dataset.variant = 'link';
       a.dataset.size = 'xs';
       a.dataset.tableFormat = format;
-      a.href = `/api/pages/${enc(page)}/blocks/${enc(block)}/table?` + new URLSearchParams({ format, n: String(n) });
+      a.href = url + '?' + new URLSearchParams(Object.assign({ format }, query));
       a.setAttribute('download', '');
       a.title = TEXT.formatTitle(name, n);
       a.textContent = name;
