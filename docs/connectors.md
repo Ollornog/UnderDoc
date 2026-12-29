@@ -69,6 +69,18 @@ UNDERDOC_SOURCE_TARGETS=crm-bridge.example.com, desk.example.com:8443, fd00:1234
 A source whose address cannot be reached by the list is refused when it is set up. One set up before the list changed
 stays, and its calls fail until the list names its target again.
 
+### Feeds have a list of their own
+
+The feeds of the module News are fetched by the server through the same check, with a list of its own,
+`UNDERDOC_FEED_TARGETS` (ADR-40). It takes the same entries and one more: `public`, any host name at public addresses
+only, the way to let people subscribe to feeds of the Internet. A private or loopback address still needs its network
+or address in the list. `public` reaches the ports 443 and 80 only; another port needs an entry that names it. `public` is refused in
+`UNDERDOC_SOURCE_TARGETS`, and neither list opens the other.
+
+```text
+UNDERDOC_FEED_TARGETS=public, 192.0.2.0/24
+```
+
 ## Rights
 
 - **Who may use a source** is set at the source. Someone else learns nothing of it: it is missing from every list, and

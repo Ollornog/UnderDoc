@@ -25,13 +25,25 @@ const TargetsEnv = "UNDERDOC_SOURCE_TARGETS"
 // ErrTarget is a host or an address the operator does not let sources reach.
 var ErrTarget = errors.New("the operator does not let sources reach this target (" + TargetsEnv + ")")
 
-// Targets are the hosts and networks the operator lets sources reach (T-99, docs/connectors.md#allowed-targets), each
-// on the ports of the web, 443 and 80, or on the one port its entry names. The zero value lets them reach nothing. A
-// network lets any host reach its addresses; a host name named lets that name reach the public addresses it resolves to,
-// and no other: a private or loopback address needs its network.
+// FeedTargetsEnv names the variable in which whoever runs the instance lists what the server may fetch feeds from
+// (ADR-40). It is read like TargetsEnv and may also say `public`.
+const FeedTargetsEnv = "UNDERDOC_FEED_TARGETS"
+
+// Public is the entry of a list of feed targets that lets any host name reach the public addresses it resolves to, on
+// the ports of the web.
+const Public = "public"
+
+// Targets are the hosts and networks the operator lets sources reach (T-99, docs/connectors.md#allowed-targets), or
+// feeds (ADR-40), each on the ports of the web, 443 and 80, or on the one port its entry names. The zero value lets
+// them reach nothing. A network lets any host reach its addresses; a host name named lets that name reach the public
+// addresses it resolves to, and no other: a private or loopback address needs its network. `public`, only in a list of
+// feed targets, lets every host name reach the public addresses it resolves to, as if it were named.
 type Targets struct {
-	names map[string][]uint16
-	nets  []network
+	names  map[string][]uint16
+	nets   []network
+	public bool
+	// resolver resolves names at each connection; nil is the resolver of the system. Tests set one of their own.
+	resolver *net.Resolver
 }
 
 type network struct {
@@ -49,15 +61,28 @@ func reaches(entry, port uint16) bool {
 var hostName = regexp.MustCompile(`^[a-z0-9_-]+(\.[a-z0-9_-]+)*$`)
 
 // ParseTargets reads a list of host names, addresses and networks, apart by commas or spaces, each with :port behind it
-// where it is not on the ports of the web; an IPv6 address with a port stands in brackets.
-func ParseTargets(list string) (Targets, error) {
+// where it is not on the ports of the web; an IPv6 address with a port stands in brackets. `public` is refused there:
+// a source carries credentials, and none may go to any host of the Internet.
+func ParseTargets(list string) (Targets, error) { return parseTargets(TargetsEnv, list, false) }
+
+// ParseFeedTargets reads the list of what feeds may be fetched from (FeedTargetsEnv): as ParseTargets, and `public`.
+func ParseFeedTargets(list string) (Targets, error) { return parseTargets(FeedTargetsEnv, list, true) }
+
+func parseTargets(env, list string, publicAllowed bool) (Targets, error) {
 	t := Targets{names: map[string][]uint16{}}
 	for _, entry := range strings.FieldsFunc(list, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' }) {
+		if strings.EqualFold(entry, Public) {
+			if !publicAllowed {
+				return Targets{}, fmt.Errorf("%s: %q is only for %s: a source never reaches every host", env, entry, FeedTargetsEnv)
+			}
+			t.public = true
+			continue
+		}
 		if address, rest, ok := strings.Cut(entry, "/"); ok {
 			bits, port, err := cutPort(rest)
 			p, perr := netip.ParsePrefix(unbracket(address) + "/" + bits)
 			if err != nil || perr != nil || p.Addr().Is4In6() {
-				return Targets{}, fmt.Errorf("%s: %q is not a network or network:port", TargetsEnv, entry)
+				return Targets{}, fmt.Errorf("%s: %q is not a network or network:port", env, entry)
 			}
 			t.nets = append(t.nets, network{p.Masked(), port})
 			continue
@@ -69,13 +94,13 @@ func ParseTargets(list string) (Targets, error) {
 			if both, err = netip.ParseAddrPort(entry); err == nil {
 				a, port = both.Addr(), both.Port()
 				if port == 0 {
-					return Targets{}, fmt.Errorf("%s: %q: no port 0", TargetsEnv, entry)
+					return Targets{}, fmt.Errorf("%s: %q: no port 0", env, entry)
 				}
 			}
 		}
 		if err == nil {
 			if a.Zone() != "" {
-				return Targets{}, fmt.Errorf("%s: %q: an address without a zone", TargetsEnv, entry)
+				return Targets{}, fmt.Errorf("%s: %q: an address without a zone", env, entry)
 			}
 			a = a.Unmap()
 			t.nets = append(t.nets, network{netip.PrefixFrom(a, a.BitLen()), port})
@@ -84,7 +109,7 @@ func ParseTargets(list string) (Targets, error) {
 		name, port, err := cutPort(entry)
 		name = normalHost(name)
 		if err != nil || !hostName.MatchString(name) {
-			return Targets{}, fmt.Errorf("%s: %q is not a host name, address or network (without scheme or *, a port as :port, an international name in its xn-- form)", TargetsEnv, entry)
+			return Targets{}, fmt.Errorf("%s: %q is not a host name, address or network (without scheme or *, a port as :port, an international name in its xn-- form)", env, entry)
 		}
 		t.names[name] = append(t.names[name], port)
 	}
@@ -114,7 +139,7 @@ func normalHost(h string) string { return strings.TrimSuffix(strings.ToLower(h),
 // connection.
 func (t Targets) CheckHost(host string, port uint16) error {
 	if a, err := netip.ParseAddr(host); err == nil {
-		if t.inNets(a, port) {
+		if t.inNets(a, port) || (t.public && reaches(webPorts, port) && public(a)) {
 			return nil
 		}
 		return ErrTarget
@@ -125,8 +150,9 @@ func (t Targets) CheckHost(host string, port uint16) error {
 	return ErrTarget
 }
 
+// named tells whether a host name is named for the port, or `public` stands for every name on the ports of the web.
 func (t Targets) named(host string, port uint16) bool {
-	return slices.ContainsFunc(t.names[normalHost(host)], func(entry uint16) bool { return reaches(entry, port) })
+	return (t.public && reaches(webPorts, port)) || slices.ContainsFunc(t.names[normalHost(host)], func(entry uint16) bool { return reaches(entry, port) })
 }
 
 func (t Targets) inNets(a netip.Addr, port uint16) bool {
@@ -183,7 +209,7 @@ func (t Targets) dial(ctx context.Context, network, address string) (net.Conn, e
 	if err != nil {
 		return nil, err
 	}
-	d := net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second,
+	d := net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, Resolver: t.resolver,
 		ControlContext: func(_ context.Context, _, resolved string, _ syscall.RawConn) error {
 			to, err := netip.ParseAddrPort(resolved)
 			if err != nil || !t.allows(host, to.Addr(), to.Port()) {
@@ -232,6 +258,13 @@ func CheckTarget(u *url.URL) error {
 	defer targetsMu.RUnlock()
 	return targets.CheckHost(u.Hostname(), uint16(port))
 }
+
+// Client is a client that connects only to these targets, also after a redirect, never through a proxy: the one way
+// the feeds of the server go out (ADR-40), as HTTPClient is for sources.
+func (t Targets) Client() *http.Client { return &http.Client{Transport: t.transport()} }
+
+// Empty tells whether the targets let nothing be reached.
+func (t Targets) Empty() bool { return !t.public && len(t.names) == 0 && len(t.nets) == 0 }
 
 // HTTPClient is the client every kind reaches its outside system with: it connects only to the targets the operator
 // allows, also after a redirect, which each kind may refuse altogether.
