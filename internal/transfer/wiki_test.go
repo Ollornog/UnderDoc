@@ -265,7 +265,8 @@ func expectedWarning(w string) bool {
 		"20261130-090000a-manual.pdf: an archived version without its sidecar", "gone.pdf: an archived version of a file that is not there",
 		"dateien/unlisted.txt: a file the list of the store does not name", "dateien/missing.pdf: the list of the store names a file that is not there",
 		`the table of "other.csv" finds no file`, `the table of "b.csv" finds no file`, `the table of "a.csv" finds no file`,
-		`the network plan "net.yaml" finds no file`, `the network plan "net-target.yaml" finds no file`} {
+		`the network plan "net.yaml" finds no file`, `the network plan "net-target.yaml" finds no file`,
+		"the anchor #abc---def-12072022 finds no heading of Wiki/geräte/übersicht.md"} {
 		if strings.Contains(w, want) {
 			return true
 		}
@@ -711,7 +712,7 @@ func TestWikiInUnderDoc(t *testing.T) {
 	}
 	for _, want := range []string{"[Devices](/o/" + overview.ID + ")", "[the folder](/o/" + overview.ID + ")", "[moved](/o/" + overview.ID + ")",
 		"[Printer](/o/" + printer.ID + ")", "[the devices](/o/" + overview.ID + ")", "[[nothing here]]", "[Broken](Wiki/none.md)",
-		"[a manual](/o/"} {
+		"[a manual](/o/", "[Notes of the team](/o/" + pages["Wiki/notes.md"].ID + "#h-first-steps)", "[top](#h-links)"} {
 		if !strings.Contains(text(start), want) {
 			t.Errorf("the start page lacks %q:\n%s", want, text(start))
 		}

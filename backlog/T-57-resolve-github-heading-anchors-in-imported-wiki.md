@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Resolve GitHub heading anchors in imported wiki links
-status: offen
+status: erledigt
 sprint: S2
 id: T-57
 milestone: M-31

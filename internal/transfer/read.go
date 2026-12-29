@@ -436,6 +436,8 @@ func (r *reader) sources(root *db.Node) error {
 var (
 	fileLink = regexp.MustCompile(`\]\(<?([^()\s<>]+?\.md|[^()<>]+?\.md)>?(#[^)\s]*)?\)`)
 	wikiLink = regexp.MustCompile(`\[\[([^\]|#]*)(#[^\]|]*)?(?:\|([^\]]*))?\]\]`)
+	// selfLink is a link to a heading of the page itself.
+	selfLink = regexp.MustCompile(`\]\(#[^()\s<>]+\)`)
 )
 
 // relink turns the links between the pages read into links to the objects they become: a relative link to a Markdown file
@@ -473,6 +475,20 @@ func (r *reader) relink() {
 		}
 		return nil
 	}
+	// The headings of every page before its links change, for the anchors of links: GitHub's slugs of a Git wiki
+	// become UnderDoc's (T-57), one that names no heading stays as written.
+	anchors := map[*db.Node]headingAnchors{}
+	for _, p := range r.pages {
+		anchors[p.node] = anchorsOf("", p.node.Blocks)
+	}
+	headingAt := func(to *readPage, a string) string {
+		if len(a) > 1 {
+			if own, ok := anchors[to.node].resolve(a[1:]); ok {
+				return "#" + own
+			}
+		}
+		return a
+	}
 	for _, p := range r.pages {
 		for i, b := range p.node.Blocks {
 			var f fences
@@ -488,9 +504,12 @@ func (r *reader) relink() {
 						return m
 					}
 					if to := find(p.file, target); to != nil {
-						return "](/o/" + to.node.Key + parts[2] + ")"
+						return "](/o/" + to.node.Key + headingAt(to, parts[2]) + ")"
 					}
 					return m
+				})
+				line = selfLink.ReplaceAllStringFunc(line, func(m string) string {
+					return "](" + headingAt(&p, m[2:len(m)-1]) + ")"
 				})
 				line = wikiLink.ReplaceAllStringFunc(line, func(m string) string {
 					parts := wikiLink.FindStringSubmatch(m)
@@ -507,7 +526,7 @@ func (r *reader) relink() {
 					}
 					anchor := ""
 					if parts[2] != "" {
-						anchor = "#" + markdown.Slug(parts[2][1:])
+						anchor = "#" + anchors[to.node].headingOf(parts[2][1:])
 					}
 					return "[" + label + "](/o/" + to.node.Key + anchor + ")"
 				})

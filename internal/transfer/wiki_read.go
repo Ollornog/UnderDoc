@@ -18,7 +18,6 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/Ollornog/UnderDoc/internal/db"
-	"github.com/Ollornog/UnderDoc/internal/markdown"
 	"github.com/Ollornog/UnderDoc/internal/pagekind"
 )
 
@@ -91,6 +90,8 @@ type wikiReader struct {
 	byRef    map[string]*wikiArea
 	byWikiID map[string][]*wikiPage
 	pages    []*wikiPage
+	// anchors are the headings of each page, for the anchors of links (T-57).
+	anchors  map[*wikiPage]headingAnchors
 	warnings []string
 	kept     int
 	// blobs are the contents of the stores by their hash, each with one place it lies.
@@ -108,7 +109,8 @@ func (r *wikiReader) warn(name, message string) {
 // not, and every link and embedding that finds nothing.
 func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 	var out WikiImport
-	r := &wikiReader{fsys: fsys, byRef: map[string]*wikiArea{}, byWikiID: map[string][]*wikiPage{}, blobs: map[string]string{}}
+	r := &wikiReader{fsys: fsys, byRef: map[string]*wikiArea{}, byWikiID: map[string][]*wikiPage{}, blobs: map[string]string{},
+		anchors: map[*wikiPage]headingAnchors{}}
 	var rights *rightsReader
 	data, err := fs.ReadFile(fsys, WikiManifest)
 	switch {
@@ -203,6 +205,14 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 		r.fields(p)
 	}
 	r.indexIDs()
+	// The headings of every page as the wiki wrote them, before the links in them become links to objects.
+	for _, p := range r.pages {
+		heading := ""
+		if m := titleLine.FindStringSubmatch(p.src.TitleLine); m != nil {
+			heading = m[1]
+		}
+		r.anchors[p] = anchorsOf(heading, p.node.Blocks)
+	}
 	for _, p := range r.pages {
 		r.relink(p)
 	}
@@ -734,7 +744,7 @@ func (r *wikiReader) link(p *wikiPage, m string, image bool) (string, *linkTarge
 			label = to.node.Title
 		}
 		if anchor != "" {
-			anchor = "#" + markdown.Slug(anchor)
+			anchor = "#" + r.anchors[to].headingOf(anchor)
 		}
 		return "[" + label + "](/o/" + to.node.Key + anchor + ")", pageTarget(to)
 	}
@@ -756,6 +766,14 @@ func (r *wikiReader) link(p *wikiPage, m string, image bool) (string, *linkTarge
 		}
 		return "](/o/" + f.node.ID + anchor + ")", to
 	}
+	if target == "" && len(anchor) > 1 {
+		// A link to a heading of the page itself.
+		own, ok := r.headingAnchor(p, p, anchor)
+		if !ok || own == anchor {
+			return m, nil
+		}
+		return "](" + own + ")", pageTarget(p)
+	}
 	if target == "" || strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:") || strings.HasPrefix(target, "/o/") {
 		return m, nil
 	}
@@ -776,7 +794,24 @@ func (r *wikiReader) link(p *wikiPage, m string, image bool) (string, *linkTarge
 		r.warn(p.path, fmt.Sprintf("link to %s finds no page, it stays as written", target))
 		return m, nil
 	}
+	if len(anchor) > 1 {
+		if own, ok := r.headingAnchor(p, to, anchor); ok {
+			anchor = own
+		}
+	}
 	return "](/o/" + to.node.Key + anchor + ")", pageTarget(to)
+}
+
+// headingAnchor is the anchor (with its #) a link from a page gives a heading of the page to: GitHub's slug of the
+// heading, which the wiki links by, becomes the anchor of UnderDoc (T-57). An anchor that names no heading stays as it
+// is, and the warnings name it.
+func (r *wikiReader) headingAnchor(from, to *wikiPage, anchor string) (string, bool) {
+	own, ok := r.anchors[to].resolve(anchor[1:])
+	if !ok {
+		r.warn(from.path, fmt.Sprintf("the anchor %s finds no heading of %s, it stays as written", anchor, to.path))
+		return anchor, false
+	}
+	return "#" + own, true
 }
 
 // storeFile finds the file of a link `datei:<name>` in the store of the space: in dateien/ first, else the only one of
