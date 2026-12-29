@@ -53,7 +53,8 @@ Die Suche behält einen Treffer je Objekt, der Text eines Anhangs verschwände a
 deshalb ein zweites Mal nur über die Texte von Dateien gesucht, und die Treffer beider Suchen werden abwechselnd genommen.
 Ein Treffer in einer Datei der Ansicht Dateien gibt den Text ihrer **aktuellen Version**, die jeder ihrer Leser liest,
 nie eine ältere (der Horizont aus T-67); ein Treffer in einem Anhang einer Seite gibt den Text dieses Anhangs, nach den
-Rechten seiner Seite, gefunden über die Seite und den Namen, den die Suche zeigt, nie eine Datei, die ein Block der Seite
+Rechten seiner Seite und dem Horizont des Lesers darauf (einer, den nur Versionen von vor seinem Kommen zeigten, ist
+nicht seiner, [rights.md](../../docs/rights.md#known-limits)), gefunden über die Seite und den Namen, den die Suche zeigt, nie eine Datei, die ein Block der Seite
 nur anzeigt (`/api/files/<id>/content`): Eine solche Datei ist nur über einen eigenen Treffer Quelle, mit ihren eigenen
 Rechten. Der Text ist der beste des Inhalts, was er selbst sagt vor dem, was in Pixeln erkannt wurde (OCR), ab der Seite
 des Textes, auf die der Treffer zeigt, in ganzen Seiten. Es gilt dieselbe Prüfung wie für eine Seite, in derselben einen

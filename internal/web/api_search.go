@@ -182,8 +182,26 @@ func (h *handler) searchAs(ctx context.Context, request search.Request, archive 
 		if err != nil {
 			return search.Result{}, err
 		}
-		kept := result.Hits[:0]
+		// A hit in an attachment of a page is checked against the attachments the reader sees (T-67): the index holds
+		// those the page shows today or never showed, and one taken out of it meanwhile is history for a later reader.
+		var pages []string
 		for _, hit := range result.Hits {
+			if hit.Type == search.TypeFile && hit.Heading != "" && may[hit.Object] {
+				pages = append(pages, hit.Object)
+			}
+		}
+		seen, err := h.options.DB.SeenAttachmentNames(ctx, pages, user.ID)
+		if err != nil {
+			return search.Result{}, err
+		}
+		nameOf := func(heading string) string { name, _ := attachmentName(heading); return name }
+		kept := result.Hits[:0]
+		hidden := false
+		for _, hit := range result.Hits {
+			if names, page := seen[hit.Object]; page && hit.Type == search.TypeFile && hit.Heading != "" && !slices.Contains(names, nameOf(hit.Heading)) {
+				hidden = true
+				continue
+			}
 			if may[hit.Object] {
 				kept = append(kept, hit)
 			}
@@ -191,12 +209,22 @@ func (h *handler) searchAs(ctx context.Context, request search.Request, archive 
 		if result.Hits, err = h.leftOut(ctx, kept, off); err != nil {
 			return search.Result{}, err
 		}
-		// The index counts the attachments of pages as files: without the documents the counts come from the hits.
-		if dropped || slices.Contains(off, db.AreaDocs) {
+		// The index counts the attachments of pages as files: without the documents the counts come from the hits, and so
+		// they do where an attachment the reader does not see was left out.
+		if dropped || hidden || slices.Contains(off, db.AreaDocs) {
 			result.Facets = facetsOf(result.Hits)
 		}
 	}
 	return result, nil
+}
+
+// attachmentName is the name of the attachment a hit in it is headed with, and the page of its text where it has pages
+// (search.FileSections: "<name> · page <n>"), else "".
+func attachmentName(heading string) (name string, page string) {
+	if at := strings.LastIndex(heading, " · page "); at > 0 {
+		return heading[:at], heading[at+len(" · page "):]
+	}
+	return heading, ""
 }
 
 // facetsOf counts hits by type, collection, author and tag, as the engine counts records.

@@ -417,7 +417,25 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   but hold the way up to where they go, which a change of entries there and a join that widens it hold as well, so they
   wait for those and settle against them. The text
   before an open change of an agent is a version too: older than the horizon of the account, its diff says so instead
-  of showing it, and only the owner or a manager takes the change back. **Managers** are not held by the horizon:
+  of showing it, and only the owner or a manager takes the change back. **The attachments of a page** hold to the
+  horizon too (found beside T-139, migration 136): one that only versions from before the account began to read showed
+  is history, for the owner and the managers, in every way to it (the list, opening and downloading it, its text, the
+  search, `list_files` and `read_file_page`, the AI, the findings of the page, a copy). A reader sees an attachment where
+  a version of a block showed it that was the text when they came or came after, today's text included, or where it was
+  added since; one no version ever showed (an upload not yet put into the text) is in no history and every reader's;
+  never through the name or the content of another one. The reason (decided 2026-12-30): the horizon hides the past,
+  not what stands now. An attachment that hangs at the page today and is not deleted belongs to what stands now, as the
+  current version does; hidden is only what lives in the history before the horizon alone, an attachment whose block was
+  taken out of the text, also while it still hangs at the page. The search holds the attachments of what stands now
+  (shown today or never shown) and checks each hit in one against the reader; a copy takes along what stands now, as
+  no versions go with it, in which an attachment only old versions showed would be in no history and every reader's of
+  the copy; a link to read a page sends an attachment only where its maker sees it. A block moved to another page takes
+  the address of its picture along, which stays an attachment of the first page and is history there: who began to
+  read that page after the move does not see the picture, also not on the page it went to (a known limit). Typing the address of an
+  attachment one does not see into the page is refused as not found (`UD067`, checked at every version written), which
+  tells a writer only that an attachment of that number is there, as the numbers are given in order anyway; a
+  version a backup brings back with its own time is not checked again. One rule for all of it, `attachment_seen`, from
+  the one horizon, `version_horizon`. **Managers** are not held by the horizon:
   whoever is given Manage later sees the whole history, as a new owner does (a known limit). Measured with 10,000
   accounts on a loaded desktop (`TestMeasureReadSince`, build tag `measure`): the tenant given reading on a space of 220
   objects 3.2 s (10,003 rows, one per new reader), a page moved from that space into one a quarter reads 0.28 s (2,501

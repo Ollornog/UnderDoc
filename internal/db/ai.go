@@ -197,8 +197,9 @@ type AIFile struct {
 
 // AIFiles returns of the files and attachments named those that the model may read for the viewer, in the order named,
 // each with the best text of its content (T-139, ADR-44): the current version of a file, which every reader of it reads
-// (T-67), and an attachment by the rights of its page. As for AIPages, the viewer reads them as their agent would, in one
-// query for the whole set (B-14); nothing of the trash, nothing of another tenant, and an attachment only where its page
+// (T-67), and an attachment by the rights of its page and the horizon of the viewer on it (attachmentSeen): not one
+// only versions from before it showed, also where a visible one has the same name. As for AIPages, the viewer reads
+// them as their agent would, in one query for the whole set (B-14); nothing of the trash, nothing of another tenant, and an attachment only where its page
 // holds one by that name, never a file a block of the page merely shows. Two attachments of one name are both returned.
 // Without a text, nothing is returned for it.
 func (db *DB) AIFiles(ctx context.Context, wants []AIFileWant, viewer string) ([]AIFile, error) {
@@ -222,7 +223,7 @@ func (db *DB) AIFiles(ctx context.Context, wants []AIFileWant, viewer string) ([
 			UNION ALL
 			SELECT x.n, o.id, a.id, o.title, a.name, a.blob, NULL::text
 			FROM want x JOIN objects o ON o.id = x.id JOIN attachments a ON a.page = o.id AND a.name = x.name
-			WHERE o.kind = 'page' AND `+alive+` AND (object_decide(o.id, $3, 'read', true, true)).allowed)
+			WHERE o.kind = 'page' AND `+alive+` AND (object_decide(o.id, $3, 'read', true, true)).allowed AND `+attachmentSeen3+`)
 		SELECT f.id, f.attachment, f.title, f.name, t.text
 		FROM found f
 		CROSS JOIN LATERAL (SELECT file_text_best(f.blob, f.file) AS text) t

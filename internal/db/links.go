@@ -392,9 +392,12 @@ func (db *DB) SharedFile(ctx context.Context, fileID string) (FileVersion, error
 }
 
 // SharedAttachment returns an attachment of a page for a link that shows the page frozen. The caller has checked that
-// the maker of the link sees the page now (Below) and that the frozen page shows the attachment.
-func (db *DB) SharedAttachment(ctx context.Context, pageID, attachmentID string) (Attachment, error) {
-	return scanAttachment(db.pool.QueryRow(ctx, `SELECT `+attachmentColumns+` FROM attachments WHERE page = $1 AND id = $2`, pageID, attachmentID))
+// the maker of the link sees the page now (Below) and that the frozen page shows the attachment. The maker must see the
+// attachment too, by their horizon on its page (T-67): a frozen page of another page that only shows its address gives
+// nothing its maker does not see.
+func (db *DB) SharedAttachment(ctx context.Context, pageID, attachmentID, maker string) (Attachment, error) {
+	return scanAttachment(db.pool.QueryRow(ctx, `SELECT `+attachmentColumns+` FROM attachments a WHERE page = $1 AND id = $3 AND `+attachmentSeen2,
+		pageID, maker, attachmentID))
 }
 
 // SettleUpload ends an upload whose size was only known as an upper bound when it began, such as one through a link: it

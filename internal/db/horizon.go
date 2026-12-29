@@ -126,12 +126,12 @@ func laterReader(ctx context.Context, tx pgx.Tx, value func(d readerDecision) (*
 
 // Horizon returns from when on the viewer sees the versions of an object: the moment it began to read it, by the
 // nearest row of read_since on it or above it, or the zero time for all of them, for its owner, for whoever manages it,
-// and where no row holds (T-67).
+// and where no row holds (T-67). It is version_horizon of the database (migration 136), which decides in SQL as well,
+// such as which attachments of a page the viewer sees (attachmentSeen).
 func (db *DB) Horizon(ctx context.Context, objectID, viewer string) (time.Time, error) {
 	var since *time.Time
-	var manages bool
-	err := db.pool.QueryRow(ctx, `SELECT r.since, object_may($1, $2, 'manage') FROM read_since_of($1, $2) r`, objectID, viewer).Scan(&since, &manages)
-	if err != nil || since == nil || manages {
+	err := db.pool.QueryRow(ctx, `SELECT version_horizon($1, $2)`, objectID, viewer).Scan(&since)
+	if err != nil || since == nil {
 		return time.Time{}, err
 	}
 	return *since, nil

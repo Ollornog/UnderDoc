@@ -105,7 +105,7 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 		n := &node{o: o}
 		var more int64
 		if err := db.pool.QueryRow(ctx, `SELECT coalesce((SELECT size FROM file_versions WHERE file = $1 ORDER BY number DESC LIMIT 1), 0)
-			+ coalesce((SELECT sum(size) FROM attachments WHERE page = $1), 0)`, o.ID).Scan(&more); err != nil {
+			+ coalesce((SELECT sum(size) FROM attachments a WHERE page = $1 AND `+attachmentNow+`), 0)`, o.ID).Scan(&more); err != nil {
 			return nil, err
 		}
 		size += more
@@ -187,14 +187,17 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 				(SELECT next_block, next_attachment, fields FROM objects WHERE id = $2) WHERE id = $1`, made.ID, n.o.ID); err != nil {
 				return Object{}, err
 			}
-			// Attachments go with their page, and its blocks show the copies (ADR-28).
+			// Attachments go with their page, and its blocks show the copies (ADR-28): those of what stands now, today's
+			// text or no version (attachmentNow). One only old versions showed would be in no history in the copy, which
+			// takes no versions along, so every reader of the copy would see it (T-67).
 			if _, err := tx.Exec(ctx, `INSERT INTO blocks (page, id, position, body, align)
 				SELECT $1, id, position, replace(body, $3, $4), align FROM blocks WHERE page = $2`,
 				made.ID, n.o.ID, AttachmentPath(n.o.ID, ""), AttachmentPath(made.ID, "")); err != nil {
 				return Object{}, err
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO attachments (page, id, blob, size, name, content_type, author, wider)
-				SELECT $1, id, blob, size, name, content_type, $3, wider FROM attachments WHERE page = $2`, made.ID, n.o.ID, viewer); err != nil {
+				SELECT $1, id, blob, size, name, content_type, $3, wider FROM attachments a WHERE page = $2 AND `+attachmentNow,
+				made.ID, n.o.ID, viewer); err != nil {
 				return Object{}, err
 			}
 			// A list goes with its fields and the rows as they stand (T-107).

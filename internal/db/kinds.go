@@ -178,9 +178,10 @@ func (db *DB) findingsOf(ctx context.Context, o Object, blocks []Block, values [
 			found = append(found, f)
 		}
 	}
-	// A file attached to the page that no block shows or links to: "file nobody links to" (ADR-34).
+	// A file attached to the page that no block shows or links to: "file nobody links to" (ADR-34). Only those the viewer
+	// sees: the name of one from before its horizon is history (T-67).
 	if o.Kind == KindPage {
-		if rows, err := db.pool.Query(ctx, "SELECT id, name FROM attachments WHERE page = $1 ORDER BY at, id", o.ID); err == nil {
+		if rows, err := db.pool.Query(ctx, "SELECT id, name FROM attachments a WHERE page = $1 AND "+attachmentSeen2+" ORDER BY at, id", o.ID, viewer); err == nil {
 			type attachment struct{ id, name string }
 			list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (attachment, error) {
 				var a attachment

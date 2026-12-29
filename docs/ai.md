@@ -51,8 +51,9 @@ reviewed folder is not part of the page and never sent.
 The search keeps one hit per object, so the text of an attachment would hide behind its page; the question is searched
 once more over the texts of files alone, and the hits of both are taken turn about. A hit in a file of the view Files
 gives the text of its **current version**, which every reader of it reads, never an older one (the horizon of T-67); a
-hit in an attachment of a page gives the text of that attachment, by the rights of its page, found by the page and the
-name the search shows, never a file a block of the page merely shows (`/api/files/<id>/content`): such a file is a
+hit in an attachment of a page gives the text of that attachment, by the rights of its page and the horizon of the reader
+on it (one only versions from before they came showed is not theirs, [rights.md](rights.md#known-limits)), found by the
+page and the name the search shows, never a file a block of the page merely shows (`/api/files/<id>/content`): such a file is a
 source only through a hit of its own, with its own rights. The text is the best one of the content, what it says itself
 before what was recognised in pixels (OCR), from the page of the text the hit points to on, in whole pages. The same
 check holds as for a page, in the same one query: a file or an attachment the person or their agents may not read, one in

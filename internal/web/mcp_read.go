@@ -660,10 +660,7 @@ func (t *mcpTools) attachmentOf(hit search.Hit, cache map[string][]db.Attachment
 		list, _ = t.h.options.DB.Attachments(t.ctx(), hit.Object, t.user().ID)
 		cache[hit.Object] = list
 	}
-	name, page := hit.Heading, ""
-	if at := strings.LastIndex(name, " · page "); at > 0 {
-		name, page = name[:at], name[at+len(" · page "):]
-	}
+	name, page := attachmentName(hit.Heading)
 	var found []db.Attachment
 	for _, a := range list {
 		if a.Name == name {

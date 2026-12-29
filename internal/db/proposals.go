@@ -114,14 +114,22 @@ func IsProposed(err error) bool {
 }
 
 // Refusal is an error of the database as the application names it: the refusal of the guard of reviewed places
-// (SQLSTATE UD035) becomes ErrReviewed, anything else stays.
+// (SQLSTATE UD035) becomes ErrReviewed, a text that shows an attachment its writer does not see (UD067, migration 136)
+// ErrAttachmentNotFound, anything else stays.
 func Refusal(err error) error {
 	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "UD035" {
+	switch {
+	case errors.As(err, &pg) && pg.Code == "UD035":
 		return ErrReviewed
+	case errors.As(err, &pg) && pg.Code == "UD067":
+		return ErrAttachmentNotFound
 	}
 	return err
 }
+
+// ErrAttachmentNotFound is a text that shows an attachment of its page the writer does not see (T-67): one that only
+// versions from before they began to read the page showed. It is not found, as for opening it.
+var ErrAttachmentNotFound = fmt.Errorf("%w: the text shows an attachment of the page that is not found", ErrNotFound)
 
 // waitsKind tells whether a change of an object of this kind waits in a reviewed place: a page of human documentation,
 // or a file.

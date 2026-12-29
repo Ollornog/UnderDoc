@@ -1130,24 +1130,66 @@ func scanAttachment(row pgx.Row) (Attachment, error) {
 	return a, err
 }
 
-// Attachments returns the attachments of a page the viewer sees, in the order they came.
+// attachmentSeen is the condition that the account $V sees the attachment a of a page it reads (T-67, migration 136):
+// one that only versions of the page from before it began to read showed is history, for the owner and the managers.
+// Every way to an attachment holds to it: the list, opening it, its text, the MCP access, the AI, a copy and the findings
+// of the page. attachmentSeen2 names the account $2, attachmentSeen3 $3.
+const attachmentSeen = `attachment_seen(a.page, a.id, a.at, version_horizon(a.page, $V))`
+
+var (
+	attachmentSeen2 = strings.ReplaceAll(attachmentSeen, "$V", "$2")
+	attachmentSeen3 = strings.ReplaceAll(attachmentSeen, "$V", "$3")
+)
+
+// attachmentNow is the condition that the attachment a is of what stands now (T-67): today's text shows it, or no
+// version ever did. Every reader of the page sees it, which is what the one index of the search holds and what a copy
+// takes along, as neither carries the versions it would be history in.
+const attachmentNow = `attachment_seen(a.page, a.id, a.at, 'infinity')`
+
+// Attachments returns the attachments of a page the viewer sees, in the order they came: not those only versions from
+// before its horizon showed (T-67).
 func (db *DB) Attachments(ctx context.Context, pageID, viewer string) ([]Attachment, error) {
 	if _, err := db.page(ctx, pageID, viewer); err != nil {
 		return nil, err
 	}
-	rows, err := db.pool.Query(ctx, `SELECT `+attachmentColumns+` FROM attachments WHERE page = $1 ORDER BY length(id), id`, pageID)
+	rows, err := db.pool.Query(ctx, `SELECT `+attachmentColumns+` FROM attachments a WHERE page = $1 AND `+attachmentSeen2+`
+		ORDER BY length(id), id`, pageID, viewer)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Attachment, error) { return scanAttachment(row) })
 }
 
-// GetAttachment returns one attachment of a page the viewer sees.
+// GetAttachment returns one attachment of a page the viewer sees; one from before its horizon is not found (T-67).
 func (db *DB) GetAttachment(ctx context.Context, pageID, attachmentID, viewer string) (Attachment, error) {
 	if _, err := db.page(ctx, pageID, viewer); err != nil {
 		return Attachment{}, err
 	}
-	return scanAttachment(db.pool.QueryRow(ctx, `SELECT `+attachmentColumns+` FROM attachments WHERE page = $1 AND id = $2`, pageID, attachmentID))
+	return scanAttachment(db.pool.QueryRow(ctx, `SELECT `+attachmentColumns+` FROM attachments a WHERE page = $1 AND id = $3 AND `+attachmentSeen2,
+		pageID, viewer, attachmentID))
+}
+
+// SeenAttachmentNames returns, for each of the objects that is a page, the names of the attachments of it the viewer
+// sees (attachmentSeen), in one query for all (B-14); an object that is no page is not in it. The search checks its hits
+// in attachments by it, as its one index may hold one a later reader does not see for a moment (T-67).
+func (db *DB) SeenAttachmentNames(ctx context.Context, objectIDs []string, viewer string) (map[string][]string, error) {
+	rows, err := db.pool.Query(ctx, `SELECT o.id, coalesce(array_agg(a.name) FILTER (WHERE a.id IS NOT NULL), '{}')
+		FROM objects o LEFT JOIN attachments a ON a.page = o.id AND `+attachmentSeen2+`
+		WHERE o.id = ANY($1) AND o.kind = 'page' GROUP BY o.id`, nonNil(objectIDs), viewer)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	err = forEach(rows, func(row pgx.CollectableRow) error {
+		var id string
+		var names []string
+		if err := row.Scan(&id, &names); err != nil {
+			return err
+		}
+		out[id] = names
+		return nil
+	})
+	return out, err
 }
 
 // CheckAttachment takes the mark of an agent's upload off an attachment (review of T-40 by the team server): a person who
@@ -1163,7 +1205,8 @@ func (db *DB) CheckAttachment(ctx context.Context, pageID, attachmentID, viewer 
 	if err := db.mayDo(ctx, p, viewer, ActWrite); err != nil {
 		return err
 	}
-	tag, err := db.pool.Exec(ctx, "UPDATE attachments SET wider = false WHERE page = $1 AND id = $2 AND wider", pageID, attachmentID)
+	tag, err := db.pool.Exec(ctx, "UPDATE attachments a SET wider = false WHERE page = $1 AND id = $3 AND wider AND "+attachmentSeen2,
+		pageID, viewer, attachmentID)
 	if err != nil {
 		return err
 	}

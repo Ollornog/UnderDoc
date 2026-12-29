@@ -108,8 +108,9 @@ func (objectSource) Name() string { return SourceObjects }
 // the names of levels not every reader sees (ADR-29), 5 the cells of spreadsheets by sheet and range (ADR-31), 6 the
 // levels of entries on read with their denies and the denies on Agents (ADR-36), 7 the pages of a PDF as records of their
 // own (ADR-34), 8 the text of a merged area of a spreadsheet whose first cell is hidden, and rows hidden by default (B-2),
-// 9 the summaries and notes of files (T-87), 10 the search terms of pages (T-63).
-func (objectSource) Version() string { return "10" }
+// 9 the summaries and notes of files (T-87), 10 the search terms of pages (T-63), 11 the attachments of a page only
+// while its text shows them or no version ever did (T-67).
+func (objectSource) Version() string { return "11" }
 
 // Keys lists every object there is to find, outside the trash: the documents, the objects of the kinds of modules by
 // their title and tags, typed with their kind, which a query leaves out while their module is off (ADR-38), and the files
@@ -232,8 +233,11 @@ func (s objectSource) Docs(ctx context.Context, objectID string) ([]search.Doc, 
 		return docs, nil
 	}
 	// The attachments of a page, such as a pasted scan, are found by their text too, and open the page. They come after
-	// the sections of the page, each under its own name.
-	attachments, err := s.db.pool.Query(ctx, `SELECT id, name, blob FROM attachments WHERE page = $1 ORDER BY at, id`, objectID)
+	// the sections of the page, each under its own name. Only those of what stands now, which its text shows today or no
+	// version ever showed (attachmentNow): one index serves every reader, and one that only old versions showed is
+	// history, which a later reader does not see (T-67), as the text of old versions is not found either.
+	attachments, err := s.db.pool.Query(ctx, `SELECT id, name, blob FROM attachments a
+		WHERE page = $1 AND `+attachmentNow+` ORDER BY at, id`, objectID)
 	if err != nil {
 		return nil, err
 	}

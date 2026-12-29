@@ -586,7 +586,7 @@ func frozenForLink(frozen, path, pageID string) string {
 }
 
 // shareAttachment sends an attachment that a frozen page of a link shows: of the page itself or of a page it released,
-// as the page was frozen. Its maker must still see that page.
+// as the page was frozen. Its maker must still see that page, and the attachment by their horizon on it (T-67).
 func (h *handler) shareAttachment(w http.ResponseWriter, r *http.Request) {
 	l, ok := h.sharedLink(w, r)
 	if !ok {
@@ -599,7 +599,7 @@ func (h *handler) shareAttachment(w http.ResponseWriter, r *http.Request) {
 		h.notFound(w, r)
 		return
 	}
-	a, err := h.options.DB.SharedAttachment(r.Context(), pageID, attachmentID)
+	a, err := h.options.DB.SharedAttachment(r.Context(), pageID, attachmentID, l.CreatedBy)
 	if err != nil {
 		h.notFound(w, r)
 		return
