@@ -191,12 +191,20 @@ func Write(t Tree, put Put) ([]string, error) {
 				return nil, err
 			}
 		}
+		if t.Backup != nil {
+			if err := w.writeHistory(e.Name, n); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if err := w.meta("", root); err != nil {
 		return nil, err
 	}
 	if t.Backup != nil {
 		if err := w.writeGroups(t.Backup); err != nil {
+			return nil, err
+		}
+		if err := w.writeReaders(); err != nil {
 			return nil, err
 		}
 	}
@@ -222,6 +230,11 @@ func Write(t Tree, put Put) ([]string, error) {
 		for i, n := range byLogin[login] {
 			if t.Sources {
 				if err := w.sources(path.Join(dir, order[i].Name), n); err != nil {
+					return nil, err
+				}
+			}
+			if t.Backup != nil {
+				if err := w.writeHistory(path.Join(dir, order[i].Name), n); err != nil {
 					return nil, err
 				}
 			}

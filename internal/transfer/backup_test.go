@@ -41,6 +41,9 @@ func backupFS(t *testing.T, database *db.DB, withBackup bool) fstest.MapFS {
 		for _, a := range rights.Accounts {
 			tree.Backup.Logins[a.ID] = a.Login
 		}
+		if tree.Backup.History, tree.Backup.ReadSince, err = database.HistoryOut(ctx); err != nil {
+			t.Fatal(err)
+		}
 	}
 	out := fstest.MapFS{}
 	if _, err := Write(tree, func(name string, data []byte) error {

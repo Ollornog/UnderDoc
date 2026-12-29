@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -31,7 +33,10 @@ type Node struct {
 	// NextBlock is the number the next block of a page gets, so an ID deleted at the end is not given out again.
 	NextBlock int
 	Blocks    []Block
-	Kids      []*Node
+	// History are versions of the blocks of a page from before the import, oldest first (T-109): they come before the
+	// version of today's text, by whoever imports, with the name of who wrote them as their origin.
+	History []BlockVersion
+	Kids    []*Node
 	// Entries are the entries of rights on it beyond the role of the tenant (Access), with names that mean the same on
 	// another instance (T-15).
 	Entries []RightsEntry
@@ -323,6 +328,8 @@ type Imported struct {
 	Files FilesImported
 	// Tools is how many web tools came with the tops (Top.Tools, T-60).
 	Tools int
+	// Versions is how many versions from the history of the pages came with them (Node.History, T-109).
+	Versions int
 }
 
 var blockID = regexp.MustCompile(`^b[1-9][0-9]{0,8}$`)
@@ -489,6 +496,28 @@ func (db *DB) ImportMany(ctx context.Context, login string, tops []Top) (Importe
 }
 
 // ImportSet is what ImportAll brings in: new collections at the top and the local groups their rights name (T-28).
+// BlockVersion is a version of a block of a page from before an import (T-109): its text, nil where the block was
+// taken out, the name of who wrote it where it came from, and when, never later than the import.
+type BlockVersion struct {
+	Block        string
+	Body         *string
+	OriginAuthor string
+	At           time.Time
+	// AuthorLogin is the account that wrote it, by login, and Origin where a copy came from (ADR-22): only UnderDoc's
+	// own backup carries them, and only its restore takes them (ImportSet.Owners); a wiki never names an account.
+	AuthorLogin, Origin string
+}
+
+// ReadSince is when an account began to read an object (T-67): nil for the whole history. UnderDoc's own backup carries
+// them with the history, so a restore gives no reader more of it than before (T-109).
+type ReadSince struct {
+	Login, Object string
+	Since         *time.Time
+}
+
+// MaxOriginAuthor is how many characters of the name of an author of a version from elsewhere are kept.
+const MaxOriginAuthor = 200
+
 type ImportSet struct {
 	Tops   []Top
 	Groups []ImportedGroup
@@ -502,6 +531,11 @@ type ImportSet struct {
 	// DryRun runs the whole import with every check and rolls it back at the end (T-22a): the result says what it would
 	// make and leave out, and nothing changes.
 	DryRun bool
+	// ReadSince are the horizons of the accounts of a backup (T-109), by the IDs the objects had there, and BackupLogins
+	// the accounts the backup knew: every other account here begins to read the objects at the restore, as it never
+	// read them before. Only with Owners.
+	ReadSince    []ReadSince
+	BackupLogins []string
 }
 
 // ImportedGroup is a local group an import makes: its parent a group made before it in the same import or a local group
@@ -738,8 +772,41 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 		if err := archiveGroups(ctx, tx, archive); err != nil {
 			return err
 		}
+		// When the accounts of a backup began to read, on the objects as they are here now (T-109).
+		if set.Owners {
+			for _, r := range set.ReadSince {
+				account, object := byLogin[r.Login], ids[r.Object]
+				if account == "" || object == "" {
+					continue
+				}
+				if _, err := tx.Exec(ctx, `INSERT INTO read_since (account, object, since) VALUES ($1, $2, least($3::timestamptz, now()))
+					ON CONFLICT (tenant, account, object) DO UPDATE SET since = EXCLUDED.since`, account, object, r.Since); err != nil {
+					return err
+				}
+			}
+			// An account the backup did not know never read the objects there: it reads from now on, on every level
+			// whose rows hold for what lies below it (read_levels, T-67), as when it begins to read anything.
+			if set.BackupLogins != nil {
+				made := make([]string, len(all))
+				for i, a := range all {
+					made[i] = a.id
+				}
+				if _, err := tx.Exec(ctx, `INSERT INTO read_since (account, object, since)
+					SELECT a.id, o.id, now() FROM accounts a CROSS JOIN objects o
+					WHERE o.id = ANY($1) AND (o.parent IS NULL OR NOT o.inherit) AND NOT (a.login = ANY($2))
+					ON CONFLICT (tenant, account, object) DO NOTHING`, made, set.BackupLogins); err != nil {
+					return err
+				}
+			}
+		}
 		for _, a := range all {
 			next := max(a.n.NextBlock, 1)
+			// The history first, oldest first, so the version of today's text is the newest (T-109).
+			kept, last, err := importHistory(ctx, tx, a.id, a.owner, a.n, byLogin, ids, &result)
+			if err != nil {
+				return err
+			}
+			next = max(next, kept)
 			for i, b := range a.n.Blocks {
 				if !blockID.MatchString(b.ID) {
 					return errors.New("block ID " + strconv.Quote(b.ID) + " is not valid")
@@ -758,6 +825,10 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 				}
 				if err := syncRefs(ctx, tx, a.id, b.ID, body); err != nil {
 					return err
+				}
+				// A backup brings the version of today's text in its history: no second one by the restore (T-109).
+				if v, ok := last[b.ID]; set.Owners && ok && v != nil && *v == body {
+					continue
 				}
 				if _, err := tx.Exec(ctx, "INSERT INTO block_versions (page, block, body, author) VALUES ($1, $2, $3, $4)", a.id, b.ID, body, a.owner); err != nil {
 					return err
@@ -788,6 +859,68 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 		err = nil
 	}
 	return result, err
+}
+
+// importHistory writes the versions of a page from before the import (T-109), by the account that imports, with the
+// name of their author as their origin, at their time but never later than now. A version whose text cannot be a block
+// is left out and named, and so is the rest of the history of its block. Links to objects of the import follow them, as
+// in today's text. It returns the next block after the blocks of the history and the last text of each block.
+func importHistory(ctx context.Context, tx pgx.Tx, pageID, by string, n *Node, byLogin, ids map[string]string, result *Imported) (int, map[string]*string, error) {
+	next := 1
+	broken := map[string]bool{}
+	last := map[string]*string{}
+	for _, v := range n.History {
+		if !blockID.MatchString(v.Block) {
+			return 0, nil, errors.New("block ID " + strconv.Quote(v.Block) + " of the history is not valid")
+		}
+		number, _ := strconv.Atoi(v.Block[1:])
+		next = max(next, number+1)
+		if broken[v.Block] {
+			continue
+		}
+		if v.Body != nil {
+			body := relink(*v.Body, ids)
+			v.Body = &body
+			err := checkBody(*v.Body)
+			if err == nil && (strings.ContainsRune(*v.Body, 0) || !utf8.ValidString(*v.Body)) {
+				// An old state of a file that is no text: the database takes no such bytes.
+				err = errors.New("it is no text in UTF-8")
+			}
+			if err != nil {
+				broken[v.Block] = true
+				result.Skipped = append(result.Skipped, fmt.Sprintf("%s: the history of block %s from %s on was left out: %v", n.Title, v.Block, v.At.Format(time.DateOnly), err))
+				continue
+			}
+		}
+		// The account of a version of a backup where it is here (byLogin only for a backup); else whoever imports.
+		account := by
+		if v.AuthorLogin != "" {
+			if id, ok := byLogin[v.AuthorLogin]; ok {
+				account = id
+			} else if v.OriginAuthor == "" {
+				// Its writer is not here: their text is still theirs, not the owner's (an agent is told so).
+				v.OriginAuthor = v.AuthorLogin
+			}
+		}
+		author := oneLineName(v.OriginAuthor, MaxOriginAuthor)
+		if _, err := tx.Exec(ctx, `INSERT INTO block_versions (page, block, body, author, origin_author, at, origin)
+			VALUES ($1, $2, $3, $4, $5, least($6::timestamptz, now()), $7)`, pageID, v.Block, v.Body, account, author, v.At, v.Origin); err != nil {
+			return 0, nil, err
+		}
+		last[v.Block] = v.Body
+		result.Versions++
+	}
+	return next, last, nil
+}
+
+// oneLineName is a name from elsewhere as it may be shown: on one line, without control characters, at most max
+// characters.
+func oneLineName(name string, limit int) string {
+	name = strings.Join(strings.FieldsFunc(name, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+	if r := []rune(name); len(r) > limit {
+		name = string(r[:limit])
+	}
+	return name
 }
 
 // importEntry writes one entry of rights of an import on the object it was made as, the holder found by its name here,

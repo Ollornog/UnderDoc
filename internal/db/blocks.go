@@ -35,8 +35,10 @@ type Version struct {
 	Block   string
 	Body    string
 	Deleted bool
-	Author  string
-	At      time.Time
+	// Author is the name of the account that wrote it, or for a version from the history of an imported wiki the name
+	// of its author there with " (imported)" (T-109).
+	Author string
+	At     time.Time
 	// Origin says where a copy came from or where moved text went (ADR-22).
 	Origin string
 	// Agent tells that an agent wrote it (ADR-33): the sign-in of its request was no session.
@@ -361,7 +363,8 @@ func (db *DB) Versions(ctx context.Context, pageID, viewer string, limit int) ([
 		return nil, err
 	}
 	rows, err := db.pool.Query(ctx, `
-		SELECT v.version, v.block, coalesce(v.body, ''), v.body IS NULL, coalesce(a.name, v.author), v.at, v.origin, v.agent
+		SELECT v.version, v.block, coalesce(v.body, ''), v.body IS NULL,
+			CASE WHEN v.origin_author <> '' THEN v.origin_author || ' (imported)' ELSE coalesce(a.name, v.author) END, v.at, v.origin, v.agent
 		FROM block_versions v LEFT JOIN accounts a ON a.id = v.author
 		WHERE v.page = $1 AND v.at >= $3 ORDER BY v.version DESC LIMIT $2`, pageID, limit, horizon)
 	if err != nil {

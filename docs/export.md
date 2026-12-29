@@ -41,9 +41,11 @@ import turns back into the same objects. It holds what its reader may read at th
 backup/
   .underdoc.yaml                format, and the order of the collections at the top
   .underdoc-groups.yaml         the groups, only in the export of the command line (T-75)
+  .underdoc-readers.json        when each account began to read an object, only there (T-109)
   Team/                         a collection
     .underdoc.yaml              id, kind, title, description, access, owner, and the order of what lies in it
     .underdoc-sources.json      where its objects came from, only where an import kept it (T-56)
+    .underdoc-history.json      the versions of the blocks of its pages, only in the export of the command line (T-109)
     Network plan.md             a page
     Network plan/               the children of that page, beside it under the same name
       .underdoc.yaml            only the order
@@ -148,7 +150,14 @@ backup/
         parents: [All]
   ```
 
-- What lies in the trash is not exported. Versions of blocks are not exported either: an export is the current state.
+- **The history** (T-109) goes only into the export of the command line, and always with when each account began to
+  read: `.underdoc-history.json` in each collection holds every version of the blocks of its pages by the ID of the
+  page, oldest first (text, or `null` where the block was taken out, the account by login, the author where it came
+  from, the time, where a copy came from), `.underdoc-readers.json` at the top the horizons of the accounts (T-67:
+  login, object, `since`, `null` for the whole history). A restore takes both or refuses the backup, so no reader sees
+  more of the history afterwards than before. Whether an agent wrote a version is not carried: the database marks that
+  from the request that writes, and a restore is no agent. The zip of the web carries neither.
+- What lies in the trash is not exported. The zip of the web is the current state, without versions.
 - **Passwords in the text never leave** ([secrets.md](secrets.md), ADR-7): a page keeps its references
   `::secret{id="…"}`, and no value is written. Imported, a reference shows "not available here", since a secret belongs to
   its page in the database it was made in.
@@ -215,6 +224,11 @@ backup/
   where the sign-in brought it already, and the command names it where not.
 - Private notes that an account got at its first sign-in stay as they are; those of the backup come beside them, and the
   command names it.
+- **The history** comes back with the pages: every version by the account that wrote it where it is here (else by the
+  owner of the page, with the login of its writer shown as its author, so their text is still not the owner's), at its time, with the links in it following the objects that got a new ID, and no version of its own of
+  the restore where the history ends with today's text. Who began to read an object when comes back for the accounts
+  that are here (T-67); an account here that the backup did not know reads the restored objects from the restore on.
+  `.underdoc-readers.json` names the logins the backup knew for that.
 - Everything else is as in the import of one collection: IDs are kept where they are free, entries whose holder is not
   here are left out and named (`rights: …`).
 - The export warns about a block that would not come back exactly, for example one that holds a line like a marker or a
@@ -294,9 +308,31 @@ underdoc export --wiki ./out                                      # every space 
   lock is left, and no file goes into the content store, which it does not need. What would make the import fail (an
   owner who is not here, a quota) makes the dry run fail with the same reason. The import itself never changes what
   is there, so this is all it would do.
+- **The Git history** (T-109) of each repository comes along as the versions of its pages, read from its `.git` (a
+  directory of its own, never a link, nothing above it), with no git installed. The import walks the commits from
+  `HEAD` along the first parents: each state of a page in a commit is read as the page is read today and split into
+  blocks, and its blocks are matched back, state by state, onto today's blocks by the longest common subsequence over
+  their text, their heading and an edit that kept at least half of a text; today's blocks keep their IDs, a block of the
+  past that is not there today gets a number after the highest. A page follows its renames as git detects them (a file
+  deleted and one added in the same commit that keep at least half of their text), and a move of `.umzuege` where git
+  saw none; a page deleted beside an unrelated one added is no rename, the new one brings nothing of it. A deleted page
+  brings nothing. At most the newest 500 states of a page come along; the warnings name how many older ones were left
+  out, and where a commit misses its parent (a shallow clone) that the history ends there. What of a repository cannot
+  be read never stops the import: a state whose content is missing (a partial clone) is left out, a head or commit that
+  is broken ends the history there, and a block whose old text is no text in UTF-8 brings its history only up to
+  that state, each named. A repository without `.git` has no history.
+- **Who wrote it gets no right:** every version belongs to whoever imports (`--owner`), with the name of its author in
+  Git beside it, shown as "Name (imported)", one line, at most 200 characters, never the mail address. Nothing of the
+  history makes anyone a reader, writer or author here, also not an account of the same name; an agent reading such a
+  page is told the text is by others. A version carries the time of its commit, never later than the import, so a
+  commit dated in the future does not stay visible to readers who come later. Who reads the space by the rights of the
+  wiki at the import reads all of its history; who becomes a reader later reads it from then on, as the tenant sets it
+  (T-67). The texts of the versions are kept as the wiki wrote them, links to files of the wiki included; only today's
+  text gets its links turned into links to objects. The dry run counts the versions too. `export --wiki` writes the
+  current state, no commits.
 
 - **Several spaces** come from a directory with `underdoc-wiki.yaml`, which the export writes the same way, each space
-  in `spaces/<dir>/repo/` (a checkout of its repository; its history comes with T-109) beside its file store in
+  in `spaces/<dir>/repo/` (a checkout of its repository with its `.git`, [below](#a-git-markdown-wiki)) beside its file store in
   `spaces/<dir>/store/` ([below](#the-file-store-of-a-wiki)):
 
   ```yaml

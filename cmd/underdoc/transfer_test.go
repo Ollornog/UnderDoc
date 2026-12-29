@@ -148,9 +148,14 @@ func TestExportAndImport(t *testing.T) {
 	}
 	back := files(t, again)
 	for name, want := range exported {
-		if strings.HasPrefix(name, "Team/") && back[name] != want {
+		// The import of one collection brings no history: without the horizons of the backup it would show every
+		// reader all of it (T-109); its pages start a history of their own.
+		if strings.HasPrefix(name, "Team/") && !strings.HasSuffix(name, "/.underdoc-history.json") && back[name] != want {
 			t.Errorf("%s after the round trip:\n%s\nwant\n%s", name, back[name], want)
 		}
+	}
+	if !strings.Contains(exported["Team/.underdoc-history.json"], `"body":"## Switches"`) || strings.Count(back["Team/.underdoc-history.json"], `"block":`) != 1 {
+		t.Errorf("the history before %q, after the import of one collection %q", exported["Team/.underdoc-history.json"], back["Team/.underdoc-history.json"])
 	}
 }
 

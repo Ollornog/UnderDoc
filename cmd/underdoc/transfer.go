@@ -100,6 +100,10 @@ func backupOf(ctx context.Context, database *db.DB) (*transfer.Backup, error) {
 	for _, a := range rights.Accounts {
 		b.Logins[a.ID] = a.Login
 	}
+	// The versions of the pages, with when each account began to read, so a restore shows no one more (T-109).
+	if b.History, b.ReadSince, err = database.HistoryOut(ctx); err != nil {
+		return nil, err
+	}
 	return b, nil
 }
 
@@ -389,7 +393,10 @@ func importWiki(ctx context.Context, owner, dir, title, ref string, archived, dr
 		}
 		return a.Login, a.ID, true
 	}
-	read, err := transfer.ReadWiki(root.FS(), transfer.WikiOptions{Title: title, Ref: ref, Archived: archived, Person: person})
+	// The Git history of each repository comes along as the versions of its pages (T-109): read from its .git, with
+	// no git installed.
+	history := func(repo string) string { return filepath.Join(dir, filepath.FromSlash(repo)) }
+	read, err := transfer.ReadWiki(root.FS(), transfer.WikiOptions{Title: title, Ref: ref, Archived: archived, Person: person, Git: history})
 	if err != nil {
 		return err
 	}
@@ -456,6 +463,9 @@ func importWiki(ctx context.Context, owner, dir, title, ref string, archived, dr
 	}
 	fmt.Fprintf(stdout, "imported %d objects in %d spaces and %d groups, locked %d accounts; nothing is wider to read than in the wiki\n",
 		done.Objects, len(done.Tops), len(read.Set.Groups), len(read.Locked))
+	if done.Versions > 0 {
+		fmt.Fprintf(stdout, "brought %d versions of the Git history; they belong to %s and name their authors, who get no right from them\n", done.Versions, owner)
+	}
 	return nil
 }
 
@@ -502,6 +512,9 @@ func dryRunWiki(ctx context.Context, database *db.DB, owner string, read transfe
 	}
 	fmt.Fprintf(stdout, "would import %d objects in %d spaces, %d groups and %d files, lock %d accounts, break %d links\n",
 		done.Objects, len(done.Tops), len(read.Set.Groups), len(blobs), len(read.Locked), len(links))
+	if done.Versions > 0 {
+		fmt.Fprintf(stdout, "would bring %d versions of the Git history\n", done.Versions)
+	}
 	return nil
 }
 

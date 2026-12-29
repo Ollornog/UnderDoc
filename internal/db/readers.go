@@ -417,9 +417,12 @@ type BlockAuthor struct {
 // BlockAuthors returns, for each block of a page in the order of the page, everyone who wrote any of its versions, not
 // only the last (B-7): text of someone else stays in a block when its owner changes a word of it.
 func (db *DB) BlockAuthors(ctx context.Context, pageID string) ([]BlockAuthor, error) {
-	rows, err := db.pool.Query(ctx, `SELECT b.id, v.author, coalesce(a.name, v.author, '')
-		FROM blocks b JOIN LATERAL (SELECT author, min(version) AS first FROM block_versions
-			WHERE page = b.page AND block = b.id AND author <> '' GROUP BY author) v ON true
+	// A version from the history of an imported wiki was written by its author there, not by whoever imported it
+	// (T-109): no account, its name with " (imported)".
+	rows, err := db.pool.Query(ctx, `SELECT b.id, CASE WHEN v.origin_author <> '' THEN '' ELSE v.author END,
+			CASE WHEN v.origin_author <> '' THEN v.origin_author || ' (imported)' ELSE coalesce(a.name, v.author, '') END
+		FROM blocks b JOIN LATERAL (SELECT author, origin_author, min(version) AS first FROM block_versions
+			WHERE page = b.page AND block = b.id AND author <> '' GROUP BY author, origin_author) v ON true
 		LEFT JOIN accounts a ON a.id = v.author WHERE b.page = $1 ORDER BY b.position, v.first`, pageID)
 	if err != nil {
 		return nil, err

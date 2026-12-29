@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,6 +16,15 @@ import (
 
 	"github.com/Ollornog/UnderDoc/internal/db"
 )
+
+// hasHistory tells whether a page of the tops brings versions.
+func hasHistory(tops []db.Top) bool {
+	var has func(n *db.Node) bool
+	has = func(n *db.Node) bool {
+		return len(n.History) > 0 || slices.ContainsFunc(n.Kids, has)
+	}
+	return slices.ContainsFunc(tops, func(t db.Top) bool { return has(t.Node) })
+}
 
 // Restored is what Restore brought back, with what it names: what was left out and why, and what it gave to whom
 // instead.
@@ -79,6 +89,10 @@ func Restore(ctx context.Context, database *db.DB, fsys fs.FS, fallback string) 
 				}
 			}
 		}
+		// The versions of its pages, with when each account began to read (below): never one without the other (T-109).
+		if err := readHistory(sub, tree); err != nil {
+			return fmt.Errorf("%s: %w", dir, err)
+		}
 		// The owner of the top is the owner of the collection, found above.
 		tree.OwnerLogin = ""
 		set.Tops = append(set.Tops, db.Top{Title: tree.Title, Node: tree, Owner: owner})
@@ -138,6 +152,13 @@ func Restore(ctx context.Context, database *db.DB, fsys fs.FS, fallback string) 
 		return out, err
 	}
 	set.Owners = true
+	if set.ReadSince, set.BackupLogins, err = readReaders(fsys); err != nil {
+		return out, err
+	}
+	if set.BackupLogins == nil && hasHistory(set.Tops) {
+		// The history without the horizons would show every reader all of it (T-67).
+		return out, fmt.Errorf("the backup holds versions but no %s: it is not complete", ReadersFile)
+	}
 	done, err := database.ImportAll(ctx, fallback, set)
 	if err != nil {
 		return out, err

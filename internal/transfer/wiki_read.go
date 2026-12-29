@@ -4,16 +4,19 @@ package transfer
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/url"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v4"
 
@@ -41,6 +44,11 @@ type WikiOptions struct {
 	Ref      string
 	Archived bool
 	Person   Person
+	// Git is where a repository of a space lies on the disk, by its directory in the file system read (T-109): its Git
+	// history becomes the versions of its pages. Nil, or "" for a repository, reads no history.
+	Git func(repo string) string
+	// Now is the time of the import, which no version from the history comes after; zero is now.
+	Now time.Time
 }
 
 // WikiImport is a wiki read for db.ImportAll, with what the import names: warnings, the accounts the rights lock, and the
@@ -207,6 +215,20 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 	r.areas = areas
 	if len(r.areas) == 0 {
 		return out, errors.New("no space to import")
+	}
+	// The history of each repository, onto the blocks as the files hold them today (T-109).
+	if opts.Git != nil {
+		now := opts.Now
+		if now.IsZero() {
+			now = time.Now()
+		}
+		for _, a := range r.areas {
+			if dir := opts.Git(a.repo); dir != "" {
+				if err := r.history(a, dir, now); err != nil {
+					return out, fmt.Errorf("the history of %s: %w", a.meta.Dir, err)
+				}
+			}
+		}
 	}
 	// The tables of the front matter, once the stores are read, so they find their files.
 	for _, p := range r.pages {
@@ -415,6 +437,11 @@ func (r *wikiReader) page(a *wikiArea, full, rel string) (*db.Node, error) {
 	if len(content) > MaxPageBytes {
 		return nil, fmt.Errorf("%s: larger than %d MiB, a page of a wiki is read whole or not at all", full, MaxPageBytes>>20)
 	}
+	return r.pageOf(a, full, rel, content), nil
+}
+
+// pageOf reads the content of a Markdown file of a wiki as a page.
+func (r *wikiReader) pageOf(a *wikiArea, full, rel string, content []byte) *db.Node {
 	src := &pageSource{}
 	text, warnings := decodeWiki(content, src)
 	for _, w := range warnings {
@@ -461,7 +488,76 @@ func (r *wikiReader) page(a *wikiArea, full, rel string) (*db.Node, error) {
 	if src.WikiID != "" {
 		r.byWikiID[src.WikiID] = append(r.byWikiID[src.WikiID], p)
 	}
-	return n, nil
+	return n
+}
+
+// history reads the Git history of the repository of a space, in dir on the disk, into the versions of its pages
+// (T-109). A state of a page in a commit is read as the page is read today, with nothing named; one that is not a page
+// (larger than a page may be) is left out.
+func (r *wikiReader) history(a *wikiArea, dir string, now time.Time) error {
+	pages := slices.SortedFunc(maps.Values(a.pages), func(x, y *wikiPage) int { return strings.Compare(x.path, y.path) })
+	paths := make([]string, len(pages))
+	for i, p := range pages {
+		paths[i] = p.path
+	}
+	// .umzuege as the wiki wrote it, by the path a page moved to: where it came from.
+	came := map[string][]string{}
+	for line := range strings.SplitSeq(strings.ReplaceAll(string(a.src.Files[wikiMoves]), "\r\n", "\n"), "\n") {
+		from, to, ok := strings.Cut(line, "\t")
+		if from, to = path.Clean(strings.TrimSpace(from)), path.Clean(strings.TrimSpace(to)); ok && from != "." && to != "." {
+			came[strings.ToLower(to)] = append(came[strings.ToLower(to)], from)
+		}
+	}
+	h, err := readGitHistory(context.Background(), dir, paths, func(to string) []string { return came[strings.ToLower(to)] })
+	if err != nil || h == nil {
+		return err
+	}
+	for _, w := range h.warnings {
+		r.warn(a.meta.Dir, w)
+	}
+	for _, p := range pages {
+		versions := h.versions[p.path]
+		if len(versions) == 0 {
+			continue
+		}
+		var states []historyState
+		left := 0
+		unreadable := 0
+		for i := len(versions) - 1; i >= 0; i-- {
+			content, err := h.content(versions[i])
+			if err != nil {
+				// A blob that is not there (a partial clone) or broken: that state is left out.
+				unreadable++
+				continue
+			}
+			if len(content) > MaxPageBytes {
+				left++
+				continue
+			}
+			quiet := &wikiReader{byWikiID: map[string][]*wikiPage{}}
+			n := quiet.pageOf(&wikiArea{pages: map[string]*wikiPage{}}, p.path, p.path, content)
+			blocks := make([]string, len(n.Blocks))
+			for j, b := range n.Blocks {
+				blocks[j] = b.Body
+			}
+			states = append(states, historyState{blocks: blocks, author: versions[i].author, at: versions[i].at})
+		}
+		raw := make([]string, len(p.node.Blocks))
+		for i, b := range p.node.Blocks {
+			raw[i] = b.Body
+		}
+		p.node.History, p.node.NextBlock = blockHistory(p.node.Blocks, raw, states, p.node.NextBlock, now)
+		if d := h.dropped[p.path]; d > 0 {
+			r.warn(p.path, fmt.Sprintf("%d older versions of its history were left out, a page brings its newest %d", d, MaxPageVersions))
+		}
+		if left > 0 {
+			r.warn(p.path, fmt.Sprintf("%d versions of its history were left out, larger than %d MiB", left, MaxPageBytes>>20))
+		}
+		if unreadable > 0 {
+			r.warn(p.path, fmt.Sprintf("%d versions of its history were left out, their content is not in the repository", unreadable))
+		}
+	}
+	return nil
 }
 
 // splitWikiFront cuts front matter off a page: a first line `---` up to the next line `---`, both included with their

@@ -128,3 +128,51 @@ func (db *DB) RightsOut(ctx context.Context) (RightsOut, error) {
 	}()
 	return out, err
 }
+
+// VersionOut is a version of a block as UnderDoc's own backup carries it (T-109).
+type VersionOut struct {
+	Block        string
+	Body         *string
+	Author       string
+	OriginAuthor string
+	At           time.Time
+	Origin       string
+}
+
+// HistoryOut returns every version of the blocks of the pages of the documents, by page, oldest first, and when each
+// account began to read each object it reads from a moment on (read_since, T-67). Only the command line asks, for the
+// backup: who runs it runs the server and reads everything.
+func (db *DB) HistoryOut(ctx context.Context) (map[string][]VersionOut, []ReadSince, error) {
+	if err := noAgent(ctx); err != nil {
+		return nil, nil, err
+	}
+	if _, inRequest := account.From(ctx); inRequest {
+		return nil, nil, ErrNotAllowed
+	}
+	rows, err := db.pool.Query(ctx, `SELECT v.page, v.block, v.body, v.author, v.origin_author, v.at, v.origin
+		FROM block_versions v JOIN objects o ON o.id = v.page WHERE o.area = 'docs' ORDER BY v.version`)
+	if err != nil {
+		return nil, nil, err
+	}
+	out := map[string][]VersionOut{}
+	var page string
+	var v VersionOut
+	if _, err := pgx.ForEachRow(rows, []any{&page, &v.Block, &v.Body, &v.Author, &v.OriginAuthor, &v.At, &v.Origin}, func() error {
+		out[page] = append(out[page], v)
+		v = VersionOut{}
+		return nil
+	}); err != nil {
+		return nil, nil, err
+	}
+	rows, err = db.pool.Query(ctx, `SELECT a.login, r.object, r.since FROM read_since r JOIN accounts a ON a.id = r.account
+		ORDER BY r.object, a.login`)
+	if err != nil {
+		return nil, nil, err
+	}
+	since, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ReadSince, error) {
+		var r ReadSince
+		err := row.Scan(&r.Login, &r.Object, &r.Since)
+		return r, err
+	})
+	return out, since, err
+}

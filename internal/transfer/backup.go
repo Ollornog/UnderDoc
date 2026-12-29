@@ -3,6 +3,12 @@
 package transfer
 
 import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"path"
 	"slices"
 	"time"
 
@@ -21,6 +27,150 @@ const GroupsFile = ".underdoc-groups.yaml"
 type Backup struct {
 	Logins map[string]string
 	Groups []db.GroupOut
+	// History are the versions of the blocks of each page by its ID, oldest first, and ReadSince when each account began
+	// to read an object (T-109): they go together, so a restore shows no reader more of the history than before.
+	History   map[string][]db.VersionOut
+	ReadSince []db.ReadSince
+}
+
+// HistoryFile lies at the root of each collection of UnderDoc's own backup and holds the versions of the blocks of its
+// pages by the ID of the page, oldest first (T-109); ReadersFile at the root of the backup holds when each account began
+// to read an object. Only the command line writes them, always both.
+const (
+	HistoryFile = ".underdoc-history.json"
+	ReadersFile = ".underdoc-readers.json"
+)
+
+// maxHistory bounds the HistoryFile of a collection and the ReadersFile.
+const maxHistory = 1 << 30
+
+type historyVersion struct {
+	Block        string    `json:"block"`
+	Body         *string   `json:"body"`
+	Author       string    `json:"author,omitempty"`
+	OriginAuthor string    `json:"origin_author,omitempty"`
+	At           time.Time `json:"at"`
+	Origin       string    `json:"origin,omitempty"`
+}
+
+// readersFile is the ReadersFile: the logins of every account the backup knew, and when each began to read an object.
+type readersFile struct {
+	Accounts []string        `json:"accounts"`
+	Readers  []historyReader `json:"readers"`
+}
+
+type historyReader struct {
+	Login  string     `json:"login"`
+	Object string     `json:"object"`
+	Since  *time.Time `json:"since"`
+}
+
+// writeHistory writes the HistoryFile of a collection: the versions of every page in it, the accounts by login.
+func (w *writer) writeHistory(dir string, top *db.Node) error {
+	pages := map[string][]historyVersion{}
+	var walk func(n *db.Node)
+	walk = func(n *db.Node) {
+		for _, v := range w.backup.History[n.ID] {
+			pages[n.ID] = append(pages[n.ID], historyVersion{Block: v.Block, Body: v.Body, Author: w.backup.Logins[v.Author],
+				OriginAuthor: v.OriginAuthor, At: v.At.UTC(), Origin: v.Origin})
+		}
+		for _, k := range n.Kids {
+			walk(k)
+		}
+	}
+	walk(top)
+	if len(pages) == 0 {
+		return nil
+	}
+	data, err := json.Marshal(pages)
+	if err != nil {
+		return err
+	}
+	return w.put(path.Join(dir, HistoryFile), data)
+}
+
+// writeReaders writes the ReadersFile.
+func (w *writer) writeReaders() error {
+	file := readersFile{Accounts: []string{}, Readers: []historyReader{}}
+	for _, login := range w.backup.Logins {
+		if login != "" {
+			file.Accounts = append(file.Accounts, login)
+		}
+	}
+	slices.Sort(file.Accounts)
+	file.Accounts = slices.Compact(file.Accounts)
+	for _, r := range w.backup.ReadSince {
+		file.Readers = append(file.Readers, historyReader{Login: r.Login, Object: r.Object, Since: r.Since})
+	}
+	data, err := json.Marshal(file)
+	if err != nil {
+		return err
+	}
+	return w.put(ReadersFile, data)
+}
+
+// readHistory gives the pages of a collection read from a backup their versions from its HistoryFile (T-109), by the
+// IDs they had there.
+func readHistory(fsys fs.FS, top *db.Node) error {
+	data, err := readBounded(fsys, HistoryFile)
+	if err != nil || data == nil {
+		return err
+	}
+	var pages map[string][]historyVersion
+	if err := json.Unmarshal(data, &pages); err != nil {
+		return fmt.Errorf("%s: %w", HistoryFile, err)
+	}
+	var walk func(n *db.Node)
+	walk = func(n *db.Node) {
+		for _, v := range pages[n.ID] {
+			n.History = append(n.History, db.BlockVersion{Block: v.Block, Body: v.Body, AuthorLogin: v.Author,
+				OriginAuthor: v.OriginAuthor, At: v.At, Origin: v.Origin})
+		}
+		for _, k := range n.Kids {
+			walk(k)
+		}
+	}
+	walk(top)
+	return nil
+}
+
+// readReaders reads the ReadersFile of a backup: the horizons, and the accounts it knew; nil for both without one.
+func readReaders(fsys fs.FS) ([]db.ReadSince, []string, error) {
+	data, err := readBounded(fsys, ReadersFile)
+	if err != nil || data == nil {
+		return nil, nil, err
+	}
+	var file readersFile
+	if err := json.Unmarshal(data, &file); err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", ReadersFile, err)
+	}
+	if file.Accounts == nil {
+		return nil, nil, fmt.Errorf("%s names no accounts", ReadersFile)
+	}
+	out := make([]db.ReadSince, len(file.Readers))
+	for i, r := range file.Readers {
+		out[i] = db.ReadSince{Login: r.Login, Object: r.Object, Since: r.Since}
+	}
+	return out, file.Accounts, nil
+}
+
+// readBounded reads a file of a backup up to maxHistory; nil where there is none.
+func readBounded(fsys fs.FS, name string) ([]byte, error) {
+	f, err := fsys.Open(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f, maxHistory+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxHistory {
+		return nil, fmt.Errorf("%s: larger than %d MiB", name, maxHistory>>20)
+	}
+	return data, nil
 }
 
 type groupsFile struct {
