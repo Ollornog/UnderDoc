@@ -43,6 +43,7 @@ and the rows as they stand, without their history.
 |---|---|
 | `POST /api/objects` `{"kind":"list","title":"Orders","parent":"<id>"}` | makes a list |
 | `GET /api/lists/{id}?offset=0&limit=500` | title, fields, a page of rows, the total and `canWrite` |
+| `…&sort=<field>&desc=1&filter=<field>:<value>` | the rows sorted by a field and filtered, `filter` once for each |
 | `POST /api/lists/{id}/fields` `{"name":"Item","type":"text","choices":[]}` | adds a field |
 | `PATCH /api/lists/{id}/fields/{field}` `{"name":"Article"}` | changes name or choices |
 | `DELETE /api/lists/{id}/fields/{field}` | deletes a field |
@@ -50,6 +51,9 @@ and the rows as they stand, without their history.
 | `PATCH /api/lists/{id}/rows/{row}` `{"version":1,"values":{"<field>":null}}` | changes the values named; `null` takes one out |
 | `DELETE /api/lists/{id}/rows/{row}` | deletes a row |
 | `GET /api/lists/{id}/rows/{row}/history` | the versions of a row, the newest first |
+
+A filter on a text keeps the rows that contain it, whatever the case; on several choices those that include it; on any
+other field those that have exactly this value. Rows without a value come last in either direction.
 
 A change of a row names the version it was made against; if the row changed meanwhile the answer is 409 and nothing is
 written.

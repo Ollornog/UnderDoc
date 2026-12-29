@@ -4,8 +4,10 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
@@ -78,8 +80,27 @@ func (h *handler) listReader(w http.ResponseWriter, r *http.Request) (account.Us
 	return user, o, true
 }
 
-// apiList returns the fields of a list and a page of its rows (?offset=, ?limit=, at most 500), how many rows there are
-// and whether the reader may change the list.
+// listQuery reads the query of a request for rows: offset, limit, sort (a field), desc, and filter=<field>:<value>, once
+// for each filter.
+func listQuery(r *http.Request) (db.ListQuery, error) {
+	in := r.URL.Query()
+	q := db.ListQuery{Limit: db.MaxListPage, Sort: in.Get("sort"), Desc: in.Get("desc") == "1"}
+	q.Offset, _ = strconv.Atoi(in.Get("offset"))
+	if limit, err := strconv.Atoi(in.Get("limit")); err == nil {
+		q.Limit = limit
+	}
+	for _, f := range in["filter"] {
+		field, value, ok := strings.Cut(f, ":")
+		if !ok {
+			return q, fmt.Errorf("%w: a filter is <field>:<value>", db.ErrList)
+		}
+		q.Filters = append(q.Filters, db.ListFilter{Field: field, Value: value})
+	}
+	return q, nil
+}
+
+// apiList returns the fields of a list and a page of its rows (listQuery, at most 500), how many rows its filters let
+// through and whether the reader may change the list.
 func (h *handler) apiList(w http.ResponseWriter, r *http.Request) {
 	user, o, ok := h.listReader(w, r)
 	if !ok {
@@ -90,12 +111,11 @@ func (h *handler) apiList(w http.ResponseWriter, r *http.Request) {
 	if h.failed(w, err, "list") {
 		return
 	}
-	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
-	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
-	if err != nil {
-		limit = db.MaxListPage
+	query, err := listQuery(r)
+	if h.failed(w, err, "list") {
+		return
 	}
-	rows, total, err := h.options.DB.ListRows(ctx, o.ID, user.ID, offset, limit)
+	rows, total, err := h.options.DB.ListRows(ctx, o.ID, user.ID, query)
 	if h.failed(w, err, "list") {
 		return
 	}

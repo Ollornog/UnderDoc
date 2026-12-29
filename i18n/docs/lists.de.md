@@ -48,6 +48,7 @@ Eine Kopie bekommt die Felder und die Zeilen im jetzigen Stand, ohne Verlauf.
 |---|---|
 | `POST /api/objects` `{"kind":"list","title":"Orders","parent":"<id>"}` | legt eine Liste an |
 | `GET /api/lists/{id}?offset=0&limit=500` | Titel, Felder, eine Seite Zeilen, Gesamtzahl und `canWrite` |
+| `…&sort=<field>&desc=1&filter=<field>:<value>` | die Zeilen nach einem Feld sortiert und gefiltert, `filter` je Filter einmal |
 | `POST /api/lists/{id}/fields` `{"name":"Item","type":"text","choices":[]}` | fügt ein Feld hinzu |
 | `PATCH /api/lists/{id}/fields/{field}` `{"name":"Article"}` | ändert Name oder Auswahlen |
 | `DELETE /api/lists/{id}/fields/{field}` | löscht ein Feld |
@@ -55,6 +56,10 @@ Eine Kopie bekommt die Felder und die Zeilen im jetzigen Stand, ohne Verlauf.
 | `PATCH /api/lists/{id}/rows/{row}` `{"version":1,"values":{"<field>":null}}` | ändert die genannten Werte; `null` nimmt einen heraus |
 | `DELETE /api/lists/{id}/rows/{row}` | löscht eine Zeile |
 | `GET /api/lists/{id}/rows/{row}/history` | die Fassungen einer Zeile, neueste zuerst |
+
+Ein Filter auf einen Text behält die Zeilen, die ihn enthalten, ohne auf Groß- und Kleinschreibung zu achten; auf eine
+Mehrfachauswahl die, die ihn einschließen; auf jedes andere Feld die mit genau diesem Wert. Zeilen ohne Wert stehen in
+beiden Richtungen am Ende.
 
 Die Änderung einer Zeile nennt die Fassung, gegen die sie gemacht wurde; wurde die Zeile inzwischen geändert, ist die
 Antwort 409 und nichts wird geschrieben.

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -34,6 +35,9 @@ func newList(t *testing.T, db *DB, ctx context.Context) (space, list Object) {
 	}
 	return space, must(db.CreateObject(ctx, anna, KindList, "Orders", space.ID))
 }
+
+// firstRows is the first page of rows, as the tests read it.
+var firstRows = ListQuery{Limit: 10}
 
 // TestLists: fields of every type, rows against them, one version of a row per change that changes something, the history
 // per row, deletion of a field or a row with what the history held of it, and everything gone with the list.
@@ -134,7 +138,7 @@ func TestLists(t *testing.T) {
 			t.Errorf("version %d still holds the deleted field: %v", v.Version, v.Data)
 		}
 	}
-	rows, total, err := db.ListRows(ctx, list.ID, bob.ID, 0, 10)
+	rows, total, err := db.ListRows(ctx, list.ID, bob.ID, firstRows)
 	if err != nil || total != 1 || len(rows) != 1 || rows[0].Data[number.ID] != nil || rows[0].Data[text.ID] != "Cable" {
 		t.Errorf("bob, who reads, sees the rows: %+v %d %v", rows, total, err)
 	}
@@ -156,7 +160,7 @@ func TestLists(t *testing.T) {
 	if _, err := db.ListRowHistory(ctx, list.ID, row.ID, anna.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("the history of a deleted row: %v", err)
 	}
-	if left, total, _ := db.ListRows(ctx, list.ID, anna.ID, 0, 10); total != 1 || left[0].ID != second.ID {
+	if left, total, _ := db.ListRows(ctx, list.ID, anna.ID, firstRows); total != 1 || left[0].ID != second.ID {
 		t.Errorf("the rows left: %+v", left)
 	}
 
@@ -164,7 +168,7 @@ func TestLists(t *testing.T) {
 	if err := db.Delete(ctx, list.ID, anna.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := db.ListRows(ctx, list.ID, anna.ID, 0, 10); !errors.Is(err, ErrNotFound) {
+	if _, _, err := db.ListRows(ctx, list.ID, anna.ID, firstRows); !errors.Is(err, ErrNotFound) {
 		t.Errorf("the rows of a list in the trash: %v", err)
 	}
 	if err := purgeAs(ctx, db, anna.ID, list.ID); err != nil {
@@ -189,7 +193,7 @@ func TestListRights(t *testing.T) {
 	read := map[string]func(context.Context, string, string) error{
 		"fields": func(ctx context.Context, id, who string) error { _, err := db.ListFields(ctx, id, who); return err },
 		"rows": func(ctx context.Context, id, who string) error {
-			_, _, err := db.ListRows(ctx, id, who, 0, 10)
+			_, _, err := db.ListRows(ctx, id, who, firstRows)
 			return err
 		},
 		"history": func(ctx context.Context, id, who string) error {
@@ -251,7 +255,7 @@ func TestListRights(t *testing.T) {
 			t.Errorf("%s of a page: %v", door, err)
 		}
 	}
-	if rows, total, err := db.ListRows(ctx, list.ID, anna.ID, 0, 10); err != nil || total != 1 || rows[0].Version != 1 {
+	if rows, total, err := db.ListRows(ctx, list.ID, anna.ID, firstRows); err != nil || total != 1 || rows[0].Version != 1 {
 		t.Errorf("nothing changed by all of that: %+v %v", rows, err)
 	}
 	if fields := must(db.ListFields(ctx, list.ID, anna.ID)); len(fields) != 1 || fields[0].Name != "Name" {
@@ -351,4 +355,70 @@ func TestListsAndTheStorageOfTheHoster(t *testing.T) {
 		t.Fatal(err)
 	}
 	counted("after deleting the list for good")
+}
+
+// TestListFilterAndSort: rows filtered by the value of a field, sorted by a field of every kind of order, without a
+// value last; a field that is none, and a number that is none, are refused.
+func TestListFilterAndSort(t *testing.T) {
+	db, ctx := setup(t)
+	_, list := newList(t, db, ctx)
+	add := func(name, kind string, choices ...string) string {
+		return must(db.AddListField(ctx, list.ID, anna.ID, ListField{Name: name, Type: kind, Choices: choices})).ID
+	}
+	name, count, done := add("Name", FieldText), add("Count", FieldNumber), add("Done", FieldCheckbox)
+	tags, who := add("Tags", FieldMultiSelect, "red", "blue"), add("Who", FieldPerson)
+	must(db.AddListRow(ctx, list.ID, anna.ID, raw(name, "banana", count, 9, done, true, tags, []string{"red"}, who, carl.ID)))
+	must(db.AddListRow(ctx, list.ID, anna.ID, raw(name, "Apple", count, 10, done, false, tags, []string{"blue", "red"}, who, bob.ID)))
+	must(db.AddListRow(ctx, list.ID, anna.ID, raw(name, "cherry")))
+	names := func(q ListQuery) string {
+		t.Helper()
+		q.Limit = 10
+		rows, total, err := db.ListRows(ctx, list.ID, anna.ID, q)
+		if err != nil || total != len(rows) {
+			t.Fatalf("%+v: %d of %d, %v", q, len(rows), total, err)
+		}
+		var out []string
+		for _, r := range rows {
+			out = append(out, r.Data[name].(string))
+		}
+		return strings.Join(out, " ")
+	}
+	by := func(field, value string) ListQuery {
+		return ListQuery{Filters: []ListFilter{{Field: field, Value: value}}}
+	}
+	for _, c := range []struct {
+		what string
+		q    ListQuery
+		want string
+	}{
+		{"their own order", ListQuery{}, "banana Apple cherry"},
+		{"by text, whatever the case", ListQuery{Sort: name}, "Apple banana cherry"},
+		{"by number, not as text", ListQuery{Sort: count}, "banana Apple cherry"},
+		{"by number down, none last", ListQuery{Sort: count, Desc: true}, "Apple banana cherry"},
+		{"by the name of a person", ListQuery{Sort: who}, "Apple banana cherry"},
+		{"a part of a text", by(name, "AN"), "banana"},
+		{"a number", by(count, "10.0"), "Apple"},
+		{"a checkbox", by(done, "false"), "Apple"},
+		{"one of several choices", by(tags, "red"), "banana Apple"},
+		{"a person", by(who, carl.ID), "banana"},
+		{"two filters and an order", ListQuery{Sort: name, Filters: []ListFilter{{Field: tags, Value: "red"}, {Field: name, Value: "a"}}}, "Apple banana"},
+		{"a value that is SQL", by(name, "' OR '1'='1"), ""},
+	} {
+		if got := names(c.q); got != c.want {
+			t.Errorf("%s: %q, want %q", c.what, got, c.want)
+		}
+	}
+	if rows, total, err := db.ListRows(ctx, list.ID, anna.ID, ListQuery{Sort: name, Offset: 1, Limit: 1}); err != nil || total != 3 || len(rows) != 1 || rows[0].Data[name] != "banana" {
+		t.Errorf("a page of an order: %+v %d %v", rows, total, err)
+	}
+	for what, q := range map[string]ListQuery{
+		"sorted by no field":    {Sort: "nothing"},
+		"filtered by no field":  by("nothing", "x"),
+		"a number that is none": by(count, "ten"),
+		"no number either":      by(count, "NaN"),
+	} {
+		if _, _, err := db.ListRows(ctx, list.ID, anna.ID, q); !errors.Is(err, ErrList) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
 }

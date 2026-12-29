@@ -97,6 +97,14 @@ func TestListsThroughTheAPI(t *testing.T) {
 	if page := read(list + "?offset=1&limit=1"); page.Total != 1 || len(page.Rows) != 0 {
 		t.Errorf("a page past the end: %+v", page)
 	}
+	if found := read(list + "?sort=" + field.ID + "&desc=1&filter=" + field.ID + ":plu"); found.Total != 1 || len(found.Rows) != 1 {
+		t.Errorf("filtered and sorted: %+v", found)
+	}
+	if none := read(list + "?filter=" + field.ID + ":cable"); none.Total != 0 {
+		t.Errorf("a filter that fits nothing: %+v", none)
+	}
+	send(http.MethodGet, list+"?filter=nocolon", "", http.StatusBadRequest)
+	send(http.MethodGet, list+"?sort=nothing", "", http.StatusBadRequest)
 	history := send(http.MethodGet, list+"/rows/"+row.ID+"/history", "", http.StatusOK)
 	if !strings.Contains(history, "Cable") || !strings.Contains(history, "Plug") {
 		t.Errorf("the history: %s", history)

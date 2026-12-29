@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -357,18 +358,118 @@ func scanRow(row pgx.Row) (ListRow, error) {
 	return r, err
 }
 
-// ListRows returns up to limit rows of a list the viewer reads, from the offset on, in their order, and how many there
-// are.
-func (db *DB) ListRows(ctx context.Context, listID, viewer string, offset, limit int) ([]ListRow, int, error) {
+// ListQuery says which rows of a list are read: a page of those every filter lets through, in the order of one field or
+// else in their own order.
+type ListQuery struct {
+	Offset, Limit int
+	// Sort is the ID of the field to sort by, Desc turns it round; rows without a value come last either way.
+	Sort    string
+	Desc    bool
+	Filters []ListFilter
+}
+
+// ListFilter keeps the rows whose value of a field has Value: a text that contains it, whatever its case; a number,
+// date, rating, checkbox, person or choice that is it; several choices that include it.
+type ListFilter struct {
+	Field, Value string
+}
+
+// MaxListFilters is how many filters one request takes.
+const MaxListFilters = 10
+
+// listSQL builds the condition and the order of a query. What a request gives goes in as arguments; only the words of
+// the order, chosen by the type of the field here, are part of the statement.
+func listSQL(listID string, fields []ListField, q ListQuery) (where, order string, args []any, sortArg any, err error) {
+	field := func(fieldID string) (ListField, error) {
+		i := slices.IndexFunc(fields, func(f ListField) bool { return f.ID == fieldID })
+		if i < 0 {
+			return ListField{}, fmt.Errorf("%w: there is no field %q", ErrList, fieldID)
+		}
+		return fields[i], nil
+	}
+	if len(q.Filters) > MaxListFilters {
+		return "", "", nil, nil, ErrTooMany
+	}
+	args = []any{listID}
+	where = "list = $1"
+	arg := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
+	for _, filter := range q.Filters {
+		f, err := field(filter.Field)
+		if err != nil {
+			return "", "", nil, nil, err
+		}
+		if len([]rune(filter.Value)) > MaxListText || strings.ContainsRune(filter.Value, 0) {
+			return "", "", nil, nil, ErrList
+		}
+		key := arg(f.ID) + "::text"
+		switch f.Type {
+		case FieldText:
+			where += " AND strpos(lower(data->>" + key + "), lower(" + arg(filter.Value) + "::text)) > 0"
+		case FieldMultiSelect:
+			where += " AND (data->" + key + ") ? " + arg(filter.Value) + "::text"
+		case FieldNumber, FieldRating:
+			n, err := strconv.ParseFloat(filter.Value, 64)
+			if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
+				return "", "", nil, nil, fmt.Errorf("%w: a number for the field %q", ErrList, f.Name)
+			}
+			where += " AND (data->>" + key + ")::numeric = " + arg(n)
+		default:
+			where += " AND data->>" + key + " = " + arg(filter.Value) + "::text"
+		}
+	}
+	order = "position, id"
+	if q.Sort == "" {
+		return where, order, args, nil, nil
+	}
+	f, err := field(q.Sort)
+	if err != nil {
+		return "", "", nil, nil, err
+	}
+	// The argument of the order follows those of the condition, which the count uses alone.
+	key := fmt.Sprintf("$%d::text", len(args)+1)
+	value := "data->>" + key
+	switch f.Type {
+	case FieldNumber, FieldRating:
+		value = "(data->>" + key + ")::numeric"
+	case FieldText, FieldSelect:
+		value = "lower(data->>" + key + ")"
+	case FieldPerson:
+		value = "(SELECT lower(a.name) FROM accounts a WHERE a.id = data->>" + key + ")"
+	}
+	way := " ASC"
+	if q.Desc {
+		way = " DESC"
+	}
+	return where, value + way + " NULLS LAST, position, id", args, f.ID, nil
+}
+
+// ListRows returns a page of the rows of a list the viewer reads, as the query asks, and how many rows its filters let
+// through.
+func (db *DB) ListRows(ctx context.Context, listID, viewer string, q ListQuery) ([]ListRow, int, error) {
 	if _, err := db.listObject(ctx, listID, viewer); err != nil {
 		return nil, 0, err
 	}
-	var total int
-	if err := db.pool.QueryRow(ctx, "SELECT count(*) FROM list_rows WHERE list = $1", listID).Scan(&total); err != nil {
+	fields, err := listFields(ctx, db.pool, listID)
+	if err != nil {
 		return nil, 0, err
 	}
-	rows, err := db.pool.Query(ctx, "SELECT "+rowColumns+" FROM list_rows WHERE list = $1 ORDER BY position, id OFFSET $2 LIMIT $3",
-		listID, max(offset, 0), min(max(limit, 1), MaxListPage))
+	where, order, args, sortArg, err := listSQL(listID, fields, q)
+	if err != nil {
+		return nil, 0, err
+	}
+	var total int
+	if err := db.pool.QueryRow(ctx, "SELECT count(*) FROM list_rows WHERE "+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	if sortArg != nil {
+		args = append(args, sortArg)
+	}
+	args = append(args, max(q.Offset, 0), min(max(q.Limit, 1), MaxListPage))
+	rows, err := db.pool.Query(ctx, fmt.Sprintf("SELECT %s FROM list_rows WHERE %s ORDER BY %s OFFSET $%d LIMIT $%d",
+		rowColumns, where, order, len(args)-1, len(args)), args...)
 	if err != nil {
 		return nil, 0, err
 	}
