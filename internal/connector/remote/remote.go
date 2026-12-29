@@ -49,7 +49,7 @@ func newSource(settings map[string]string) (connector.Connector, error) {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return nil, errors.New("url: an address with https:// (or http:// inside your network), without user, query or fragment")
 	}
-	if err := connector.CheckTarget(u.Hostname()); err != nil {
+	if err := connector.CheckTarget(u); err != nil {
 		return nil, fmt.Errorf("url: %w", err)
 	}
 	client := connector.HTTPClient()

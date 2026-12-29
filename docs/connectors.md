@@ -37,18 +37,20 @@ letter, and is none of `underdoc`, `http`, `https`, `mailto`, `file`, `data`, `j
 ## Allowed targets
 
 The administrators of a tenant set up sources, but what a source may reach is decided by whoever runs the instance, in
-`UNDERDOC_SOURCE_TARGETS`: a list of host names, addresses and networks, apart by commas or spaces.
+`UNDERDOC_SOURCE_TARGETS`: a list of host names, addresses and networks, apart by commas or spaces. **An entry without a
+port lets sources reach ports 443 and 80 only**; any other port stands in the entry, as `host:port` or `network:port`.
 
 ```text
-UNDERDOC_SOURCE_TARGETS=crm-bridge.example.com, desk.example.com, fd00:1234::/64
+UNDERDOC_SOURCE_TARGETS=crm-bridge.example.com, desk.example.com:8443, fd00:1234::/64
 ```
 
 **Without the list sources reach nothing.** A source of the kind `records` reaches no outside system and needs none.
 
 | Entry | Lets sources reach |
 |---|---|
-| A host name | That name, at the public addresses it resolves to |
-| An address or a network (`192.0.2.7`, `fd00:1234::/64`) | Those addresses, under any name that resolves to them |
+| A host name (`desk.example.com`) | That name, at the public addresses it resolves to, on 443 and 80 |
+| An address or a network (`192.0.2.7`, `fd00:1234::/64`) | Those addresses, under any name that resolves to them, on 443 and 80 |
+| With a port (`desk.example.com:8443`, `192.0.2.7:5000`, `[fd00::7]:5000`, `fd00:1234::/64:8443`) | The same, on that port only; list the entry again for another port |
 
 - **Private and loopback addresses need their network or address in the list.** A name that is listed and resolves to
   one is refused without it, as are link-local addresses (where clouds serve their metadata), shared, multicast,
@@ -59,8 +61,10 @@ UNDERDOC_SOURCE_TARGETS=crm-bridge.example.com, desk.example.com, fd00:1234::/64
 - **No redirect leads outside.** The kind `remote` follows none; a kind of your own that follows redirects is checked at
   every connection.
 - **No proxy of the environment is used** (`HTTP_PROXY`), as it would resolve and connect on its own.
-- A name is written without scheme, port or `*`, an international one in its `xn--` form. An entry allows every port of
-  its target. `0.0.0.0/0` and `::/0` open everything, loopback and the metadata of a cloud included.
+- **The port is checked like the address**, at every connection: a redirect to another port of an allowed host is refused
+  unless that port is listed.
+- A name is written without scheme or `*`, an international one in its `xn--` form; an IPv6 address with a port stands in
+  brackets. `0.0.0.0/0` and `::/0` open ports 443 and 80 of everything, loopback and the metadata of a cloud included.
 
 A source whose address cannot be reached by the list is refused when it is set up. One set up before the list changed
 stays, and its calls fail until the list names its target again.
@@ -140,7 +144,7 @@ POST <url>/field   {"field": "status", "keys": ["4711", "4712"], "person": {…}
 A kind is a Go package that registers itself with `connector.Register` from its `init`: an ID, its settings, the ways of
 the credential it takes, and `New`, which makes a source from its settings. It implements `Search` and `Read`, and
 `Field` for data pages and `Actions` for tools that act, where it has them. It reaches its system with
-`connector.HTTPClient()`, which connects to [allowed targets](#allowed-targets) only, and may refuse a host at setup
+`connector.HTTPClient()`, which connects to [allowed targets](#allowed-targets) only, and may refuse an address at setup
 with `connector.CheckTarget`; a kind that dials on its own is not held by the list. A build of your own imports the package next
 to `internal/connector/builtin` in `cmd/underdoc`; nothing else changes. Only the sources a tenant set up are made, per
 call; a kind nobody uses does nothing.

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -186,19 +187,19 @@ func TestStartReadsTheTargetsOfSources(t *testing.T) {
 		return serve(ctx, dir, io.Discard)
 	}
 	t.Cleanup(func() { connector.SetTargets(connector.Targets{}) })
-	if err := start("crm.example.com:443"); err == nil || !strings.Contains(err.Error(), connector.TargetsEnv) {
+	if err := start("https://crm.example.com"); err == nil || !strings.Contains(err.Error(), connector.TargetsEnv) {
 		t.Errorf("a list that does not read: %v", err)
 	}
 	if err := start("crm.example.com"); err == nil || !strings.Contains(err.Error(), "UNDERDOC_GATE_KIND") {
 		t.Fatalf("start: %v", err)
 	}
-	if err := connector.CheckTarget("crm.example.com"); err != nil {
+	if err := connector.CheckTarget(&url.URL{Scheme: "https", Host: "crm.example.com"}); err != nil {
 		t.Errorf("the target named: %v", err)
 	}
-	if err := connector.CheckTarget("other.example.com"); err == nil {
+	if err := connector.CheckTarget(&url.URL{Scheme: "https", Host: "other.example.com"}); err == nil {
 		t.Error("another host is a target")
 	}
-	if err := start(""); err == nil || connector.CheckTarget("crm.example.com") == nil {
+	if err := start(""); err == nil || connector.CheckTarget(&url.URL{Scheme: "https", Host: "crm.example.com"}) == nil {
 		t.Errorf("without a list the earlier one stays: %v", err)
 	}
 }

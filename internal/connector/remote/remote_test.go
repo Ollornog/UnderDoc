@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -20,10 +19,17 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/vault"
 )
 
-// The services of these tests listen on loopback, which the operator has to allow (T-99).
-func TestMain(m *testing.M) {
-	allowTargets("127.0.0.0/8")
-	os.Exit(m.Run())
+// The services of these tests listen on loopback, which the operator has to allow, each with its port (T-99).
+var listening []string
+
+func listen(t *testing.T, handler http.Handler) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	_, port, _ := net.SplitHostPort(server.Listener.Addr().String())
+	listening = append(listening, "127.0.0.0/8:"+port)
+	allowTargets(strings.Join(listening, " "))
+	return server
 }
 
 func allowTargets(list string) {
@@ -126,8 +132,7 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func setup(t *testing.T, b *bridge, credential string) *connector.Service {
 	t.Helper()
-	server := httptest.NewServer(b)
-	t.Cleanup(server.Close)
+	server := listen(t, b)
 	src := connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": server.URL + "/bridge"}, Everyone: true,
 		Credential: credential, Timeout: time.Second}
 	if err := src.Validate(); err != nil {
@@ -215,8 +220,7 @@ func TestARemoteCredentialPerPerson(t *testing.T) {
 // A redirect is not followed, a slow service ends at the timeout, and the address is checked.
 func TestARemoteFollowsNoRedirectAndEnds(t *testing.T) {
 	b := &bridge{token: "shared-token"}
-	server := httptest.NewServer(b)
-	t.Cleanup(server.Close)
+	server := listen(t, b)
 	for path, want := range map[string]string{"/elsewhere": "answered 302", "/slow": "did not answer within 1s"} {
 		src := connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": server.URL + path}, Everyone: true,
 			Credential: connector.CredentialShared, Timeout: time.Second}
@@ -244,9 +248,8 @@ func TestARemoteFollowsNoRedirectAndEnds(t *testing.T) {
 // they do not allow is refused at the connection: nothing reaches the service (T-99).
 func TestARemoteOutsideTheTargetsIsRefused(t *testing.T) {
 	b := &bridge{token: "shared-token"}
-	server := httptest.NewServer(b)
-	t.Cleanup(server.Close)
-	t.Cleanup(func() { allowTargets("127.0.0.0/8") })
+	server := listen(t, b)
+	t.Cleanup(func() { allowTargets(strings.Join(listening, " ")) })
 	_, port, _ := net.SplitHostPort(server.Listener.Addr().String())
 	source := func(url string) connector.Source {
 		return connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": url + "/bridge"}, Everyone: true,
@@ -271,7 +274,7 @@ func TestARemoteOutsideTheTargetsIsRefused(t *testing.T) {
 	}
 
 	// The name is allowed, the loopback address it resolves to is not.
-	allowTargets("localhost")
+	allowTargets("localhost:" + port)
 	src := source("http://localhost:" + port)
 	if err := src.Validate(); err != nil {
 		t.Fatal(err)
@@ -283,7 +286,7 @@ func TestARemoteOutsideTheTargetsIsRefused(t *testing.T) {
 	if len(b.asked) != 0 {
 		t.Errorf("the service was reached: %q", b.asked)
 	}
-	allowTargets("127.0.0.0/8, ::1")
+	allowTargets("127.0.0.0/8:" + port + ", [::1]:" + port)
 	if found, err = ask(src); err != nil || len(found.Hits) != 2 {
 		t.Errorf("with its network allowed: %+v %v", found, err)
 	}
@@ -292,12 +295,10 @@ func TestARemoteOutsideTheTargetsIsRefused(t *testing.T) {
 // A redirect is not followed even to a target that is allowed: what UnderDoc sends goes to the address set up only.
 func TestARemoteSendsNothingAfterARedirect(t *testing.T) {
 	other := &bridge{token: "shared-token"}
-	elsewhere := httptest.NewServer(other)
-	t.Cleanup(elsewhere.Close)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	elsewhere := listen(t, other)
+	server := listen(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, elsewhere.URL+"/bridge/read", http.StatusTemporaryRedirect)
 	}))
-	t.Cleanup(server.Close)
 	src := connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": server.URL}, Everyone: true,
 		Credential: connector.CredentialShared, Timeout: time.Second}
 	s := &connector.Service{Sources: sources{src}, Secrets: secrets{connector.SharedSecret("crm"): "shared-token"}}
@@ -306,5 +307,26 @@ func TestARemoteSendsNothingAfterARedirect(t *testing.T) {
 	}
 	if len(other.asked) != 0 {
 		t.Errorf("the redirect was followed: %q", other.asked)
+	}
+}
+
+// A port the operator did not name is refused on a host that is allowed: at setup, and at the connection for a source
+// set up before (T-99).
+func TestARemoteOnAnotherPortIsRefused(t *testing.T) {
+	b := &bridge{token: "shared-token"}
+	server := listen(t, b)
+	t.Cleanup(func() { allowTargets(strings.Join(listening, " ")) })
+	src := connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": server.URL + "/bridge"}, Everyone: true,
+		Credential: connector.CredentialShared, Timeout: time.Second}
+	allowTargets("127.0.0.0/8, 127.0.0.1")
+	for _, url := range []string{server.URL, "http://127.0.0.1:5432"} {
+		other := connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": url}, Everyone: true}
+		if err := other.Validate(); !errors.Is(err, connector.ErrSource) || !strings.Contains(err.Error(), connector.TargetsEnv) {
+			t.Errorf("%s: %v", url, err)
+		}
+	}
+	s := &connector.Service{Sources: sources{src}, Secrets: secrets{connector.SharedSecret("crm"): "shared-token"}}
+	if found, err := s.Search(context.Background(), anna, "customer", nil, 20); err != nil || len(found.Hits) != 0 || len(b.asked) != 0 {
+		t.Errorf("a source set up earlier: %+v %v, asked %q", found, err, b.asked)
 	}
 }

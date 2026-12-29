@@ -60,7 +60,7 @@ func deskService(t *testing.T, credential string) *httptest.Server {
 	}))
 	t.Cleanup(s.Close)
 	// It listens on loopback, which the operator has to let sources reach (T-99).
-	targets, err := connector.ParseTargets("127.0.0.1")
+	targets, err := connector.ParseTargets(strings.TrimPrefix(s.URL, "http://"))
 	if err != nil {
 		t.Fatal(err)
 	}
