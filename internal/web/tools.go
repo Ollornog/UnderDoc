@@ -336,6 +336,7 @@ func (h *handler) runTool(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(f.Type, "text/html") {
 		content = inlineTool(content, path.Dir(f.Path), files, func(f db.ToolFile) ([]byte, error) { return h.toolContent(r, f) })
+		content = watchTool(content)
 	}
 	hd := w.Header()
 	hd.Set("Content-Security-Policy", toolCSP)
@@ -361,6 +362,25 @@ func (h *handler) toolContent(r *http.Request, f db.ToolFile) ([]byte, error) {
 		err = errors.New("larger than a file of a tool may be")
 	}
 	return data, err
+}
+
+// toolWatch lets the gallery tell whether the page it started is what loaded in its frame (T-92): a tool that leads its
+// frame away before that gives the frame one load only. It runs before any code of the tool, hands the gallery one end of
+// a channel and says over the other that this page has loaded. The end it keeps is out of reach of the tool, and the
+// gallery listens to the first message of the frame only, so the tool cannot say it in its place.
+const toolWatch = `<script>(()=>{const s=document.currentScript;if(parent!==window){const c=new MessageChannel();` +
+	`parent.postMessage('udtool','*',[c.port2]);const p=c.port1,say=p.postMessage.bind(p);` +
+	`addEventListener('load',e=>{if(e.isTrusted)say('loaded')})}s.remove()})()</script>`
+
+// toolLead is what may stand before the watch: a byte order mark, space, comments without a ">" inside and a doctype.
+// Nothing of it can run, and the watch behind a doctype leaves the page its rendering mode.
+var toolLead = regexp.MustCompile(`^\x{FEFF}?(?:\s|<!--[^>]*-->)*(?:<!(?i:doctype)[^>]*>)?`)
+
+// watchTool puts the watch in front of everything a page of a tool can run.
+func watchTool(page []byte) []byte {
+	n := len(toolLead.Find(page))
+	out := make([]byte, 0, len(page)+len(toolWatch))
+	return append(append(append(out, page[:n]...), toolWatch...), page[n:]...)
 }
 
 // toolRef finds a src or href in a page of a tool, its value in double or single quotes.

@@ -74,6 +74,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- **A web tool that leads its frame away before it has loaded is stopped too (T-92).** The gallery counted the loads of the frame and missed a tool that navigated before its first page was there. A small script in front of every page of a tool now says that it loaded, before any code of the tool runs. `TestAToolThatLeavesBeforeItIsShownStops`, `TestTheWatchStandsBeforeEveryScriptOfATool`.
 - **The verifier of the gate's confirmations fetches the gate's keys the way the account API reaches the gate** (T-39): with its HTTP client, so a gate behind a CA of its own or an address set up for the client is reached there too, not by a default client of its own. Found by the contract test against the built-in gate.
 - **A sign-in no longer waits for a change of rights that makes its account a reader (review of T-85).** `signInReads`
   read the account `FOR UPDATE`, which waits for the `FOR KEY SHARE` of every row a change writes for it (`read_since`,

@@ -366,3 +366,24 @@ func TestListingWebToolsIsReadingThePlace(t *testing.T) {
 		t.Errorf("the mark after listing the tools: %+v", doc.Blocks)
 	}
 }
+
+// TestTheWatchStandsBeforeEveryScriptOfATool (T-92): the watch goes behind what cannot run and before all else, also
+// where a comment is written to make it look longer than it is.
+func TestTheWatchStandsBeforeEveryScriptOfATool(t *testing.T) {
+	for page, before := range map[string]string{
+		`<p>x</p>`:                              ``,
+		`<!DocType html><script>a()</script>`:   `<!DocType html>`,
+		"\ufeff\n<!-- a --> <!doctype html><p>": "\ufeff\n<!-- a --> <!doctype html>",
+		`<!--><script>a()</script>-->`:          ``,
+		`<!---><script>a()</script>-->`:         ``,
+		`<!-- --!><script>a()</script>-->`:      ``,
+		`<!-- <a> --><script>a()</script>`:      ``,
+		`<script>a()</script><!doctype html>`:   ``,
+		``:                                      ``,
+	} {
+		got := string(watchTool([]byte(page)))
+		if got != before+toolWatch+page[len(before):] {
+			t.Errorf("%q: the watch stands elsewhere: %q", page, got)
+		}
+	}
+}

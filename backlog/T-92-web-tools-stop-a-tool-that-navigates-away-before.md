@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Web tools: stop a tool that navigates away before its first load'
-status: offen
+status: erledigt
 id: T-92
 milestone: M-31
 points: 3

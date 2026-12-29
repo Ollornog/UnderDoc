@@ -62,12 +62,18 @@ workers or WebAssembly, or link to other pages of itself. Tests try each way out
 API, the cookie, the storage, the document of the workspace, a move of the window, a prompt.
 
 **What it can do (the limit of the sandbox, review by the team server, N23):** send what is typed into it elsewhere. A
-tool may lead its own frame to any address, with data in it, which no policy of the browser forbids, and it may open a
-WebRTC connection, which `connect-src` does not cover. So a tool reads nothing of your session, but whatever you type
-into a tool can leave it: start only tools of people you trust with that. When the frame of a running tool loads a
-second page, the gallery stops the tool and says so, so that nothing shown there next poses as UnderDoc; a tool that
-leads its frame away before its first page has loaded is not caught that way. The browser test
-`TestAToolThatLeavesItsFrameStops` holds this limit. **A tool is one page:** the stop hits a tool that links to a second
+tool may lead its own frame to another address of UnderDoc, with data in it, which then stands in the log of the server
+or of a proxy, and it may open a WebRTC connection, which `connect-src` does not cover. An address outside UnderDoc the
+frame of the gallery does not load (`frame-src 'self'` of the workspace); the address of a tool opened alone in a tab has
+no such limit. So a tool reads nothing of your session, but what you type into a tool can leave it: start only tools of
+people you trust with that.
+
+**A tool that leaves its page is stopped**, so that nothing shown in its frame next poses as UnderDoc: the gallery says
+so and takes the frame away when it loads a second page, and also when what it loads first is not the tool's page,
+because the tool led it away before that (T-92). For the second, UnderDoc puts a small script in front of every page of a
+tool, which runs before any code of the tool and says over a channel of its own that the page has loaded; the gallery
+listens to the first message of the frame only and waits a few seconds after the load. The browser tests
+`TestAToolThatLeavesItsFrameStops` and `TestAToolThatLeavesBeforeItIsShownStops` hold this. **A tool is one page:** the stop hits a tool that links to a second
 HTML page of its own as well, since the gallery cannot tell it from a page elsewhere: the address of a frame without an
 origin of its own cannot be read. A tool that needs more views shows them on its one page, by its own script.
 

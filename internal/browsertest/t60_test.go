@@ -5,10 +5,14 @@
 package browsertest
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // toolAttack is the page of a tool that tries to get out of its sandbox: fetch the API of the session, read the cookie
@@ -118,8 +122,7 @@ window.addEventListener('load', () => setTimeout(() => { if (!location.search) l
 // TestAToolThatLeavesItsFrameStops: the known limit of the sandbox, held here so that docs/web-tools.md stays true. A
 // tool leads its frame elsewhere; the request with what was typed goes out (that is the limit), and the gallery, seeing
 // the frame load a second time, stops the tool and says so, so that nothing shown there next can pose as UnderDoc. A tool
-// that leads its frame away before its first page has loaded gives one load only and is not caught: nothing was typed
-// into it yet, and docs/web-tools.md says so.
+// that leads its frame away before its first page has loaded gives one load only: see the next test.
 func TestAToolThatLeavesItsFrameStops(t *testing.T) {
 	b, base, _, _ := setupWithFiles(t)
 	b.open(base + "/")
@@ -157,6 +160,90 @@ func TestAToolThatLeavesItsFrameStops(t *testing.T) {
 	}
 	if got := b.eval(`document.querySelector('#udtools [data-tool-left]').getAttribute('role')`); got != "alert" {
 		t.Errorf("the message of a stopped tool is no alert: %q", got)
+	}
+}
+
+// TestAToolThatLeavesBeforeItIsShownStops (T-92): a tool that leads its frame away before its first page has loaded,
+// which gives the frame one load only, is stopped as well, wherever it goes. Another site never gets the request: the
+// policy of the workspace lets a frame of it show only pages of UnderDoc.
+func TestAToolThatLeavesBeforeItIsShownStops(t *testing.T) {
+	var mu sync.Mutex
+	var reached []string
+	outside := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		reached = append(reached, r.URL.RequestURI())
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte("<!doctype html><title>Outside</title><p>Sign in to UnderDoc</p>"))
+	}))
+	defer outside.Close()
+	b, base, _, _ := setupWithFiles(t)
+	b.open(base + "/")
+	b.ready("")
+	// Each goes while its page is still being read: to another site, to a page of UnderDoc, at once and before the load.
+	ways := map[string]string{
+		"outside": `<!doctype html><script>location.href = ` + strconv.Quote(outside.URL+"/?typed=early") + `;</script><p>stay</p>`,
+		"refresh": `<!doctype html><meta http-equiv="refresh" content="0;url=` + outside.URL + `/?typed=meta"><p>stay</p>`,
+		"inside":  `<!doctype html><script>location.href = '/api/state';</script><p>stay</p>`,
+		"reload":  `<!doctype html><script>if (!location.search) location.replace(location.pathname + '?again');</script><p>stay</p>`,
+		"nodoc":   `<script>location.href = 'about:blank';</script><p>stay</p>`,
+		// Saying in its place that the page loaded: with an event of its own, and with a port of its own.
+		"event": `<!doctype html><script>dispatchEvent(new Event('load')); location.href = '/api/state';</script><p>stay</p>`,
+		"port": `<!doctype html><script>const c = new MessageChannel(); parent.postMessage('udtool', '*', [c.port2]);
+			c.port1.postMessage('loaded'); location.href = '/api/state';</script><p>stay</p>`,
+	}
+	b.eval(`window.made = null; (async () => {
+		const json = {'Content-Type': 'application/json'};
+		const state = await (await fetch('/api/state')).json();
+		const coll = await (await fetch('/api/folders', {method: 'POST', headers: json, body: JSON.stringify({title: 'Werkzeuge', parent: state.collections[0].id})})).json();
+		window.made = coll.id;
+	})()`)
+	if !b.waitFor(`!!window.made`) {
+		t.Fatal("the folder was not made")
+	}
+	coll := b.eval(`window.made`)
+	upload := func(name, page string) {
+		b.eval(`window.toolMade = null; fetch('/api/places/` + coll + `/tools', {method: 'POST', headers: {'Content-Type': 'application/json'},
+			body: JSON.stringify({name: ` + strconv.Quote(name) + `, files: [{path: 'index.html', content: btoa(` + strconv.Quote(page) + `)}]})})
+			.then(async r => { window.toolMade = r.status; })`)
+		if !b.waitFor(`window.toolMade === 200`) {
+			t.Fatalf("the tool %s was not made", name)
+		}
+	}
+	// A tool that stays, with what may stand before its doctype; and one that leads to it before it has loaded itself.
+	upload("stays", "<!-- kept --> <!doctype html><p>stay</p>")
+	b.eval(`window.other = null; (async () => { const g = await (await fetch('/api/places/` + coll + `/tools')).json();
+		window.other = g.tools.find(t => t.name === 'stays').run; })(); ''`)
+	if !b.waitFor(`!!window.other`) {
+		t.Fatal("no address of the tool that stays")
+	}
+	ways["other"] = `<!doctype html><script>location.href = ` + strconv.Quote(b.eval(`window.other`)) + `;</script><p>stay</p>`
+	for name, page := range ways {
+		upload(name, page)
+	}
+	start := func(name string) {
+		t.Helper()
+		b.open(base + "/o/" + coll)
+		if !b.waitFor(`[...document.querySelectorAll('[data-tools] [data-tool] h3')].some(h => h.textContent === ` + strconv.Quote(name) + `)`) {
+			t.Fatalf("the gallery lacks %s", name)
+		}
+		b.eval(`[...document.querySelectorAll('[data-tools] [data-tool]')].find(c => c.querySelector('h3').textContent === ` + strconv.Quote(name) + `).querySelector('[data-tool-start]').click()`)
+	}
+	start("stays")
+	time.Sleep(5 * time.Second) // longer than the gallery waits for the page to say that it loaded
+	if got := b.eval(`String(!!document.querySelector('#udtools iframe[data-tool-frame]')) + ' ' + String(!!document.querySelector('#udtools [data-tool-left]'))`); got != "true false" {
+		t.Errorf("a tool that stays is stopped (frame, message): %s", got)
+	}
+	for name := range ways {
+		start(name)
+		if !b.waitFor(`!!document.querySelector('#udtools [data-tool-left]') && !document.querySelector('iframe[data-tool-frame]')`) {
+			t.Errorf("%s: the tool left before it was shown and was not stopped: %s", name, b.eval(`document.getElementById('udtools')?.innerHTML.slice(0, 300) || 'no dialog'`))
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(reached) != 0 {
+		t.Errorf("another site was reached from the frame of a tool: %v", reached)
 	}
 }
 

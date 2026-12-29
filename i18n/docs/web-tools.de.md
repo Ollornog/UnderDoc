@@ -57,13 +57,20 @@ Was ein Tool deshalb nicht kann: etwas aus deiner Sitzung lesen, Daten abrufen, 
 Ausweg aus einem Tool heraus: eine Anfrage an die API, das Cookie, den Speicher, das Dokument des Arbeitsbereichs, ein
 Wegsteuern des Fensters, ein `prompt`.
 
-**Was es kann (die Grenze der Sandbox, Review des Teamservers, N23):** weitergeben, was man in es eintippt. Ein Tool darf
-seinen eigenen Rahmen zu jeder Adresse führen, mit Daten darin, was keine Richtlinie des Browsers verbietet, und es darf
-eine WebRTC-Verbindung öffnen, die `connect-src` nicht erfasst. Ein Tool liest also nichts aus deiner Sitzung, aber was du
-in ein Tool eintippst, kann es nach außen senden: Starte nur Tools von Leuten, denen du das anvertraust. Lädt der Rahmen
-eines laufenden Tools eine zweite Seite, hält die Galerie das Tool an und sagt es, damit nichts, was dort danach
-erscheint, sich als UnderDoc ausgibt. Ein Tool, das seinen Rahmen wegführt, bevor seine erste Seite geladen ist, fällt so
-nicht auf. Der Browsertest `TestAToolThatLeavesItsFrameStops` hält diese Grenze fest. **Ein Tool ist eine Seite:** Der
+**Was es kann (die Grenze der Sandbox, Review des Teamservers, N23):** Eingetipptes woandershin schicken. Ein Tool kann
+seinen eigenen Rahmen auf eine andere Adresse von UnderDoc führen, mit Daten darin, die dann im Protokoll des Servers
+oder eines Proxys stehen, und es kann eine WebRTC-Verbindung öffnen, die `connect-src` nicht erfasst. Eine Adresse
+außerhalb von UnderDoc lädt der Rahmen der Galerie nicht (`frame-src 'self'` des Arbeitsplatzes); für die allein in einem
+Tab geöffnete Adresse eines Tools gilt diese Grenze nicht. Ein Tool liest also nichts aus deiner Sitzung, aber was du in
+ein Tool tippst, kann es verlassen: Starte nur Tools von Menschen, denen du das anvertraust.
+
+**Ein Tool, das seine Seite verlässt, wird angehalten**, damit nichts, was danach in seinem Rahmen steht, als UnderDoc
+auftritt: Die Galerie sagt es und nimmt den Rahmen weg, wenn er eine zweite Seite lädt, und auch, wenn schon das zuerst
+Geladene nicht die Seite des Tools ist, weil das Tool den Rahmen vorher weggeführt hat (T-92). Für den zweiten Fall setzt
+UnderDoc ein kleines Skript vor jede Seite eines Tools, das vor jedem Code des Tools läuft und über einen eigenen Kanal
+meldet, dass die Seite geladen ist; die Galerie hört nur auf die erste Nachricht des Rahmens und wartet nach dem Laden
+einige Sekunden. Die Browser-Tests `TestAToolThatLeavesItsFrameStops` und `TestAToolThatLeavesBeforeItIsShownStops`
+halten das fest. **Ein Tool ist eine Seite:** Der
 Halt trifft auch ein Tool, das auf eine eigene zweite HTML-Seite verlinkt, denn die Galerie kann sie nicht von einer
 Seite anderswo unterscheiden: Die Adresse eines Rahmens ohne eigenen Ursprung ist nicht lesbar. Ein Tool, das mehrere
 Ansichten braucht, zeigt sie auf seiner einen Seite, mit seinem eigenen Skript.

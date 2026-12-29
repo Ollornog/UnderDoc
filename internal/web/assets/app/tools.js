@@ -133,15 +133,30 @@ window.UDTools = (() => {
     frame.setAttribute('referrerpolicy', 'no-referrer');
     // The first load is the tool; a second one is its frame led elsewhere, which the sandbox cannot forbid: what shows
     // there next could pose as UnderDoc, so the tool stops.
-    let loads = 0;
-    frame.addEventListener('load', () => {
-      loads += 1;
-      if (loads < 2) return;
+    const stop = () => {
       const p = document.createElement('p');
       p.setAttribute('role', 'alert');
       p.dataset.toolLeft = '';
       p.textContent = T.left;
       frame.replaceWith(p);
+    };
+    // A tool that leaves before its first page has loaded gives one load only. So that page says itself that it loaded
+    // (T-92), over a port it hands over before any code of the tool runs: only the first message of the frame counts.
+    let loads = 0;
+    let port = null;
+    let there = false;
+    const hear = (e) => {
+      if (!frame.isConnected) removeEventListener('message', hear);
+      if (e.source !== frame.contentWindow || port !== null) return;
+      port = e.ports[0] || false;
+      if (port) port.onmessage = () => { there = true; };
+    };
+    addEventListener('message', hear);
+    frame.addEventListener('load', () => {
+      loads += 1;
+      if (loads > 1) stop();
+      // The message of the page may arrive just after the load of its frame.
+      else setTimeout(() => { if (!there) stop(); }, 3000);
     });
     frame.src = run || f.tool.run;
     if (!d.open) d.showModal();
