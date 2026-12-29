@@ -64,6 +64,8 @@ type Node struct {
 	Proposals []ProposalOut
 	// Waiting is how many proposals of agents wait on it, for an export that does not carry them to name.
 	Waiting int
+	// Bookmark is the address of a bookmark in UnderDoc's own backup (T-118), nil for anything else.
+	Bookmark *BookmarkOut
 }
 
 // ProposalOut is a proposal of an agent as UnderDoc's own backup carries it (T-35, T-122): Base is the place of the
@@ -989,6 +991,12 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 		// The subscriptions of the module News, each of its account (T-120).
 		if result.Feeds, err = importFeeds(ctx, tx, set.Feeds); err != nil {
 			return err
+		}
+		// The addresses of the bookmarks, on their objects as they are here now (T-118).
+		for _, a := range all {
+			if err := importBookmark(ctx, tx, a.id, a.n, &result); err != nil {
+				return err
+			}
 		}
 		// numbers are the versions the history of each page became here, for its proposals (T-122).
 		numbers := map[string][]int64{}

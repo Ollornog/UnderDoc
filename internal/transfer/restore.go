@@ -100,6 +100,9 @@ func Restore(ctx context.Context, database *db.DB, fsys fs.FS, fallback string) 
 		if err := readHistory(sub, tree); err != nil {
 			return fmt.Errorf("%s: %w", dir, err)
 		}
+		if err := readBookmarks(sub, tree); err != nil {
+			return fmt.Errorf("%s: %w", dir, err)
+		}
 		// The owner of the top is the owner of the collection, found above.
 		tree.OwnerLogin = ""
 		set.Tops = append(set.Tops, db.Top{Title: tree.Title, Node: tree, Owner: owner})

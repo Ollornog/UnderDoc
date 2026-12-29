@@ -42,6 +42,8 @@ type Backup struct {
 	Proposals map[string][]db.ProposalOut
 	// Feeds are the subscriptions of the module News with their entries and what was read (T-120, FeedsFile).
 	Feeds []db.FeedOut
+	// Bookmarks are the addresses of the bookmarks by the ID of their objects (T-118, BookmarksFile).
+	Bookmarks map[string]db.BookmarkOut
 }
 
 // BackupOf reads what only the backup of the command line carries from the database of ctx: the accounts by login and
@@ -62,6 +64,9 @@ func BackupOf(ctx context.Context, database *db.DB) (*Backup, error) {
 		return nil, err
 	}
 	if b.Feeds, err = database.FeedsOut(ctx); err != nil {
+		return nil, err
+	}
+	if b.Bookmarks, err = database.BookmarksOut(ctx); err != nil {
 		return nil, err
 	}
 	if b.Proposals, err = database.ProposalsOut(ctx); err != nil {

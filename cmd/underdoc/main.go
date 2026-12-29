@@ -76,6 +76,7 @@ import (
 	// imports its private kinds next to them.
 	_ "github.com/Ollornog/UnderDoc/internal/connector/builtin"
 	"github.com/Ollornog/UnderDoc/internal/db"
+	"github.com/Ollornog/UnderDoc/internal/feeds"
 	filetype "github.com/Ollornog/UnderDoc/internal/files"
 	"github.com/Ollornog/UnderDoc/internal/folder"
 	"github.com/Ollornog/UnderDoc/internal/library"
@@ -266,6 +267,10 @@ func serve(ctx context.Context, dir string, stdout io.Writer) error {
 		return err
 	}
 	connector.SetTargets(targets)
+	// Feeds have a list of their own (ADR-40): empty, the server fetches none and nobody subscribes.
+	if options.FeedTargets, err = connector.ParseFeedTargets(os.Getenv(connector.FeedTargetsEnv)); err != nil {
+		return err
+	}
 	options.Plugins = plugins
 	gateConfig, err := readGateConfig(log)
 	if err != nil {
@@ -311,6 +316,11 @@ func serve(ctx context.Context, dir string, stdout io.Writer) error {
 		// The trash belongs to Documents: where that is off, its trash is not emptied (ADR-25). Signing in and the log
 		// expire in every tenant (ADR-29).
 		go database.KeepTrash(ctx, time.Hour, web.ModuleOn(database, options.Modules, module.Documents), trashFailure(log))
+		// The feeds of the module News are fetched on a schedule, in each tenant that has it on, through their own list
+		// (ADR-40).
+		if options.Modules.Allows(module.News) && !options.FeedTargets.Empty() {
+			go feeds.Job{Store: database, Client: options.FeedTargets.Client(), On: web.ModuleOn(database, options.Modules, module.News), Log: log}.Run(ctx)
+		}
 		// What search learning keeps expires whether the module is on or not (T-25).
 		go database.KeepSearches(ctx, 5*time.Minute, func(err error) { log.Error("expiring the searches kept failed", slog.String("error", err.Error())) })
 		files, err := readFilesConfig()

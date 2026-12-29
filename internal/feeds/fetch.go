@@ -110,6 +110,41 @@ func CheckFeedURL(address string) error {
 	return nil
 }
 
+// ErrNotAllowed is an address the hoster lets the server fetch no feed from (ADR-40).
+var ErrNotAllowed = errors.New("this instance fetches no feeds from this address")
+
+// Hosts is what tells whether the server may reach a host on a port: the list of feed targets (connector.Targets).
+type Hosts interface {
+	CheckHost(host string, port uint16) error
+}
+
+// Allowed tells whether the server may fetch the feed at address from where it is (ADR-40), before anyone subscribes to
+// it. The connection asks again, for every address a name resolves to and after every redirect.
+func Allowed(targets Hosts, address string) error {
+	if err := CheckFeedURL(address); err != nil {
+		return err
+	}
+	u, err := url.Parse(address)
+	if err != nil {
+		return ErrFeedURL
+	}
+	port := uint16(443)
+	if u.Scheme == "http" {
+		port = 80
+	}
+	if p := u.Port(); p != "" {
+		n, err := strconv.ParseUint(p, 10, 16)
+		if err != nil {
+			return ErrFeedURL
+		}
+		port = uint16(n)
+	}
+	if targets == nil || targets.CheckHost(u.Hostname(), port) != nil {
+		return ErrNotAllowed
+	}
+	return nil
+}
+
 // LogURL is an address as the log of the server shows it: scheme, host and path, never a query or a fragment, which
 // may hold a token.
 func LogURL(address string) string {

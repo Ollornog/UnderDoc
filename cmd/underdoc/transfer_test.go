@@ -464,3 +464,38 @@ func TestEmergencyAccess(t *testing.T) {
 		}
 	}
 }
+
+// TestABackupBringsBookmarksBack: the command line knows the kinds of the built-in modules as the web does (ADR-38), so a
+// bookmark leaves with its address and comes back with it (T-118).
+func TestABackupBringsBookmarksBack(t *testing.T) {
+	ctx := inMain()
+	if err := learnKinds(); err != nil {
+		t.Fatal(err)
+	}
+	first, url := database(t)
+	anna := account.User{ID: "u-anna", Login: "anna"}
+	team, _ := first.CreateCollection(ctx, anna, "Team", "")
+	if _, err := first.CreateBookmark(ctx, anna, team.ID, "Docs", "https://docs.example.com/", "the manual", nil); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "export")
+	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	if code, _, errOut := runCommand(t, "export", out); code != 0 {
+		t.Fatalf("export: %q", errOut)
+	}
+	if !strings.Contains(files(t, out)["Team/.underdoc-bookmarks.json"], "https://docs.example.com/") {
+		t.Fatalf("the backup lacks the address: %q", files(t, out))
+	}
+	second, other := database(t)
+	t.Setenv("UNDERDOC_DATABASE_URL", other)
+	if code, _, errOut := runCommand(t, "import", "--backup", "--owner", "anna", out); code != 0 {
+		t.Fatalf("import --backup: exit %d, %q", code, errOut)
+	}
+	objects, err := second.ObjectsOfKind(ctx, db.KindBookmark, anna.ID, 10)
+	if err != nil || len(objects) != 1 {
+		t.Fatalf("%+v, %v", objects, err)
+	}
+	if b, err := second.BookmarkOf(ctx, objects[0].ID, anna.ID); err != nil || b.URL != "https://docs.example.com/" || b.Note != "the manual" {
+		t.Fatalf("%+v, %v", b, err)
+	}
+}

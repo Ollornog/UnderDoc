@@ -67,6 +67,12 @@ const (
 	// SearchLearning lets the search learn synonyms and related searches from what several people searched, without
 	// names (T-25, docs/search.md).
 	SearchLearning = "search-learning"
+	// Bookmarks adds the kind bookmark to the tree: an address with a title, tags and a description, imported from and
+	// exported to a file of a browser (M-25, T-118, T-119, docs/bookmarks.md).
+	Bookmarks = "bookmarks"
+	// News adds the view News: feeds each person subscribes to for themselves, which the server fetches through a list of
+	// its own (M-26, T-120, ADR-40, docs/news.md).
+	News = "news"
 )
 
 // All lists the built-in modules, in the order the settings show them; the modules the binary adds follow them
@@ -80,6 +86,10 @@ var All = []Module{
 	{ID: Lists, Name: "Lists", Description: "Tables of rows with typed fields among the documents, with the history of each row.", On: false,
 		Kinds: []Kind{{ID: "list", Name: "List", Icon: "table"}}},
 	{ID: SearchLearning, Name: "Search learning", Description: "Search learns synonyms and related searches from what several people searched, without names; searches are kept for 15 minutes. Hiding it keeps your own searches out.", On: false},
+	{ID: Bookmarks, Name: "Bookmarks", Description: "Bookmarks as objects of the tree, with tags and a description, shared as pages are; imported from a browser and exported for one.", On: false,
+		Kinds: []Kind{{ID: "bookmark", Name: "Bookmark", Icon: "link"}}},
+	{ID: News, Name: "News", Description: "Feeds (RSS and Atom) each person subscribes to for themselves; the server fetches them only from the addresses the hoster allows.", On: false,
+		Views: []View{{ID: "news", Name: "News", Icon: "list"}}},
 }
 
 // Find returns a built-in module by its ID; Policy.Find knows the modules of the instance as well.

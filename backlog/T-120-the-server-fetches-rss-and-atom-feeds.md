@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The server fetches RSS and Atom feeds
-status: offen
+status: erledigt
 id: T-120
 milestone: M-26
 points: 5

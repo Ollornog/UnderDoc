@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Import and export browser bookmarks
-status: offen
+status: erledigt
 id: T-119
 milestone: M-25
 points: 3

@@ -64,9 +64,10 @@ func CheckURL(s string) (string, error) {
 
 // SameURL tells whether two checked addresses name the same link for skipping on import: equal but for a slash at the
 // end of the path and the fragment.
-func SameURL(a, b string) bool { return key(a) == key(b) }
+func SameURL(a, b string) bool { return Key(a) == Key(b) }
 
-func key(s string) string {
+// Key is what SameURL compares: a checked address without its fragment and a slash at the end.
+func Key(s string) string {
 	if i := strings.IndexByte(s, '#'); i >= 0 {
 		s = s[:i]
 	}

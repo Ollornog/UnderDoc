@@ -23,6 +23,7 @@ import (
 	"github.com/Ollornog/UnderDoc/docs"
 	"github.com/Ollornog/UnderDoc/internal/account"
 	"github.com/Ollornog/UnderDoc/internal/auth"
+	"github.com/Ollornog/UnderDoc/internal/connector"
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/document"
 	"github.com/Ollornog/UnderDoc/internal/files"
@@ -103,6 +104,9 @@ type Options struct {
 	// Plugins are the modules the binary adds to the built-in ones (ADR-38), with their kinds, views, routes, scripts and
 	// search sources. Modules must know them: the zero policy does, and a policy read by ParsePolicy must be given them.
 	Plugins []Plugin
+	// FeedTargets are the addresses the server may fetch feeds from (ADR-40, UNDERDOC_FEED_TARGETS); empty, nobody
+	// subscribes to any.
+	FeedTargets connector.Targets
 }
 
 type handler struct {
@@ -212,6 +216,8 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	}
 	doc, fil := routes(module.Documents), routes(module.Files)
 	h.listRoutes(routes(module.Lists))
+	h.bookmarkRoutes(routes(module.Bookmarks))
+	h.newsRoutes(routes(module.News))
 	for _, pattern := range []string{"GET /{$}", "GET /profile"} {
 		mux.HandleFunc(pattern, h.app)
 	}

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -106,6 +107,9 @@ func Read(r io.Reader) (nodes []Node, skipped []Skipped, err error) {
 			title = cut(title, MaxTitle)
 			pending, last = -1, -1
 			if t.name == "h3" {
+				if title == "" {
+					title = UntitledFolder
+				}
 				top.nodes = append(top.nodes, Node{Title: title, Added: date(t.attrs["add_date"])})
 				pending = len(top.nodes) - 1
 				continue
@@ -317,8 +321,20 @@ func (p *parser) textUntilTag() (string, error) {
 	return clean(b.String()), nil
 }
 
-// clean turns the text of the file into plain text: entities decoded, runs of white space one space.
-func clean(s string) string { return strings.Join(strings.Fields(html.UnescapeString(s)), " ") }
+// clean turns the text of the file into plain text: entities decoded, control characters dropped, runs of white space
+// one space.
+func clean(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && !unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, html.UnescapeString(s))
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// UntitledFolder is the title of a folder the file gives none.
+const UntitledFolder = "Untitled folder"
 
 func cut(s string, runes int) string {
 	if utf8.RuneCountInString(s) <= runes {
