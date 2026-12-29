@@ -63,6 +63,10 @@ func TestTheWorkspaceOfVariantA(t *testing.T) {
 	if got := b.eval(hint); got != "Lists open by themselves up to 8 children (Settings). A number tells how many wait inside." {
 		t.Errorf("the hint under the stack: %q", got)
 	}
+	// Its icon has the size of the text, not the width of the column.
+	if got := b.eval(`(h => h <= 16 ? 'ok' : h + 'px')(document.querySelector('[aria-label=Nav3] [data-auto-hint] svg').getBoundingClientRect().height)`); got != "ok" {
+		t.Errorf("the icon of the hint is higher than its line of text: %s", got)
+	}
 
 	// Who may change the page stores the width; nothing is only tried.
 	gear := `[data-win="0"] [data-act="gear"][aria-label="Document settings"]`

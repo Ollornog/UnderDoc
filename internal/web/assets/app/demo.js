@@ -323,7 +323,7 @@ function treeHtml(){
     <ul class="workspace-tree">${c.top.map(rowHtml).join('')}</ul></section>`).join('')+autoHint();
 }
 /* Under the stacked collections: the rule of opening by itself, which the reader sets under Settings. */
-const autoHint=()=>`<p class="text-muted-foreground text-xs" data-auto-hint>${icon('info')} Lists open by themselves up to ${S.limit} children (Settings). A number tells how many wait inside.</p>`;
+const autoHint=()=>`<p class="text-muted-foreground text-xs" data-auto-hint>${icon('info').replace('<svg ','<svg class="size-3.5 inline-block" ')} Lists open by themselves up to ${S.limit} children (Settings). A number tells how many wait inside.</p>`;
 /* New at the head of nav2 or of a collection: C22's small outline button with the word and the plus. */
 const newBtn=attrs=>`<button type="button" class="btn" data-variant="outline" data-size="xs" ${attrs}><span>New</span>${icon('plus')}</button>`;
 /* New, in nav2 and in the head of a collection: one menu in groups, and typing filters it (the command menu of C22).
