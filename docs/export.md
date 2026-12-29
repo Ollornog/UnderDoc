@@ -16,6 +16,25 @@ underdoc import --backup --owner anna ./backup         # the whole export back: 
 The web offers the same files for one collection, folder or page as a zip: "Export as files" in the right click menu of a
 collection, or `GET /api/objects/{id}/export`. It holds only what the viewer sees, and at most 5000 objects.
 
+## A folder as plain Markdown
+
+"Export as Markdown" in the same menu, or `GET /api/objects/{id}/export?format=markdown` (T-102), gives a zip to read
+elsewhere: the folders and pages under the same names as above, without the records of UnderDoc, so it is not what an
+import turns back into the same objects. It holds what its reader may read at that moment, and nothing else.
+
+- Each page is one Markdown file: `title`, `description`, `tags` and `exported` in the front matter, then its blocks as
+  they read, without block and part markers. A link `/o/<id>` stays as it is.
+- **Pictures** of the pages, attached or in the view Files (PNG, JPEG, GIF, WebP, AVIF, SVG), go into `_pictures/` at the
+  top, and the pages point at them there. Other attachments stay links.
+- **Embedded parts** are written out as they read for this reader and named: an embedded page, block, section or table as
+  a quote that says where it comes from, a part inside a sentence as its text; each page ends with the list. What the
+  reader may not read is said to be left out, without its title.
+- **Frozen data:** data tables, tables of spreadsheets and network plans are computed for this reader at the time of the
+  export, written as Markdown tables and marked "Frozen data" with the date. A data table holds at most 50,000 rows.
+- **Passwords** never leave: a reference reads `(password)`.
+- **Limits:** at most 5000 objects, 200 MiB uncompressed and 5000 embeddings; beyond them the export answers 413 and
+  sends nothing.
+
 ## Layout
 
 ```text

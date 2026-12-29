@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Export a folder as a Markdown zip
-status: offen
+status: erledigt
 id: T-102
 milestone: M-17
 points: 3

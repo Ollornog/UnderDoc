@@ -382,7 +382,7 @@ async function loadUses(id){
   catch(e){}
 }
 /* Export as files: a zip of the collection as normal files, what the viewer sees (docs/export.md). */
-function exportItem(id){return D[id]&&D[id].db?`<button type="button" role="menuitem" data-act="export" data-id="${id}">${mi('export')}Export as files</button>`:'';}
+function exportItem(id){return D[id]&&D[id].db?`<button type="button" role="menuitem" data-act="export" data-id="${id}">${mi('export')}Export as files</button><button type="button" role="menuitem" data-act="exportmd" data-id="${id}">${mi('export')}Export as Markdown</button>`:'';}
 /* Data exchange (ADR-37, exchange.js): a foreign table becomes a page below, where one may create; a page saves as PDF
    only when the server prints (the Office module), otherwise the browser prints. */
 function exchangeItems(id){
@@ -1247,6 +1247,7 @@ document.addEventListener('click',e=>{
     case 'winmenu':{if(hadCtx==='win')break;const z=S.scale/100,r=b.getBoundingClientRect();S.ctx={kind:'win',x:Math.round(r.left/z),y:Math.round(r.bottom/z)+2};break;}
     case 'dupl':copyTo([a.id],contOf(a.id)||'',a.id);break;
     case 'export':location.href='/api/objects/'+encodeURIComponent(a.id)+'/export';break;
+    case 'exportmd':location.href='/api/objects/'+encodeURIComponent(a.id)+'/export?format=markdown';break;
     case 'importtable':if(D[a.id]&&D[a.id].db&&window.UDExchange)UDExchange.importAsk(a.id,D[a.id].sid);break;
     case 'pdf':if(D[a.id]&&D[a.id].db)location.href='/api/pages/'+encodeURIComponent(D[a.id].sid)+'/pdf';break;
     case 'tokind':convertKind(a.id,a.k);break;
