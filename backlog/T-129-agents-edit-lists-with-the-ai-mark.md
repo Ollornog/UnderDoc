@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Agents edit lists, with the AI mark
-status: offen
+status: erledigt
 id: T-129
 milestone: M-6
 points: 3

@@ -6,7 +6,9 @@ package browsertest
 
 import (
 	"context"
+	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/Ollornog/UnderDoc/internal/db"
@@ -186,4 +188,72 @@ func TestTheGridOfAList(t *testing.T) {
 	b.typeInto(filter(name), "che")
 	b.press("Enter", "Enter", 13, 0)
 	shows("the reader filters", "cherry||Yes")
+}
+
+// A row an agent changed shows "Changed by AI, not checked" in words with what it held before, and a row it added "Added
+// by AI"; the person takes the change back with the mouse and the values come back, and marks the added row Checked
+// (T-129).
+func TestAnAgentsChangeOfAListIsMarked(t *testing.T) {
+	database, err := db.Open(context.Background(), pgtest.URL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(database.Close)
+	policy, err := module.ParsePolicy("documents,files,lists")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, base := setupWith(t, web.Options{DB: database, Modules: policy}, nil)
+	clean(t, "workspace", b.open(base+"/o/plan"))
+	b.ready("Network plan")
+	team := makeTeam(b)
+	call := func(method, path, body string) string {
+		t.Helper()
+		b.eval(`window.got = null; fetch(` + strconv.Quote(path) + `, {method: ` + strconv.Quote(method) + `, headers: {'Content-Type': 'application/json'}, body: ` + strconv.Quote(body) + `})
+			.then(r => r.json()).then(x => { window.got = x; })`)
+		if !b.waitFor(`!!window.got`) {
+			t.Fatalf("%s %s", method, path)
+		}
+		return b.eval(`JSON.stringify(window.got)`)
+	}
+	id := func(path, body string) string {
+		t.Helper()
+		call(http.MethodPost, path, body)
+		return b.eval(`window.got.id`)
+	}
+	list := id("/api/objects", `{"kind":"list","title":"Inventory","parent":"`+team+`"}`)
+	name := id("/api/lists/"+list+"/fields", `{"name":"Name","type":"text"}`)
+	row := id("/api/lists/"+list+"/rows", `{"values":{"`+name+`":"banana"}}`)
+	b.asAgent()
+	call(http.MethodPatch, "/api/lists/"+list+"/rows/"+row, `{"version":1,"values":{"`+name+`":"bananas"}}`)
+	added := id("/api/lists/"+list+"/rows", `{"values":{"`+name+`":"cherry"}}`)
+	b.signIn(true)
+	clean(t, "a list", b.open(base+"/o/"+list))
+	b.ready("Inventory")
+
+	mark := func(rowID string) string { return `[data-list] tr[data-row="` + rowID + `"] [data-ai-mark]` }
+	if !b.waitFor(listRows+` === "bananas;cherry"`) || !b.exists(mark(row)) {
+		t.Fatalf("the grid: %s", b.eval(`document.querySelector('[data-list]')?.textContent.slice(0, 300)`))
+	}
+	if got := b.eval(`document.querySelector('` + mark(row) + `').textContent`); !strings.Contains(got, "Changed by AI, not checked") ||
+		!strings.Contains(got, "Before: Name: banana") || !strings.Contains(got, "For Anna Berg") {
+		t.Errorf("the hint of the changed row: %q", got)
+	}
+	if got := b.eval(`document.querySelector('` + mark(added) + `').textContent`); !strings.Contains(got, "Added by AI, not checked") {
+		t.Errorf("the hint of the added row: %q", got)
+	}
+	if got := b.eval(`document.querySelector('[data-list-marked]')?.textContent || ''`); !strings.Contains(got, "2 rows changed by AI") {
+		t.Errorf("the count of the hints: %q", got)
+	}
+	b.pressOn(mark(row) + ` [data-name="takeBackRow"]`)
+	if !b.waitFor(listRows+` === "banana;cherry"`) || !b.waitFor(`!document.querySelector('`+mark(row)+`')`) {
+		t.Errorf("after taking back: %s", b.eval(listRows))
+	}
+	b.pressOn(mark(added) + ` [data-name="checkRow"]`)
+	if !b.waitFor(`!document.querySelector('[data-ai-mark]') && !document.querySelector('[data-list-marked]')`) {
+		t.Errorf("a hint stays after the check: %s", b.eval(`document.querySelector('[data-list]').textContent`))
+	}
+	if !b.waitFor(listRows + ` === "banana;cherry"`) {
+		t.Errorf("the check changed the rows: %s", b.eval(listRows))
+	}
 }

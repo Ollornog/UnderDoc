@@ -38,13 +38,16 @@ type listAnswer struct {
 	Rows     []apiListRow `json:"rows"`
 	Total    int          `json:"total"`
 	CanWrite bool         `json:"canWrite"`
+	CanCheck bool         `json:"canCheck"`
+	Marked   int          `json:"marked"`
 }
 
 type listFieldT struct {
-	ID      string   `json:"id"`
-	Name    string   `json:"name"`
-	Type    string   `json:"type"`
-	Choices []string `json:"choices"`
+	ID      string       `json:"id"`
+	Name    string       `json:"name"`
+	Type    string       `json:"type"`
+	Choices []string     `json:"choices"`
+	AI      *apiListMark `json:"ai"`
 }
 
 // TestListsThroughTheAPI: a list made as an object of the module, its fields, rows and history through their doors, the
@@ -117,12 +120,51 @@ func TestListsThroughTheAPI(t *testing.T) {
 	if log := anna.get("/api/log").Body.String(); !strings.Contains(log, "PATCH lists/") {
 		t.Errorf("a change of a list is logged: %s", log)
 	}
-	// An agent reads the list and is told that it changes nothing.
+	// An agent reads the list, may change it and may check nothing (T-129).
 	agent := newClientWith(t, s, listCaller("1007", "anna", "oauth"))
 	var seen listAnswer
-	if answer := agent.get(list); answer.Code != http.StatusOK || json.Unmarshal(answer.Body.Bytes(), &seen) != nil || seen.CanWrite || seen.Total != 1 {
+	if answer := agent.get(list); answer.Code != http.StatusOK || json.Unmarshal(answer.Body.Bytes(), &seen) != nil || !seen.CanWrite || seen.CanCheck || seen.Total != 1 {
 		t.Errorf("an agent reads: %d %s", answer.Code, answer.Body.String())
 	}
+	if before := read(list); !before.CanCheck || before.Marked != 0 || before.Rows[0].AI != nil {
+		t.Errorf("a person's list before an agent changed it: %+v", before)
+	}
+	// The agent changes the row; the person sees the hint with the values before and takes the change back.
+	if got := agent.do(http.MethodPatch, list+"/rows/"+row.ID, "application/json", `{"version":2,"values":{"`+field.ID+`":"Fuse"}}`); got.Code != http.StatusOK {
+		t.Fatalf("the agent changes a row: %d %s", got.Code, got.Body.String())
+	}
+	marked := read(list)
+	mark := marked.Rows[0].AI
+	if marked.Marked != 1 || mark == nil || mark.Version != 3 || mark.Added || mark.By != "Anna Berg" || mark.Before[field.ID] != "Plug" {
+		t.Fatalf("the hint of the agent's change: %+v %+v", marked, mark)
+	}
+	if got := agent.do(http.MethodPost, list+"/rows/"+row.ID+"/takeback", "application/json", `{"version":3}`); got.Code != http.StatusForbidden {
+		t.Errorf("the agent takes back: %d %s", got.Code, got.Body.String())
+	}
+	send(http.MethodPost, list+"/rows/"+row.ID+"/takeback", `{"version":2}`, http.StatusConflict)
+	send(http.MethodPost, list+"/rows/"+row.ID+"/takeback", `{"version":3}`, http.StatusNoContent)
+	if back := read(list); back.Marked != 0 || back.Rows[0].AI != nil || back.Rows[0].Values[field.ID] != "Plug" {
+		t.Errorf("after taking back: %+v", back)
+	}
+	if history := send(http.MethodGet, list+"/rows/"+row.ID+"/history", "", http.StatusOK); !strings.Contains(history, `"agent":true`) {
+		t.Errorf("the history names the version of the agent: %s", history)
+	}
+	// A field the agent added is marked, and checked by the person.
+	if got := agent.post(list+"/fields", `{"name":"Count","type":"number"}`); got.Code != http.StatusCreated {
+		t.Fatalf("the agent adds a field: %d %s", got.Code, got.Body.String())
+	}
+	added := read(list).Fields[1]
+	if added.AI == nil || !added.AI.Added || added.AI.Version != 1 {
+		t.Errorf("the field the agent added: %+v", added)
+	}
+	send(http.MethodPost, list+"/fields/"+added.ID+"/check", `{"version":1}`, http.StatusNoContent)
+	if checked := read(list).Fields[1]; checked.AI != nil {
+		t.Errorf("a checked field: %+v", checked)
+	}
+	if got := agent.do(http.MethodDelete, list+"/fields/"+added.ID, "", ""); got.Code != http.StatusForbidden {
+		t.Errorf("the agent deletes a field: %d %s", got.Code, got.Body.String())
+	}
+	send(http.MethodDelete, list+"/fields/"+added.ID, "", http.StatusNoContent)
 	send(http.MethodDelete, list+"/rows/"+row.ID, "", http.StatusNoContent)
 	send(http.MethodDelete, list+"/fields/"+field.ID, "", http.StatusNoContent)
 	send(http.MethodGet, list+"/rows/"+row.ID+"/history", "", http.StatusNotFound)
@@ -150,19 +192,26 @@ func TestEveryDoorOfListsChecksTheRights(t *testing.T) {
 	field := decode[listFieldT](t, anna.post(list+"/fields", `{"name":"Item","type":"text"}`))
 	row := decode[apiListRow](t, anna.post(list+"/rows", `{"values":{"`+field.ID+`":"Secretrow"}}`))
 
+	// agentWrites tells that an agent of whoever may write passes the door, with the hint of AI (T-129); a check, a
+	// taking back and a deletion it never makes.
 	type door struct {
-		body  string
-		reads bool
+		body        string
+		reads       bool
+		agentWrites bool
 	}
 	cases := map[string]door{
-		"GET /api/lists/{id}":                    {reads: true},
-		"GET /api/lists/{id}/rows/{row}/history": {reads: true},
-		"POST /api/lists/{id}/fields":            {body: `{"name":"New","type":"text"}`},
-		"PATCH /api/lists/{id}/fields/{field}":   {body: `{"name":"Other"}`},
-		"DELETE /api/lists/{id}/fields/{field}":  {},
-		"POST /api/lists/{id}/rows":              {body: `{"values":{}}`},
-		"PATCH /api/lists/{id}/rows/{row}":       {body: `{"version":1,"values":{"` + field.ID + `":"x"}}`},
-		"DELETE /api/lists/{id}/rows/{row}":      {},
+		"GET /api/lists/{id}":                          {reads: true},
+		"GET /api/lists/{id}/rows/{row}/history":       {reads: true},
+		"POST /api/lists/{id}/fields":                  {body: `{"name":"New","type":"text"}`, agentWrites: true},
+		"PATCH /api/lists/{id}/fields/{field}":         {body: `{"name":"Other"}`, agentWrites: true},
+		"DELETE /api/lists/{id}/fields/{field}":        {},
+		"POST /api/lists/{id}/rows":                    {body: `{"values":{}}`, agentWrites: true},
+		"PATCH /api/lists/{id}/rows/{row}":             {body: `{"version":1,"values":{"` + field.ID + `":"x"}}`, agentWrites: true},
+		"DELETE /api/lists/{id}/rows/{row}":            {},
+		"POST /api/lists/{id}/rows/{row}/check":        {body: `{"version":1}`},
+		"POST /api/lists/{id}/rows/{row}/takeback":     {body: `{"version":1}`},
+		"POST /api/lists/{id}/fields/{field}/check":    {body: `{"version":1}`},
+		"POST /api/lists/{id}/fields/{field}/takeback": {body: `{"version":1}`},
 	}
 	var patterns []string
 	for _, d := range (&handler{}).listDoors() {
@@ -222,8 +271,15 @@ func TestEveryDoorOfListsChecksTheRights(t *testing.T) {
 		}
 		check("a reader", bob, http.StatusForbidden)
 		check("one who took the link", dora, http.StatusForbidden)
-		check("an agent of the owner", newClientWith(t, s, listCaller("1007", "anna", "oauth")), http.StatusForbidden)
-		check("an app password of the owner", newClientWith(t, s, listCaller("1007", "anna", "apikey")), http.StatusForbidden)
+		if c.agentWrites {
+			// The second one finds the row changed by the first, or the name of the new field taken.
+			check("an agent of the owner", newClientWith(t, s, listCaller("1007", "anna", "oauth")), http.StatusOK, http.StatusCreated)
+			check("an app password of the owner", newClientWith(t, s, listCaller("1007", "anna", "apikey")), http.StatusOK, http.StatusCreated,
+				http.StatusConflict, http.StatusBadRequest)
+		} else {
+			check("an agent of the owner", newClientWith(t, s, listCaller("1007", "anna", "oauth")), http.StatusForbidden)
+			check("an app password of the owner", newClientWith(t, s, listCaller("1007", "anna", "apikey")), http.StatusForbidden)
+		}
 		foreign := newClientWith(t, s, gateHeaders)
 		foreign.crossSite = true
 		check("another site", foreign, http.StatusForbidden)
@@ -268,10 +324,11 @@ func TestEveryDoorOfListsChecksTheRights(t *testing.T) {
 		t.Errorf("the zip does not name the list it leaves out")
 	}
 
-	// Nothing of all that changed anything.
+	// Only the agents of the owner changed anything, each change with its hint (T-129): a field renamed and one added, a
+	// row changed and two added.
 	var after listAnswer
-	if err := json.Unmarshal(anna.get(list).Body.Bytes(), &after); err != nil || after.Total != 1 || after.Rows[0].Version != 1 ||
-		len(after.Fields) != 1 || after.Fields[0].Name != "Item" {
+	if err := json.Unmarshal(anna.get(list).Body.Bytes(), &after); err != nil || after.Total != 3 || after.Marked != 3 ||
+		len(after.Fields) != 2 || after.Fields[0].AI == nil || after.Fields[1].AI == nil {
 		t.Errorf("the list after it all: %+v %v", after, err)
 	}
 

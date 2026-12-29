@@ -42,11 +42,33 @@ and every version, and deleting the list for good takes everything.
 
 The rights are those of the list ([rights.md](rights.md)): whoever reads it reads its fields, rows and the history of
 the rows (from the moment they began to read it, where history is not given along), whoever may write it changes fields
-and rows. **Agents read lists and change no field or row**, since such a change has no mark to check yet; making,
-renaming or deleting a list follows the rules of every object. A link shares a list
+and rows. **Agents add and change fields and rows with the hint of AI** ([below](#changes-by-agents)) and delete none;
+making, renaming or deleting a list follows the rules of every object. A link shares a list
 only to comment or edit, with an account; a visitor without one sees no rows.
 
 Rows and their history count in the storage of the tenant. Over its limit no row is added or changed; deleting works.
+
+## Changes by agents
+
+An agent (OAuth, a key, an app password) adds and changes rows and fields where its person may write and the space lets
+agents in (T-129, [ADR-33](../backlog/ADR-33-ai-documentation-and-human-documentation.md)), as it writes blocks of a page:
+
+- **The hint.** Each row and field an agent added or changed shows *Added by AI, not checked* or *Changed by AI, not
+  checked*, for whom the agent worked and when, in words in the grid; a changed row names what it held before, a renamed
+  field its name before. The bar of the grid counts the rows with a hint. Every version of a row knows whether an agent
+  wrote it (`agent` in its history, taken from the sign-in of the request, migration 117).
+- **Checked and Take back.** Whoever may change the list, in the browser, marks a change *Checked* (the hint goes, the
+  values stay) or takes it back: a row gets the values before as a new version of the person, a row the agent added goes,
+  a field gets its name and choices back, and a field the agent added goes while no row holds a value in it (else the
+  person deletes it). Both name the change they saw (`{"version": n}`); a newer one is refused (409). Values older than
+  the horizon of the person (T-67) are neither shown nor brought back. A person's own change of a row or field ends its
+  hint; one that changes nothing leaves it.
+- **No deleting.** An agent deletes no row and no field: the history of a row goes with it, the values of a field out of
+  every version, so neither could be taken back.
+- **Reviewed places.** In a [reviewed place](page-kinds.md#reviewed-folders) an agent changes no list, and a list it copies
+  there with fields or rows is refused when the copy is saved.
+- **Copies.** Copying is no check: the copy of a list keeps the hints, each row and field new in the copy; a copy an agent
+  makes marks every row and field (T-128).
 
 ## The API
 
@@ -56,7 +78,7 @@ and the rows as they stand, without their history.
 | Request | What it does |
 |---|---|
 | `POST /api/objects` `{"kind":"list","title":"Orders","parent":"<id>"}` | makes a list |
-| `GET /api/lists/{id}?offset=0&limit=500` | title, fields, a page of rows, the total and `canWrite` |
+| `GET /api/lists/{id}?offset=0&limit=500` | title, fields, a page of rows, the total, `canWrite`, `canCheck`, `marked` and the hint of AI as `ai` on rows and fields |
 | `…&sort=<field>&desc=1&filter=<field>:<value>` | the rows sorted by a field and filtered, `filter` once for each |
 | `POST /api/lists/{id}/fields` `{"name":"Item","type":"text","choices":[]}` | adds a field |
 | `PATCH /api/lists/{id}/fields/{field}` `{"name":"Article"}` | changes name or choices |
@@ -64,7 +86,10 @@ and the rows as they stand, without their history.
 | `POST /api/lists/{id}/rows` `{"values":{"<field>":"Cable"}}` | adds a row |
 | `PATCH /api/lists/{id}/rows/{row}` `{"version":1,"values":{"<field>":null}}` | changes the values named; `null` takes one out |
 | `DELETE /api/lists/{id}/rows/{row}` | deletes a row |
-| `GET /api/lists/{id}/rows/{row}/history` | the versions of a row, the newest first |
+| `GET /api/lists/{id}/rows/{row}/history` | the versions of a row, the newest first, each with `agent` |
+| `POST /api/lists/{id}/rows/{row}/check` `{"version":3}` | marks the change of agents of a row checked |
+| `POST /api/lists/{id}/rows/{row}/takeback` `{"version":3}` | takes it back |
+| `POST /api/lists/{id}/fields/{field}/check`, `…/takeback` `{"version":1}` | the same for a field |
 
 A filter on a text keeps the rows that contain it, whatever the case; on several choices those that include it; on any
 other field those that have exactly this value. A check box never ticked counts as not ticked. Rows without a value come last in either direction.

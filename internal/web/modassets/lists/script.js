@@ -3,7 +3,9 @@
 // Native lists (T-108, docs/lists.md): the grid in the window of a list. Its rows come a page at a time from
 // /api/lists/{id}, sorted and filtered by the server. A row is added and edited in a form in a dialog, which lies outside
 // the workspace, so a redraw of it loses nothing typed. Whoever may not change the list (canWrite of the answer) gets no
-// way to. It reaches the shell only through the register (ADR-38). Every word it shows stands in T.
+// way to. A row or field an agent added or changed shows the hint of AI in words, and whoever may check (canCheck) marks
+// it Checked or takes it back, one at a time (T-129). It reaches the shell only through the register (ADR-38). Every
+// word it shows stands in T.
 (() => {
   'use strict';
 
@@ -37,6 +39,16 @@
     gone: 'This is not there any more.',
     notAllowed: 'You may not change this list.',
     failed: 'This did not work.',
+    aiHint: 'Changed by AI, not checked',
+    aiAdded: 'Added by AI, not checked',
+    aiWider: 'after reading what fewer may read: check who reads it here',
+    aiBy: (by, at) => `For ${by}, ${at}`,
+    aiBefore: (text) => `Before: ${text}`,
+    aiField: (name) => `Before: ${name}`,
+    check: 'Checked',
+    takeBack: 'Take back',
+    marked: (n) => `${n} ${n === 1 ? 'row' : 'rows'} changed by AI, not checked`,
+    stale: 'This changed meanwhile. It was read again: look at it once more.',
   };
   const TYPES = [['text', 'Text'], ['number', 'Number'], ['date', 'Date'], ['checkbox', 'Check box'], ['rating', 'Rating 0 to 10'],
     ['select', 'One choice'], ['multiselect', 'Several choices'], ['person', 'Person']];
@@ -95,7 +107,8 @@
   }
 
   /* problem is what a refusal says to a person. */
-  async function problem(r) {
+  async function problem(r, review) {
+    if (r.status === 409 && review) return T.stale;
     if (r.status === 409) return T.changed;
     if (r.status === 404) return T.gone;
     if (r.status === 403) return T.notAllowed;
@@ -130,18 +143,45 @@
     return `<input class="input" data-size="sm" type="${type}"${type === 'number' ? ' step="any"' : ''} value="${attr(value)}" ${common}>`;
   }
 
+  const moment = (iso) => (iso ? new Date(iso).toLocaleString() : '');
+
+  /* hint is the hint of AI on a row or a field, in words and not only by its look, with Checked and Take back for whoever
+     may check. what is "row" or "field", arg names it for the actions. */
+  function hint(id, s, a, what, arg, before) {
+    if (!a) return '';
+    const acts = s.data.canCheck ? button(id, `check${what}`, T.check, `${arg}/${a.version}`, ' data-variant="outline"') +
+      button(id, `takeBack${what}`, T.takeBack, `${arg}/${a.version}`, ' data-variant="ghost"') : '';
+    return `<div class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground" data-ai-mark="${attr(arg)}"${before ? ` title="${attr(before)}"` : ''}>` +
+      `<span class="badge" data-variant="outline">✦ ${H.esc(a.added ? T.aiAdded : T.aiHint)}</span>` +
+      (a.wider ? `<span class="badge" data-variant="outline" data-ai-wider>⚠ ${H.esc(T.aiWider)}</span>` : '') +
+      `<span>${H.esc(T.aiBy(a.by, moment(a.at)))}</span>${before ? `<span data-ai-before>${H.esc(before)}</span>` : ''}${acts}</div>`;
+  }
+
+  /* beforeOf is what a row held before the change of agents, as text, for the fields of the list. */
+  function beforeOf(fields, a) {
+    if (!a || !a.before) return '';
+    const parts = fields.filter((f) => a.before[f.id] !== undefined).map((f) => `${f.name}: ${shown(f, a.before[f.id])}`);
+    return parts.length ? T.aiBefore(parts.join('; ')) : '';
+  }
+
+  /* rowHint is the hint of AI on a row. */
+  const rowHint = (id, s, fields, r) => hint(id, s, r.ai, 'Row', `${id}/${r.id}`, beforeOf(fields, r.ai));
+
   function table(id, s) {
     const { fields, rows, canWrite } = s.data;
+    const markCol = canWrite || rows.some((r) => r.ai);
     const arrow = (f) => (s.sort !== f.id ? '' : s.desc ? ' ▼' : ' ▲');
     const head = fields.map((f) => `<th aria-sort="${s.sort !== f.id ? 'none' : s.desc ? 'descending' : 'ascending'}">` +
-      `<button type="button" class="btn" data-variant="ghost" data-size="xs" title="${attr(T.sortBy(f.name))}" data-act="modact" data-id="lists" data-name="sort" data-arg="${attr(`${id}/${f.id}`)}">${H.esc(f.name + arrow(f))}</button></th>`).join('');
+      `<button type="button" class="btn" data-variant="ghost" data-size="xs" title="${attr(T.sortBy(f.name))}" data-act="modact" data-id="lists" data-name="sort" data-arg="${attr(`${id}/${f.id}`)}">${H.esc(f.name + arrow(f))}</button>` +
+      hint(id, s, f.ai, 'Field', `${id}/${f.id}`, f.ai && !f.ai.added && f.ai.name !== f.name ? T.aiField(f.ai.name) : '') + '</th>').join('');
     const filters = fields.map((f) => `<th>${filterInput(id, s, f)}</th>`).join('');
     const body = rows.map((row) => `<tr class="align-middle" data-row="${attr(row.id)}">${fields.map((f) => `<td class="align-middle" data-field="${attr(f.id)}">${H.esc(shown(f, row.values[f.id]))}</td>`).join('')}` +
-      (canWrite ? `<td><div class="flex gap-1">${button(id, 'editRow', T.edit, `${id}/${row.id}`, ' data-variant="ghost"')}` +
-        `${button(id, 'deleteRow', s.asking === row.id ? T.reallyDel : T.del, `${id}/${row.id}`, ` data-variant="${s.asking === row.id ? 'destructive' : 'ghost'}"`)}</div></td>` : '') +
+      (markCol ? `<td><div class="grid gap-1">${canWrite ? `<div class="flex gap-1">${button(id, 'editRow', T.edit, `${id}/${row.id}`, ' data-variant="ghost"')}` +
+        `${button(id, 'deleteRow', s.asking === row.id ? T.reallyDel : T.del, `${id}/${row.id}`, ` data-variant="${s.asking === row.id ? 'destructive' : 'ghost'}"`)}</div>` : ''}` +
+        `${rowHint(id, s, fields, row)}</div></td>` : '') +
       '</tr>').join('');
-    return `<div class="table-container"><table class="table"><thead><tr>${head}${canWrite ? '<th></th>' : ''}</tr>` +
-      `<tr>${filters}${canWrite ? '<th></th>' : ''}</tr></thead><tbody>${body}</tbody></table></div>`;
+    return `<div class="table-container"><table class="table"><thead><tr>${head}${markCol ? '<th></th>' : ''}</tr>` +
+      `<tr>${filters}${markCol ? '<th></th>' : ''}</tr></thead><tbody>${body}</tbody></table></div>`;
   }
 
   function body(d, helpers) {
@@ -157,7 +197,8 @@
       (canWrite ? button(id, 'addField', T.addField, undefined, ' data-variant="outline"') : '') +
       button(id, 'refresh', T.refresh, undefined, ' data-variant="ghost"') +
       (filtered ? button(id, 'clear', T.clear, undefined, ' data-variant="ghost"') : '') +
-      `<span class="text-muted-foreground text-sm" data-list-count>${H.esc(T.count(rows.length, total))}</span></div>`;
+      `<span class="text-muted-foreground text-sm" data-list-count>${H.esc(T.count(rows.length, total))}</span>` +
+      (s.data.marked ? `<span class="badge" data-variant="outline" data-list-marked>✦ ${H.esc(T.marked(s.data.marked))}</span>` : '') + '</div>';
     const empty = !fields.length ? T.noFields : !rows.length ? T.noRows : '';
     return `<div class="grid gap-2" data-list="${attr(id)}">${bar}${error}${fields.length ? table(id, s) : ''}` +
       (empty ? `<p class="text-muted-foreground text-sm">${H.esc(empty)}</p>` : '') +
@@ -316,6 +357,21 @@
   }
 
   const split = (arg) => { const at = String(arg).lastIndexOf('/'); return [arg.slice(0, at), arg.slice(at + 1)]; };
+
+  /* review sends a check or a taking back of the change of agents a person saw ({"version": n}); the list is read again
+     either way, so a change that went on meanwhile shows anew. */
+  const review = (what, kind) => async (arg, helpers) => {
+    H = helpers;
+    const [rest, version] = split(arg);
+    const [id, item] = split(rest);
+    let error = '';
+    try {
+      const r = await H.api(`/api/lists/${encodeURIComponent(id)}/${what}/${encodeURIComponent(item)}/${kind}`, { method: 'POST', body: JSON.stringify({ version: Number(version) }) });
+      if (!r.ok) error = await problem(r, true);
+    } catch (e) { error = T.failed; }
+    await load(id);
+    if (error) { state(id).error = error; H.render(); }
+  };
   const rowOf = (id, rowID) => state(id).data.rows.find((r) => r.id === rowID);
 
   const actions = {
@@ -340,6 +396,10 @@
       load(id);
     },
     addRow: (id, helpers) => { H = helpers; rowForm(id, null); },
+    checkRow: review('rows', 'check'),
+    takeBackRow: review('rows', 'takeback'),
+    checkField: review('fields', 'check'),
+    takeBackField: review('fields', 'takeback'),
     addField: (id, helpers) => { H = helpers; fieldForm(id); },
     editRow: (arg, helpers) => {
       H = helpers;

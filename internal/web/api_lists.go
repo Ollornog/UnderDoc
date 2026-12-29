@@ -3,6 +3,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -35,6 +36,10 @@ func (h *handler) listDoors() []listDoor {
 		{"PATCH /api/lists/{id}/rows/{row}", h.apiChangeListRow},
 		{"DELETE /api/lists/{id}/rows/{row}", h.apiDeleteListRow},
 		{"GET /api/lists/{id}/rows/{row}/history", h.apiListRowHistory},
+		{"POST /api/lists/{id}/rows/{row}/check", h.apiListReview(db.LogChecked, (*db.DB).CheckListRow, "row")},
+		{"POST /api/lists/{id}/rows/{row}/takeback", h.apiListReview(db.LogTakenBack, (*db.DB).TakeBackListRow, "row")},
+		{"POST /api/lists/{id}/fields/{field}/check", h.apiListReview(db.LogChecked, (*db.DB).CheckListField, "field")},
+		{"POST /api/lists/{id}/fields/{field}/takeback", h.apiListReview(db.LogTakenBack, (*db.DB).TakeBackListField, "field")},
 	}
 }
 
@@ -53,6 +58,27 @@ type apiListRow struct {
 	Created   time.Time      `json:"created"`
 	ChangedBy string         `json:"changedBy"`
 	Changed   time.Time      `json:"changed"`
+	// AI is the open change of agents of the row (T-129), when there is one.
+	AI *apiListMark `json:"ai,omitempty"`
+}
+
+// apiListMark is the hint of AI on a row or a field (T-129): the version a check or a taking back names, whom the agent
+// worked for, when, whether an agent made it, and what stood before as far as the reader may see it.
+type apiListMark struct {
+	Version int            `json:"version"`
+	By      string         `json:"by"`
+	At      string         `json:"at"`
+	Added   bool           `json:"added"`
+	Wider   bool           `json:"wider,omitempty"`
+	Before  map[string]any `json:"before,omitempty"`
+	Name    string         `json:"name,omitempty"`
+	Choices []string       `json:"choices,omitempty"`
+}
+
+// apiListField is a field of a list with its hint of AI.
+type apiListField struct {
+	db.ListField
+	AI *apiListMark `json:"ai,omitempty"`
 }
 
 func listRow(r db.ListRow) apiListRow {
@@ -64,6 +90,7 @@ type apiListVersion struct {
 	Values  map[string]any `json:"values"`
 	Author  string         `json:"author"`
 	At      time.Time      `json:"at"`
+	Agent   bool           `json:"agent"`
 }
 
 // listReader prepares a door that only reads: it needs the database, and the reading is logged as opening the list.
@@ -100,7 +127,9 @@ func listQuery(r *http.Request) (db.ListQuery, error) {
 }
 
 // apiList returns the fields of a list and a page of its rows (listQuery, at most 500), how many rows its filters let
-// through and whether the reader may change the list.
+// through, whether the reader may change the list, and the hints of AI (T-129): on each row and field an agent changed
+// and nobody checked, how many rows of the list have one, and whether the reader may check them (a person in the
+// browser who may change the list).
 func (h *handler) apiList(w http.ResponseWriter, r *http.Request) {
 	user, o, ok := h.listReader(w, r)
 	if !ok {
@@ -119,18 +148,61 @@ func (h *handler) apiList(w http.ResponseWriter, r *http.Request) {
 	if h.failed(w, err, "list") {
 		return
 	}
-	// May asks as the request does: an agent changes no list.
+	// May asks as the request does: an agent writes where its person may and the space lets agents in.
 	write, err := h.options.DB.May(ctx, o.ID, user.ID, db.ActWrite)
+	if h.failed(w, err, "list") {
+		return
+	}
+	ids := make([]string, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID
+	}
+	rowMarks, marked, err := h.options.DB.ListRowMarks(ctx, o.ID, user.ID, ids)
+	if h.failed(w, err, "list") {
+		return
+	}
+	fieldMarks, err := h.options.DB.ListFieldMarks(ctx, o.ID, user.ID)
 	if h.failed(w, err, "list") {
 		return
 	}
 	out := make([]apiListRow, len(rows))
 	for i, row := range rows {
 		out[i] = listRow(row)
+		if m, ok := rowMarks[row.ID]; ok {
+			out[i].AI = &apiListMark{Version: m.Head, By: m.By, At: stamp(m.At), Added: m.Base == 0, Wider: m.Wider, Before: m.Before}
+		}
+	}
+	withMarks := make([]apiListField, len(fields))
+	for i, f := range fields {
+		withMarks[i] = apiListField{ListField: f}
+		if m, ok := fieldMarks[f.ID]; ok {
+			withMarks[i].AI = &apiListMark{Version: m.Head, By: m.By, At: stamp(m.At), Added: m.Made, Wider: m.Wider, Name: m.Name, Choices: m.Choices}
+		}
 	}
 	h.noteOpen(r, o)
-	writeJSON(w, http.StatusOK, map[string]any{"id": o.ID, "title": o.Title, "fields": fields, "rows": out, "total": total,
-		"canWrite": write && !user.Agent()})
+	writeJSON(w, http.StatusOK, map[string]any{"id": o.ID, "title": o.Title, "fields": withMarks, "rows": out, "total": total,
+		"canWrite": write, "canCheck": write && !user.Agent(), "marked": marked})
+}
+
+// apiListReview checks or takes back the open change of agents of a row or a field ({"version": n}, the one the person
+// saw), and logs it as a check or a taking back of a page is logged.
+func (h *handler) apiListReview(action string, do func(*db.DB, context.Context, string, string, string, int) error, item string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Version int `json:"version"`
+		}
+		user, ok := h.change(w, r, 1<<10, &in)
+		if !ok {
+			return
+		}
+		if h.failed(w, do(h.options.DB, r.Context(), r.PathValue("id"), r.PathValue(item), user.ID, in.Version), action) {
+			return
+		}
+		if private, err := h.options.DB.Private(r.Context(), r.PathValue("id")); err == nil && !private {
+			h.note(r, action, r.PathValue("id"), item+" "+r.PathValue(item)+" version "+strconv.Itoa(in.Version))
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // apiListRowHistory returns the versions of a row, the newest first.
@@ -145,7 +217,7 @@ func (h *handler) apiListRowHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]apiListVersion, len(versions))
 	for i, v := range versions {
-		out[i] = apiListVersion{Version: v.Version, Values: v.Data, Author: v.Author, At: v.At}
+		out[i] = apiListVersion{Version: v.Version, Values: v.Data, Author: v.Author, At: v.At, Agent: v.Agent}
 	}
 	h.noteOpen(r, o)
 	writeJSON(w, http.StatusOK, map[string]any{"versions": out})

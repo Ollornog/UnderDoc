@@ -22,8 +22,9 @@ import (
 // Native lists (T-107, ADR-27): a list is an object of the kind "list" of the module Lists, with typed fields and rows.
 // The fields are data, the values of a row a JSON object keyed by the IDs of the fields, and every version of a row is
 // kept. The rights are those of the object: whoever reads it reads its rows and their history (from their horizon on,
-// T-67), whoever may write it changes fields and rows. Agents read lists and change no field or row:
-// such a change by an agent has no mark to check yet (T-38). Deleting a row or a field takes its history along.
+// T-67), whoever may write it changes fields and rows. Agents add and change fields and rows with the hint of AI (T-129,
+// ADR-33, list_marks.go) and delete none; in a reviewed place they change no list (T-35). Deleting a row or a field takes
+// its history along.
 
 // KindList is the kind of object of a native list; the module Lists registers it (ADR-38).
 const KindList = "list"
@@ -80,12 +81,13 @@ type ListRow struct {
 	Changed   time.Time
 }
 
-// ListRowVersion is one version of a row.
+// ListRowVersion is one version of a row; Agent tells that an agent wrote it (T-129).
 type ListRowVersion struct {
 	Version int
 	Data    map[string]any
 	Author  string
 	At      time.Time
+	Agent   bool
 }
 
 // listObject returns the object of a list the viewer reads; anything else is not found.
@@ -97,21 +99,27 @@ func (db *DB) listObject(ctx context.Context, listID, viewer string) (Object, er
 	return o, err
 }
 
-// listChange runs a change of a list: whoever may write the list, never an agent, and not in an archived space. The
-// changes of one list wait for each other, so two rows do not take one place, a row is not written against a field that
-// goes, and the lock on the list is not raised by two at once.
+// listChange runs a change of a list: whoever may write the list, and not in an archived space; an agent not in a
+// reviewed place (T-129), where the database refuses at commit what gets past. The changes of one list wait for each
+// other, so two rows do not take one place, a row is not written against a field that goes, and the lock on the list is
+// not raised by two at once.
 func (db *DB) listChange(ctx context.Context, listID, viewer string, do func(tx pgx.Tx) error) error {
 	o, err := db.listObject(ctx, listID, viewer)
 	if err != nil {
 		return err
 	}
-	if err := noAgent(ctx); err != nil {
-		return err
-	}
 	if err := db.mayDo(ctx, o, viewer, ActWrite); err != nil {
 		return err
 	}
-	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+	if requestAgent(ctx) {
+		if in, err := inReviewed(ctx, db.pool, listID); err != nil || in {
+			if err == nil {
+				err = ErrReviewed
+			}
+			return err
+		}
+	}
+	return Refusal(pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if err := holdSpace(ctx, tx, listID); err != nil {
 			return err
 		}
@@ -124,7 +132,7 @@ func (db *DB) listChange(ctx context.Context, listID, viewer string, do func(tx 
 			return err
 		}
 		return do(tx)
-	})
+	}))
 }
 
 // touchList sets when the list last changed, which orders it in the list of its module.
@@ -210,6 +218,9 @@ func (db *DB) AddListField(ctx context.Context, listID, viewer string, f ListFie
 			listID, f.ID, f.Name, f.Type, f.Choices, last+1); err != nil {
 			return sameName(err)
 		}
+		if err := noteField(ctx, tx, listID, f.ID, viewer, nil); err != nil {
+			return err
+		}
 		return touchList(ctx, tx, listID)
 	})
 	if err != nil {
@@ -231,6 +242,7 @@ func (db *DB) ChangeListField(ctx context.Context, listID, fieldID, viewer strin
 		if err != nil {
 			return err
 		}
+		before := f
 		if name != nil {
 			f.Name = *name
 		}
@@ -240,8 +252,14 @@ func (db *DB) ChangeListField(ctx context.Context, listID, fieldID, viewer strin
 		if err := checkField(&f); err != nil {
 			return err
 		}
+		if before.Name == f.Name && slices.Equal(before.Choices, f.Choices) {
+			return nil
+		}
 		if _, err := tx.Exec(ctx, "UPDATE list_fields SET name = $3, choices = $4 WHERE list = $1 AND id = $2", listID, f.ID, f.Name, f.Choices); err != nil {
 			return sameName(err)
+		}
+		if err := noteField(ctx, tx, listID, f.ID, viewer, &before); err != nil {
+			return err
 		}
 		return touchList(ctx, tx, listID)
 	})
@@ -251,9 +269,14 @@ func (db *DB) ChangeListField(ctx context.Context, listID, fieldID, viewer strin
 	return f, nil
 }
 
-// DeleteListField takes a field away, and its values out of every row and every version of a row.
+// DeleteListField takes a field away, and its values out of every row and every version of a row. An agent deletes no
+// field: that could not be taken back (T-129).
 func (db *DB) DeleteListField(ctx context.Context, listID, fieldID, viewer string) error {
+	// Asked after the list is found: to a stranger's agent it is not there.
 	return db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
+		if err := noAgent(ctx); err != nil {
+			return err
+		}
 		tag, err := tx.Exec(ctx, "DELETE FROM list_fields WHERE list = $1 AND id = $2", listID, fieldID)
 		if err != nil {
 			return err
@@ -525,6 +548,9 @@ func (db *DB) AddListRow(ctx context.Context, listID, viewer string, values map[
 		if err := keepVersion(ctx, tx, listID, made.ID); err != nil {
 			return err
 		}
+		if err := noteRow(ctx, tx, listID, made.ID, viewer, nil, made.Version); err != nil {
+			return err
+		}
 		return touchList(ctx, tx, listID)
 	})
 	if err != nil {
@@ -575,6 +601,9 @@ func (db *DB) ChangeListRow(ctx context.Context, listID, rowID, viewer string, v
 		if err := keepVersion(ctx, tx, listID, rowID); err != nil {
 			return err
 		}
+		if err := noteRow(ctx, tx, listID, rowID, viewer, &row.Version, changed.Version); err != nil {
+			return err
+		}
 		return touchList(ctx, tx, listID)
 	})
 	if err != nil {
@@ -583,9 +612,13 @@ func (db *DB) ChangeListRow(ctx context.Context, listID, rowID, viewer string, v
 	return changed, nil
 }
 
-// DeleteListRow takes a row away, with its history.
+// DeleteListRow takes a row away, with its history. An agent deletes no row: that could not be taken back (T-129).
 func (db *DB) DeleteListRow(ctx context.Context, listID, rowID, viewer string) error {
+	// Asked after the list is found: to a stranger's agent it is not there.
 	return db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
+		if err := noAgent(ctx); err != nil {
+			return err
+		}
 		tag, err := tx.Exec(ctx, "DELETE FROM list_rows WHERE list = $1 AND id = $2", listID, rowID)
 		if err != nil {
 			return err
@@ -607,7 +640,7 @@ func (db *DB) ListRowHistory(ctx context.Context, listID, rowID, viewer string) 
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.pool.Query(ctx, `SELECT h.version, h.data, h.author, h.at FROM list_row_history h
+	rows, err := db.pool.Query(ctx, `SELECT h.version, h.data, h.author, h.at, h.agent FROM list_row_history h
 		JOIN list_rows r ON r.list = h.list AND r.id = h.row_id
 		WHERE h.list = $1 AND h.row_id = $2 AND (h.at >= $3 OR h.version = r.version) ORDER BY h.version DESC`, listID, rowID, horizon)
 	if err != nil {
@@ -615,7 +648,7 @@ func (db *DB) ListRowHistory(ctx context.Context, listID, rowID, viewer string) 
 	}
 	versions, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ListRowVersion, error) {
 		var v ListRowVersion
-		err := row.Scan(&v.Version, &v.Data, &v.Author, &v.At)
+		err := row.Scan(&v.Version, &v.Data, &v.Author, &v.At, &v.Agent)
 		return v, err
 	})
 	if err == nil && len(versions) == 0 {
@@ -635,7 +668,9 @@ func copyList(ctx context.Context, tx pgx.Tx, from, to, viewer string) error {
 		SELECT $2, id, position, data, $3, $3 FROM list_rows WHERE list = $1`, from, to, viewer); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO list_row_history (list, row_id, version, data, author, at)
-		SELECT list, id, version, data, changed_by, changed FROM list_rows WHERE list = $1`, to)
-	return err
+	if _, err := tx.Exec(ctx, `INSERT INTO list_row_history (list, row_id, version, data, author, at)
+		SELECT list, id, version, data, changed_by, changed FROM list_rows WHERE list = $1`, to); err != nil {
+		return err
+	}
+	return copyListMarks(ctx, tx, from, to, viewer)
 }

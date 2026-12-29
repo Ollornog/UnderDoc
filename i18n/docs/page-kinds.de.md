@@ -213,6 +213,7 @@ MCP-Anfrage):
 | Agentenseite (reference, agent notes) und Struktur (overview, register, record, plan, source), Ordner | ändert sich sofort (ADR-33) |
 | Eine Seite der Agentenseite zu Doku für Menschen machen | wartet (die Art ist der Vorschlag) |
 | Dateien: Upload, eine neue Version, Dateinotizen; Anhänge von Doku für Menschen | **verweigert** (siehe unten) |
+| Listen: ein Feld oder eine Zeile hinzugefügt oder geändert (T-129) | **verweigert**; auch eine hineinkopierte Liste mit Feldern oder Zeilen |
 | Doku für Menschen an den Ort verschoben, oder ein Ordner, der welche enthält, hinein- oder herausverschoben, in den Papierkorb gelegt oder zurückgeholt; ein Block auf eine andere Seite oder von dort verschoben (`move` mit einem Block oder Abschnitt); Kopie an den Ort; Ausrichtung, Teile, Breite, Vorlage, Umwandeln | **verweigert**: Das tut eine Person |
 | Kommentare | frei, wie überall |
 

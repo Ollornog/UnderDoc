@@ -49,12 +49,38 @@ Werte aus jeder Zeile und jeder Fassung; endgültiges Löschen der Liste nimmt a
 
 Es gelten die Rechte der Liste ([rights.md](../../docs/rights.md)): Wer sie liest, liest Felder, Zeilen und den Verlauf
 der Zeilen (ab dem Zeitpunkt, seit dem er liest, wenn der Verlauf nicht mitgegeben wurde), wer schreiben darf, ändert
-Felder und Zeilen. **Agenten lesen Listen und ändern kein Feld und keine Zeile**, weil es für eine solche Änderung noch
-kein Zeichen zum Prüfen gibt; Anlegen, Umbenennen oder Löschen einer Liste folgt den Regeln jedes Objekts. Ein Link teilt eine Liste nur zum Kommentieren oder Bearbeiten, mit Konto; ein Besucher ohne Konto sieht
+Felder und Zeilen. **Agenten fügen Felder und Zeilen mit dem Hinweis auf KI hinzu und ändern sie**
+([unten](#änderungen-durch-agenten)), löschen aber keine; Anlegen, Umbenennen oder Löschen einer Liste folgt den Regeln
+jedes Objekts. Ein Link teilt eine Liste nur zum Kommentieren oder Bearbeiten, mit Konto; ein Besucher ohne Konto sieht
 keine Zeilen.
 
 Zeilen und Verlauf zählen zum Speicher des Mandanten. Über der Grenze kommt keine Zeile hinzu und keine wird geändert;
 Löschen geht.
+
+## Änderungen durch Agenten
+
+Ein Agent (OAuth, ein Schlüssel, ein App-Passwort) fügt Zeilen und Felder hinzu und ändert sie, wo seine Person schreiben
+darf und der Bereich Agenten zulässt (T-129, [ADR-33](../../backlog/ADR-33-ai-documentation-and-human-documentation.md)),
+so wie er Blöcke einer Seite schreibt:
+
+- **Der Hinweis.** Jede Zeile und jedes Feld, das ein Agent hinzufügte oder änderte, zeigt im Raster in Worten *Added by
+  AI, not checked* oder *Changed by AI, not checked*, für wen der Agent arbeitete und wann; eine geänderte Zeile nennt,
+  was sie vorher enthielt, ein umbenanntes Feld seinen Namen davor. Die Leiste des Rasters zählt die Zeilen mit Hinweis.
+  Jede Fassung einer Zeile weiß, ob ein Agent sie schrieb (`agent` im Verlauf, aus der Anmeldung der Anfrage, Migration
+  117).
+- **Checked und Take back.** Wer die Liste ändern darf, markiert eine Änderung im Browser als *Checked* (der Hinweis geht,
+  die Werte bleiben) oder nimmt sie zurück: Eine Zeile bekommt die Werte davor als neue Fassung der Person, eine vom
+  Agenten hinzugefügte Zeile geht, ein Feld bekommt Name und Auswahlen zurück, und ein vom Agenten hinzugefügtes Feld
+  geht, solange keine Zeile einen Wert darin hat (sonst löscht die Person es selbst). Beides nennt die gesehene Änderung
+  (`{"version": n}`); eine neuere wird abgelehnt (409). Werte älter als der Horizont der Person (T-67) werden weder
+  gezeigt noch zurückgebracht. Eine eigene Änderung der Person an einer Zeile oder einem Feld beendet den Hinweis; eine,
+  die nichts ändert, lässt ihn.
+- **Kein Löschen.** Ein Agent löscht keine Zeile und kein Feld: Mit einer Zeile geht ihr Verlauf, mit einem Feld seine
+  Werte aus jeder Fassung, also ließe sich beides nicht zurücknehmen.
+- **Geprüfte Orte.** An einem [geprüften Ort](page-kinds.de.md#geprüfte-ordner) ändert ein Agent keine Liste, und eine
+  Liste mit Feldern oder Zeilen, die er dorthin kopiert, wird beim Speichern der Kopie abgelehnt.
+- **Kopien.** Kopieren ist kein Prüfen: Die Kopie einer Liste behält die Hinweise, jede Zeile und jedes Feld neu in der
+  Kopie; eine Kopie durch einen Agenten markiert jede Zeile und jedes Feld (T-128).
 
 ## Die API
 
@@ -64,7 +90,7 @@ Eine Kopie bekommt die Felder und die Zeilen im jetzigen Stand, ohne Verlauf.
 | Anfrage | Was sie tut |
 |---|---|
 | `POST /api/objects` `{"kind":"list","title":"Orders","parent":"<id>"}` | legt eine Liste an |
-| `GET /api/lists/{id}?offset=0&limit=500` | Titel, Felder, eine Seite Zeilen, Gesamtzahl und `canWrite` |
+| `GET /api/lists/{id}?offset=0&limit=500` | Titel, Felder, eine Seite Zeilen, Gesamtzahl, `canWrite`, `canCheck`, `marked` und der Hinweis auf KI als `ai` an Zeilen und Feldern |
 | `…&sort=<field>&desc=1&filter=<field>:<value>` | die Zeilen nach einem Feld sortiert und gefiltert, `filter` je Filter einmal |
 | `POST /api/lists/{id}/fields` `{"name":"Item","type":"text","choices":[]}` | fügt ein Feld hinzu |
 | `PATCH /api/lists/{id}/fields/{field}` `{"name":"Article"}` | ändert Name oder Auswahlen |
@@ -72,7 +98,10 @@ Eine Kopie bekommt die Felder und die Zeilen im jetzigen Stand, ohne Verlauf.
 | `POST /api/lists/{id}/rows` `{"values":{"<field>":"Cable"}}` | fügt eine Zeile hinzu |
 | `PATCH /api/lists/{id}/rows/{row}` `{"version":1,"values":{"<field>":null}}` | ändert die genannten Werte; `null` nimmt einen heraus |
 | `DELETE /api/lists/{id}/rows/{row}` | löscht eine Zeile |
-| `GET /api/lists/{id}/rows/{row}/history` | die Fassungen einer Zeile, neueste zuerst |
+| `GET /api/lists/{id}/rows/{row}/history` | die Fassungen einer Zeile, neueste zuerst, jede mit `agent` |
+| `POST /api/lists/{id}/rows/{row}/check` `{"version":3}` | markiert die Änderung der Agenten an einer Zeile als geprüft |
+| `POST /api/lists/{id}/rows/{row}/takeback` `{"version":3}` | nimmt sie zurück |
+| `POST /api/lists/{id}/fields/{field}/check`, `…/takeback` `{"version":1}` | dasselbe für ein Feld |
 
 Ein Filter auf einen Text behält die Zeilen, die ihn enthalten, ohne auf Groß- und Kleinschreibung zu achten; auf eine
 Mehrfachauswahl die, die ihn einschließen; auf jedes andere Feld die mit genau diesem Wert. Ein nie angehaktes Kästchen gilt als nicht angehakt. Zeilen ohne Wert stehen in

@@ -197,6 +197,7 @@ page below says **Reviewed** and, if it holds from above, from where.
 | Agent side (reference, agent notes) and structure (overview, register, record, plan, source), folders | changes at once (ADR-33) |
 | Making a page of the agent side human documentation | waits (the kind is the proposal) |
 | Files: upload, a new version, file notes; attachments of human documentation | **refused** (see below) |
+| Lists: a field or a row added or changed (T-129) | **refused**; also a list copied in with fields or rows |
 | Human documentation moved into the place, or a folder holding some moved in or out, put into the trash or brought back; a block moved to or from another page (`move` with a block or section); copy into the place; align, parts, width, template, converting | **refused**: a person does it |
 | Comments | free, as everywhere |
 
