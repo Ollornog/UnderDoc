@@ -363,7 +363,7 @@ func tenantFlag(ctx context.Context, args []string) (context.Context, []string, 
 // manifest names, or dir as one space with the title, the name others link it by (ref) and archived as given. The spaces
 // come in visible to their owner only. Every page the export would not write back the same, and every link and
 // embedding that finds nothing, is named on stderr.
-func importWiki(ctx context.Context, owner, dir, title, ref string, archived bool, stdout, stderr io.Writer) error {
+func importWiki(ctx context.Context, owner, dir, title, ref string, archived, dry bool, stdout, stderr io.Writer) error {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
@@ -392,6 +392,9 @@ func importWiki(ctx context.Context, owner, dir, title, ref string, archived boo
 	read, err := transfer.ReadWiki(root.FS(), transfer.WikiOptions{Title: title, Ref: ref, Archived: archived, Person: person})
 	if err != nil {
 		return err
+	}
+	if dry {
+		return dryRunWiki(ctx, database, owner, read, stdout)
 	}
 	if len(read.Blobs) > 0 {
 		// The files of the stores go into the content store first, each checked against its hash.
@@ -453,6 +456,52 @@ func importWiki(ctx context.Context, owner, dir, title, ref string, archived boo
 	}
 	fmt.Fprintf(stdout, "imported %d objects in %d spaces and %d groups, locked %d accounts; nothing is wider to read than in the wiki\n",
 		done.Objects, len(done.Tops), len(read.Set.Groups), len(read.Locked))
+	return nil
+}
+
+// dryRunWiki runs the import of a wiki with every check and changes nothing (T-22a): it says what the import would make,
+// which links would break, which entries of rights it would leave out, and what else it would warn about. No file goes
+// into the content store; a file of a store counts as there.
+func dryRunWiki(ctx context.Context, database *db.DB, owner string, read transfer.WikiImport, stdout io.Writer) error {
+	blobs := map[string]bool{}
+	for _, b := range read.Blobs {
+		blobs[b.SHA256] = true
+	}
+	read.Set.DryRun = true
+	read.Set.Have = func(sha string) bool { return blobs[sha] }
+	done, err := database.ImportAll(ctx, owner, read.Set)
+	if err != nil {
+		return fmt.Errorf("the import would fail: %w", err)
+	}
+	fmt.Fprintln(stdout, "dry run, nothing changed")
+	for _, top := range done.Tops {
+		state := ""
+		if top.Archived {
+			state = " (archived)"
+		}
+		if top.Private {
+			state += " (private)"
+		}
+		fmt.Fprintf(stdout, "would import the space %q%s\n", top.Title, state)
+	}
+	links, other := read.Broken, slices.DeleteFunc(slices.Clone(read.Warnings), func(w string) bool { return slices.Contains(read.Broken, w) })
+	section := func(title string, lines []string) {
+		if len(lines) == 0 {
+			return
+		}
+		fmt.Fprintf(stdout, "%s (%d):\n", title, len(lines))
+		for _, l := range lines {
+			fmt.Fprintln(stdout, "  "+l)
+		}
+	}
+	section("links that would break", links)
+	section("entries of rights it would leave out", done.Skipped)
+	section("other warnings", other)
+	for _, remoteID := range read.Admins {
+		fmt.Fprintf(stdout, "administrator in the wiki, not here: underdoc admin grant %s\n", remoteID)
+	}
+	fmt.Fprintf(stdout, "would import %d objects in %d spaces, %d groups and %d files, lock %d accounts, break %d links\n",
+		done.Objects, len(done.Tops), len(read.Set.Groups), len(blobs), len(read.Locked), len(links))
 	return nil
 }
 

@@ -113,7 +113,7 @@ func (lib *Library) identify(page Page) (*document.Document, *markdown.Page) {
 	switch id := parsed.Front.ID; {
 	case id == "":
 	case !document.ValidStableID(id):
-		lib.report(page.Source, fmt.Sprintf("id %q is not usable: letters, digits, dot, dash and underscore only", id))
+		lib.report(page.Source, fmt.Sprintf("id %q is not usable: ASCII letters, lowercase letters of any language, digits, dot, dash and underscore only", id))
 	default:
 		if other, taken := lib.documents[document.ID(id)]; taken {
 			lib.report(page.Source, fmt.Sprintf("id %q is already used by %s, so this page got a path as its ID", id, other.Source))

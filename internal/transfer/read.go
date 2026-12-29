@@ -493,10 +493,13 @@ func (r *reader) relink() {
 	for _, p := range r.pages {
 		anchors[p.node] = anchorsOf(p.title, p.node.Blocks)
 	}
+	// headingAt is the anchor of a link to a heading of a page; to its title, no heading here, "" (T-22a).
 	headingAt := func(to *readPage, a string) string {
 		if len(a) > 1 {
-			if own, ok := anchors[to.node].resolve(a[1:]); ok {
+			if own, ok := anchors[to.node].resolve(a[1:]); ok && own != "" {
 				return "#" + own
+			} else if ok {
+				return ""
 			}
 		}
 		return a
@@ -523,7 +526,11 @@ func (r *reader) relink() {
 				// A page of an export keeps its text: its links within it are UnderDoc's already.
 				if !p.marked {
 					line = selfLink.ReplaceAllStringFunc(line, func(m string) string {
-						return "](" + headingAt(&p, m[2:len(m)-1]) + ")"
+						// A link to the title of the page itself stays as written: the page is where it is.
+						if own := headingAt(&p, m[2:len(m)-1]); own != "" {
+							return "](" + own + ")"
+						}
+						return m
 					})
 				}
 				line = wikiLink.ReplaceAllStringFunc(line, func(m string) string {
@@ -541,7 +548,9 @@ func (r *reader) relink() {
 					}
 					anchor := ""
 					if parts[2] != "" {
-						anchor = "#" + anchors[to.node].headingOf(parts[2][1:])
+						if own := anchors[to.node].headingOf(parts[2][1:]); own != "" {
+							anchor = "#" + own
+						}
 					}
 					return "[" + label + "](/o/" + to.node.Key + anchor + ")"
 				})

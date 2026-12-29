@@ -3,11 +3,14 @@
 package library
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Ollornog/UnderDoc/internal/document"
+	"github.com/Ollornog/UnderDoc/internal/route"
 )
 
 func page(source, content string) Page {
@@ -97,6 +100,52 @@ func TestBadIDs(t *testing.T) {
 	problems := problemsOf(lib)
 	for _, want := range []string{"b.md: id \"same\" is already used by a.md", "c.md: id \"../../evil\" is not usable", "d.md: front matter is not valid YAML"} {
 		if !strings.Contains(problems, want) {
+			t.Errorf("%q missing in:\n%s", want, problems)
+		}
+	}
+}
+
+// IDs with lowercase letters of any language are stable and found by links (T-22a); a slash, a hash, a space, an
+// uppercase letter outside ASCII and a combining mark are not.
+func TestUnicodeIDs(t *testing.T) {
+	good := []string{"geräte-übersicht", "straße", "café.2026", "Plan_B", "ñandú", "żółw"}
+	bad := []string{"geräte/übersicht", "a#b", "a b", "Übersicht", "cafe\u0301", "-x", ".x", "", strings.Repeat("ä", 129)}
+	var pages []Page
+	links := ""
+	for i, id := range append(slices.Clone(good), bad...) {
+		pages = append(pages, page(fmt.Sprintf("p%d.md", i), "---\nid: \""+id+"\"\n---\nx\n"))
+	}
+	for _, id := range good {
+		links += "[[" + id + "]] "
+	}
+	pages = append(pages, page("from.md", links))
+	lib := Build(Input{Pages: pages})
+	for i, id := range good {
+		if doc := mustDoc(t, lib, id); !doc.Stable || doc.Source != fmt.Sprintf("p%d.md", i) {
+			t.Errorf("%q: %+v", id, doc)
+		}
+		if !document.ValidStableID(id) {
+			t.Errorf("%q should be valid", id)
+		}
+	}
+	from := mustDoc(t, lib, "~from.md")
+	for _, id := range good {
+		if want := `href="` + route.Object(id) + `"`; !strings.Contains(from.HTML, want) {
+			t.Errorf("%s missing in %s", want, from.HTML)
+		}
+	}
+	problems := problemsOf(lib)
+	for i, id := range bad {
+		if document.ValidStableID(id) {
+			t.Errorf("%q should not be valid", id)
+		}
+		if id == "" {
+			continue
+		}
+		if doc := mustDoc(t, lib, fmt.Sprintf("~p%d.md", len(good)+i)); doc.Stable {
+			t.Errorf("%q became stable", id)
+		}
+		if want := fmt.Sprintf("p%d.md: id %q is not usable", len(good)+i, id); !strings.Contains(problems, want) {
 			t.Errorf("%q missing in:\n%s", want, problems)
 		}
 	}

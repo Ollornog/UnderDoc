@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Ollornog/UnderDoc/internal/db"
 )
 
 func writeFiles(t *testing.T, dir string, files map[string]string) {
@@ -140,4 +142,86 @@ func TestWikiCommands(t *testing.T) {
 func sha(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:])
+}
+
+// TestWikiDryRun: import --wiki --dry-run runs the whole import with every check and changes nothing (T-22a): it names
+// the spaces it would make, the links that would break, the entries it would leave out and the rest, and counts the
+// objects, groups, files and locks; no space, group, lock or file is left behind, even without a content store. A wiki
+// whose import would fail fails the dry run too.
+func TestWikiDryRun(t *testing.T) {
+	database, url := database(t)
+	for _, a := range [][3]string{{"201", "ab", "AB"}, {"202", "cd", "CD"}} {
+		if _, _, err := database.AddAccount(inMain(), a[0], a[1], a[2], ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A local group Ops is here already: the import leaves it as it is and says so.
+	if _, err := database.CreateGroup(inMain(), db.Actor{ID: "u-anna", Admin: true}, "Ops", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	wiki := t.TempDir()
+	writeFiles(t, wiki, map[string]string{
+		"underdoc-wiki.yaml":                 "format: 1\nspaces:\n    - dir: team\n      ref: team\n      title: Team\n",
+		"spaces/team/repo/Wiki/x.md":         "# X\n\n![A plan](datei:plan.png) [gone](gone.md) [y](y.md#nowhere) [ok](y.md#y)\n",
+		"spaces/team/repo/Wiki/y.md":         "---\ndescription: \"" + strings.Repeat("long ", 300) + "\"\n---\n# Y\n",
+		"spaces/team/store/meta.json":        `[{"ordner":"dateien","name":"plan.png","groesse":4,"sha256":"` + sha("plan") + `","von":"AB","erstellt":"2026-12-01 09:05"}]`,
+		"spaces/team/store/dateien/plan.png": "plan",
+		"underdoc-rights.yaml": "format: 1\npeople:\n    AB: {id: \"201\"}\n    CD: {id: \"202\", locked: true}\n" +
+			"groups:\n    - {id: ops, name: Ops, members: [CD]}\nspaces:\n    team:\n        owner: AB\n        read: [CD, nobody]\n",
+	})
+	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	t.Setenv("UNDERDOC_STORE_DIR", "")
+	_, notes, err := database.Everything(inMain())
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, errOut := runCommand(t, "import", "--wiki", "--dry-run", "--owner", "anna", wiki)
+	if code != 0 || errOut != "" {
+		t.Fatalf("dry run: exit %d, %q %q", code, stdout, errOut)
+	}
+	for _, want := range []string{
+		"dry run, nothing changed\n",
+		`would import the space "Team"` + "\n",
+		"links that would break (2):\n  Wiki/x.md: link to gone.md finds no page, it stays as written\n" +
+			"  Wiki/x.md: the anchor #nowhere finds no heading of Wiki/y.md, it stays as written\n",
+		`rights: "nobody" has no id in people, it gets nothing`,
+		"entries of rights it would leave out (1):\n  group \"Ops\": a local group of that name is here, it was not changed\n",
+		"other warnings (",
+		"description is longer than 1000 characters",
+		// The space, the folder Wiki and its two pages.
+		"would import 4 objects in 1 spaces, 1 groups and 1 files, lock 1 accounts, break 2 links\n",
+	} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("the dry run lacks %q:\n%s", want, stdout)
+		}
+	}
+	// Every account has its private notes from the start; the dry run adds none.
+	shared, private, err := database.Everything(inMain())
+	if err != nil || len(shared) != 0 || len(private) != len(notes) {
+		t.Errorf("after the dry run %d spaces, %d private, %v", len(shared), len(private), err)
+	}
+	if groups, err := database.Groups(inMain()); err != nil || len(groups) != 1 {
+		t.Errorf("after the dry run groups %v, %v", groups, err)
+	}
+	if a, err := database.AccountByRemoteID(inMain(), "202"); err != nil || a.Locked {
+		t.Errorf("the dry run locked CD: %+v %v", a, err)
+	}
+	// With a content store, the dry run puts nothing into it.
+	storeDir := t.TempDir()
+	t.Setenv("UNDERDOC_STORE_DIR", storeDir)
+	if code, _, errOut := runCommand(t, "import", "--wiki", "--dry-run", "--owner", "anna", wiki); code != 0 {
+		t.Errorf("dry run with a store: exit %d, %q", code, errOut)
+	}
+	if left, err := os.ReadDir(storeDir); err != nil || len(left) != 0 {
+		t.Errorf("the dry run left %v in the store, %v", left, err)
+	}
+	// What the import refuses, the dry run refuses too: an owner who is not here.
+	if code, _, errOut := runCommand(t, "import", "--wiki", "--dry-run", "--owner", "nobody", wiki); code != 1 || !strings.Contains(errOut, "the import would fail") {
+		t.Errorf("a dry run that would fail: exit %d, %q", code, errOut)
+	}
+	// The import itself then makes what the dry run said.
+	t.Setenv("UNDERDOC_STORE_DIR", t.TempDir())
+	if code, stdout, errOut := runCommand(t, "import", "--wiki", "--owner", "anna", wiki); code != 0 || !strings.Contains(stdout, "imported 4 objects in 1 spaces and 1 groups, locked 1 accounts") {
+		t.Errorf("the import after the dry run: exit %d, %q %q", code, stdout, errOut)
+	}
 }

@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Import a Git-backed Markdown wiki with its history
-status: offen
+status: erledigt
 sprint: S5
 points: 3
 id: T-22
@@ -27,3 +27,5 @@ Embeddings in such a wiki follow UnderDoc's notation without blocks (agreed 2026
 - The wiki's own ID stays as the readable ID of the page (front matter `id:`). Such IDs may hold lowercase letters with umlauts and ß (UTF-8 everywhere). Today UnderDoc allows only ASCII there (`stableID` in internal/document/document.go): widen it to lowercase Unicode letters, digits and hyphens, and keep `/`, `#` and spaces out.
 
 **Note from the team server review of T-40 (2026-12-14):** an export with the Git history must apply the horizon of each object, or it becomes a way around it when people who do not manage may export.
+
+**Closed by T-22a (2026-12-29):** the dry run and the IDs with lowercase letters of any language. The Git history as versions is split into T-109.

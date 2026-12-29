@@ -163,7 +163,8 @@ backup/
   anchor GitHub gives it (`plan.md#switches--cables`, also `[[plan#switches--cables]]` and `(#last-words)` within the
   page) gets the anchor of that heading in UnderDoc (`#h-switches-cables`), counted as GitHub counts headings of the same
   text (`-1`, `-2`), the heading of level 1 left out as the title included; an anchor of UnderDoc stays, and one that
-  names no heading stays as written. A page of UnderDoc's own export keeps its links within the page as they are.
+  names no heading stays as written. A link to that title, which is no heading in UnderDoc, links the page without an
+  anchor, and one within the page stays as written (T-22a). A page of UnderDoc's own export keeps its links within the page as they are.
 - **Blocks:** the markers give the blocks and their IDs. An ID is kept where it is valid and not used before in the same
   page; every other block gets the next number after the highest, and the next block of the page after that comes later
   still, never before `next_block`. A marker inside fenced code is text. A page without markers is split before each
@@ -259,11 +260,20 @@ spaces with the name of the space in front (`team:Wiki/x.md`, `abt:<code>:Wiki/x
 ```bash
 underdoc import --wiki --owner anna ./wiki                        # the spaces underdoc-wiki.yaml names
 underdoc import --wiki --ref team --owner anna ./team "Team"      # one repository as one space
+underdoc import --wiki --dry-run --owner anna ./wiki              # what the import would do, nothing changes
 underdoc export --wiki ./out                                      # every space that came from a wiki, as it was
 ```
 
+- **A dry run** (`--dry-run`, T-22a) runs the whole import with every check in one transaction and rolls it back: it
+  names the spaces it would make, the links and embeddings that would break (a page, a file of the store, a part or a
+  heading that is not there, an `id:` that several pages use), the entries of rights and groups it would leave out, the
+  other warnings, and counts objects, spaces, groups, files and locked accounts. Nothing changes: no space, group or
+  lock is left, and no file goes into the content store, which it does not need. What would make the import fail (an
+  owner who is not here, a quota) makes the dry run fail with the same reason. The import itself never changes what
+  is there, so this is all it would do.
+
 - **Several spaces** come from a directory with `underdoc-wiki.yaml`, which the export writes the same way, each space
-  in `spaces/<dir>/repo/` (a checkout of its repository; its history comes with T-22) beside its file store in
+  in `spaces/<dir>/repo/` (a checkout of its repository; its history comes with T-109) beside its file store in
   `spaces/<dir>/store/` ([below](#the-file-store-of-a-wiki)):
 
   ```yaml
@@ -319,8 +329,8 @@ underdoc export --wiki ./out                                      # every space 
   and `:embed{ref="<id>#t2"}` by the `id:` of a page become embeddings of the object and of its part (`#b3.t2`). A link
   that finds nothing, links to files (`datei:…`) and anything in fenced code stay as written; the warnings name what finds
   nothing. An anchor of a heading by GitHub's slug, to another page or within the page, becomes the anchor of the
-  heading in UnderDoc as in the import above, the heading that gave the title counted; one that names no heading stays
-  as written and is named. The export writes each such link back as the wiki wrote it; where the page or its target
+  heading in UnderDoc as in the import above, the heading that gave the title counted; a link to the title links the
+  page; one that names no heading stays as written and is named. The export writes each such link back as the wiki wrote it; where the page or its target
   moved, and for a link made in UnderDoc, an anchor of a heading goes out as GitHub's slug of that heading.
 - **The export** writes each link the import made as it was written, while the page and its target lie where they came
   from; a moved page or target, and a link made in UnderDoc, get a relative path, or the name of the space in front. A

@@ -20,6 +20,8 @@ type headingAnchors struct {
 	github map[string]string
 	// back is the first slug of GitHub for each anchor of UnderDoc, for the way out.
 	back map[string]string
+	// title is GitHub's slug of the heading the import took as the title: a link to it links the page (T-22a).
+	title string
 }
 
 // embedOnLine is a line of a whole embedding. The page renders the text between such lines on its own (web, render),
@@ -32,7 +34,7 @@ func anchorsOf(title string, blocks []db.Block) headingAnchors {
 	h := headingAnchors{own: map[string]bool{}, github: map[string]string{}, back: map[string]string{}}
 	seen := map[string]int{}
 	if title != "" {
-		h.githubSlug(seen, title)
+		h.title = h.githubSlug(seen, title)
 	}
 	for _, b := range blocks {
 		for _, piece := range embedOnLine.Split(b.Body, -1) {
@@ -83,7 +85,8 @@ func (h headingAnchors) githubSlug(seen map[string]int, text string) string {
 }
 
 // resolve is the anchor of UnderDoc for an anchor of a link (without its #): an anchor of UnderDoc as it is, a slug of
-// GitHub as the anchor of its heading, also escaped in the address or in other case. ok is false where no heading has it.
+// GitHub as the anchor of its heading, also escaped in the address or in other case. The slug of the title, no heading
+// in UnderDoc, is "": the page itself. ok is false where no heading has it.
 func (h headingAnchors) resolve(anchor string) (string, bool) {
 	candidates := []string{anchor}
 	if unescaped, err := url.PathUnescape(anchor); err == nil && unescaped != anchor {
@@ -99,12 +102,15 @@ func (h headingAnchors) resolve(anchor string) (string, bool) {
 		if own, ok := h.github[strings.ToLower(a)]; ok {
 			return own, true
 		}
+		if h.title != "" && strings.ToLower(a) == h.title {
+			return "", true
+		}
 	}
 	return "", false
 }
 
 // headingOf is the anchor of UnderDoc for the part after # of a link [[page#heading]]: a slug of GitHub or an anchor
-// of UnderDoc of a heading of the page, else the anchor a heading with that text gets.
+// of UnderDoc of a heading of the page, "" for its title, else the anchor a heading with that text gets.
 func (h headingAnchors) headingOf(anchor string) string {
 	if own, ok := h.resolve(strings.TrimSpace(anchor)); ok {
 		return own

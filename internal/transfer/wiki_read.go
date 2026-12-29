@@ -50,6 +50,8 @@ type WikiImport struct {
 	Warnings []string
 	Locked   []string
 	Admins   []string
+	// Broken are the warnings of links and embeddings that find nothing, or less than they name (T-22a: the dry run).
+	Broken []string
 	// Blobs are the contents of the stores, which go into the content store before the import.
 	Blobs []Blob
 }
@@ -93,6 +95,7 @@ type wikiReader struct {
 	// anchors are the headings of each page, for the anchors of links (T-57).
 	anchors  map[*wikiPage]headingAnchors
 	warnings []string
+	broke    []string
 	kept     int
 	// blobs are the contents of the stores by their hash, each with one place it lies.
 	blobs map[string]string
@@ -100,6 +103,12 @@ type wikiReader struct {
 
 func (r *wikiReader) warn(name, message string) {
 	r.warnings = append(r.warnings, name+": "+message)
+}
+
+// broken warns of a link or embedding that finds nothing, or less than it names.
+func (r *wikiReader) broken(name, message string) {
+	r.warn(name, message)
+	r.broke = append(r.broke, r.warnings[len(r.warnings)-1])
 }
 
 // ReadWiki reads a Git Markdown wiki (T-28) into new spaces for db.ImportMany: the spaces its WikiManifest names, or the
@@ -246,7 +255,7 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 	for _, sha := range slices.Sorted(mapKeys(r.blobs)) {
 		out.Blobs = append(out.Blobs, Blob{SHA256: sha, Path: r.blobs[sha]})
 	}
-	out.Warnings = r.warnings
+	out.Warnings, out.Broken = r.warnings, r.broke
 	if rights != nil {
 		out.Set.Groups = rights.groups()
 		out.Warnings = append(out.Warnings, rights.warnings...)
@@ -615,7 +624,7 @@ func (r *wikiReader) indexIDs() {
 	}
 	for id, ps := range r.byWikiID {
 		if len(ps) > 1 {
-			r.warn(ps[1].path, fmt.Sprintf("id %q is used by %d pages, embeddings of it find none", id, len(ps)))
+			r.broken(ps[1].path, fmt.Sprintf("id %q is used by %d pages, embeddings of it find none", id, len(ps)))
 		}
 	}
 }
@@ -680,7 +689,7 @@ func (r *wikiReader) relink(p *wikiPage) {
 				parts := wikiRef.FindStringSubmatch(m)
 				targets := r.byWikiID[parts[2]]
 				if len(targets) != 1 {
-					r.warn(p.path, fmt.Sprintf("embedding of %q finds no page with that id, it stays as written", parts[2]))
+					r.broken(p.path, fmt.Sprintf("embedding of %q finds no page with that id, it stays as written", parts[2]))
 					return m
 				}
 				to := targets[0]
@@ -689,7 +698,7 @@ func (r *wikiReader) relink(p *wikiPage) {
 					if block := blockOfPart(to.node.Blocks, anchor[1:]); block != "" {
 						anchor = "#" + block + "." + anchor[1:]
 					} else {
-						r.warn(p.path, fmt.Sprintf("embedding of %q%s finds no such part, it embeds the page", parts[2], anchor))
+						r.broken(p.path, fmt.Sprintf("embedding of %q%s finds no such part, it embeds the page", parts[2], anchor))
 					}
 				}
 				return parts[1] + to.node.Key + anchor + `"`
@@ -737,14 +746,18 @@ func (r *wikiReader) link(p *wikiPage, m string, image bool) (string, *linkTarge
 		target, anchor, _ := strings.Cut(target, "#")
 		to := r.wikiLinkTarget(p, strings.TrimSpace(target))
 		if to == nil {
-			r.warn(p.path, fmt.Sprintf("link %s finds no page, it stays as written", m))
+			r.broken(p.path, fmt.Sprintf("link %s finds no page, it stays as written", m))
 			return m, nil
 		}
 		if label = strings.TrimSpace(label); label == "" {
 			label = to.node.Title
 		}
 		if anchor != "" {
-			anchor = "#" + r.anchors[to].headingOf(anchor)
+			if own := r.anchors[to].headingOf(anchor); own != "" {
+				anchor = "#" + own
+			} else {
+				anchor = ""
+			}
 		}
 		return "[" + label + "](/o/" + to.node.Key + anchor + ")", pageTarget(to)
 	}
@@ -757,7 +770,7 @@ func (r *wikiReader) link(p *wikiPage, m string, image bool) (string, *linkTarge
 	if name, ok := strings.CutPrefix(target, "datei:"); ok {
 		f := p.area.storeFile(name)
 		if f == nil {
-			r.warn(p.path, fmt.Sprintf("link to %s finds no file in the store of the space, it stays as written", target))
+			r.broken(p.path, fmt.Sprintf("link to %s finds no file in the store of the space, it stays as written", target))
 			return m, nil
 		}
 		to := &linkTarget{key: f.node.ID, ref: p.area.meta.Ref, path: path.Join("ablage", f.path)}
@@ -769,7 +782,8 @@ func (r *wikiReader) link(p *wikiPage, m string, image bool) (string, *linkTarge
 	if target == "" && len(anchor) > 1 {
 		// A link to a heading of the page itself.
 		own, ok := r.headingAnchor(p, p, anchor)
-		if !ok || own == anchor {
+		if !ok || own == anchor || own == "" {
+			// A link to the title of the page itself stays as written: the page is where it is.
 			return m, nil
 		}
 		return "](" + own + ")", pageTarget(p)
@@ -791,11 +805,12 @@ func (r *wikiReader) link(p *wikiPage, m string, image bool) (string, *linkTarge
 	}
 	to := area.find(from, unescaped)
 	if to == nil {
-		r.warn(p.path, fmt.Sprintf("link to %s finds no page, it stays as written", target))
+		r.broken(p.path, fmt.Sprintf("link to %s finds no page, it stays as written", target))
 		return m, nil
 	}
 	if len(anchor) > 1 {
 		if own, ok := r.headingAnchor(p, to, anchor); ok {
+			// The title is no heading here: a link to it links the page.
 			anchor = own
 		}
 	}
@@ -808,8 +823,11 @@ func (r *wikiReader) link(p *wikiPage, m string, image bool) (string, *linkTarge
 func (r *wikiReader) headingAnchor(from, to *wikiPage, anchor string) (string, bool) {
 	own, ok := r.anchors[to].resolve(anchor[1:])
 	if !ok {
-		r.warn(from.path, fmt.Sprintf("the anchor %s finds no heading of %s, it stays as written", anchor, to.path))
+		r.broken(from.path, fmt.Sprintf("the anchor %s finds no heading of %s, it stays as written", anchor, to.path))
 		return anchor, false
+	}
+	if own == "" {
+		return "", true
 	}
 	return "#" + own, true
 }

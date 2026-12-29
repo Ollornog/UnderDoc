@@ -12,7 +12,11 @@ import (
 // the document gets a stable one, so it changes when the file moves.
 type ID string
 
-var stableID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+// stableID is what a stable ID holds: ASCII letters and digits, lowercase letters of any language as UTF-8 (ä, ß, é; a
+// team wiki uses them, T-22a), dot, dash and underscore, starting with a letter or digit, at most 128 characters. Never a
+// slash, a hash or a space, which would split a path or an anchor, and no uppercase letter outside ASCII, so an ID is
+// written one way. A letter with a combining mark is not one character: IDs are written composed (NFC).
+var stableID = regexp.MustCompile(`^[A-Za-z0-9\p{Ll}][A-Za-z0-9\p{Ll}._-]{0,127}$`)
 
 // ValidStableID reports whether s can be used as a stable ID.
 func ValidStableID(s string) bool { return stableID.MatchString(s) }

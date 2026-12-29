@@ -43,6 +43,23 @@ func TestGitHubSlugs(t *testing.T) {
 			t.Errorf("resolve(%q) = %q, %v; want %q", slug, got, ok, want)
 		}
 	}
+	// The title is no heading in UnderDoc: its slug, in any case, is the page itself (T-22a).
+	for _, title := range []string{"plan", "Plan"} {
+		if got, ok := h.resolve(title); !ok || got != "" {
+			t.Errorf("resolve(%q) = %q, %v; want the page", title, got, ok)
+		}
+	}
+	if got := h.headingOf("Plan"); got != "" {
+		t.Errorf("headingOf(the title) = %q, want the page", got)
+	}
+	// Without a title, an empty anchor names nothing either.
+	if got, ok := anchorsOf("", blocks).resolve(""); ok {
+		t.Errorf("without a title, resolve(\"\") = %q, it names no heading", got)
+	}
+	// Without a title, plan is the first heading Plan.
+	if got, ok := anchorsOf("", blocks).resolve("plan"); !ok || got != "h-plan" {
+		t.Errorf("without a title, resolve(plan) = %q, %v", got, ok)
+	}
 	for _, none := range []string{"plan-4", "not-a-heading", "b1", ""} {
 		if got, ok := h.resolve(none); ok {
 			t.Errorf("resolve(%q) = %q, it names no heading", none, got)
@@ -71,14 +88,17 @@ func TestImportResolvesGitHubAnchors(t *testing.T) {
 	files := map[string]string{
 		"plan.md": "# Plan\n\n## Switches & cables\n\nText.\n\n## Rack (v1.2)\n\nMore.\n\n## Plan\n\nAgain.\n",
 		"start.md": "# Start\n\nSee [cables](plan.md#switches--cables), [the rack](plan.md#rack-v12), [[plan#rack-v12|rack]], " +
-			"[nothing](plan.md#gone), [again](plan.md#plan-1) and [below](#last-words).\n\n## Last words\n\nEnd.\n",
+			"[nothing](plan.md#gone), [again](plan.md#plan-1), [top](plan.md#plan), [[plan#Plan|title]], [here](#start) and " +
+			"[below](#last-words).\n\n## Last words\n\nEnd.\n",
 	}
 	fsys := fstest.MapFS{}
 	for name, text := range files {
 		fsys[name] = &fstest.MapFile{Data: []byte(text)}
 	}
 	wants := []string{"(/o/{plan}#h-switches-cables)", "[the rack](/o/{plan}#h-rack-v1-2)", "[rack](/o/{plan}#h-rack-v1-2)",
-		"[nothing](/o/{plan}#gone)", "[again](/o/{plan}#h-plan)", "[below](#h-last-words)"}
+		"[nothing](/o/{plan}#gone)", "[again](/o/{plan}#h-plan)", "[below](#h-last-words)",
+		// A link to the title, no heading here, links the page; one within the page stays as written (T-22a).
+		"[top](/o/{plan})", "[title](/o/{plan})", "[here](#start)"}
 	check := func(name string, root *db.Node) {
 		t.Helper()
 		var start, plan *db.Node
@@ -113,7 +133,7 @@ func TestImportResolvesGitHubAnchors(t *testing.T) {
 		if strings.Contains(w, "the anchor #gone finds no heading of plan.md") {
 			named = true
 		}
-		if strings.Contains(w, "#switches--cables") || strings.Contains(w, "#last-words") {
+		if strings.Contains(w, "#switches--cables") || strings.Contains(w, "#last-words") || strings.Contains(w, "#plan ") || strings.Contains(w, "#start") {
 			t.Errorf("a resolved anchor is named: %s", w)
 		}
 	}

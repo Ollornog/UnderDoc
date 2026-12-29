@@ -499,6 +499,9 @@ type ImportSet struct {
 	// Owners gives each object to the account its Node.OwnerLogin names, where that is here (T-75: UnderDoc's own
 	// backup); without it everything belongs to the owner of its top.
 	Owners bool
+	// DryRun runs the whole import with every check and rolls it back at the end (T-22a): the result says what it would
+	// make and leave out, and nothing changes.
+	DryRun bool
 }
 
 // ImportedGroup is a local group an import makes: its parent a group made before it in the same import or a local group
@@ -773,8 +776,17 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 				}
 			}
 		}
-		return withinStorage(ctx, tx)
+		if err := withinStorage(ctx, tx); err != nil {
+			return err
+		}
+		if set.DryRun {
+			return errDryRun
+		}
+		return nil
 	})
+	if set.DryRun && errors.Is(err, errDryRun) {
+		err = nil
+	}
 	return result, err
 }
 

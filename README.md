@@ -94,7 +94,7 @@ take a snapshot of the volume first ([Updating Meilisearch](docs/services.md#upd
 Markdown files with front matter, and a hidden comment before each block that keeps its ID. `underdoc import --owner <login>
 <dir> <title>` reads such a tree, or any folder of Markdown files, into a new collection, and `underdoc import --backup
 --owner <login> <dir>` brings a whole export back with its groups and owners. A team wiki kept as Markdown in
-Git comes in with `underdoc import --wiki` and goes out with `underdoc export --wiki` byte for byte as it was. The layout
+Git comes in with `underdoc import --wiki` (first with `--dry-run` to see what it would do and which links break) and goes out with `underdoc export --wiki` byte for byte as it was. The layout
 and the rules are in [docs/export.md](docs/export.md).
 
 **Files** need the database and `UNDERDOC_STORE_DIR`: the view Files has the folder of the company, a folder of each user
@@ -163,6 +163,9 @@ build it: [docs/editor.md](docs/editor.md).
   ---
   ```
 
+- An `id` holds ASCII letters and digits, lowercase letters of any language (`geräte-übersicht`, `straße`), dot, dash
+  and underscore, at most 128 characters, never a slash, a hash or a space; a letter with an accent is written as one
+  character (NFC).
 - Link with `[[network-plan]]`, `[[Network plan]]`, `[[network-plan|some text]]` or `[[network-plan#Heading]]`. A link by ID or
   title keeps working when a file moves. Normal relative links work too, but they depend on the path.
 - Images next to a page work as usual, with `![Map](map.png)`. Images from other hosts become links, as pages load nothing from third parties.
