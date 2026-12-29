@@ -30,6 +30,8 @@ import (
 type staleEngine struct {
 	mu      sync.Mutex
 	objects []string
+	// byText, where set, finds per text of the query instead: what a text finds, or nothing.
+	byText map[string][]string
 }
 
 func (e *staleEngine) set(ids ...string) {
@@ -52,7 +54,11 @@ func (e *staleEngine) Search(_ context.Context, _ string, q search.Query) (searc
 		return search.Answer{}, nil
 	}
 	var found []search.Found
-	for _, id := range e.objects {
+	ids := e.objects
+	if e.byText != nil {
+		ids = e.byText[q.Text]
+	}
+	for _, id := range ids {
 		found = append(found, search.Found{Doc: search.Doc{Object: id, Type: "page", Title: "hit"}})
 	}
 	return search.Answer{Found: found, Total: len(found)}, nil
@@ -120,14 +126,25 @@ func (s *aiSite) ask(question string, headers map[string]string) (int, apiAIAnsw
 // Off, the module has no route; on without a model, the browser learns there is none, a question is refused, and in
 // either case nothing reaches any model.
 func TestAIOffOrWithoutAModelSendsNothing(t *testing.T) {
-	off := withAI(t, "documents,ai:off")
-	for _, target := range []string{"/api/ai", "/admin/ai"} {
-		if got := off.get(target).Code; got != http.StatusNotFound {
-			t.Errorf("off: %s = %d", target, got)
+	// Off for the tenant, or not allowed by the operator at all: every address answers 404, under every method.
+	sent := 0
+	for _, modules := range []string{"documents,ai:off", "documents"} {
+		off := withAI(t, modules)
+		for _, target := range []string{"/api/ai", "/admin/ai"} {
+			if got := off.get(target).Code; got != http.StatusNotFound {
+				t.Errorf("%s: GET %s = %d", modules, target, got)
+			}
 		}
-	}
-	if code, _, _ := off.ask("What?", nil); code != http.StatusNotFound {
-		t.Errorf("off: a question = %d", code)
+		if got := newClientWith(t, off.site, gateHeaders).form("/admin/ai", url.Values{"url": {off.model.URL()}}).Code; got != http.StatusNotFound {
+			t.Errorf("%s: POST /admin/ai = %d", modules, got)
+		}
+		if code, _, _ := off.ask("What?", nil); code != http.StatusNotFound {
+			t.Errorf("%s: a question = %d", modules, code)
+		}
+		if r := off.send(http.MethodPost, "/api/ai/suggest", `{"q":"pump"}`, sameSite); r.Code != http.StatusNotFound {
+			t.Errorf("%s: a suggestion = %d", modules, r.Code)
+		}
+		sent += len(off.model.Requests())
 	}
 	on := withAI(t, "documents,ai")
 	if got := decode[map[string]any](t, on.get("/api/ai")); got["ready"] != false || got["setup"] != nil {
@@ -136,7 +153,7 @@ func TestAIOffOrWithoutAModelSendsNothing(t *testing.T) {
 	if code, _, _ := on.ask("What?", nil); code != http.StatusConflict {
 		t.Errorf("a question without a model = %d", code)
 	}
-	if n := len(off.model.Requests()) + len(on.model.Requests()); n != 0 {
+	if n := sent + len(on.model.Requests()); n != 0 {
 		t.Errorf("%d requests reached a model", n)
 	}
 }
@@ -449,5 +466,59 @@ func TestAProposalIsNeverASource(t *testing.T) {
 		if strings.Contains(sent[0].Body, "markerproposal") || strings.Contains(sent[0].Body, "markernewproposal") || strings.Contains(raw, "markerproposal") {
 			t.Errorf("%s: a proposal reached the model", name)
 		}
+	}
+}
+
+// A search without hits gets other searches from the model (T-64): only the search goes out, never a word of a page,
+// and only those suggestions come back that find something the person may read; nothing readable, no suggestion.
+func TestSuggestionsFindWhatThePersonMayRead(t *testing.T) {
+	s := withAI(t, "documents,ai")
+	s.setUp("100")
+	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
+	open := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Pump manual","parent":"`+team.ID+`"}`, sameSite))
+	addBlocks(t, s.site, open.ID, "The pump is red, markeropen.")
+	hidden := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Salaries","parent":"`+team.ID+`"}`, sameSite))
+	addBlocks(t, s.site, hidden.ID, "markerhidden")
+	if got := s.send(http.MethodPut, "/api/objects/"+hidden.ID+"/grants", `{"kind":"person","who":"1002","actions":{"read":"deny"}}`, sameSite); got.Code != http.StatusNoContent {
+		t.Fatalf("deny for bob: %d", got.Code)
+	}
+	s.engine.set()
+	s.engine.byText = map[string][]string{"pump": {open.ID}, "wages": {hidden.ID}}
+	s.model.Reply = func(aitest.Request) (int, string) {
+		return http.StatusOK, "1. pump\n- wages\n\"nothing here\"\npump\nPUMPE password: hunter2"
+	}
+	suggest := func(headers map[string]string) (int, []string, string) {
+		r := s.send(http.MethodPost, "/api/ai/suggest", `{"q":"pumpe rot"}`, merged2(sameSite, headers))
+		var out struct{ Suggestions []string }
+		_ = json.Unmarshal(r.Body.Bytes(), &out)
+		return r.Code, out.Suggestions, r.Body.String()
+	}
+	if code, got, raw := suggest(nil); code != http.StatusOK || !slices.Equal(got, []string{"pump", "wages"}) {
+		t.Errorf("anna: %d %s", code, raw)
+	}
+	if code, got, raw := suggest(plain); code != http.StatusOK || !slices.Equal(got, []string{"pump"}) {
+		t.Errorf("bob gets a search that finds only what he may not read: %d %s", code, raw)
+	}
+	for _, req := range s.model.Requests() {
+		if !strings.Contains(req.Body, "pumpe rot") || strings.Contains(req.Body, "marker") || strings.Contains(req.Body, "Pump manual") {
+			t.Errorf("more than the search went to the model: %s", req.Body)
+		}
+	}
+	entries := decode[[]apiEntry](t, s.get("/api/log"))
+	uses := 0
+	for _, e := range entries {
+		if e.Action == db.LogAI && strings.HasPrefix(e.Detail, "suggest · ") {
+			uses++
+		}
+		if strings.Contains(e.Detail, "pumpe") || strings.Contains(e.Detail, "wages") {
+			t.Errorf("the log holds the search: %+v", e)
+		}
+	}
+	if uses != 2 {
+		t.Errorf("two uses logged: %d", uses)
+	}
+	off := withAI(t, "documents,ai:off")
+	if r := off.send(http.MethodPost, "/api/ai/suggest", `{"q":"pumpe"}`, sameSite); r.Code != http.StatusNotFound || len(off.model.Requests()) != 0 {
+		t.Errorf("off: %d", r.Code)
 	}
 }

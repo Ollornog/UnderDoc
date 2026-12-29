@@ -1,7 +1,7 @@
 ---
 type: Task
 title: AI suggestions for searches without hits
-status: offen
+status: erledigt
 sprint: später
 id: T-64
 milestone: M-13

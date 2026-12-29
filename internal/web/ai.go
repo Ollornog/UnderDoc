@@ -30,6 +30,7 @@ func (h *handler) aiRoutes(route func(string, http.HandlerFunc)) {
 	}
 	route("GET /api/ai", h.apiAI)
 	route("POST /api/ai/answer", h.apiAIAnswer)
+	route("POST /api/ai/suggest", h.apiAISuggest)
 	route("GET /admin/ai", h.adminAI)
 	route("POST /admin/ai", h.saveAdminAI)
 }
@@ -147,24 +148,11 @@ func (h *handler) apiAIAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answer, err := g.Answer(r.Context(), question, passages)
-	var failure *ai.Failure
-	switch {
-	case errors.Is(err, ai.ErrNothing):
+	if errors.Is(err, ai.ErrNothing) {
 		writeJSON(w, http.StatusOK, apiAIAnswer{Sources: []apiAISource{}, Notice: "Nothing you may read answers this."})
 		return
-	case errors.Is(err, ai.ErrQuestion):
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-		return
-	case errors.Is(err, ai.ErrQuota):
-		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": err.Error()})
-		return
-	case errors.Is(err, ai.ErrNotSetUp):
-		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
-		return
-	case errors.As(err, &failure):
-		writeJSON(w, http.StatusBadGateway, map[string]string{"error": failure.Says})
-		return
-	case h.failed(w, err, "ai"):
+	}
+	if h.aiRefused(w, err) {
 		return
 	}
 	out := apiAIAnswer{Answer: answer.Text, Sources: []apiAISource{}}
@@ -174,6 +162,69 @@ func (h *handler) apiAIAnswer(w http.ResponseWriter, r *http.Request) {
 		out.Sources = append(out.Sources, s)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// apiAISuggest suggests other searches for a search that found nothing (T-64): only the search goes to the model, and
+// of what it suggests only those searches come back that find something with the rights of the person, without a count.
+func (h *handler) apiAISuggest(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Q string `json:"q"`
+	}
+	user, ok := h.change(w, r, 4<<10, &in)
+	if !ok {
+		return
+	}
+	if user.ID == "" {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	q := strings.TrimSpace(in.Q)
+	if q == "" || len([]rune(q)) > ai.MaxSearch {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": ai.ErrQuestion.Error()})
+		return
+	}
+	g := h.aiGateway(r)
+	if !g.Ready(r.Context()) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": ai.ErrNotSetUp.Error()})
+		return
+	}
+	suggested, err := g.Suggest(r.Context(), q)
+	if h.aiRefused(w, err) {
+		return
+	}
+	out := []string{}
+	if h.options.Search != nil {
+		for _, s := range suggested {
+			result, err := h.searchAs(r.Context(), search.Request{Text: s, Limit: 1}, false)
+			if h.failed(w, err, "ai") {
+				return
+			}
+			if len(result.Hits) > 0 {
+				out = append(out, s)
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string][]string{"suggestions": out})
+}
+
+// aiRefused answers what keeps the gateway from answering, in one sentence, and reports whether it did.
+func (h *handler) aiRefused(w http.ResponseWriter, err error) bool {
+	var failure *ai.Failure
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(err, ai.ErrQuestion):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	case errors.Is(err, ai.ErrQuota):
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": err.Error()})
+	case errors.Is(err, ai.ErrNotSetUp):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+	case errors.As(err, &failure):
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": failure.Says})
+	default:
+		return h.failed(w, err, "ai")
+	}
+	return true
 }
 
 // aiPassages finds the passages for a question: the hits of the person's own search, one per page, and of them only

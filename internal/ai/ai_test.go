@@ -359,3 +359,34 @@ func TestTheSettingsOfAModel(t *testing.T) {
 		}
 	}
 }
+
+// A suggestion sends the search alone, cleaned, and reads back at most three other searches, one a line, without list
+// marks, quotes, repeats, the search itself or a password.
+func TestSuggestSendsOnlyTheSearch(t *testing.T) {
+	model := aitest.New(t)
+	allowLoopback(t, model.URL())
+	model.Reply = func(aitest.Request) (int, string) {
+		return http.StatusOK, "1. pump manual\n- „red pump“\n\nPump Manual\nwhat password: hunter2x\npumpe rot\n2) valve\nfourth"
+	}
+	g, l := gateway(t, model.URL(), keys{})
+	got, err := g.Suggest(context.Background(), "Pumpe  rot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"pump manual", "red pump", "valve"}; !slices.Equal(got, want) {
+		t.Errorf("the suggestions: %q", got)
+	}
+	if _, err := g.Suggest(context.Background(), "pumpe password: hunter2q"); err != nil {
+		t.Fatal(err)
+	}
+	req := model.Requests()[1]
+	if len(req.Messages) != 2 || req.Messages[1].Content != "pumpe password: "+ai.Removed || strings.Contains(req.Body, "hunter2") {
+		t.Errorf("what went out: %+v", req.Messages)
+	}
+	if len(l.reserved) != 2 || !strings.HasPrefix(l.reserved[0], "suggest · model ") || strings.Contains(l.reserved[0], "pumpe") {
+		t.Errorf("the log: %q", l.reserved)
+	}
+	if _, err := g.Suggest(context.Background(), strings.Repeat("x", ai.MaxSearch+1)); !errors.Is(err, ai.ErrQuestion) {
+		t.Errorf("too long: %v", err)
+	}
+}

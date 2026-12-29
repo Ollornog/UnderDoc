@@ -150,3 +150,5 @@ the test instance has no model until the maintainer names one.
   that of eight questions at once only the limit goes out. Not yet: the answer in the search of the workspace (T-113),
   suggestions (T-64). A proposal of an agent in a reviewed folder (T-35) never reaches the model, for a person nor
   their agent (`TestAProposalIsNeverASource`).
+- **Suggestions, 2026-12-29** (T-64): the purpose `suggest` sends the search alone; the server searches each suggestion
+  with the rights of the person and keeps those that find something, without a count.

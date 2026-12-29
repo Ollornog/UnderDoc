@@ -65,6 +65,18 @@ asked then.
 | 429 | the hour of the person or the day of the workspace is used up |
 | 502 | the model failed, said in one sentence (*did not answer in time*, *answered with an error (503)*, *not allowed*) |
 
+## Suggestions for a search without hits
+
+```text
+POST /api/ai/suggest   {"q": "…"}  →  {"suggestions": ["…", "…"]}
+```
+
+For a search that found nothing, the model suggests up to three other searches (T-64): other words, synonyms, a fixed
+spelling. **Only the search goes out**, cleaned of passwords like a question and at most 200 characters, never a word of
+a page: the model knows nothing of what is there. UnderDoc then searches each suggestion with the rights of the person
+and gives back only those that find something, without a count, so a suggestion never tells of a page the person may
+not read. The answers, the limits and the log are those of a question (purpose `suggest`).
+
 ## The log
 
 Every use is an entry of the class `ai` ([docs/rights.md](rights.md)), written **before** anything is sent: if it
@@ -76,5 +88,5 @@ Setting the model up, changing and removing it is logged in the class `audit`, t
 
 ## Not yet
 
-The answer box in the search of the workspace, suggestions for searches without hits (T-64), files and other kinds of
+The answer box and the suggestions in the search of the workspace, files and other kinds of
 objects as sources, and an MCP tool for AI: agents ask through the same API.

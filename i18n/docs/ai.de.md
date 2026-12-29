@@ -67,6 +67,18 @@ nur Verborgenes. Dann wird kein Modell gefragt.
 | 429 | die Stunde der Person oder der Tag des Arbeitsbereichs ist aufgebraucht |
 | 502 | das Modell ist gescheitert, gesagt in einem Satz (*did not answer in time*, *answered with an error (503)*, *not allowed*) |
 
+## Vorschläge für eine Suche ohne Treffer
+
+```text
+POST /api/ai/suggest   {"q": "…"}  →  {"suggestions": ["…", "…"]}
+```
+
+Für eine Suche ohne Treffer schlägt das Modell bis zu drei andere Suchen vor (T-64): andere Wörter, Synonyme, eine
+korrigierte Schreibweise. **Nur die Suche geht hinaus**, von Passwörtern gesäubert wie eine Frage und höchstens 200
+Zeichen, nie ein Wort einer Seite: Das Modell weiß nichts davon, was da ist. UnderDoc sucht danach jeden Vorschlag mit
+den Rechten der Person und gibt nur die zurück, die etwas finden, ohne Anzahl. So verrät ein Vorschlag nie eine Seite,
+die die Person nicht lesen darf. Antworten, Grenzen und Log sind die einer Frage (Zweck `suggest`).
+
 ## Das Log
 
 Jede Nutzung ist ein Eintrag der Klasse `ai` ([docs/rights.md](../../docs/rights.md)) und wird **vor** dem Senden
@@ -80,5 +92,5 @@ Das Einrichten, Ändern und Entfernen des Modells wird in der Klasse `audit` pro
 
 ## Noch nicht
 
-Der Antwortkasten in der Suche des Arbeitsbereichs, Vorschläge für Suchen ohne Treffer (T-64), Dateien und andere
+Der Antwortkasten und die Vorschläge in der Suche des Arbeitsbereichs, Dateien und andere
 Objektarten als Quellen sowie ein MCP-Werkzeug für KI: Agenten fragen über dieselbe API.
