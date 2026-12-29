@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The own backup carries AI changes and the marks of file notes
-status: offen
+status: erledigt
 id: T-122
 milestone: M-17
 points: 5
