@@ -161,7 +161,14 @@ backup/
   login, object, `since`, `null` for the whole history). A restore takes both or refuses the backup, so no reader sees
   more of the history afterwards than before. A version an agent wrote carries `"agent": true` and stays marked after the
   restore (ADR-33, migration 077): whoever writes a version may mark it, never unmark it, so an agent still writes
-  nothing unmarked. The zip of the web carries neither.
+  nothing unmarked. A change of agents nobody checked yet (T-20) rides on the version that is its head, as `"open"`:
+  `base` is the place of the version before it in the list of the page (`null` where an agent made the block), the blocks
+  around a deleted one, when, the mark of narrower reading (T-38) and, for a copy, whom the agent worked for by login
+  (T-110). The restore gives base and head the numbers the versions get here, so the check shows the same text before
+  and now and taking it back brings the person's text (T-122); whom an agent worked for whose account is not here is
+  named as imported. A head whose text could not come back, or a base that is no older version of the same block, keeps
+  the hint on the newest text of the block against the text before it, and the restore names it: a hint is never lost.
+  The zip of the web carries neither.
 - What lies in the trash is not exported. The zip of the web is the current state, without versions.
 - **Objects of modules** ([modules.md](modules.md#objects-of-modules-in-exports), ADR-38) go into the backup with their
   kind, title, description, tags and rights, also while their module is off; `underdoc import` brings them back where the

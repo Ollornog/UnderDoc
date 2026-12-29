@@ -83,6 +83,20 @@ type historyVersion struct {
 	At           time.Time `json:"at"`
 	Origin       string    `json:"origin,omitempty"`
 	Agent        bool      `json:"agent,omitempty"`
+	// Open is the change of agents nobody checked yet whose head this version is (T-122).
+	Open *historyOpen `json:"open,omitempty"`
+}
+
+// historyOpen is an open change of agents (ai_changes): base is the place in the list of the page of the version before
+// its first, null where an agent made the block; for is the login of whom the agent worked for where the version does not
+// say it.
+type historyOpen struct {
+	Base     *int      `json:"base"`
+	Follows  string    `json:"follows,omitempty"`
+	Precedes string    `json:"precedes,omitempty"`
+	At       time.Time `json:"at"`
+	Wider    bool      `json:"wider,omitempty"`
+	For      string    `json:"for,omitempty"`
 }
 
 // readersFile is the ReadersFile: when each account began to read an object.
@@ -102,8 +116,15 @@ func (w *writer) writeHistory(dir string, top *db.Node) error {
 	var walk func(n *db.Node)
 	walk = func(n *db.Node) {
 		for _, v := range w.backup.History[n.ID] {
-			pages[n.ID] = append(pages[n.ID], historyVersion{Block: v.Block, Body: v.Body, Author: w.backup.Logins[v.Author],
-				OriginAuthor: v.OriginAuthor, At: v.At.UTC(), Origin: v.Origin, Agent: v.Agent})
+			out := historyVersion{Block: v.Block, Body: v.Body, Author: w.backup.Logins[v.Author],
+				OriginAuthor: v.OriginAuthor, At: v.At.UTC(), Origin: v.Origin, Agent: v.Agent}
+			if c := v.Open; c != nil {
+				out.Open = &historyOpen{Base: c.Base, Follows: c.Follows, Precedes: c.Precedes, At: c.At.UTC(), Wider: c.Wider}
+				if c.For != "" {
+					out.Open.For = cmp.Or(w.backup.Logins[c.For], c.For)
+				}
+			}
+			pages[n.ID] = append(pages[n.ID], out)
 		}
 		for _, k := range n.Kids {
 			walk(k)
@@ -178,8 +199,12 @@ func readHistory(fsys fs.FS, top *db.Node) error {
 	var walk func(n *db.Node)
 	walk = func(n *db.Node) {
 		for _, v := range pages[n.ID] {
-			n.History = append(n.History, db.BlockVersion{Block: v.Block, Body: v.Body, AuthorLogin: v.Author,
-				OriginAuthor: v.OriginAuthor, At: v.At, Origin: v.Origin, Agent: v.Agent})
+			b := db.BlockVersion{Block: v.Block, Body: v.Body, AuthorLogin: v.Author,
+				OriginAuthor: v.OriginAuthor, At: v.At, Origin: v.Origin, Agent: v.Agent}
+			if c := v.Open; c != nil {
+				b.Open = &db.OpenChange{Base: c.Base, Follows: c.Follows, Precedes: c.Precedes, At: c.At, Wider: c.Wider, For: c.For}
+			}
+			n.History = append(n.History, b)
 		}
 		for _, k := range n.Kids {
 			walk(k)

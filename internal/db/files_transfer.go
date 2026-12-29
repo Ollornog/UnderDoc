@@ -116,14 +116,16 @@ func (db *DB) AllFiles(ctx context.Context) ([]*FileNode, []AttachmentRecord, er
 		return nil, nil, err
 	}
 	// The notes and summaries of files (T-59).
-	notes, err := db.pool.Query(ctx, "SELECT n.file, "+fileNotesColumns+" FROM file_notes n")
+	// With the marks of agents' changes (T-88): the backup keeps them until a person checks the field (T-122).
+	notes, err := db.pool.Query(ctx, "SELECT n.file, "+fileNotesMarked+" FROM file_notes n")
 	if err != nil {
 		return nil, nil, err
 	}
 	if err := forEach(notes, func(row pgx.CollectableRow) error {
 		var file string
 		var x FileNotes
-		err := row.Scan(&file, &x.Notes, &x.Summary, &x.SummaryAI, &x.SummaryFor, &x.NotesKept, &x.SummaryKept, &x.ChangedBy, &x.Changed)
+		err := row.Scan(&file, &x.Notes, &x.Summary, &x.SummaryAI, &x.SummaryFor, &x.NotesKept, &x.SummaryKept, &x.ChangedBy, &x.Changed,
+			&x.NotesWider, &x.SummaryWider)
 		if n := byID[file]; n != nil && n.Kind == KindFile {
 			x.ChangedBy = logins[x.ChangedBy]
 			n.Notes = &x
@@ -152,14 +154,14 @@ func (db *DB) AllFiles(ctx context.Context) ([]*FileNode, []AttachmentRecord, er
 			n.Tables = list
 		}
 	}
-	versions, err := db.pool.Query(ctx, `SELECT file, number, blob, size, name, content_type, author, at FROM file_versions ORDER BY file, number`)
+	versions, err := db.pool.Query(ctx, `SELECT file, number, blob, size, name, content_type, author, at, wider FROM file_versions ORDER BY file, number`)
 	if err != nil {
 		return nil, nil, err
 	}
 	err = forEach(versions, func(row pgx.CollectableRow) error {
 		var file string
 		var v FileVersion
-		if err := row.Scan(&file, &v.Number, &v.Blob, &v.Size, &v.Name, &v.ContentType, &v.Author, &v.At); err != nil {
+		if err := row.Scan(&file, &v.Number, &v.Blob, &v.Size, &v.Name, &v.ContentType, &v.Author, &v.At, &v.Wider); err != nil {
 			return err
 		}
 		if n := byID[file]; n != nil {
@@ -406,8 +408,11 @@ func importFilesIn(ctx context.Context, tx pgx.Tx, accounts map[string]string, o
 				if x.ChangedBy != "" {
 					by = account(x.ChangedBy)
 				}
-				if _, err := tx.Exec(ctx, `INSERT INTO file_notes (file, notes, summary, summary_ai, summary_for, notes_kept, summary_kept, changed_by, changed)
-					VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, made.ID, x.Notes, x.Summary, x.SummaryAI, x.SummaryFor, x.NotesKept, x.SummaryKept, by, changed); err != nil {
+				// The marks of agents' changes come back (T-122): a mark only ever adds a hint, so no file can take one away.
+				if _, err := tx.Exec(ctx, `INSERT INTO file_notes (file, notes, summary, summary_ai, summary_for, notes_kept, summary_kept, changed_by, changed,
+						notes_wider, summary_wider)
+					VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`, made.ID, x.Notes, x.Summary, x.SummaryAI, x.SummaryFor, x.NotesKept, x.SummaryKept, by, changed,
+					x.NotesWider, x.SummaryWider); err != nil {
 					return fmt.Errorf("%s: its notes: %w", o.Title, err)
 				}
 			}
@@ -426,8 +431,8 @@ func importFilesIn(ctx context.Context, tx pgx.Tx, accounts map[string]string, o
 				if at.IsZero() {
 					at = time.Now()
 				}
-				if _, err := tx.Exec(ctx, `INSERT INTO file_versions (file, number, blob, size, name, content_type, author, at)
-					VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, made.ID, v.Number, v.Blob, v.Size, v.Name, v.ContentType, account(v.Author), at); err != nil {
+				if _, err := tx.Exec(ctx, `INSERT INTO file_versions (file, number, blob, size, name, content_type, author, at, wider)
+					VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, made.ID, v.Number, v.Blob, v.Size, v.Name, v.ContentType, account(v.Author), at, v.Wider); err != nil {
 					return err
 				}
 				result.Versions++
@@ -557,8 +562,8 @@ func importFilesIn(ctx context.Context, tx pgx.Tx, accounts map[string]string, o
 			if _, err := tx.Exec(ctx, "INSERT INTO blobs (sha256, size) VALUES ($1, $2) ON CONFLICT (tenant, sha256) DO NOTHING", a.Blob, a.Size); err != nil {
 				return err
 			}
-			tag, err := tx.Exec(ctx, `INSERT INTO attachments (page, id, blob, size, name, content_type, author, at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-				ON CONFLICT (tenant, page, id) DO NOTHING`, a.Page, a.ID, a.Blob, a.Size, a.Name, a.ContentType, account(a.AuthorLogin), a.At)
+			tag, err := tx.Exec(ctx, `INSERT INTO attachments (page, id, blob, size, name, content_type, author, at, wider) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+				ON CONFLICT (tenant, page, id) DO NOTHING`, a.Page, a.ID, a.Blob, a.Size, a.Name, a.ContentType, account(a.AuthorLogin), a.At, a.Wider)
 			if err != nil {
 				return err
 			}

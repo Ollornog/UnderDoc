@@ -72,14 +72,18 @@ type fileNode struct {
 // notesMeta are the notes and the summary of a file (T-59): summary_for is the SHA-256 of the version the summary was
 // written for, and the kept marks name a field an import left in the record of its source.
 type notesMeta struct {
-	Notes       string    `yaml:"notes,omitempty"`
-	Summary     string    `yaml:"summary,omitempty"`
-	SummaryAI   bool      `yaml:"summary_ai,omitempty"`
-	SummaryFor  string    `yaml:"summary_for,omitempty"`
-	NotesKept   bool      `yaml:"notes_kept,omitempty"`
-	SummaryKept bool      `yaml:"summary_kept,omitempty"`
-	By          string    `yaml:"by,omitempty"`
-	At          time.Time `yaml:"at"`
+	Notes       string `yaml:"notes,omitempty"`
+	Summary     string `yaml:"summary,omitempty"`
+	SummaryAI   bool   `yaml:"summary_ai,omitempty"`
+	SummaryFor  string `yaml:"summary_for,omitempty"`
+	NotesKept   bool   `yaml:"notes_kept,omitempty"`
+	SummaryKept bool   `yaml:"summary_kept,omitempty"`
+	// NotesWider and SummaryWider are the marks of an agent's change after it read what fewer may read (T-88), carried so a
+	// restore keeps them until a person checks the field (T-122).
+	NotesWider   bool      `yaml:"notes_wider,omitempty"`
+	SummaryWider bool      `yaml:"summary_wider,omitempty"`
+	By           string    `yaml:"by,omitempty"`
+	At           time.Time `yaml:"at"`
 }
 
 // tableMeta is a table of a spreadsheet with its ID (ADR-31); where it was last found is looked for anew after import.
@@ -102,6 +106,8 @@ type versionMeta struct {
 	Type   string    `yaml:"type"`
 	Author string    `yaml:"author,omitempty"`
 	At     time.Time `yaml:"at"`
+	// Wider is the mark of a version an agent uploaded after reading what fewer may read (T-40), kept by a restore (T-122).
+	Wider bool `yaml:"wider,omitempty"`
 }
 
 type attachmentMeta struct {
@@ -113,6 +119,8 @@ type attachmentMeta struct {
 	Type   string    `yaml:"type"`
 	Author string    `yaml:"author,omitempty"`
 	At     time.Time `yaml:"at"`
+	// Wider is the mark of an attachment an agent uploaded after reading what fewer may read (T-40, T-122).
+	Wider bool `yaml:"wider,omitempty"`
 }
 
 // OpenBlob opens a blob of the content store by its hash.
@@ -152,7 +160,7 @@ func WriteFiles(dir *os.Root, roots []*db.FileNode, attachments []db.AttachmentR
 			out.Path = here
 			if x := n.Notes; x != nil && !x.Empty() {
 				out.Notes = &notesMeta{Notes: x.Notes, Summary: x.Summary, SummaryAI: x.SummaryAI, SummaryFor: x.SummaryFor, NotesKept: x.NotesKept,
-					SummaryKept: x.SummaryKept, By: x.ChangedBy, At: x.Changed.UTC()}
+					SummaryKept: x.SummaryKept, NotesWider: x.NotesWider, SummaryWider: x.SummaryWider, By: x.ChangedBy, At: x.Changed.UTC()}
 			}
 			for _, t := range n.Tables {
 				out.Tables = append(out.Tables, tableMeta{ID: t.ID, Kind: t.Kind, Sheet: t.Sheet, SheetNumber: t.SheetNumber, Range: t.Range,
@@ -160,7 +168,7 @@ func WriteFiles(dir *os.Root, roots []*db.FileNode, attachments []db.AttachmentR
 			}
 			for i, v := range n.Versions {
 				out.Versions = append(out.Versions, versionMeta{Number: v.Number, SHA256: v.Blob, Size: v.Size, Name: v.Name, Type: v.ContentType,
-					Author: v.Author, At: v.At.UTC()})
+					Author: v.Author, At: v.At.UTC(), Wider: v.Wider})
 				if i == len(n.Versions)-1 {
 					if err := copyBlob(dir, here, v.Blob, open); err != nil {
 						return out, err
@@ -197,7 +205,7 @@ func WriteFiles(dir *os.Root, roots []*db.FileNode, attachments []db.AttachmentR
 	}
 	for _, a := range attachments {
 		m.Attachments = append(m.Attachments, attachmentMeta{Page: a.Page, ID: a.ID, Name: a.Name, SHA256: a.Blob, Size: a.Size, Type: a.ContentType,
-			Author: a.AuthorLogin, At: a.At.UTC()})
+			Author: a.AuthorLogin, At: a.At.UTC(), Wider: a.Wider})
 		if err := writeBlob(a.Blob); err != nil {
 			return done, err
 		}
@@ -311,11 +319,11 @@ func ReadFiles(dir *os.Root) (FilesToImport, error) {
 			}
 			source(v.SHA256, current)
 			n.Versions = append(n.Versions, db.FileVersion{Number: v.Number, Blob: v.SHA256, Size: v.Size, Name: v.Name, ContentType: v.Type,
-				Author: v.Author, At: v.At})
+				Author: v.Author, At: v.At, Wider: v.Wider})
 		}
 		if x := f.Notes; x != nil && f.Kind == db.KindFile {
 			n.Notes = &db.FileNotes{Notes: x.Notes, Summary: x.Summary, SummaryAI: x.SummaryAI, SummaryFor: x.SummaryFor, NotesKept: x.NotesKept,
-				SummaryKept: x.SummaryKept, ChangedBy: x.By, Changed: x.At}
+				SummaryKept: x.SummaryKept, NotesWider: x.NotesWider, SummaryWider: x.SummaryWider, ChangedBy: x.By, Changed: x.At}
 		}
 		for _, t := range f.Tables {
 			n.Tables = append(n.Tables, db.FileTable{ID: t.ID, Kind: t.Kind, Sheet: t.Sheet, SheetNumber: t.SheetNumber, Range: t.Range,
@@ -343,7 +351,7 @@ func ReadFiles(dir *os.Root) (FilesToImport, error) {
 		}
 		source(a.SHA256, "")
 		in.Attachments = append(in.Attachments, db.AttachmentRecord{Attachment: db.Attachment{Page: a.Page, ID: a.ID, Blob: a.SHA256, Size: a.Size,
-			Name: a.Name, ContentType: a.Type, At: a.At}, AuthorLogin: a.Author})
+			Name: a.Name, ContentType: a.Type, At: a.At, Wider: a.Wider}, AuthorLogin: a.Author})
 	}
 	if in.Tools, err = toolsOfBackup(m.Tools, source); err != nil {
 		return in, err

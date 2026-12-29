@@ -87,7 +87,8 @@ func (e *PlainNotesError) Error() string {
 
 const fileNotesColumns = `n.notes, n.summary, n.summary_ai, n.summary_for, n.notes_kept, n.summary_kept, n.changed_by, n.changed`
 
-// fileNotesMarked are the columns of fileNotesColumns with the marks of agents' writes, which an export leaves out.
+// fileNotesMarked are the columns of fileNotesColumns with the marks of agents' writes; UnderDoc's own backup of the
+// files carries them (T-122).
 const fileNotesMarked = fileNotesColumns + `, n.notes_wider, n.summary_wider`
 
 func scanFileNotes(row pgx.Row) (FileNotes, error) {

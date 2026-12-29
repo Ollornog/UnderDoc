@@ -139,6 +139,8 @@ type VersionOut struct {
 	Origin       string
 	// Agent is whether an agent wrote it (ADR-33): a restore keeps the mark (migration 077).
 	Agent bool
+	// Open is the change of agents nobody checked yet whose head this version is (T-122), For by account ID.
+	Open *OpenChange
 }
 
 // HistoryOut returns every version of the blocks of the pages of the documents, by page, oldest first, and when each
@@ -151,17 +153,49 @@ func (db *DB) HistoryOut(ctx context.Context) (map[string][]VersionOut, []ReadSi
 	if _, inRequest := account.From(ctx); inRequest {
 		return nil, nil, ErrNotAllowed
 	}
-	rows, err := db.pool.Query(ctx, `SELECT v.page, v.block, v.body, v.author, v.origin_author, v.at, v.origin, v.agent
+	rows, err := db.pool.Query(ctx, `SELECT v.page, v.version, v.block, v.body, v.author, v.origin_author, v.at, v.origin, v.agent
 		FROM block_versions v JOIN objects o ON o.id = v.page WHERE o.area = 'docs' ORDER BY v.version`)
 	if err != nil {
 		return nil, nil, err
 	}
 	out := map[string][]VersionOut{}
+	// place is where each version lies in the history of its page, for the open changes of agents.
+	place := map[int64]int{}
 	var page string
+	var number int64
 	var v VersionOut
-	if _, err := pgx.ForEachRow(rows, []any{&page, &v.Block, &v.Body, &v.Author, &v.OriginAuthor, &v.At, &v.Origin, &v.Agent}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&page, &number, &v.Block, &v.Body, &v.Author, &v.OriginAuthor, &v.At, &v.Origin, &v.Agent}, func() error {
+		place[number] = len(out[page])
 		out[page] = append(out[page], v)
 		v = VersionOut{}
+		return nil
+	}); err != nil {
+		return nil, nil, err
+	}
+	// The changes of agents nobody checked yet go on the version that is their head (T-122).
+	rows, err = db.pool.Query(ctx, `SELECT c.page, c.base, c.head, c.follows, c.precedes, c.at, c.wider, c.author
+		FROM ai_changes c JOIN objects o ON o.id = c.page WHERE o.area = 'docs'`)
+	if err != nil {
+		return nil, nil, err
+	}
+	var base *int64
+	var head int64
+	var c OpenChange
+	if _, err := pgx.ForEachRow(rows, []any{&page, &base, &head, &c.Follows, &c.Precedes, &c.At, &c.Wider, &c.For}, func() error {
+		at, ok := place[head]
+		if !ok || at >= len(out[page]) {
+			return nil
+		}
+		open := c
+		if base != nil {
+			b, ok := place[*base]
+			if !ok {
+				b = -1
+			}
+			open.Base = &b
+		}
+		out[page][at].Open = &open
+		c = OpenChange{}
 		return nil
 	}); err != nil {
 		return nil, nil, err
