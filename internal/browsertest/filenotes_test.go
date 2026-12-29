@@ -29,7 +29,8 @@ func TestFileNotesByHand(t *testing.T) {
 	user := b.eval(`S.user.id`)
 	ctx := tenant.With(context.Background(), tenant.Main)
 	summary := "An offer for the roof."
-	if _, err := database.SetFileNotes(ctx, id, user, db.NotesChange{Summary: &summary, Agent: true}); err != nil {
+	// An agent writes it after it read what fewer may read: the mark of T-88.
+	if _, err := database.SetFileNotes(db.WithWider(ctx), id, user, db.NotesChange{Summary: &summary, Agent: true}); err != nil {
 		t.Fatal(err)
 	}
 	b.clickOn(probe(b, `[aria-label=Nav3] [data-act="fopen"]`, "offer.txt"), 1)
@@ -42,6 +43,18 @@ func TestFileNotesByHand(t *testing.T) {
 		t.Errorf("the summary of an agent: %q", got)
 	}
 	b.shot("file-notes")
+	// The mark stands on its field until the person checks the notes.
+	if got := b.eval(view + `.querySelectorAll('[data-notes-wider]').length + ' ' + ` + view + `.querySelector('[data-notes-wider]').textContent`); got != "1 after reading what fewer may read" {
+		t.Fatalf("the mark of the summary: %q", got)
+	}
+	b.filesSettled()
+	b.clickOn(`article.typeset [data-notes-check]`, 1)
+	if !b.waitFor(`!!` + view + `?.querySelector('[data-notes-summary]') && !` + view + `.querySelector('[data-notes-wider]') && !` + view + `.querySelector('[data-notes-check]')`) {
+		t.Fatalf("the mark stays after the check: %s", b.eval(view+`?.innerText`))
+	}
+	if v, err := database.FileNotes(ctx, id, user); err != nil || v.SummaryWider {
+		t.Errorf("checked in the database: %+v %v", v, err)
+	}
 	// A new version: the summary is old.
 	b.filesSettled()
 	b.choose(probe(b, `article.typeset [data-file-actions] button`, "Upload a new version"), writeTemp(t, "offer2.txt", []byte("a better offer\n")))

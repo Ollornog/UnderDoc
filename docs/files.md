@@ -164,6 +164,12 @@ reads them; whoever may edit it changes them: in the browser ("Edit notes"), wit
   version.
 - **Written by AI.** A summary written by an agent (a key, OAuth, MCP) carries the mark **Written by AI**, whatever the
   request says; a summary changed by a person in the browser loses it. Changing the notes alone leaves both marks.
+- **After reading what fewer may read** (T-88, [mcp.md](mcp.md#who-reads-what-an-agent-writes)). A field an agent wrote
+  through MCP after it read something fewer people may read than may read the file carries this mark, one per field. It
+  stays through later changes by agents; a person who changes the field ends it, and **Checked** (in the browser, for whoever
+  may edit the file: `POST /api/files/<id>/notes/check` with the `state` the notes were answered with) takes both off. A
+  state that changed meanwhile is refused with 409, so nobody checks what they did not see. Copies keep the marks.
+  Migration 073.
 - **No passwords.** Every change meets the rule of passwords typed as text (ADR-7, [secrets.md](secrets.md), the browser
   too, as these fields have no editor that asks): a new value that looks like one is refused with 422, named by field
   and line, never by value. An agent names values that are none in `plain`, as for a page; a person in the browser

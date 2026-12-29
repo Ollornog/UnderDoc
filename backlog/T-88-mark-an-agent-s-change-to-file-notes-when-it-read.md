@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Mark an agent's change to file notes when it read content fewer people may see
-status: offen
+status: erledigt
 sprint: S2
 id: T-88
 milestone: M-31

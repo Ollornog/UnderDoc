@@ -101,3 +101,69 @@ func TestMCPFileNotes(t *testing.T) {
 		t.Errorf("the notes in the browser: %+v", notes)
 	}
 }
+
+// TestAgentNotesAfterNarrowReadsAreMarked: an agent that read something fewer may read than may read a file, and then
+// writes the notes of that file, is marked there (T-88): in the API, for the agent too, until a person checks the notes
+// in the browser. Writing after reading what the same readers read marks nothing.
+func TestAgentNotesAfterNarrowReadsAreMarked(t *testing.T) {
+	s := withFiles(t)
+	s.getWith("/api/state", plain)
+	all := s.root(nil, "tenant")
+	shared := decode[finished](t, s.put(nil, `"parent":"`+all.ID+`"`, "offer.txt", []byte("an offer\n"), 1<<16)).ID
+	notes := decode[apiState](t, s.get("/api/state")).Collections[0].ID
+	private := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Pay","parent":"`+notes+`"}`, sameSite)).ID
+	addBlocks(t, s.site, private, "Anna 5000.")
+	url := "/api/files/" + shared + "/notes"
+	agent := mcpSession(t, s.http, annasAgent)
+	if got, failed := call(t, agent, "set_file_notes", map[string]any{"file": shared, "notes": "Before."}); failed {
+		t.Fatalf("set: %s", got)
+	}
+	if got := decode[apiFileNotes](t, s.send(http.MethodGet, url, "", nil)); got.NotesWider || got.SummaryWider || got.State != "" {
+		t.Fatalf("nothing read before: %+v", got)
+	}
+	if got, failed := call(t, agent, "read", map[string]any{"pages": []string{"underdoc:" + private}}); failed || !strings.Contains(got, "Anna 5000") {
+		t.Fatalf("read her notes: %s", got)
+	}
+	if got, failed := call(t, agent, "set_file_notes", map[string]any{"file": shared, "summary": "Anna earns 5000."}); failed {
+		t.Fatalf("set: %s", got)
+	}
+	got := decode[apiFileNotes](t, s.send(http.MethodGet, url, "", nil))
+	if !got.SummaryWider || got.NotesWider || got.State == "" {
+		t.Fatalf("after reading narrower content: %+v", got)
+	}
+	if text, _ := call(t, agent, "file_notes", map[string]any{"file": shared}); !strings.Contains(text, "Summary (written by AI, after reading what fewer may read)") {
+		t.Errorf("the agent sees no mark:\n%s", text)
+	}
+	// The notes written then are marked as well, on their own field.
+	if text, failed := call(t, agent, "set_file_notes", map[string]any{"file": shared, "notes": "Ask about the pay."}); failed {
+		t.Fatalf("set: %s", text)
+	}
+	got = decode[apiFileNotes](t, s.send(http.MethodGet, url, "", nil))
+	if !got.SummaryWider || !got.NotesWider {
+		t.Fatalf("both marks: %+v", got)
+	}
+	if text, _ := call(t, agent, "file_notes", map[string]any{"file": shared}); !strings.Contains(text, "Notes (after reading what fewer may read):") {
+		t.Errorf("the agent sees no mark of the notes:\n%s", text)
+	}
+	check := `{"state":"` + got.State + `"}`
+	for name, c := range map[string]struct {
+		headers map[string]string
+		body    string
+		want    int
+	}{
+		"an agent":          {merged2(annasAgent, sameSite), check, http.StatusForbidden},
+		"from another site": {map[string]string{"Sec-Fetch-Site": "cross-site"}, check, http.StatusForbidden},
+		"no state":          {sameSite, `{}`, http.StatusBadRequest},
+		"an old state":      {sameSite, `{"state":"2000-01-01T00:00:00Z"}`, http.StatusConflict},
+	} {
+		if r := s.send(http.MethodPost, url+"/check", c.body, c.headers); r.Code != c.want {
+			t.Errorf("%s = %d %s", name, r.Code, r.Body.String())
+		}
+	}
+	if r := s.send(http.MethodPost, url+"/check", check, sameSite); r.Code != http.StatusNoContent {
+		t.Fatalf("anna checks = %d %s", r.Code, r.Body.String())
+	}
+	if got := decode[apiFileNotes](t, s.send(http.MethodGet, url, "", nil)); got.SummaryWider || got.NotesWider || got.State != "" {
+		t.Errorf("after the check: %+v", got)
+	}
+}

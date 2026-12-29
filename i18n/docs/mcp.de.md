@@ -108,7 +108,12 @@ sichtbar:
   Öffnen einer Seite oder Datei für mehr Leser sehen diese nicht, und ein Agent holt nichts aus dem Papierkorb zurück,
   wo jetzt mehr lesen als beim Löschen ([rights.md](../../docs/rights.md#known-limits)).
 - **set_front_matter** erfährt die Leser vor dem Schreiben und nennt sie wie ein Schreiben (B-7); Titel und Tags tragen
-  auch Inhalt. Die Markierung selbst hängt an Blöcken.
+  auch Inhalt. Die Markierung selbst hängt an Blöcken und an den Notizen einer Datei.
+- **Notizen und Zusammenfassung einer Datei** (T-88): Eine Änderung per `set_file_notes` dorthin, wo mehr die Datei lesen
+  dürfen als das, was der Agent las, markiert das geschriebene Feld, im Fenster der Datei und in `file_notes` als
+  *after reading what fewer may read*. Eine spätere Änderung durch einen Agenten nimmt die Markierung nicht, auch keine,
+  die das Feld leert; ändert ein Mensch das Feld, endet seine Markierung, und wer die Datei bearbeiten darf, prüft beide mit
+  **Checked** ([files.md](../../docs/files.md#notes-and-a-summary)). Eine Kopie der Datei trägt die Markierung mit.
 - **Nur MCP:** Lesevorgänge, Leserzeile und Markierung gelten für Agenten über MCP. Ein Agent mit Schlüssel über die
   REST-API, WebDAV oder Samba wird nicht verfolgt (B-7); seine Änderungen tragen weiterhin den Hinweis auf Änderungen
   durch Agenten, wo sie von Agenten stammen. Die Markierung ist ein Hinweis, keine Schranke: Kann UnderDoc Leser oder

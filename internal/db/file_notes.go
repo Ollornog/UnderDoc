@@ -36,6 +36,9 @@ type FileNotes struct {
 	// NotesKept and SummaryKept mark a field an import left in the record of its source because it looked like a
 	// password (T-28): it is never shown, and its export writes it back as it came until a person writes the field anew.
 	NotesKept, SummaryKept bool
+	// NotesWider and SummaryWider mark a field an agent wrote after reading what fewer may read than may read the file
+	// (T-88); a person's change of the field or a check of the notes takes the mark off.
+	NotesWider, SummaryWider bool
 	// ChangedBy is the account that changed them last (a login in a FileNode of a backup), Changed when.
 	ChangedBy string
 	Changed   time.Time
@@ -84,9 +87,13 @@ func (e *PlainNotesError) Error() string {
 
 const fileNotesColumns = `n.notes, n.summary, n.summary_ai, n.summary_for, n.notes_kept, n.summary_kept, n.changed_by, n.changed`
 
+// fileNotesMarked are the columns of fileNotesColumns with the marks of agents' writes, which an export leaves out.
+const fileNotesMarked = fileNotesColumns + `, n.notes_wider, n.summary_wider`
+
 func scanFileNotes(row pgx.Row) (FileNotes, error) {
 	var n FileNotes
-	err := row.Scan(&n.Notes, &n.Summary, &n.SummaryAI, &n.SummaryFor, &n.NotesKept, &n.SummaryKept, &n.ChangedBy, &n.Changed)
+	err := row.Scan(&n.Notes, &n.Summary, &n.SummaryAI, &n.SummaryFor, &n.NotesKept, &n.SummaryKept, &n.ChangedBy, &n.Changed,
+		&n.NotesWider, &n.SummaryWider)
 	return n, err
 }
 
@@ -96,7 +103,7 @@ func (db *DB) FileNotes(ctx context.Context, fileID, viewer string) (FileNotesVi
 	if err != nil {
 		return FileNotesView{}, err
 	}
-	n, err := scanFileNotes(db.pool.QueryRow(ctx, `SELECT `+fileNotesColumns+` FROM file_notes n WHERE n.file = $1`, fileID))
+	n, err := scanFileNotes(db.pool.QueryRow(ctx, `SELECT `+fileNotesMarked+` FROM file_notes n WHERE n.file = $1`, fileID))
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return FileNotesView{}, err
 	}
@@ -174,12 +181,17 @@ func (db *DB) SetFileNotes(ctx context.Context, fileID, viewer string, c NotesCh
 		}
 		f.Blob = current
 		var err error
-		n, err = scanFileNotes(tx.QueryRow(ctx, `SELECT `+fileNotesColumns+` FROM file_notes n WHERE n.file = $1`, fileID))
+		n, err = scanFileNotes(tx.QueryRow(ctx, `SELECT `+fileNotesMarked+` FROM file_notes n WHERE n.file = $1`, fileID))
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 		var hits []NoteHit
 		changed := false
+		// The mark of a write after reading what fewer may read (T-88, like T-38): a change of an agent sets it where the
+		// request carries it, and no later change of an agent takes it away, not even one that empties the field; a
+		// person's change of the field ends it.
+		agent := c.Agent || requestAgent(ctx)
+		marked := func(was bool) bool { return agent && (was || requestWider(ctx)) }
 		if c.Notes != nil && (*c.Notes != n.Notes || n.NotesKept) {
 			// What an import kept is never shown, so it is no value the writer has seen: everything is asked about.
 			stored := n.Notes
@@ -187,7 +199,7 @@ func (db *DB) SetFileNotes(ctx context.Context, fileID, viewer string, c NotesCh
 				stored = ""
 			}
 			hits = append(hits, plainNotes("notes", stored, *c.Notes, c.Plain)...)
-			n.Notes, n.NotesKept, changed = *c.Notes, false, true
+			n.Notes, n.NotesKept, n.NotesWider, changed = *c.Notes, false, marked(n.NotesWider), true
 		}
 		if c.Summary != nil && (*c.Summary != n.Summary || n.SummaryKept) {
 			stored := n.Summary
@@ -196,6 +208,7 @@ func (db *DB) SetFileNotes(ctx context.Context, fileID, viewer string, c NotesCh
 			}
 			hits = append(hits, plainNotes("summary", stored, *c.Summary, c.Plain)...)
 			n.Summary, n.SummaryKept, n.SummaryAI, n.SummaryFor, changed = *c.Summary, false, c.Agent && *c.Summary != "", current, true
+			n.SummaryWider = marked(n.SummaryWider)
 			if n.Summary == "" {
 				n.SummaryFor = ""
 			}
@@ -207,14 +220,51 @@ func (db *DB) SetFileNotes(ctx context.Context, fileID, viewer string, c NotesCh
 			return nil
 		}
 		n.ChangedBy = viewer
-		return tx.QueryRow(ctx, `INSERT INTO file_notes (file, notes, summary, summary_ai, summary_for, notes_kept, summary_kept, changed_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		return tx.QueryRow(ctx, `INSERT INTO file_notes (file, notes, summary, summary_ai, summary_for, notes_kept, summary_kept, changed_by,
+				notes_wider, summary_wider)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 			ON CONFLICT (tenant, file) DO UPDATE SET notes = $2, summary = $3, summary_ai = $4, summary_for = $5, notes_kept = $6,
-				summary_kept = $7, changed_by = $8, changed = now()
-			RETURNING changed`, fileID, n.Notes, n.Summary, n.SummaryAI, n.SummaryFor, n.NotesKept, n.SummaryKept, n.ChangedBy).Scan(&n.Changed)
+				summary_kept = $7, changed_by = $8, changed = now(), notes_wider = $9, summary_wider = $10
+			RETURNING changed`, fileID, n.Notes, n.Summary, n.SummaryAI, n.SummaryFor, n.NotesKept, n.SummaryKept, n.ChangedBy,
+			n.NotesWider, n.SummaryWider).Scan(&n.Changed)
 	})
 	if err != nil {
 		return FileNotesView{}, err
 	}
 	return db.notesView(ctx, f, n, viewer), nil
+}
+
+// ErrNotesChanged is a check of notes that changed since the person saw them.
+var ErrNotesChanged = errors.New("the notes changed since you saw them: look at them again")
+
+// CheckFileNotes takes the marks of writes of agents off the notes and the summary of a file (T-88): a person who may
+// edit the file, in the browser. seen is when the notes the person looked at changed last: what an agent wrote since is
+// not checked with them.
+func (db *DB) CheckFileNotes(ctx context.Context, fileID, viewer string, seen time.Time) error {
+	if err := browserSession(ctx, viewer); err != nil {
+		return err
+	}
+	f, err := db.File(ctx, fileID, viewer)
+	if err != nil {
+		return err
+	}
+	if err := db.mayDo(ctx, f.Object, viewer, ActWrite); err != nil {
+		return err
+	}
+	// The condition is decided again on the row as a change running beside it leaves it: a check of an older state finds
+	// nothing.
+	tag, err := db.pool.Exec(ctx, `UPDATE file_notes SET notes_wider = false, summary_wider = false
+		WHERE file = $1 AND changed = $2 AND (notes_wider OR summary_wider)`, fileID, seen)
+	if err != nil || tag.RowsAffected() > 0 {
+		return err
+	}
+	var marked bool
+	if err := db.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM file_notes WHERE file = $1 AND (notes_wider OR summary_wider))`,
+		fileID).Scan(&marked); err != nil {
+		return err
+	}
+	if marked {
+		return ErrNotesChanged
+	}
+	return ErrNotFound
 }

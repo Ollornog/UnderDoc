@@ -183,8 +183,9 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 			}
 			// The notes and the summary of a file go with it (T-86); the summary stays for the version it was written for.
 			// What an import kept in its record for a field that looked like a password is not copied: the copy has no record.
-			if _, err := tx.Exec(ctx, `INSERT INTO file_notes (file, notes, summary, summary_ai, summary_for, changed_by)
-				SELECT $1, notes, summary, summary_ai, summary_for, $3 FROM file_notes WHERE file = $2 AND (notes <> '' OR summary <> '')`,
+			// Copying is no check: the marks of agents' writes go with them (T-88).
+			if _, err := tx.Exec(ctx, `INSERT INTO file_notes (file, notes, summary, summary_ai, summary_for, changed_by, notes_wider, summary_wider)
+				SELECT $1, notes, summary, summary_ai, summary_for, $3, notes_wider, summary_wider FROM file_notes WHERE file = $2 AND (notes <> '' OR summary <> '')`,
 				made.ID, n.o.ID, viewer); err != nil {
 				return Object{}, err
 			}

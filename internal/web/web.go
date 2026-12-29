@@ -331,6 +331,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	// Notes and a summary of a file (T-59).
 	fil("GET /api/files/{id}/notes", h.apiGetFileNotes)
 	fil("PUT /api/files/{id}/notes", h.apiPutFileNotes)
+	fil("POST /api/files/{id}/notes/check", h.apiCheckFileNotes)
 	fil("GET /api/files/{id}/sheets", h.apiSheets)
 	fil("GET /api/files/{id}/sheets/grid", h.apiSheetGrid)
 	fil("GET /api/files/{id}/sheets/csv", h.apiSheetCSV)

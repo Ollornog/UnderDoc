@@ -18,6 +18,12 @@
     noNotes: 'No notes yet.',
     ai: 'Written by AI',
     stale: 'For an older version',
+    wider: 'after reading what fewer may read',
+    widerTitle: 'An agent wrote this after reading something fewer people may read than may read this file.',
+    check: 'Checked',
+    checked: 'Checked.',
+    changedSince: 'The notes changed since you saw them: look at them again.',
+    checkFailed: 'The check was not saved.',
     staleTitle: 'The summary was written before the file got its current version.',
     summaryKept: 'The summary that came with the import looked like a password and is not shown. Writing a new one replaces it.',
     notesKept: 'The notes that came with the import looked like a password and are not shown. Writing new ones replaces them.',
@@ -87,6 +93,15 @@
     v.root.replaceChildren(...(v.editing ? form(v) : shown(v)));
   }
 
+  /* The mark of an agent's write after reading what fewer may read (T-88), on the heading of its field. */
+  function widerBadge(head) {
+    const b = el('span', 'badge', TEXT.wider);
+    b.dataset.variant = 'outline';
+    b.dataset.notesWider = '';
+    b.title = TEXT.widerTitle;
+    head.append(b);
+  }
+
   /* The notes as they are. */
   function shown(v) {
     const d = v.data, out = [];
@@ -105,10 +120,14 @@
       b.title = TEXT.staleTitle;
       head.append(b);
     }
+    if (d.summary_wider) widerBadge(head);
     out.push(head);
     if (d.summary_kept) out.push(el('p', 'text-muted-foreground text-sm', TEXT.summaryKept));
     else out.push(d.summary ? paragraphs(d.summary, 'notesSummary') : el('p', 'text-muted-foreground text-sm', TEXT.noSummary));
-    out.push(el('h3', '', TEXT.notes));
+    const notesHead = el('div', 'flex flex-wrap items-center gap-2');
+    notesHead.append(el('h3', '', TEXT.notes));
+    if (d.notes_wider) widerBadge(notesHead);
+    out.push(notesHead);
     if (d.notes_kept) out.push(el('p', 'text-muted-foreground text-sm', TEXT.notesKept));
     else out.push(d.notes ? paragraphs(d.notes, 'notesText') : el('p', 'text-muted-foreground text-sm', TEXT.noNotes));
     if (d.by && d.at) out.push(el('p', 'text-muted-foreground text-xs', TEXT.changed(d.by, when(d.at))));
@@ -120,6 +139,14 @@
       b.dataset.notesEdit = v.id;
       const row = el('div', 'flex flex-wrap gap-1.5');
       row.append(b);
+      if (d.summary_wider || d.notes_wider) {
+        const c = el('button', 'btn', TEXT.check);
+        c.type = 'button';
+        c.dataset.variant = 'outline';
+        c.dataset.size = 'sm';
+        c.dataset.notesCheck = v.id;
+        row.append(c);
+      }
       out.push(row);
     }
     return out;
@@ -185,6 +212,19 @@
     return { notes: f.elements.notes.value, summary: f.elements.summary.value };
   }
 
+  /* Takes the marks off, for the state that shows; one an agent changed meanwhile is loaded anew. */
+  async function check(v) {
+    try {
+      const r = await fetch(api(v.id) + '/check', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state: v.data.state }) });
+      if (r.status === 409) say(TEXT.changedSince);
+      else if (!r.ok) say(TEXT.checkFailed);
+      else say(TEXT.checked);
+    } catch (e) {
+      say(TEXT.checkFailed);
+    }
+    load(v);
+  }
+
   /* Sends only what changed; plain says that the person answered that no value asked about is a password. */
   async function save(v, plain) {
     const draft = readDraft(v), body = {};
@@ -212,6 +252,8 @@
     if (edit) { const v = VIEWS[edit.dataset.notesEdit]; if (v && v.data) { v.editing = true; v.refusal = ''; v.draft = null; draw(v); } return; }
     const cancel = e.target.closest('[data-notes-cancel]');
     if (cancel) { const v = VIEWS[cancel.dataset.notesCancel]; if (v) { v.editing = false; v.refusal = ''; v.draft = null; draw(v); } return; }
+    const checked = e.target.closest('[data-notes-check]');
+    if (checked) { const v = VIEWS[checked.dataset.notesCheck]; if (v && v.data) check(v); return; }
     const plain = e.target.closest('[data-notes-plain]');
     if (plain) { const v = VIEWS[plain.dataset.notesPlain]; if (v) save(v, true); }
   });

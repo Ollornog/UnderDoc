@@ -99,7 +99,12 @@ the chat (T-38). So the agent learns who reads before it writes, and what it doe
   a backslash, also after backslashes it already has. `write`, `replace` and `create_page` take the border lines and
   exactly one backslash of such a line back out, so text read and written again stays as it was (B-8).
 - **set_front_matter** learns the readers before it writes and names them like a write (B-7); title and tags carry content
-  too. The mark itself is on blocks.
+  too. The mark itself is on blocks and on the notes of a file.
+- **Notes and a summary of a file** (T-88): a change by `set_file_notes` to where more may read the file than read what the
+  agent read marks the field it wrote, shown in the window of the file and in `file_notes` as *after reading what fewer
+  may read*. A later change by an agent does not take it away, not even one that empties the field; a person who changes
+  the field ends its mark, and a person who may edit the file checks both with **Checked**
+  ([files.md](files.md#notes-and-a-summary)). A copy of the file is marked too.
 - **A file read and uploaded again** (T-40): an upload through a one-time link the agent asked for (`upload_link`) that
   holds the content the agent read within its window (the version of a file current when it read it, `read_file_page`,
   or an attachment of a page it read), to where more may read it, marks the version or attachment it makes; nothing is

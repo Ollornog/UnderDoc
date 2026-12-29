@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
 	"github.com/Ollornog/UnderDoc/internal/db"
@@ -24,11 +25,16 @@ type apiFileNotes struct {
 	// Stale tells that the summary was written for an earlier version of the file.
 	Stale bool `json:"summary_stale"`
 	// Kept names the fields an import left out because they looked like a password: never shown, replaced by a new value.
-	NotesKept   bool   `json:"notes_kept,omitempty"`
-	SummaryKept bool   `json:"summary_kept,omitempty"`
-	By          string `json:"by,omitempty"`
-	At          string `json:"at,omitempty"`
-	CanEdit     bool   `json:"canEdit"`
+	NotesKept   bool `json:"notes_kept,omitempty"`
+	SummaryKept bool `json:"summary_kept,omitempty"`
+	// Wider marks a field an agent wrote after reading what fewer may read (T-88); State names the state a check of the
+	// marks is about, given only where there is a mark.
+	NotesWider   bool   `json:"notes_wider,omitempty"`
+	SummaryWider bool   `json:"summary_wider,omitempty"`
+	State        string `json:"state,omitempty"`
+	By           string `json:"by,omitempty"`
+	At           string `json:"at,omitempty"`
+	CanEdit      bool   `json:"canEdit"`
 }
 
 func notesOut(v db.FileNotesView) apiFileNotes {
@@ -36,6 +42,10 @@ func notesOut(v db.FileNotesView) apiFileNotes {
 		SummaryKept: v.SummaryKept, By: v.ChangedByName, CanEdit: v.CanEdit}
 	if !v.Changed.IsZero() {
 		out.At = stamp(v.Changed)
+	}
+	out.NotesWider, out.SummaryWider = v.NotesWider, v.SummaryWider
+	if out.NotesWider || out.SummaryWider {
+		out.State = v.Changed.UTC().Format(time.RFC3339Nano)
 	}
 	return out
 }
@@ -87,6 +97,35 @@ func (h *handler) apiPutFileNotes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, notesOut(v))
+}
+
+// apiCheckFileNotes takes the marks of agents' writes off the notes of a file (T-88): a person who may edit the file, in
+// the browser, about the state they saw.
+func (h *handler) apiCheckFileNotes(w http.ResponseWriter, r *http.Request) {
+	if !h.filesReady(w) {
+		return
+	}
+	var in struct {
+		State string `json:"state"`
+	}
+	user, ok := h.change(w, r, 1<<10, &in)
+	if !ok {
+		return
+	}
+	seen, err := time.Parse(time.RFC3339Nano, in.State)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not a state of the notes"})
+		return
+	}
+	err = h.options.DB.CheckFileNotes(r.Context(), r.PathValue("id"), user.ID, seen)
+	if errors.Is(err, db.ErrNotesChanged) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
+	}
+	if h.failed(w, err, "check notes") {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // plainNotesFailed answers a change of notes refused for a value that looks like a password, and a note too long.
