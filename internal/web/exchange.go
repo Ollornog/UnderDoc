@@ -440,29 +440,12 @@ type importHit struct {
 	Col   int    `json:"col"`
 }
 
-// cellValues finds the passwords typed as text in a cell, by the rule of the editor (internal/plain), as spans of its
-// text with its white space folded: in the text of the cell itself, or else in the cell under its head as "head: value",
-// so a column named Password counts as the line "Password: …" would. A value only partly in the cell does not count.
-func cellValues(text, head string) []typed.Value {
-	whole := func(vs []typed.Value) []typed.Value {
-		return slices.DeleteFunc(vs, func(v typed.Value) bool { return v.Partial })
-	}
-	if own := whole(typed.Find(text)); len(own) > 0 {
-		return own
-	}
-	if head == "" {
-		return nil
-	}
-	shift := len([]rune(head)) + 2
-	var out []typed.Value
-	for _, v := range whole(typed.Find(head + ": " + text)) {
-		if v.From < shift {
-			continue
-		}
-		v.From, v.To = v.From-shift, v.To-shift
-		out = append(out, v)
-	}
-	return out
+// cellValues finds the passwords typed as text in a cell, by the rule of the editor for a cell of a table
+// (internal/plain.Cell, T-84), as spans of its text with its white space folded: the whole cell where the cell to its
+// left or the head of its column names a password, else a label and its value within the cell, as the editor and the
+// API find them in the table the import writes. A value only partly in the cell does not count.
+func cellValues(text, left, head string) []typed.Value {
+	return slices.DeleteFunc(typed.Cell(text, left, head), func(v typed.Value) bool { return v.Partial })
 }
 
 // fold is the text of a cell as a page holds it: its white space, line breaks too, as single spaces.
@@ -489,19 +472,25 @@ func importBlocks(wb *gridport.Workbook, l gridport.Lang, keep func(value string
 		if grid.More > 0 || grid.MoreCols > 0 {
 			return nil, nil, fmt.Sprintf("the sheet %q is too large for a page; keep the file and show it as a data table", name)
 		}
-		head := map[int]string{}
-		if len(grid.Rows) > 0 {
-			for _, c := range grid.Rows[0].Cells {
-				head[c.Col] = fold(c.Text)
+		texts := make([]map[int]string, len(grid.Rows))
+		for i, r := range grid.Rows {
+			texts[i] = map[int]string{}
+			for _, c := range r.Cells {
+				texts[i][c.Col] = fold(c.Text)
 			}
 		}
 		table := mdTable(grid, func(row, col int, text string) string {
 			text = fold(text)
-			above := ""
+			// The first row holds the heads: they name columns, so neither a head nor a cell to the left counts there,
+			// as the editor reads the table this writes.
+			left, above := "", ""
 			if row > 0 {
-				above = head[col]
+				above = texts[0][col]
+				if k := slices.Index(grid.Cols, col); k > 0 {
+					left = texts[row][grid.Cols[k-1]]
+				}
 			}
-			values := cellValues(text, above)
+			values := cellValues(text, left, above)
 			if len(values) == 0 {
 				return mdEscape(text)
 			}

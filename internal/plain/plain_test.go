@@ -4,6 +4,7 @@ package plain
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -62,6 +63,69 @@ func TestARowOfATable(t *testing.T) {
 	md := "| Device | Password |\n|---|---|\n| Router | x |\n\n| Password | hunter2 |\n| User | anna |"
 	if got := Values(md); !slices.Equal(got, []string{"hunter2"}) {
 		t.Errorf("%q", got)
+	}
+}
+
+// T-84: a column headed by a label, as an import reads a table, and a label and its value within a cell. The row of
+// heads names columns: a head after a head with a label is no value.
+func TestAColumnOfATable(t *testing.T) {
+	for md, want := range map[string][]string{
+		"| Device | Password |\n|---|---|\n| Router | hunter2 |\n| Switch | `Q8z!r2` |": {"hunter2", "Q8z!r2"},
+		"| Password | Notes |\n| :--- | ---: |\n| hunter2 | the router |":               {"hunter2"},
+		"| Device | Password |\n| Router | hunter2 |":                                   nil,
+		"| Device | Password |\n|---|---|\n| Router | x |\n\n| Switch | hunter2 |":      nil,
+		"| Device | Password |\n|---|---|\n| Router | *** |\n| Switch | n/a |":          nil,
+		"| Device | Password |\n|---|---|\ntext\n| Switch | hunter2 |":                  nil,
+		"| Router | pw: hunter2 |":                                                      {"hunter2"},
+		"| Device | Note |\n|---|---|\n| Router | Kennwort = Tür#42a |":                 {"Tür#42a"},
+		"| Device | Password |\n|---|---|\n| Router | see the vault |":                  nil,
+		"| Device | Password |\n|---|---|\n| Router | pw: hunter2 |":                    {"hunter2"},
+		"| Key | Value |\n|---|---|\n| Password | hunter2 |\n| User | anna |":           {"hunter2"},
+	} {
+		if got := Values(md); !slices.Equal(got, want) {
+			t.Errorf("%q: %q, want %q", md, got, want)
+		}
+	}
+}
+
+// Cell is the rule of Find for a cell of a table, for an import that reads cells: what Find finds in a table written
+// from cells, Cell finds in those cells, cell by cell (T-84).
+func TestACellAsFindReadsIt(t *testing.T) {
+	texts := []string{"Password", "PIN", "Notes", "Device", "hunter2", "pw: Sommer2026", "***", "the router", "x", "", "Token = abcd1234", "`Q8z!r2`"}
+	rng := 0
+	next := func() string { rng = (rng*1103515245 + 12345) & 0x7fffffff; return texts[rng%len(texts)] }
+	for round := 0; round < 400; round++ {
+		rows, cols := 2+round%3, 1+round%4
+		grid := make([][]string, rows)
+		var md strings.Builder
+		var want []string
+		for r := range grid {
+			grid[r] = make([]string, cols)
+			for c := range grid[r] {
+				grid[r][c] = next()
+			}
+			md.WriteString("| " + strings.Join(grid[r], " | ") + " |\n")
+			if r == 0 {
+				md.WriteString(strings.Repeat("|---", cols) + "|\n")
+			}
+			for c, text := range grid[r] {
+				left, head := "", ""
+				if r > 0 {
+					head = grid[0][c]
+					if c > 0 {
+						left = grid[r][c-1]
+					}
+				}
+				for _, v := range Cell(text, left, head) {
+					if !v.Partial {
+						want = append(want, v.Value)
+					}
+				}
+			}
+		}
+		if got := Values(md.String()); !slices.Equal(got, want) {
+			t.Fatalf("%q: Find %q, Cell %q", md.String(), got, want)
+		}
 	}
 }
 

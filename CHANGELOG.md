@@ -76,6 +76,11 @@ All notable changes to this project are documented in this file. The format foll
 
 - **gridport is a public repository of its own (T-103, [Ollornog/gridport](https://github.com/Ollornog/gridport), maintainer decision 2026-12-29).** The spreadsheet library moved out of `gridport/` with its history and its LibreOffice tools; UnderDoc requires `github.com/Ollornog/gridport` v0.1.0 by its version, without a `replace`, and Dependabot raises it with the other Go modules. No import changed. Gone with the folder: `scripts/check-gridport.sh` and its step in `scripts/check.sh`, `COPY gridport` in the `Dockerfile`, the `!gridport` lines of `.dockerignore` and the two Dependabot entries for `/gridport`; gridport's own CI checks it now. The tests that read the LibreOffice workbook read a copy in `internal/sheet/testdata/budget.xlsx`.
 - The READMEs build the image with `--build-arg REVISION=$(git rev-parse HEAD)`, so `/healthz` of a self-built image names its revision.
+- **The editor, the API and an import read a table alike for passwords typed as text (T-84, G13 from T-14,
+  [docs/secrets.md](docs/secrets.md)).** The editor and the API (`internal/plain`, `web/editor/src/plain.js`) find a
+  value under a head such as Password too, and `label: value` within a cell; the import of a table finds a value after
+  a cell such as Password too. Both use one rule for a cell (`plain.Cell`); the row of heads names columns, so a head
+  after the head Password is no longer taken for a value.
 - The CI takes its Node version from the `node` image of the `Dockerfile` instead of a pin of its own.
 - Renovate takes the shared settings from `renovate/base.json` of repokit-workflows 1.5.1 (`extends`, pinned by tag); the Debian package pins still do not wait for a release date.
 - Dependencies: TinySesam client 0.38.1, goldmark 1.8.8, `golang.org/x/crypto` 0.62.0 and `@codemirror/view` 6.44.3.

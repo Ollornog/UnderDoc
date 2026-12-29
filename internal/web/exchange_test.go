@@ -240,6 +240,14 @@ func TestAForeignTableComesInAsAPage(t *testing.T) {
 	if got := s.importTable(team.ID, "pw.csv", pw, map[string]string{"plain": "1"}, nil); got.Code != http.StatusCreated {
 		t.Errorf("named plain = %d %s", got.Code, got.Body.String())
 	}
+	// The import reads a table as the editor does (T-84): a value after a cell that names a password stops it too, a
+	// head after a head that names one does not.
+	if got := s.importTable(team.ID, "pairs.csv", []byte("Key,Value\nPassword,Sommer2026x\n"), nil, nil); got.Code != http.StatusUnprocessableEntity {
+		t.Errorf("a password after its label in the row = %d %s", got.Code, got.Body.String())
+	}
+	if got := s.importTable(team.ID, "heads.csv", []byte("Password,Notes\n,the router\n"), nil, nil); got.Code != http.StatusCreated {
+		t.Errorf("a head after the head Password = %d %s", got.Code, got.Body.String())
+	}
 	for name, content := range map[string][]byte{"notes.txt": []byte("just text"), "broken.xlsx": []byte("PK\x03\x04broken")} {
 		if got := s.importTable(team.ID, name, content, nil, nil); got.Code != http.StatusBadRequest && got.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%s = %d", name, got.Code)

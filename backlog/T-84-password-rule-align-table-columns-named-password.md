@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Password rule: align table columns named Password between editor/API and import'
-status: offen
+status: erledigt
 sprint: S1
 id: T-84
 milestone: M-5

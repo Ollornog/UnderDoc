@@ -13,6 +13,9 @@ const PLACEHOLDER = /^(?:\*+|•+|\.{2,}|…+|x{3,}|-+|_+|\?+|n\/?a|none|keine?s
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
+// The row under the head of a table, `|---|:---:|`.
+const DELIMITER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+
 /** blank keeps the length of a text and puts spaces in place of what is not to be looked at. */
 const blank = (s) => s.replace(/[^\n]/g, ' ');
 
@@ -71,6 +74,25 @@ function valueAt(text, start, end) {
 }
 
 /**
+ * inCell finds the value in a cell of a table, from start to end of text (T-84): the whole cell where the cell to its
+ * left (left) or the head of its column (head) names a password, else a label and its value within the cell. code is
+ * text with inline code and comments blanked, where labels are looked for.
+ */
+function inCell(text, code, start, end, left, head) {
+  if (left || head) {
+    const range = valueAt(text, start, end);
+    if (range) return range;
+  }
+  for (let k = start; k < end; k++) {
+    if (code[k] === ':' || code[k] === '=') {
+      if (k === start || !isLabel(code.slice(start, k))) return null;
+      return valueAt(text, k + 1, end);
+    }
+  }
+  return null;
+}
+
+/**
  * findPlain lists the values in md that look like passwords typed as text: [{from, to, value, partial}], positions
  * within md; partial marks a value of 1 to 3 characters, too short to ask about, which the editor does not save while
  * it is being typed. Fenced and indented code and HTML comments are never looked at, nor a label in inline code; a
@@ -81,9 +103,18 @@ export function findPlain(md) {
   let fence = null;
   let comment = false;
   let pos = 0;
-  for (const line of md.split('\n')) {
+  const lines = md.split('\n');
+  // heads tells, in the rows of a table under its head, which columns are headed by a label; table whether the line
+  // before was a row of a table.
+  let heads = null;
+  let table = false;
+  for (let n = 0; n < lines.length; n++) {
+    const line = lines[n];
     const at = pos;
     pos += line.length + 1;
+    const before = table;
+    table = false;
+    if (!before) heads = null;
     const f = FENCE.exec(line);
     if (fence) {
       if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !line.slice(f[0].length).trim()) fence = null;
@@ -116,7 +147,11 @@ export function findPlain(md) {
     const code = seen.replace(/`[^`\n]*`/g, blank);
     const found = (range) => range && out.push({ from: at + range[0], to: at + range[1], value: line.slice(range[0], range[1]), partial: range[2] });
     if (/^\s*\|/.test(code)) {
-      // A row of a table: a cell with a label, the value in the next one.
+      // A row of a table (T-84, as plain.Cell in Go): a cell after a cell with a label, a cell under a head with a
+      // label, or a label and its value within a cell. The row of heads (the first, with the delimiter under it) is
+      // read only for labels within its cells, as heads name columns, not values.
+      table = true;
+      if (DELIMITER.test(code)) continue;
       const cells = [];
       let start = code.indexOf('|') + 1;
       for (let k = start; k <= code.length; k++) {
@@ -125,9 +160,14 @@ export function findPlain(md) {
           start = k + 1;
         }
       }
-      for (let c = 0; c + 1 < cells.length; c++) {
-        if (isLabel(code.slice(cells[c][0], cells[c][1]))) found(valueAt(seen, cells[c + 1][0], cells[c + 1][1]));
-      }
+      const head = !before && n + 1 < lines.length && DELIMITER.test(lines[n + 1]);
+      const label = (c) => isLabel(code.slice(cells[c][0], cells[c][1]));
+      cells.forEach((cell, c) => {
+        const left = !head && c > 0 && label(c - 1);
+        const under = !head && heads !== null && c < heads.length && heads[c];
+        found(inCell(seen, code, cell[0], cell[1], left, under));
+      });
+      if (head) heads = cells.map((_, c) => label(c));
       continue;
     }
     const sep = code.search(/[:=]/);

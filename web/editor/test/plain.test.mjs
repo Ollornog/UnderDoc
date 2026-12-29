@@ -50,6 +50,26 @@ test('a row of a table', () => {
   assert.deepEqual(values(md), ['hunter2']);
 });
 
+// T-84: a column headed by a label, as an import reads a table (plain.Cell in Go), and a label and its value within a
+// cell. The row of heads names columns: a head after a head with a label is no value.
+test('a column of a table', () => {
+  for (const [md, want] of [
+    ['| Device | Password |\n|---|---|\n| Router | hunter2 |\n| Switch | `Q8z!r2` |', ['hunter2', 'Q8z!r2']],
+    ['| Password | Notes |\n| :--- | ---: |\n| hunter2 | the router |', ['hunter2']],
+    ['| Device | Password |\n| Router | hunter2 |', []],
+    ['| Device | Password |\n|---|---|\n| Router | x |\n\n| Switch | hunter2 |', []],
+    ['| Device | Password |\n|---|---|\n| Router | *** |\n| Switch | n/a |', []],
+    ['| Device | Password |\n|---|---|\ntext\n| Switch | hunter2 |', []],
+    ['| Router | pw: hunter2 |', ['hunter2']],
+    ['| Device | Note |\n|---|---|\n| Router | Kennwort = Tür#42a |', ['Tür#42a']],
+    ['| Device | Password |\n|---|---|\n| Router | see the vault |', []],
+    ['| Device | Password |\n|---|---|\n| Router | pw: hunter2 |', ['hunter2']],
+    ['| Key | Value |\n|---|---|\n| Password | hunter2 |\n| User | anna |', ['hunter2']],
+  ]) {
+    assert.deepEqual(values(md), want, md);
+  }
+});
+
 test('nothing in code or comments', () => {
   for (const md of [
     '```ini\npassword = hunter2\n```',

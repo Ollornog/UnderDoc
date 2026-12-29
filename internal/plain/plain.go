@@ -22,6 +22,8 @@ var (
 	inlineCode  = regexp.MustCompile("`[^`\n]*`")
 	indented    = regexp.MustCompile(`^(?: {4}|\t)`)
 	tableRow    = regexp.MustCompile(`^\s*\|`)
+	// delimiter: the row under the head of a table, `|---|:---:|`.
+	delimiter = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$`)
 )
 
 // Value is a value that looks like a password typed as text. From and To are its place in the text, in characters
@@ -122,6 +124,39 @@ func valueAt(text []rune, start, end int) (from, to int, partial, ok bool) {
 	return from, to, to-from < 4, true
 }
 
+// inCell finds the value in a cell of a table, from start to end of text (T-84): the whole cell where the cell to its
+// left (left) or the head of its column (head) names a password, else a label and its value within the cell. code is
+// text with inline code and comments blanked, where labels are looked for.
+func inCell(text, code []rune, start, end int, left, head bool) (from, to int, partial, ok bool) {
+	if left || head {
+		if from, to, partial, ok = valueAt(text, start, end); ok {
+			return from, to, partial, ok
+		}
+	}
+	for k := start; k < end; k++ {
+		if code[k] == ':' || code[k] == '=' {
+			if k == start || !IsLabel(string(code[start:k])) {
+				return 0, 0, false, false
+			}
+			return valueAt(text, k+1, end)
+		}
+	}
+	return 0, 0, false, false
+}
+
+// Cell finds the values that look like passwords typed as text in a cell of a table, by the rule Find has for a cell
+// of a table in Markdown (T-84): the whole cell where the cell to its left or the head of its column names a password
+// (as `| Password | hunter2 |`, or `hunter2` under a head Password), else `label: value` within the cell. An import
+// calls it for each cell it reads, with left and head empty where there is none (head empty for the row of heads).
+func Cell(text, left, head string) []Value {
+	runes := []rune(text)
+	from, to, partial, ok := inCell(runes, runes, 0, len(runes), left != "" && IsLabel(left), head != "" && IsLabel(head))
+	if !ok {
+		return nil
+	}
+	return []Value{{From: from, To: to, Value: string(runes[from:to]), Partial: partial}}
+}
+
 // Find lists the values in md that look like passwords typed as text. Fenced and indented code and HTML comments are
 // never looked at, nor a label in inline code; a value in inline code after a label outside it counts.
 func Find(md string) []Value {
@@ -129,10 +164,20 @@ func Find(md string) []Value {
 	var open []rune // the fence of the code block the line is in
 	comment := false
 	pos := 0
-	for _, text := range strings.Split(md, "\n") {
+	lines := strings.Split(md, "\n")
+	// heads tells, in the rows of a table under its head, which columns are headed by a label; table whether the line
+	// before was a row of a table.
+	var heads []bool
+	table := false
+	for n, text := range lines {
 		line := []rune(text)
 		at := pos
 		pos += len(line) + 1
+		before := table
+		table = false
+		if !before {
+			heads = nil
+		}
 		f := fence.FindStringSubmatch(text)
 		if open != nil {
 			if f != nil {
@@ -183,7 +228,13 @@ func Find(md string) []Value {
 			}
 		}
 		if tableRow.MatchString(string(code)) {
-			// A row of a table: a cell with a label, the value in the next one.
+			// A row of a table (T-84, as Cell): a cell after a cell with a label, a cell under a head with a label, or a
+			// label and its value within a cell. The row of heads (the first, with the delimiter under it) is read only
+			// for labels within its cells, as heads name columns, not values.
+			table = true
+			if delimiter.MatchString(string(code)) {
+				continue
+			}
 			var cells [][2]int
 			start := index(code, "|", 0) + 1
 			for k := start; k <= len(code); k++ {
@@ -192,9 +243,17 @@ func Find(md string) []Value {
 					start = k + 1
 				}
 			}
-			for c := 0; c+1 < len(cells); c++ {
-				if IsLabel(string(code[cells[c][0]:cells[c][1]])) {
-					found(valueAt(seen, cells[c+1][0], cells[c+1][1]))
+			head := !before && n+1 < len(lines) && delimiter.MatchString(lines[n+1])
+			for c, cell := range cells {
+				label := func(c int) bool { return IsLabel(string(code[cells[c][0]:cells[c][1]])) }
+				left := !head && c > 0 && label(c-1)
+				under := !head && c < len(heads) && heads[c]
+				found(inCell(seen, code, cell[0], cell[1], left, under))
+			}
+			if head {
+				heads = make([]bool, len(cells))
+				for c := range cells {
+					heads[c] = IsLabel(string(code[cells[c][0]:cells[c][1]]))
 				}
 			}
 			continue
