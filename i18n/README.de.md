@@ -45,7 +45,8 @@ UnderDoc hat keine eigene Anmeldung und lauscht deshalb standardmäßig nur auf 
 ```bash
 go run ./cmd/underdoc serve ~/notes     # http://127.0.0.1:8080
 
-docker build -t underdoc .
+# ohne das Build-Argument meldet /healthz "revision unknown"
+docker build --build-arg REVISION="$(git rev-parse HEAD)" -t underdoc .
 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
   -p 127.0.0.1:8080:8080 -v ~/notes:/data:ro underdoc
 ```

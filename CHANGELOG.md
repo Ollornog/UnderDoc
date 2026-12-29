@@ -48,6 +48,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- The READMEs build the image with `--build-arg REVISION=$(git rev-parse HEAD)`, so `/healthz` of a self-built image names its revision.
 - The CI takes its Node version from the `node` image of the `Dockerfile` instead of a pin of its own.
 - Renovate takes the shared settings from `renovate/base.json` of repokit-workflows 1.5.1 (`extends`, pinned by tag); the Debian package pins still do not wait for a release date.
 - Dependencies: TinySesam client 0.38.1, goldmark 1.8.8, `golang.org/x/crypto` 0.62.0 and `@codemirror/view` 6.44.3.
