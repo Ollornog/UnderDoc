@@ -532,6 +532,21 @@ type BlockVersion struct {
 	AuthorLogin, Origin string
 	// Agent marks a version an agent wrote; a restore keeps the mark, and no import can take one away (migration 077).
 	Agent bool
+	// Open is the change of agents nobody checked yet whose latest version this is (ai_changes, T-20, T-122): only
+	// UnderDoc's own backup carries it, and only its restore takes it.
+	Open *OpenChange
+}
+
+// OpenChange is a change of a block by agents that nobody checked yet, as UnderDoc's own backup carries it on the version
+// that is its head (T-122): Base is the place of the version before its first in the history of the page, nil where an
+// agent made the block, -1 where that version is not in it; For is whom the agent worked for where the version does not
+// say it (a copy, T-110), by account ID out of the database and by login into it.
+type OpenChange struct {
+	Base              *int
+	Follows, Precedes string
+	At                time.Time
+	Wider             bool
+	For               string
 }
 
 // ReadSince is when an account began to read an object (T-67): nil for the whole history. UnderDoc's own backup carries
@@ -894,7 +909,7 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 		for _, a := range all {
 			next := max(a.n.NextBlock, 1)
 			// The history first, oldest first, so the version of today's text is the newest (T-109).
-			kept, last, err := importHistory(ctx, tx, a.id, a.owner, a.n, byLogin, ids, &result)
+			kept, last, numbers, err := importHistory(ctx, tx, a.id, a.owner, a.n, byLogin, ids, &result)
 			if err != nil {
 				return err
 			}
@@ -948,6 +963,11 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 			if _, err := tx.Exec(ctx, "UPDATE objects SET next_block = $2 WHERE id = $1", a.id, next); err != nil {
 				return err
 			}
+			if set.Owners {
+				if err := importOpenChanges(ctx, tx, a.id, a.n, numbers, byLogin, &result); err != nil {
+					return err
+				}
+			}
 			// The check a team wiki kept goes onto every block, as db.MarkPageChecked gives it (T-28).
 			if name := strings.TrimSpace(a.n.CheckedName); name != "" && !a.n.CheckedAt.IsZero() {
 				if len([]rune(name)) > 200 {
@@ -982,13 +1002,16 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 // name of their author as their origin, at their time but never later than now. A version whose text cannot be a block
 // is left out and named, and so is the rest of the history of its block. Links to objects of the import follow them, as
 // in today's text. It returns the next block after the blocks of the history and the last text of each block.
-func importHistory(ctx context.Context, tx pgx.Tx, pageID, by string, n *Node, byLogin, ids map[string]string, result *Imported) (int, map[string]*string, error) {
+func importHistory(ctx context.Context, tx pgx.Tx, pageID, by string, n *Node, byLogin, ids map[string]string, result *Imported) (int, map[string]*string, []int64, error) {
 	next := 1
 	broken := map[string]bool{}
 	last := map[string]*string{}
-	for _, v := range n.History {
+	// numbers are the versions each entry of the history became here, 0 for one left out: the open changes of agents
+	// name them (T-122).
+	numbers := make([]int64, len(n.History))
+	for i, v := range n.History {
 		if !blockID.MatchString(v.Block) {
-			return 0, nil, errors.New("block ID " + strconv.Quote(v.Block) + " of the history is not valid")
+			return 0, nil, nil, errors.New("block ID " + strconv.Quote(v.Block) + " of the history is not valid")
 		}
 		number, _ := strconv.Atoi(v.Block[1:])
 		next = max(next, number+1)
@@ -1020,14 +1043,80 @@ func importHistory(ctx context.Context, tx pgx.Tx, pageID, by string, n *Node, b
 			}
 		}
 		author := oneLineName(v.OriginAuthor, MaxOriginAuthor)
-		if _, err := tx.Exec(ctx, `INSERT INTO block_versions (page, block, body, author, origin_author, at, origin, agent)
-			VALUES ($1, $2, $3, $4, $5, least($6::timestamptz, now()), $7, $8)`, pageID, v.Block, v.Body, account, author, v.At, v.Origin, v.Agent); err != nil {
-			return 0, nil, err
+		if err := tx.QueryRow(ctx, `INSERT INTO block_versions (page, block, body, author, origin_author, at, origin, agent)
+			VALUES ($1, $2, $3, $4, $5, least($6::timestamptz, now()), $7, $8) RETURNING version`, pageID, v.Block, v.Body, account, author, v.At, v.Origin, v.Agent).Scan(&numbers[i]); err != nil {
+			return 0, nil, nil, err
 		}
 		last[v.Block] = v.Body
 		result.Versions++
 	}
-	return next, last, nil
+	return next, last, numbers, nil
+}
+
+// importOpenChanges writes the changes of agents nobody checked yet that a backup carries on the versions of a page
+// (T-122), with base and head as the versions they became here, so that the check of each shows what stood before and
+// what the agent wrote, and for whom it worked. A head left out of the history (its text could not be a block) keeps the
+// hint on the newest version of the block, as a change of an agent does, so a hint is never lost; so does a base that
+// is no older version of the same block. Whom an agent worked for whose account is not here is named as imported.
+func importOpenChanges(ctx context.Context, tx pgx.Tx, pageID string, n *Node, numbers []int64, byLogin map[string]string, result *Imported) error {
+	for i, v := range n.History {
+		c := v.Open
+		if c == nil {
+			continue
+		}
+		forWhom := ""
+		if c.For != "" {
+			if id, ok := byLogin[c.For]; ok {
+				forWhom = id
+			} else if forWhom = oneLineName(c.For, MaxOriginAuthor); !strings.HasSuffix(forWhom, " (imported)") {
+				// A name a restore before gave stays as it is.
+				forWhom += " (imported)"
+			}
+		} else if v.AuthorLogin != "" {
+			if _, ok := byLogin[v.AuthorLogin]; !ok {
+				forWhom = oneLineName(v.AuthorLogin, MaxOriginAuthor) + " (imported)"
+			}
+		}
+		head := numbers[i]
+		var base *int64
+		exact := head != 0
+		if c.Base != nil {
+			if b := *c.Base; b >= 0 && b < i && n.History[b].Block == v.Block && numbers[b] != 0 {
+				base = &numbers[b]
+			} else {
+				exact = false
+			}
+		}
+		at := c.At
+		if at.IsZero() || at.After(time.Now()) {
+			at = time.Now()
+		}
+		if !exact {
+			// The newest text of the block is not the agent's version, so the hint names whom the agent worked for.
+			if id, ok := byLogin[v.AuthorLogin]; forWhom == "" && ok {
+				forWhom = id
+			}
+			result.Skipped = append(result.Skipped, fmt.Sprintf("%s: the open change of an agent of block %s was not in its history whole, it stays marked on the newest text of the block", n.Title, v.Block))
+			if _, err := tx.Exec(ctx, `INSERT INTO ai_changes (page, block, base, head, follows, precedes, at, wider, author)
+				SELECT $1, $2, CASE WHEN $3 THEN NULL ELSE (SELECT max(version) FROM block_versions WHERE page = $1 AND block = $2 AND version < h.v) END,
+					h.v, $4, $5, $6, $7, $8
+				FROM (SELECT max(version) AS v FROM block_versions WHERE page = $1 AND block = $2) h WHERE h.v IS NOT NULL
+				ON CONFLICT (tenant, page, block) DO UPDATE SET base = EXCLUDED.base, head = EXCLUDED.head, follows = EXCLUDED.follows,
+					precedes = EXCLUDED.precedes, at = EXCLUDED.at, wider = ai_changes.wider OR EXCLUDED.wider, author = EXCLUDED.author`,
+				pageID, v.Block, c.Base == nil, c.Follows, c.Precedes, at, c.Wider, forWhom); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO ai_changes (page, block, base, head, follows, precedes, at, wider, author)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			ON CONFLICT (tenant, page, block) DO UPDATE SET base = EXCLUDED.base, head = EXCLUDED.head, follows = EXCLUDED.follows,
+				precedes = EXCLUDED.precedes, at = EXCLUDED.at, wider = ai_changes.wider OR EXCLUDED.wider, author = EXCLUDED.author`,
+			pageID, v.Block, base, head, c.Follows, c.Precedes, at, c.Wider, forWhom); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // oneLineName is a name from elsewhere as it may be shown: on one line, without control characters, at most max
