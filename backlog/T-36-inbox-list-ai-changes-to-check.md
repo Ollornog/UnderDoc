@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Inbox list "AI changes to check"'
-status: offen
+status: erledigt
 sprint: S7
 points: 3
 id: T-36

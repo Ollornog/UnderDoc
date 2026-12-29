@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Inbox with notices and AI changes to check
-status: offen
+status: erledigt
 id: T-97
 milestone: M-16
 points: 5

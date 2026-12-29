@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Samba in reviewed places
-status: offen
+status: erledigt
 id: T-125
 milestone: M-20
 points: 3
