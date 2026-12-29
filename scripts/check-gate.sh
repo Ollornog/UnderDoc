@@ -27,7 +27,7 @@ docker info >/dev/null 2>&1 || fail "the test of the gate needs Docker (locally:
 run="ud-gate-$$-$RANDOM"
 work="$(mktemp -d)"
 mkdir -m 0777 "$work/out"
-mkdir -m 0755 "$work/folder"
+mkdir -m 0755 "$work/folder" "$work/gate-secrets"
 : >"$work/empty.env"
 gate_image="$(sed -n 's/^    image: \(ghcr\.io\/ollornog\/tinysesam:.*\)$/\1/p' deploy/gate/compose.yml)"
 [[ -n "$gate_image" ]] || fail "deploy/gate/compose.yml runs no TinySesam"
@@ -42,18 +42,23 @@ grep -q '^password_enabled = false' "$work/provider.toml" || fail "deploy/gate/t
 # The networks of this run's own: two /24 next to each other below 10.231/16, chosen at random.
 net=$((RANDOM % 125 * 2 + 2))
 export UNDERDOC_GATE_SUBNET="10.231.$net.0/24" UNDERDOC_EDGE_SUBNET="10.231.$((net + 1)).0/24"
+export UNDERDOC_GATE_RANGE="10.231.$net.0/25" UNDERDOC_EDGE_RANGE="10.231.$((net + 1)).0/25"
+export UNDERDOC_GATE_CADDY_IP="10.231.$net.200" UNDERDOC_EDGE_CADDY_IP="10.231.$((net + 1)).200"
 export TS_TLS=internal TS_AUTH_HOST=auth.example.com TS_APP_HOST=wiki.example.com
 UNDERDOC_DB_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
 UNDERDOC_OIDC_CLIENT_SECRET="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
 export UNDERDOC_DB_PASSWORD UNDERDOC_OIDC_CLIENT_SECRET
+# The gate reads the client secret from its file (oidc_client_secret_file), as an installation does; the made-up
+# provider gets it as a variable.
+(umask 022 && printf '%s\n' "$UNDERDOC_OIDC_CLIENT_SECRET" >"$work/gate-secrets/oidc-client-secret")
 
 echo "▸ the gate's configuration in its image: local accounts, mixed, the provider only"
 check_config() {
     # $1: the file. The gate is built as its server builds it, then let go; nothing listens.
     docker run --rm --read-only --tmpfs /tmp --tmpfs /data:mode=1777 --cap-drop ALL --security-opt no-new-privileges \
         -v "$1:/etc/tinysesam.toml:ro" -e TINYSESAM_CONFIG=/etc/tinysesam.toml -e TINYSESAM_BASE_URL="https://$TS_AUTH_HOST" \
-        -e TINYSESAM_PROTECTED_HOSTS="$TS_APP_HOST" -e TINYSESAM_TRUSTED_PROXIES="$UNDERDOC_GATE_SUBNET" \
-        -e TINYSESAM_OIDC_ISSUER=http://idp:9000 -e UNDERDOC_OIDC_CLIENT_SECRET \
+        -e TINYSESAM_PROTECTED_HOSTS="$TS_APP_HOST" -e TINYSESAM_TRUSTED_PROXIES="$UNDERDOC_GATE_CADDY_IP/32" \
+        -e TINYSESAM_OIDC_ISSUER=http://idp:9000 -v "$work/gate-secrets:/run/tinysesam:ro" \
         --entrypoint python "$gate_image" -I -c '
 from tinysesam import TinySesam
 from tinysesam.gateway import config_from_env
@@ -78,6 +83,7 @@ services:
     volumes: !override
       - $work/mixed.toml:/etc/tinysesam.toml:ro
       - tinysesam:/data
+      - $work/gate-secrets:/run/tinysesam:ro
   caddy:
     labels: ["underdoc.test=$run"]
     ports: !override ["127.0.0.1::443"]
@@ -149,6 +155,10 @@ idp_port="$(compose port idp 9000 | sed 's/.*://')"
 export UNDERDOC_TEST_GATE_CA="$work/root.crt" UNDERDOC_TEST_GATE_CONNECT="127.0.0.1:$port"
 export UNDERDOC_TEST_IDP_CONNECT="127.0.0.1:$idp_port" UNDERDOC_TEST_GATE_FACTS="$work/out/gate.json"
 export UNDERDOC_TEST_GATE_URL="https://$TS_AUTH_HOST" UNDERDOC_TEST_GATE_RETURN="https://$TS_APP_HOST/approvals/return"
+# UnderDoc beside Caddy, as anything on this machine reaches it: through the bridge, from the edge network's gateway.
+underdoc_ip="$(docker inspect -f '{{with index .NetworkSettings.Networks "'"$run"'_edge"}}{{.IPAddress}}{{end}}' "$(compose ps -q underdoc)")"
+[[ -n "$underdoc_ip" ]] || fail "UnderDoc has no address in the edge network"
+export UNDERDOC_TEST_DIRECT="http://$underdoc_ip:8080"
 go test -count=1 -tags gate -run '^TestTheBuiltInGate' -v ./internal/account/ || { logs tinysesam underdoc; fail "UnderDoc behind its own gate does not sign in as it should"; }
 go test -count=1 -tags gate -run '^Test.*RealGate$' -v ./internal/gateapi/ || { logs tinysesam; fail "the gate's account API or its approvals do not answer as UnderDoc expects"; }
 

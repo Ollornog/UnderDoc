@@ -78,6 +78,7 @@ MEILI_MASTER_KEY=check docker compose -f deploy/compose.yml --profile opensearch
     fail "deploy/compose.yml (docker compose config)"
 docker compose -f deploy/samba/compose.yml config -q || fail "deploy/samba/compose.yml (docker compose config)"
 TS_AUTH_HOST=auth.example.com TS_APP_HOST=wiki.example.com UNDERDOC_DB_PASSWORD=check \
+    UNDERDOC_GATE_CADDY_IP=192.0.2.200 UNDERDOC_EDGE_CADDY_IP=198.51.100.200 \
     docker compose --env-file /dev/null -f deploy/gate/compose.yml config -q || fail "deploy/gate/compose.yml (docker compose config)"
 
 # The browser test and the tests of the office module, Mailpit and the gate (scripts/check-services.sh) sit behind tags, so

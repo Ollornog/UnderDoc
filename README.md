@@ -42,7 +42,9 @@ or Docker, as shown below.
 
 **With its own gate.** [`deploy/gate/compose.yml`](deploy/gate/compose.yml) runs UnderDoc with TinySesam and its Caddy in
 front and PostgreSQL: local accounts, an OpenID Connect provider, or both on one sign-in page
-([docs/sign-in.md](docs/sign-in.md#the-built-in-gate)). Behind a gate that runs already, UnderDoc runs alone, as below.
+([docs/sign-in.md](docs/sign-in.md#the-built-in-gate)). UnderDoc has no port of its own there and believes Caddy's fixed
+address alone, never its network, whose gateway is the host. Behind a gate that runs already, UnderDoc runs alone, as
+below.
 
 UnderDoc binds to loopback by default and has no sign-in of its own: people sign in only through the gate in front of
 it, [TinySesam](https://github.com/Ollornog/TinySesam) ([ADR-32](backlog/ADR-32-sign-in-only-through-the-gate.md),

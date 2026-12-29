@@ -22,14 +22,26 @@ on one sign-in page, and the sign-in stays in one hardened place: the gate, not 
 |---|---|
 | `tinysesam` | The gate: TinySesam's published image `ghcr.io/ollornog/tinysesam`, pinned by tag and digest, configured by [`deploy/gate/tinysesam.toml`](../deploy/gate/tinysesam.toml) (`TINYSESAM_CONFIG`). About 70 MiB, idle CPU close to zero |
 | `caddy` | Its proxy, the published `ghcr.io/ollornog/tinysesam-caddy-gate`, with [`deploy/gate/Caddyfile`](../deploy/gate/Caddyfile): asks the gate on every request and passes the Remote headers on; share links (`/s/…`) and the assets stay open |
-| `underdoc` | UnderDoc, built from the checkout (or a published image), reachable through Caddy alone; it takes the headers only from the network it shares with Caddy alone (`UNDERDOC_GATE_PROXIES`), and reaches PostgreSQL in a network of their own that reaches nothing outside |
+| `underdoc` | UnderDoc, built from the checkout (or a published image), reachable through Caddy alone and with no port of its own; it takes the headers from Caddy's fixed address alone (`UNDERDOC_GATE_PROXIES`), and reaches PostgreSQL in a network of their own that reaches nothing outside |
 | `postgres` | PostgreSQL 19 |
 
 ```bash
-cp deploy/gate/example.env deploy/gate/.env && chmod 600 deploy/gate/.env   # host names, TLS, the database password
+cp deploy/gate/example.env deploy/gate/.env && chmod 600 deploy/gate/.env   # host names, TLS, the database password, Caddy's addresses
 # replace auth.example.com and wiki.example.com in deploy/gate/tinysesam.toml as well
 docker compose -f deploy/gate/compose.yml up -d --build
 ```
+
+**Caddy's addresses.** Caddy has a fixed address in each of its two networks (`UNDERDOC_GATE_CADDY_IP`,
+`UNDERDOC_EDGE_CADDY_IP`, required), and the gate and UnderDoc believe that one address alone (`/32`), never the
+network: the gateway of a Docker network is the host, so a network would believe every process on this machine, and
+UnderDoc would take an administrator's headers from it. `example.env` says which address to take; the other containers
+get theirs from the lower half of each network.
+
+**Secrets** are files where the program reads them from a file: the gate's client secret of a provider
+(`secrets/gate/`), UnderDoc's key of the account API and the CA (`secrets/underdoc/`), each folder mounted into its
+container alone. Three are still variables in `.env` (mode 0600), as the programs read them only so:
+`UNDERDOC_DB_PASSWORD` (UnderDoc takes the database as one address, `UNDERDOC_DATABASE_URL`, with no `_FILE` variant),
+`UNDERDOC_SECRET_KEY` and Caddy's `TS_DNS_API_TOKEN`.
 
 **The first administrator.** The gate writes a one-time token for its panel next to its database. Its image has no shell:
 
@@ -47,20 +59,21 @@ the account API once it is on (below).
 
 **With an identity provider.** Remove the `#` in front of every `oidc_` line of the file, set the issuer and the client
 id of the provider (its redirect address is `https://<auth host>/auth/oidc/callback`), and put the client secret into
-`.env` as `UNDERDOC_OIDC_CLIENT_SECRET`. Its people sign in on the same page as the local accounts; `oidc_group_role_map`
+`deploy/gate/secrets/gate/oidc-client-secret` (nothing else in it, mode 0600, readable by the gate's UID 1000): the gate
+reads it as a file (`oidc_client_secret_file`), never from a variable. Its people sign in on the same page as the local accounts; `oidc_group_role_map`
 turns a group of the provider into a role of the app at every sign-in, and takes it away when the group goes. Never map
 a group to `underdoc-user`: that role belongs to UnderDoc's invitations, and the gate refuses a role with two sources.
 **The provider only**: also set `password_enabled = false` and `totp_enabled = false`.
 
 **The account API and approvals** (group admins invite and lock, deleting for good waits for a confirmation,
 [accounts.md](accounts.md)): in the gate's panel, create the service account `svc-underdoc` and give it an automation
-key; put the key into `deploy/gate/secrets/gate-service.key` (nothing else in it, mode 0600, readable by UID 65532), set
+key; put the key into `deploy/gate/secrets/underdoc/gate-service.key` (nothing else in it, mode 0600, readable by UID 65532), set
 the four lines at the end of `example.env` in `.env` and start again. UnderDoc reaches the gate at its own address
 through Caddy. With `TS_TLS=internal` it trusts the root of Caddy's own CA: copy it next to the key and set
 `UNDERDOC_GATE_CA=/run/underdoc/gate-ca.crt`:
 
 ```bash
-docker compose -f deploy/gate/compose.yml exec caddy cat /data/caddy/pki/authorities/local/root.crt > deploy/gate/secrets/gate-ca.crt
+docker compose -f deploy/gate/compose.yml exec caddy cat /data/caddy/pki/authorities/local/root.crt > deploy/gate/secrets/underdoc/gate-ca.crt
 ```
 
 **A gate in front of several applications** stays possible: leave `deploy/gate` out and run UnderDoc behind that gate
@@ -81,7 +94,7 @@ never reads who someone is, how they signed in or what kind of account they have
 | Setting | Meaning | Default |
 |---|---|---|
 | `UNDERDOC_GATE_MODE` | `header`: the Remote headers the gate's proxy sets (forward auth, or the claims of a gate token the proxy checked). `token`: UnderDoc checks the gate token itself and ignores every Remote header | `header` |
-| `UNDERDOC_GATE_PROXIES` | Header mode: the addresses or networks the proxy connects from, separated by commas. A request from any other address is refused | none: any address, and a warning at the start |
+| `UNDERDOC_GATE_PROXIES` | Header mode: the addresses or networks the proxy connects from, separated by commas. A request from any other address is refused. Not the Docker network of the proxy: its gateway is the host, and anything there would be believed; the proxy's fixed address with `/32` | none: any address, and a warning at the start |
 | `UNDERDOC_GATE_HEADER_USER`, `_NAME`, `_EMAIL`, `_GROUPS`, `_ID`, `_AUTH`, `_KIND` | Header mode: the names of the headers where the gate's `forward_headers` renames them | `Remote-User`, … |
 | `UNDERDOC_GATE_ISSUER`, `UNDERDOC_GATE_AUDIENCE` | Token mode: the gate's base address and the audience the proxy names | none |
 | `UNDERDOC_GATE_KEYS` or `UNDERDOC_GATE_JWKS_URL` | Token mode: the gate's public keys (`tinysesam gate-key`, comma separated), or the address of its key set | none |

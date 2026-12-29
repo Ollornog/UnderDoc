@@ -33,14 +33,14 @@ available_roles = ["underdoc-admin", "underdoc-delegate", "underdoc-spaces", "un
 
 # Optional: an OpenID Connect provider (PocketID, Keycloak, Entra, …) beside the local accounts, mixed on one sign-in
 # page. Remove the "#" in front of each oidc_ line, set the issuer and the client id of your provider and put the client
-# secret into .env as UNDERDOC_OIDC_CLIENT_SECRET (docs/sign-in.md#with-an-identity-provider). A group of the provider
+# secret into secrets/gate/oidc-client-secret next to compose.yml (docs/sign-in.md#with-an-identity-provider). A group of the provider
 # becomes a role of the gate at every sign-in, and goes when the group goes; map yours to the roles above, but never to
 # underdoc-user: the gate refuses a role that both a group and UnderDoc's invitations give. For the provider only,
 # without local accounts, set password_enabled = false and totp_enabled = false as well.
 #oidc_enabled = true
 #oidc_issuer = "https://id.example.com"
 #oidc_client_id = "underdoc"
-#oidc_client_secret = "env:UNDERDOC_OIDC_CLIENT_SECRET"
+#oidc_client_secret_file = "/run/tinysesam/oidc-client-secret"
 #oidc_scopes = "openid profile email groups"
 #oidc_name = "SSO"
 #oidc_auto_create = true

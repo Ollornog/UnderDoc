@@ -191,6 +191,35 @@ func (s *stack) signInPage(b *http.Client) answer {
 	return a
 }
 
+// TestTheBuiltInGateBelievesCaddyAlone: UnderDoc takes the gate's headers from Caddy's address alone, not from its
+// network, whose gateway is this machine. Anything here reaches UnderDoc through the bridge, beside Caddy, with every
+// header of an administrator; it gets nobody (found in the review of T-39).
+func TestTheBuiltInGateBelievesCaddyAlone(t *testing.T) {
+	s := builtInGate(t)
+	direct := os.Getenv("UNDERDOC_TEST_DIRECT")
+	if direct == "" {
+		t.Fatal("UNDERDOC_TEST_DIRECT is not set: scripts/check-gate.sh names UnderDoc's address in the edge network")
+	}
+	req, err := http.NewRequest(http.MethodGet, direct+"/api/state", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]string{"Remote-User": "boss", "Remote-Id": strconv.Itoa(s.facts.Boss), "Remote-Groups": "underdoc-admin",
+		"Remote-Auth": "session", "Remote-Kind": "user", "Remote-Name": "Boss", "Remote-Permissions": "underdoc.administer"} {
+		req.Header.Set(k, v)
+	}
+	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	if err != nil {
+		// Not reached proves nothing: the bridge reaches every container from here.
+		t.Fatalf("UnderDoc is not reached beside Caddy: %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized || strings.Contains(string(body), `"admin"`) {
+		t.Errorf("a peer beside Caddy is believed: %d %.300s", resp.StatusCode, body)
+	}
+}
+
 // TestTheBuiltInGateKeepsTheDoorShut: nobody reaches UnderDoc without the gate, whatever the browser sends; only the
 // paths of share links and what their page loads are open, and there nobody is signed in.
 func TestTheBuiltInGateKeepsTheDoorShut(t *testing.T) {

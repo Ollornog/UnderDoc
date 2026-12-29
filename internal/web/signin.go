@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -81,8 +83,10 @@ func (h *handler) whoAny(r *http.Request) (account.User, error) {
 }
 
 // bindGate turns a person of the gate into the account of the tenant bound to their lasting ID (ADR-35), made at first
-// contact. The account is written at most every few minutes; in between, what was bound is kept in memory. An account
-// marked as an administrator (the emergency access) administers like one with the role.
+// contact. The account is written at most every few minutes; in between, what was bound is kept in memory, unless the
+// gate says something else of the person than when it was bound: then it is written at once, so that a group the gate
+// takes away reads nothing from the next request on, not after minutes (T-39 review). An account marked as an
+// administrator (the emergency access) administers like one with the role.
 func (h *handler) bindGate(ctx context.Context, user account.User) (account.User, error) {
 	if h.options.DB == nil {
 		return user, nil
@@ -92,7 +96,14 @@ func (h *handler) bindGate(ctx context.Context, user account.User) (account.User
 	h.boundMu.Lock()
 	b, ok := h.bound[key]
 	h.boundMu.Unlock()
-	if !ok || time.Since(b.at) >= 5*time.Minute {
+	person, groups := boundPrint(user)
+	session := user.AuthKind == account.AuthSession
+	if !ok || time.Since(b.at) >= 5*time.Minute || b.person != person || session && b.groups != groups {
+		// The groups are written from a session alone (BindGate): what a key or an agent says of them is not compared.
+		kept := b.groups
+		if session {
+			kept = groups
+		}
 		a, err := h.options.DB.BindGate(ctx, user)
 		if err != nil {
 			if !errors.Is(err, db.ErrQuota) {
@@ -100,7 +111,7 @@ func (h *handler) bindGate(ctx context.Context, user account.User) (account.User
 			}
 			return account.User{}, err
 		}
-		b = boundAccount{id: a.ID, admin: a.Admin, locked: a.Locked, at: time.Now()}
+		b = boundAccount{id: a.ID, admin: a.Admin, locked: a.Locked, at: time.Now(), person: person, groups: kept}
 		// An account whose sign-in beside a change of rights is still to be settled is bound again at its next request,
 		// which settles it once the lock of the rights is free (T-85).
 		if !a.Unsettled {
@@ -130,12 +141,25 @@ func (h *handler) forget(remoteID string) {
 	}
 }
 
-// boundAccount is the account a lasting ID of the gate was bound to, and when that was read.
+// boundAccount is the account a lasting ID of the gate was bound to, when that was read, and what the gate said of the
+// person then (boundPrint).
 type boundAccount struct {
 	id     string
 	admin  bool
 	locked bool
 	at     time.Time
+	person string
+	groups string
+}
+
+// boundPrint is what BindGate writes of a person, in two parts: what every request says, and the groups and levels a
+// session says. A difference to what was bound writes the account again.
+func boundPrint(user account.User) (person, groups string) {
+	person = strings.Join([]string{user.Login, user.Name, user.Email, user.GateKind, user.Kind}, "\x00")
+	sorted := slices.Clone(user.Groups)
+	slices.Sort(sorted)
+	groups = fmt.Sprintf("%v\x00%v\x00%s", user.Admin, user.Delegate, strings.Join(sorted, "\x00"))
+	return person, groups
 }
 
 // public tells the paths that answer without anyone signed in: those of share links, which carry a token of their own.
