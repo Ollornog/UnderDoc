@@ -162,6 +162,26 @@ of a value shows in every diagram that uses it. The browser draws it with Mermai
 - A diagram Mermaid cannot read says why and shows its text. The theme of the workspace decides the colours.
 - D2, which renders on the server, stays the way back should the frame ever not do.
 
+### Mind maps
+
+A mind map is a diagram too: the block starts with `mindmap`, and the indentation gives the levels. Text in double
+brackets, `((…))`, draws the root as a circle. A value or another part stands in a node as in every diagram, on a line of
+its own.
+
+````markdown
+```mermaid
+mindmap
+  root((Site network))
+    Routers
+      :embed{ref="<page>#b1.t1"}
+    Switches
+      core switch
+      access switch
+```
+````
+
+An icon named with `::icon(…)` shows only if its font is there; UnderDoc loads no icon font, so leave icons out.
+
 ## Where a copy came from
 
 A text copied from a page of UnderDoc and pasted into a page notes its origin in the version of the block it lands in

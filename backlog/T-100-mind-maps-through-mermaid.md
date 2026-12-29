@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Mind maps through Mermaid
-status: offen
+status: erledigt
 id: T-100
 milestone: M-11
 points: 1

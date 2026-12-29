@@ -94,3 +94,33 @@ func TestABrokenDiagramSaysSo(t *testing.T) {
 		t.Error("the source of a broken diagram is hidden")
 	}
 }
+
+// A mind map is one of the diagrams of the bundled Mermaid (T-100): it draws under the same policy, keeps its levels and
+// shows the value embedded in a node. An icon named for a node loads nothing, and no label is HTML inside the SVG, which
+// an image would not show.
+func TestAMindMapDrawsUnderTheStrictPolicy(t *testing.T) {
+	b, base := setupWithDatabase(t)
+	b.open(base + "/o/plan")
+	b.ready("Network plan")
+	rates := makePage(b, "Parts", `The router is the <!-- part t1 name="router" -->edge router<!-- /part t1 -->.`)
+	page := makePage(b, "Mind map", "```mermaid\nmindmap\n  root((Site network))\n    Routers\n      :embed{ref=\""+rates+"#b1.t1\"}\n"+
+		"    Switches\n      ::icon(fa fa-book)\n      core switch\n```")
+	b.open(base + "/o/" + page)
+	b.ready("Mind map")
+	if !b.waitFor(`document.querySelector('figure[data-mermaid] img[data-diagram]')?.naturalWidth > 0`) {
+		t.Fatalf("no mind map is drawn: %s", b.eval(`document.querySelector('figure[data-mermaid]')?.outerHTML.slice(0, 600)`))
+	}
+	text := b.eval(diagramText)
+	for _, want := range []string{"Site network", "Routers", "edge router", "Switches", "core switch"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the mind map does not show %q: %s", want, text)
+		}
+	}
+	if got := b.eval(`/<foreignObject/i.test(decodeURIComponent(document.querySelector('figure[data-mermaid] img[data-diagram]').src))`); got != "false" {
+		t.Error("the mind map holds HTML, which an image does not show")
+	}
+	if csp, errors := b.drain(); len(csp) > 0 || len(errors) > 0 {
+		t.Errorf("csp %v, errors %v", csp, errors)
+	}
+	b.shot("mindmap")
+}

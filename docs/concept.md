@@ -224,7 +224,8 @@ The order can change between topics, not during one. M-12 in particular can move
 - **Settled on 2026-11-24 (T-3):** Mermaid's inline styles conflict with the strict CSP, so Mermaid draws in an isolated,
   sandboxed frame and the workspace shows the result as an image ([parts.md](parts.md#diagrams)). D2 stays the fallback,
   as it renders on the server.
-- **Later:** mind maps through Mermaid, drawing through Excalidraw and draw.io, stored as files in the folder.
+- **Mind maps** are Mermaid's `mindmap`, drawn the same way ([parts.md](parts.md#mind-maps), T-100).
+- **Later:** drawing through Excalidraw and draw.io, stored as files in the folder.
 
 ## Passwords in the text
 
