@@ -130,6 +130,7 @@ All notable changes to this project are documented in this file. The format foll
 - Contact address is now mail@ollornog.de.
 
 ### Fixed
+- The browser tests of many tenants (`TestTheHosterWithTheMouse`, `TestTimeTrackingInTheWorkspace`) run again since T-45: `setupWith` puts a stand-in of the gate of many tenants in front of the server, which names the tenant of each host in `Remote-Tenant` as the gate's proxy does (Chrome's extra headers are the same on every host), and the two tests take a gate's client that checks it.
 - The browser test `TestSwitchingModulesWithTheMouse` scrolls to the link to the page of the modules before it clicks: with Bookmarks and News the list of the modules grew, and the link stood below the view, where the click hit nothing.
 - A middle click on an entry of nav3 loads the document of the tab it opens, which before stayed empty until it was opened another way (T-96).
 - A redraw keeps the drawer of the settings where it was scrolled: an answer of the server or a toast drew it anew at its top, so the field about to be clicked moved away under the pointer and what was typed went elsewhere (the flake of `TestNetworkPlanSection` under load). Browser test `TestARedrawKeepsTheDrawerWhereItStood`.

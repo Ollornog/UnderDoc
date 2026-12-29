@@ -27,6 +27,17 @@ func gateWithRole(t *testing.T, role string) *account.Gate {
 	return g
 }
 
+// tenantsGateWithRole is gateWithRole for many tenants (T-45): the client checks the tenant the gate names for the host,
+// which the stand-in of the gate in setupWith sets (gateOfTenants).
+func tenantsGateWithRole(t *testing.T, role string) *account.Gate {
+	t.Helper()
+	g, err := account.NewGate(account.GateConfig{AdminRole: role, Tenants: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
 // remoteID is the lasting ID the gate gives the account of a login in these tests, which is the key of its account.
 func remoteID(login string) string {
 	return map[string]string{"anna": "1007", "bob": "1002", "carl": "1003"}[login]

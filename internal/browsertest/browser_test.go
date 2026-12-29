@@ -21,6 +21,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -38,6 +40,7 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/db/pgtest"
 	"github.com/Ollornog/UnderDoc/internal/folder"
 	"github.com/Ollornog/UnderDoc/internal/library"
+	"github.com/Ollornog/UnderDoc/internal/tenant"
 	"github.com/Ollornog/UnderDoc/internal/web"
 )
 
@@ -499,7 +502,7 @@ func setupWith(t *testing.T, options web.Options, extra map[string]string) (*bro
 	}
 	// The persons of these tests are in ops, which may create spaces (B-3), unless a test brings a gate of its own.
 	if options.GateClient == nil {
-		gate, err := account.NewGate(account.GateConfig{SpacesRole: "ops"})
+		gate, err := account.NewGate(account.GateConfig{SpacesRole: "ops", Tenants: options.Tenants == tenant.ModeMany})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -513,6 +516,9 @@ func setupWith(t *testing.T, options web.Options, extra map[string]string) (*bro
 	handler, err := web.New(store, log, options)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if options.Tenants == tenant.ModeMany {
+		handler = gateOfTenants(handler, options)
 	}
 	served := &servedLog{}
 	server := httptest.NewServer(served.wrap(handler))
@@ -580,6 +586,27 @@ func (b *browser) freezeClock() {
 func (b *browser) advanceClock(ms int) {
 	b.t.Helper()
 	b.eval(`(() => { window.frozenAt += ` + strconv.Itoa(ms) + `; return window.frozenAt; })()`)
+}
+
+// gateOfTenants stands in for the gate of many tenants (T-45, TinySesam's ADR-20): like its proxy, it names the tenant of
+// the host of each request in Remote-Tenant, whatever the request sent. Chrome's extra headers are the same on every
+// host, so they cannot carry it. The hoster host is the tenant hoster, <id>.<domain> the tenant id, any other host Main.
+func gateOfTenants(next http.Handler, options web.Options) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		named := tenant.Main
+		switch sub, ok := strings.CutSuffix(host, "."+options.TenantDomain); {
+		case options.HosterHost != "" && host == options.HosterHost:
+			named = tenant.Hoster
+		case ok && options.TenantDomain != "" && sub != "" && !strings.Contains(sub, "."):
+			named = sub
+		}
+		r.Header.Set("Remote-Tenant", named)
+		next.ServeHTTP(w, r)
+	})
 }
 
 // signIn sets the headers the gate in front would set, on every request of the browser.

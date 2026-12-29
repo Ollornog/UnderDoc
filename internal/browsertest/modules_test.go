@@ -74,7 +74,7 @@ func TestTheHosterWithTheMouse(t *testing.T) {
 	t.Cleanup(database.Close)
 	keys, _ := vault.New("MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=") // a key for tests only
 	b, base := setupWith(t, web.Options{DB: database, Vault: keys, Tenants: tenant.ModeMany, TenantDomain: "localhost", HosterHost: "localhost",
-		GateClient: gateWithRole(t, "ops")}, nil)
+		GateClient: tenantsGateWithRole(t, "ops")}, nil)
 	base = strings.Replace(base, "127.0.0.1", "localhost", 1)
 	clean(t, "hoster", b.open(base+"/"))
 	if !b.waitFor(`location.pathname === '/hoster'`) {

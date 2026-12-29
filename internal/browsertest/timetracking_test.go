@@ -80,7 +80,7 @@ func TestTimeTrackingInTheWorkspace(t *testing.T) {
 	if err := database.AddTenantHost(main, "main", "127.0.0.1"); err != nil {
 		t.Fatal(err)
 	}
-	b, base := setupWith(t, web.Options{DB: database, Tenants: tenant.ModeMany, TenantDomain: "localhost", GateClient: gateWithRole(t, "ops")}, nil)
+	b, base := setupWith(t, web.Options{DB: database, Tenants: tenant.ModeMany, TenantDomain: "localhost", GateClient: tenantsGateWithRole(t, "ops")}, nil)
 
 	// Off by default: no entry in the workspace, no address.
 	b.open(base + "/")
