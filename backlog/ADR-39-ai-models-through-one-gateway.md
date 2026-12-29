@@ -120,8 +120,9 @@ and the vault bound to the tenant). A tenant reads only its own documents and us
 or forbids the module per tenant (ADR-25).
 
 **Agents and MCP.** An agent may ask through the same routes; it is an agent asking for its person, so it reads only what
-the check lets agents read, and its use is logged as an agent's. The MCP server gets no AI tool: an MCP client brings its
-own model (ADR-34), and the MCP server needs no model on the server. Setting up the model and its key is for
+the check lets agents read, and its use is logged as an agent's. ~~The MCP server gets no AI tool: an MCP client brings its
+own model (ADR-34), and the MCP server needs no model on the server.~~ Replaced on 2026-12-29 by
+[ADR-44](ADR-44-agents-ask-the-ai-and-files-as-sources.md): the tool `ask_ai` asks through the same way as the web (T-138). Setting up the model and its key is for
 administrators in the browser only.
 
 **Public shares offer no AI.** The routes need a signed-in account; a visitor of a share link has none, and the frozen

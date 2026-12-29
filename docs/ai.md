@@ -65,6 +65,23 @@ asked then.
 | 429 | the hour of the person or the day of the workspace is used up |
 | 502 | the model failed, said in one sentence (*did not answer in time*, *answered with an error (503)*, *not allowed*) |
 
+## For agents over MCP
+
+An agent asks through the tool `ask_ai` of the MCP server ([docs/mcp.md](mcp.md#tools), T-138,
+[ADR-44](../backlog/ADR-44-agents-ask-the-ai-and-files-as-sources.md)), offered only while the module is on. It is the
+same way as `POST /api/ai/answer`: the search of the person, read again as their agent, the same cleaning, limits and
+log, so *No agents*, the limits a person sets for their own agents (`PUT /api/me/agents`) and every deny hold; a person
+who takes reading from their agents leaves them nothing to ask about. Its use is the person's, logged as an agent's.
+
+- The answer stands inside the border of the MCP answers (B-7, [docs/mcp.md](mcp.md#who-reads-what-an-agent-writes)):
+  it is made from what people wrote, so a line in it that looks like UnderDoc's is escaped.
+- Below it, one line per source: its number, title, address (`underdoc:<id>#<block>`) and `· cited` where the answer
+  names it.
+- Every source sent counts as read for the next write of the agent, cited or not (T-38): a write to where more may read
+  after asking about what fewer may read names its readers and is marked for a person to check.
+- Without a model it refuses (*No AI model is set up in this workspace*), a question too long or a used-up hour as well;
+  nothing readable is the same text as nothing found: `Nothing you may read answers this.`
+
 ## In the search
 
 With the module on and a model set up, the results page of the search has a button above its hits, **Ask the AI about
@@ -98,5 +115,4 @@ Setting the model up, changing and removing it is logged in the class `audit`, t
 
 ## Not yet
 
-Files and other kinds of
-objects as sources, and an MCP tool for AI: agents ask through the same API.
+Files and other kinds of objects as sources.

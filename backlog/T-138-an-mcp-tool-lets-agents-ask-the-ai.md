@@ -1,7 +1,7 @@
 ---
 type: Task
 title: An MCP tool lets agents ask the AI
-status: offen
+status: erledigt
 id: T-138
 milestone: M-13
 points: 3

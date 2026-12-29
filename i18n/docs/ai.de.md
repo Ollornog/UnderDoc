@@ -67,6 +67,24 @@ nur Verborgenes. Dann wird kein Modell gefragt.
 | 429 | die Stunde der Person oder der Tag des Arbeitsbereichs ist aufgebraucht |
 | 502 | das Modell ist gescheitert, gesagt in einem Satz (*did not answer in time*, *answered with an error (503)*, *not allowed*) |
 
+## Für Agenten über MCP
+
+Ein Agent fragt über das Werkzeug `ask_ai` des MCP-Servers ([docs/mcp.md](../../docs/mcp.md#tools), T-138,
+[ADR-44](../../backlog/ADR-44-agents-ask-the-ai-and-files-as-sources.md)), das es nur bei eingeschaltetem Modul gibt. Es
+ist derselbe Weg wie `POST /api/ai/answer`: die Suche der Person, noch einmal als ihr Agent gelesen, dieselbe Säuberung,
+dieselben Grenzen und dasselbe Log. *No agents*, die Grenzen, die eine Person ihren eigenen Agenten setzt
+(`PUT /api/me/agents`), und jedes Verbot gelten also; wer seinen Agenten das Lesen nimmt, lässt ihnen nichts zu fragen.
+Die Nutzung zählt für die Person und wird als die eines Agenten protokolliert.
+
+- Die Antwort steht innerhalb der Grenze der MCP-Antworten (B-7, [docs/mcp.md](../../docs/mcp.md#who-reads-what-an-agent-writes)):
+  Sie entsteht aus dem, was Menschen schrieben, daher wird eine Zeile darin, die wie eine von UnderDoc aussieht, maskiert.
+- Darunter eine Zeile je Quelle: Nummer, Titel, Adresse (`underdoc:<id>#<block>`) und `· cited`, wo die Antwort sie nennt.
+- Jede gesendete Quelle zählt für den nächsten Schreibvorgang des Agenten als gelesen, zitiert oder nicht (T-38): Wer
+  nach einer Frage über Engeres dorthin schreibt, wo mehr lesen, bekommt die Leser genannt, und die Änderung wird zur
+  Prüfung durch eine Person markiert.
+- Ohne Modell lehnt es ab (*No AI model is set up in this workspace*), ebenso eine zu lange Frage oder eine aufgebrauchte
+  Stunde; nichts Lesbares ist derselbe Text wie nichts gefunden: `Nothing you may read answers this.`
+
 ## In der Suche
 
 Ist das Modul an und ein Modell eingerichtet, hat die Ergebnisseite der Suche über den Treffern einen Knopf **Ask the AI
@@ -103,5 +121,4 @@ Das Einrichten, Ändern und Entfernen des Modells wird in der Klasse `audit` pro
 
 ## Noch nicht
 
-Dateien und andere
-Objektarten als Quellen sowie ein MCP-Werkzeug für KI: Agenten fragen über dieselbe API.
+Dateien und andere Objektarten als Quellen.

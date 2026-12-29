@@ -169,6 +169,7 @@ address is only ever looked up by its ID: nothing in it reaches a path on a disk
 | `source_search` | One search over the outside systems connected as sources the person may use: "Search for: …", one line per hit with its address `<source>:<ref>`, at most 20, and a line for a source that did not answer (module Sources, [connectors.md](connectors.md)) |
 | `source_read` | One record of a source by its address, its text between the border (module Sources) |
 | `act_<source>_<action>` | An action a kind of connector brings, which changes something in its system; one tool each, for whoever may use the source (module Sources) |
+| `ask_ai` | A question to the AI of the workspace over what the person may read, answered inside the border with its sources by number and address; every source counts as read for the next write (module AI, [ai.md](ai.md#for-agents-over-mcp), T-138) |
 
 **Arguments are taken as agents send them** (T-37): a list as a JSON list, as one string with its elements apart by
 spaces or commas, or as a JSON list inside a string, empty elements dropped (`pages`, `types`, `tags`, the `sources` of

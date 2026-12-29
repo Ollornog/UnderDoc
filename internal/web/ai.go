@@ -118,9 +118,7 @@ type apiAIAnswer struct {
 // aiSearchHits is how many hits of the search an answer looks through for passages.
 const aiSearchHits = 20
 
-// apiAIAnswer answers a question with its sources (T-113): the search of the person finds the pages, the database gives
-// of them what the model may read for the person, as their agent would (db.AIPages), and the gateway sends it cleaned.
-// The sources are the passages sent, never what the model names.
+// apiAIAnswer answers a question with its sources (T-113) through aiAnswer.
 func (h *handler) apiAIAnswer(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Question string `json:"question"`
@@ -133,27 +131,40 @@ func (h *handler) apiAIAnswer(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}
-	question := strings.TrimSpace(in.Question)
-	if question == "" || len([]rune(question)) > ai.MaxQuestion {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": ai.ErrQuestion.Error()})
+	out, err := h.aiAnswer(r, in.Question)
+	if h.aiRefused(w, err) {
 		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// aiNothing is the notice of a question nothing the person may read answers: the same whether nothing matched or only
+// what is hidden, without a number.
+const aiNothing = "Nothing you may read answers this."
+
+// aiAnswer is the one way to an answer with its sources, for the web and for MCP (T-113, T-138): the search of the
+// person finds the pages, the database gives of them what the model may read for the person, as their agent would
+// (db.AIPages), and the gateway sends it cleaned. The sources are the passages sent, never what the model names. Where
+// nothing the person may read answers, it is the notice and no model is asked.
+func (h *handler) aiAnswer(r *http.Request, question string) (apiAIAnswer, error) {
+	question = strings.TrimSpace(question)
+	if question == "" || len([]rune(question)) > ai.MaxQuestion {
+		return apiAIAnswer{}, ai.ErrQuestion
 	}
 	g := h.aiGateway(r)
 	if !g.Ready(r.Context()) {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": ai.ErrNotSetUp.Error()})
-		return
+		return apiAIAnswer{}, ai.ErrNotSetUp
 	}
 	passages, sources, err := h.aiPassages(r, question)
-	if h.failed(w, err, "ai") {
-		return
+	if err != nil {
+		return apiAIAnswer{}, err
 	}
 	answer, err := g.Answer(r.Context(), question, passages)
 	if errors.Is(err, ai.ErrNothing) {
-		writeJSON(w, http.StatusOK, apiAIAnswer{Sources: []apiAISource{}, Notice: "Nothing you may read answers this."})
-		return
+		return apiAIAnswer{Sources: []apiAISource{}, Notice: aiNothing}, nil
 	}
-	if h.aiRefused(w, err) {
-		return
+	if err != nil {
+		return apiAIAnswer{}, err
 	}
 	out := apiAIAnswer{Answer: answer.Text, Sources: []apiAISource{}}
 	for i, at := range answer.Sent {
@@ -161,7 +172,7 @@ func (h *handler) apiAIAnswer(w http.ResponseWriter, r *http.Request) {
 		s.N, s.Cited = i+1, slices.Contains(answer.Cited, i+1)
 		out.Sources = append(out.Sources, s)
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out, nil
 }
 
 // apiAISuggest suggests other searches for a search that found nothing (T-64): only the search goes to the model, and

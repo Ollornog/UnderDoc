@@ -191,6 +191,9 @@ func (h *handler) mcpServer(r *http.Request, cache *mcp.SchemaCache) *mcp.Server
 	if t.h.options.Store != nil && t.h.moduleOn(r.Context(), module.Documents) {
 		t.addWebToolTools(server, readOnly)
 	}
+	if t.h.moduleOn(r.Context(), module.AI) {
+		t.addAITool(server, readOnly)
+	}
 	h.addSourceTools(server, t, r)
 	return server
 }
