@@ -349,8 +349,8 @@ type TitleHit struct {
 	Top    Object
 }
 
-// SearchTitles finds the collections, folders and pages the viewer may see whose title contains the text and that carry
-// every one of the tags, the closest first: the whole title, then a title that starts with it, then the rest, the newer
+// SearchTitles finds the collections, folders, pages and files the viewer may see whose title contains the text and that
+// carry every one of the tags, the closest first: the whole title, then a title that starts with it, then the rest, the newer
 // before the older. Without text, it lists what carries the tags.
 func (db *DB) SearchTitles(ctx context.Context, text, viewer string, tags []string, limit int) ([]TitleHit, error) {
 	text = strings.TrimSpace(text)
@@ -359,7 +359,8 @@ func (db *DB) SearchTitles(ctx context.Context, text, viewer string, tags []stri
 	}
 	escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text)
 	found, err := db.list(ctx, `SELECT `+columns+` FROM objects o
-		WHERE o.title ILIKE $2 AND o.tags @> $6 AND o.kind IN ('collection', 'folder', 'page', 'notes') AND o.area = 'docs' AND `+alive+` AND `+visible+`
+		WHERE o.title ILIKE $2 AND o.tags @> $6 AND (o.area = 'docs' AND o.kind IN ('collection', 'folder', 'page', 'notes')
+			OR o.area = 'files' AND o.kind = 'file') AND `+alive+` AND `+visible+`
 		ORDER BY lower(o.title) = lower($3) DESC, o.title ILIKE $4 DESC, o.changed DESC, o.id LIMIT $5`,
 		viewer, "%"+escaped+"%", text, escaped+"%", limit, nonNil(tags))
 	if err != nil {

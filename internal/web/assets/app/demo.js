@@ -128,6 +128,8 @@ function bodyHtml(w,i){
   if((d.t==='folder'||d.t==='coll')&&d.real) h+=overviewHtml(d)+(window.UDTools?UDTools.galleryHtml(d):'');
   if(d.kids.length) h+=`${d.t==='folder'||d.t==='coll'?'':'<h2>Below this document</h2>'}<div class="item-group" role="list" data-kids>${d.kids.filter(shown).map(k=>`<a href="#" class="item" data-variant="outline" data-size="sm" role="listitem" data-act="open" data-id="${k}"><figure>${icon(D[k].i||TYPE[D[k].t][0])}</figure><section><h4>${D[k].n}</h4><p class="text-muted-foreground text-xs">${TYPE[D[k].t][1]}</p></section></a>`).join('')}</div>`;
   if(d.html) h=d.t==='coll'?d.html+h:h+d.html;
+  /* A real file shows its tags below (T-101), drawn anew with every change of them. */
+  if(d.t==='file'&&d.sid&&d.canEdit!==undefined) h+=`<section data-file-tags>${tagsHtml(w.d,i,'file-')}</section>`;
   return {h,hs,to};
 }
 /* Lucide (ISC, licenses/Lucide-LICENSE.txt): book-open, bold, italic, strikethrough, heading, list-ordered, type. */
@@ -565,12 +567,13 @@ function gearHtml(t,i,hasSecs){
 }
 /* Tags of an object of the database are kept in it: whoever may change it adds them here and takes them off with the x of
    a tag (M-28). Pages of the folder source take theirs from the front matter; the demo keeps its own until reload. */
-const mayTag=id=>{const d=D[id];return d.db&&(d.canEdit!==undefined?d.canEdit:d.mine||accOf(id)==='edit');};
-function tagsHtml(id,i){
+const keptTags=d=>d.db||(d.t==='file'&&!!d.sid);
+const mayTag=id=>{const d=D[id];return keptTags(d)&&(d.canEdit!==undefined?d.canEdit:d.mine||accOf(id)==='edit');};
+function tagsHtml(id,i,at=''){
   /* Each tag is C22's outline badge that searches for it; the x beside it takes it off. */
   const d=D[id],may=mayTag(id),chips=d.tags.map(t=>tagBadges([t],'tagsearch')+(may?`<button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-act="tagdel" data-w="${i}" data-tag="${t}" aria-label="Remove the tag ${t}" title="Remove the tag ${t}">${icon('x')}</button>`:'')).join('');
-  const add=may||!d.db&&!d.real?`<input class="input" data-size="sm" data-addtag="${i}" placeholder="Add a tag, then Enter" aria-label="Add a tag" maxlength="40">`
-    :d.db?hint('Only who may change this adds tags.'):hint('Tags of the folder source come from the front matter of the file.');
+  const add=may||!keptTags(d)&&!d.real?`<input class="input" data-size="sm" data-addtag="${i}" data-keep="addtag-${at}${i}-${esc(id)}" placeholder="Add a tag, then Enter" aria-label="Add a tag" maxlength="40">`
+    :keptTags(d)?hint('Only who may change this adds tags.'):hint('Tags of the folder source come from the front matter of the file.');
   return `<h3>Tags</h3><div class="flex flex-wrap items-center gap-1" data-tags>${chips||'<span class="text-muted-foreground text-xs">No tags yet.</span>'}</div>${add}`;
 }
 /* The description of an object of the database (T-37): one line of at most 120 characters, what agents read in lists and
@@ -609,11 +612,12 @@ async function saveTemplate(id,on){
 }
 async function saveTags(id,tags){
   const d=D[id];
-  try{const r=await fetch('/api/objects/'+encodeURIComponent(d.sid)+'/tags',{...same,method:'PUT',body:JSON.stringify({tags})});
-    if(r.status===400){toast('A tag is 1 to 40 letters, digits, - _ or ., and an object has at most 50.');return;}
+  const to=d.t==='file'?'/api/files/':'/api/objects/';
+  try{const r=await fetch(to+encodeURIComponent(d.sid)+'/tags',{...same,method:'PUT',body:JSON.stringify({tags})});
+    if(r.status===400){toast('A tag is 1 to 40 letters, digits, - _ or ., and an object has at most 50.');return false;}
     if(!r.ok)throw new Error(String(r.status));
-    d.tags=(await r.json()).tags.map(esc);render();}
-  catch(e){toast(e.message==='403'?'Only who may change this adds tags.':'The tags could not be saved.');}
+    d.tags=(await r.json()).tags.map(esc);render();return true;}
+  catch(e){toast(e.message==='403'?'Only who may change this adds tags.':'The tags could not be saved.');return false;}
 }
 function tabHtml(x,k,i){
   const on=k===S.wins[i].a;
@@ -1391,8 +1395,10 @@ document.addEventListener('keydown',e=>{
   if(x.id==='search'&&udSearch.real()){const h=udSearch.first();if(h)udSearch.openHit(h.id,h.anchor,h.heading,h.snippet,S.sq);return;}
   if(x.id==='search'){const h=hitsWithServer();if(h&&h.length){openDoc(h[0]);render();const f=document.getElementById('search');if(f)f.focus();}}
   if(x.dataset.addtag!==undefined&&x.dataset.cname===undefined){const v=x.value.trim().toLowerCase().replace(/^#/,''),id=at(+x.dataset.addtag).d,d=D[id];
-    if(d.db){if(v&&!d.tags.includes(esc(v)))saveTags(id,[...d.tags.map(unesc),v]);return;}
-    if(v&&!d.tags.includes(esc(v)))d.tags.push(esc(v));render();}
+    if(keptTags(d)){if(v&&!d.tags.includes(esc(v))){const typed=x.value,keep=x.dataset.keep;x.value='';
+      /* A tag that was not taken stays in the input, to be mended. */
+      saveTags(id,[...d.tags.map(unesc),v]).then(ok=>{const n=!ok&&document.querySelector(`[data-keep="${keep}"]`);if(n&&!n.value)n.value=typed;});}return;}
+    if(v&&!d.tags.includes(esc(v))){x.value='';d.tags.push(esc(v));}render();}
   if(x.dataset.desc!==undefined){const id=at(+x.dataset.desc).d;if(D[id]&&D[id].db)saveDescription(id,x.value.trim());return;}
   if(x.dataset.addcmt!==undefined){const v=x.value.trim(),d=D[at(+x.dataset.addcmt).d];const tt=at(+x.dataset.addcmt);if(v&&tt.cb)(d.comments=d.comments||[]).push({b:tt.cb,l:tt.cbl,who:'A. Keller',when:'now',t:v});render();const n=document.querySelector('[data-addcmt]');if(n)n.focus();return;}
   if(x.dataset.addnote!==undefined&&D[at(S.focus).d].blocks){const v=x.value.trim();if(v){x.value='';addCard(at(S.focus).d,v);}return;}
@@ -2545,7 +2551,7 @@ async function showFile(sid){
   // A version an agent uploaded with the content of a file it read, to where more may read it, is marked until a person
   // checks it (T-40, as the changes of agents after reading what fewer may read, T-38).
   const vrows=f.history.map((v,k)=>[`${v.n}`,when(v.at),esc(v.who)+(v.wider?` <span class="badge" data-variant="outline" data-file-wider>after reading what fewer may read</span>`:''),fsize(v.size),`<a class="btn" data-variant="link" data-size="sm" href="${url}?v=${v.n}&amp;download=1">Download</a>`+(k&&f.canEdit?`<button type="button" class="btn" data-variant="link" data-size="sm" data-act="frestore" data-id="${sid}" data-n="${v.n}">Restore</button>`:'')+(v.wider&&f.canEdit?`<button type="button" class="btn" data-variant="link" data-size="sm" data-act="fcheck" data-id="${sid}" data-n="${v.n}">Checked</button>`:'')]);
-  Object.assign(D[key],{usedIn:(f.usedIn||[]).map(esc),n:esc(f.n),path:esc(f.place)+' › '+esc(f.n),place:esc(f.place),by:esc(f.by||f.owner),ch:when(f.ch),created:when(f.created,false),vis:'As its folder',share:f.share||null,tags:(f.tags||[]).map(esc),stat:`${fsize(f.size)} · ${f.versions} version${f.versions===1?"":"s"}`,fparent:f.parent,
+  Object.assign(D[key],{usedIn:(f.usedIn||[]).map(esc),n:esc(f.n),path:esc(f.place)+' › '+esc(f.n),place:esc(f.place),by:esc(f.by||f.owner),ch:when(f.ch),created:when(f.created,false),vis:'As its folder',share:f.share||null,tags:(f.tags||[]).map(esc),canEdit:!!f.canEdit,stat:`${fsize(f.size)} · ${f.versions} version${f.versions===1?"":"s"}`,fparent:f.parent,
     html:`${preview}${f.share&&(f.share.open_by||[]).length?note(`Open over Samba by ${esc(f.share.open_by.join(', '))}: the web changes nothing of it until it is closed.`,' data-open-note'):''}<div class="flex flex-wrap gap-1.5" data-file-actions><a class="btn" data-variant="outline" data-size="xs" href="${dl}">${icon('down')}Download</a>${f.canEdit?`${pbtn(`data-act="fup" data-file="${sid}"`,'Upload a new version','plus')}${pbtn(`data-act="ftrash" data-id="${sid}"`,'Move to the trash','trash')}<input type="file" hidden data-fpick-file="${sid}" aria-label="New version">`:''}</div>
       ${window.UDFileNotes?`<section data-file-notes="${sid}"></section>`:''}
       <h2>Versions</h2>${f.canEdit?tableHtml(['Version','When','Who','Size',''],vrows):'<p class="text-muted-foreground text-sm">Versions are for whoever may edit this file.</p>'}

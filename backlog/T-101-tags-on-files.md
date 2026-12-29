@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Tags on files
-status: offen
+status: erledigt
 id: T-101
 milestone: M-2
 points: 2

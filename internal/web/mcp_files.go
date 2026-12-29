@@ -67,8 +67,13 @@ func (t *mcpTools) listFiles(_ context.Context, _ *mcp.CallToolRequest, in listF
 	}
 	for _, f := range list {
 		if f.Kind == db.KindFile {
-			rows = append(rows, fmt.Sprintf("[file] %s %s · %s · %s · %d versions", oneLine(f.Title, 80), uri(db.Address{Object: f.ID}),
-				f.ContentType, size(f.Size), f.Versions))
+			row := fmt.Sprintf("[file] %s %s · %s · %s · %d versions", oneLine(f.Title, 80), uri(db.Address{Object: f.ID}),
+				f.ContentType, size(f.Size), f.Versions)
+			// Its tags, so that an agent that sets them, which replaces the list, knows what is there (T-101).
+			if len(f.Tags) > 0 {
+				row += " · tags: " + strings.Join(f.Tags, ", ")
+			}
+			rows = append(rows, row)
 			continue
 		}
 		rows = append(rows, fmt.Sprintf("[%s] %s %s", f.Kind, oneLine(f.Title, 80), uri(db.Address{Object: f.ID})))

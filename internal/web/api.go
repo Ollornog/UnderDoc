@@ -439,6 +439,29 @@ func (h *handler) apiTags(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string][]string{"tags": tagList(o.Tags)})
 }
 
+// apiFileTags gives a file its tags (T-101), as apiTags does, under the module Files: a file is tagged where Documents
+// is off too.
+func (h *handler) apiFileTags(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Tags []string `json:"tags"`
+	}
+	user, ok := h.change(w, r, 8<<10, &in)
+	if !ok {
+		return
+	}
+	o, err := h.options.DB.Object(r.Context(), r.PathValue("id"), user.ID)
+	if err == nil && o.Kind != db.KindFile {
+		err = db.ErrNotFound
+	}
+	if err == nil {
+		o, err = h.options.DB.SetTags(r.Context(), o.ID, user.ID, in.Tags)
+	}
+	if h.failed(w, err, "tags") {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string][]string{"tags": tagList(o.Tags)})
+}
+
 // apiDescription sets the description of an object (T-37): one line, at most 120 characters, shown on top of a page and
 // read by agents; who may change the object sets it.
 func (h *handler) apiDescription(w http.ResponseWriter, r *http.Request) {

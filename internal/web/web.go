@@ -333,6 +333,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	fil("GET /api/files/{id}/notes", h.apiGetFileNotes)
 	fil("PUT /api/files/{id}/notes", h.apiPutFileNotes)
 	fil("POST /api/files/{id}/notes/check", h.apiCheckFileNotes)
+	fil("PUT /api/files/{id}/tags", h.apiFileTags)
 	fil("GET /api/files/{id}/sheets", h.apiSheets)
 	fil("GET /api/files/{id}/sheets/grid", h.apiSheetGrid)
 	fil("GET /api/files/{id}/sheets/csv", h.apiSheetCSV)

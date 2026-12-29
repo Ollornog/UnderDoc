@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/Ollornog/UnderDoc/internal/db"
+	"github.com/Ollornog/UnderDoc/internal/module"
 	"github.com/Ollornog/UnderDoc/internal/transfer"
 )
 
@@ -118,7 +119,7 @@ func (t *mcpTools) replace(_ context.Context, _ *mcp.CallToolRequest, in replace
 }
 
 type frontIn struct {
-	Page  string   `json:"page" jsonschema:"the page"`
+	Page  string   `json:"page" jsonschema:"the page; a file of the view Files for its tags alone"`
 	Title *string  `json:"title,omitempty" jsonschema:"a new title, 1 to 200 characters"`
 	Tags  flexList `json:"tags,omitempty" jsonschema:"the tags as a whole list; an empty list removes them"`
 	Kind  *string  `json:"kind,omitempty" jsonschema:"overview, register, record, plan, source, reference, agent-notes, how-to, explanation, tutorial, or empty for none"`
@@ -143,11 +144,15 @@ func (t *mcpTools) setFrontMatter(_ context.Context, _ *mcp.CallToolRequest, in 
 	}
 	ctx, database, user := t.ctx(), t.h.options.DB, t.user()
 	o, err := database.Object(ctx, a.Object, user.ID)
-	if err == nil && o.Kind != db.KindPage {
+	// A file has tags too (T-101), while the module Files is on, and nothing else of a front matter.
+	if err == nil && o.Kind != db.KindPage && !(o.Kind == db.KindFile && t.h.moduleOn(ctx, module.Files)) {
 		err = db.ErrNotFound
 	}
 	if err != nil {
 		return t.failure(err, "set the front matter"), nil, nil
+	}
+	if o.Kind == db.KindFile && (in.Title != nil || in.Kind != nil || in.Description != nil || in.Fields != nil) {
+		return refusal("A file takes tags only here: nothing was changed."), nil, nil
 	}
 	// A title or tags carry content too: the agent learns the readers before it writes, as for blocks (B-7).
 	ctx, readers := t.beforeWrite(a.Object)

@@ -186,6 +186,14 @@ reads them; whoever may edit it changes them: in the browser ("Edit notes"), wit
 - **Backup.** They travel in `.underdoc-files.yaml` (`notes:` per file). Each is at most 50,000 characters. Migration
   064.
 
+## Tags
+
+A file carries tags like a page: 1 to 40 letters, digits, `-`, `_` or `.`, at most 50, kept in lower case (T-101).
+Whoever may edit the file sets them: in its window (type one, then Enter; the × takes it off), with
+`PUT /api/files/<id>/tags` (`{"tags": ["offer", "2027"]}`, the whole list), and through MCP with `set_front_matter` on the
+address of the file, which takes nothing but tags of a file; `list_files` names them. The search finds a file by its
+tags like a page, also without a search service, and only for whoever may read it. Copies and the backup keep them.
+
 ## Spaces and their files
 
 A collection of the documents can name one root of the files as "files of this space": `PUT /api/spaces/<id>/files` with
