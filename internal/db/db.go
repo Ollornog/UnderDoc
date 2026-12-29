@@ -114,6 +114,8 @@ func Open(ctx context.Context, url string) (*DB, error) {
 		return nil, err
 	}
 	db := &DB{pool: pool, owner: config.ConnConfig.Copy()}
+	// A change of rights holds a connection and reads through others: half the pool for them leaves room (T-126).
+	db.rights.room = int(config.MaxConns) / 2
 	if db.time, err = pgstore.New(pool, TimeOptions); err != nil {
 		pool.Close()
 		return nil, err

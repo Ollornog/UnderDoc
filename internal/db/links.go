@@ -284,10 +284,11 @@ func (db *DB) SetLinkHistory(ctx context.Context, linkID string, actor Actor, hi
 // is when the account begins to read through it (T-67), not the making of the link. It is settled under the lock of
 // the rights, so a change of rights at the same moment and the link taken see each other (found beside T-85).
 func (db *DB) UseLink(ctx context.Context, linkID, accountID string) error {
-	if err := db.rights.lock(ctx); err != nil {
+	unlock, err := db.rights.lock(ctx)
+	if err != nil {
 		return err
 	}
-	defer db.rights.unlock()
+	defer unlock()
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if err := lockRights(ctx, tx); err != nil {
 			return err

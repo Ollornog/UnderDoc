@@ -215,7 +215,8 @@ func TestAChangeOfRightsWaitsOnlySoLong(t *testing.T) {
 	rightsWait = 300 * time.Millisecond
 
 	// Another change of this process holds the mutex: the context ends first, then the wait ends.
-	if err := db.rights.lock(ctx); err != nil {
+	unlock, err := db.rights.lock(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
 	rightsWait = time.Hour
@@ -228,7 +229,7 @@ func TestAChangeOfRightsWaitsOnlySoLong(t *testing.T) {
 	if err := within("rightsWait passed", func() error { return grant(asPerson(anna)) }); !errors.Is(err, ErrBusy) {
 		t.Errorf("after rightsWait in the process: %v", err)
 	}
-	db.rights.unlock()
+	unlock()
 
 	// Another instance holds the lock of the database.
 	tx, err := db.pool.Begin(ctx)

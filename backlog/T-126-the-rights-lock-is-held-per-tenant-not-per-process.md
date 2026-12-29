@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The rights lock is held per tenant, not per process
-status: offen
+status: erledigt
 id: T-126
 milestone: M-32
 points: 3

@@ -201,12 +201,13 @@ func (db *DB) SetLocked(ctx context.Context, accountID string, locked bool, by s
 	}
 	// Unlocked, it begins to read again what it may read (T-67): from now on, as it read nothing while it was locked. It
 	// is settled under the lock of the rights, so an entry given at the same moment is seen (found beside T-85).
-	if err := db.rights.lock(ctx); err != nil {
+	unlock, err := db.rights.lock(ctx)
+	if err != nil {
 		return Account{}, err
 	}
-	defer db.rights.unlock()
+	defer unlock()
 	var a Account
-	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if err := lockRights(ctx, tx); err != nil {
 			return err
 		}
@@ -288,10 +289,11 @@ func (db *DB) RemoveFromMyGroups(ctx context.Context, actor Actor, personID stri
 	if err != nil {
 		return 0, err
 	}
-	if err := db.rights.lock(ctx); err != nil {
+	unlock, err := db.rights.lock(ctx)
+	if err != nil {
 		return 0, err
 	}
-	defer db.rights.unlock()
+	defer unlock()
 	var n int
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if err := lockRights(ctx, tx); err != nil {
@@ -511,10 +513,11 @@ func (db *DB) SettleSignIns(ctx context.Context) (int, error) {
 	n := 0
 	var failed error
 	for _, id := range ids {
-		if err := db.rights.lock(ctx); err != nil {
+		unlock, err := db.rights.lock(ctx)
+		if err != nil {
 			return n, errors.Join(failed, err)
 		}
-		err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 			if err := lockRights(ctx, tx); err != nil {
 				return err
 			}
@@ -524,7 +527,7 @@ func (db *DB) SettleSignIns(ctx context.Context) (int, error) {
 			}
 			return signInReads(ctx, tx, id, false, nil, nil, service, service, func() error { return nil })
 		})
-		db.rights.unlock()
+		unlock()
 		if err != nil {
 			failed = errors.Join(failed, fmt.Errorf("settling the sign-in of %s: %w", id, err))
 			continue

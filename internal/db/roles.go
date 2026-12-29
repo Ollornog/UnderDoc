@@ -362,10 +362,11 @@ func (db *DB) SetEntries(ctx context.Context, objectID string, actor Actor, kind
 	if !known && len(keys) > 0 {
 		return ErrNotFound
 	}
-	if err := db.rights.lock(ctx); err != nil {
+	unlock, err := db.rights.lock(ctx)
+	if err != nil {
 		return err
 	}
-	defer db.rights.unlock()
+	defer unlock()
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		// One change of the rights of the tenant at a time (T-15), then whether the actor still manages the object, as
 		// a change above it may have taken that away meanwhile.
@@ -472,10 +473,11 @@ func (db *DB) SetInherit(ctx context.Context, objectID string, actor Actor, inhe
 			return err
 		}
 	}
-	if err := db.rights.lock(ctx); err != nil {
+	unlock, err := db.rights.lock(ctx)
+	if err != nil {
 		return err
 	}
-	defer db.rights.unlock()
+	defer unlock()
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		// One change of the rights of the tenant at a time (T-15): breaking copies what holds from above, so a change
 		// above that is under way finishes first and is copied, instead of being lost to a copy read before it.
@@ -598,10 +600,11 @@ func (db *DB) TransferOwner(ctx context.Context, objectID string, actor Actor, t
 	if !known {
 		return ErrNotFound
 	}
-	if err := db.rights.lock(ctx); err != nil {
+	unlock, err := db.rights.lock(ctx)
+	if err != nil {
 		return err
 	}
-	defer db.rights.unlock()
+	defer unlock()
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		// One change of the rights of the tenant at a time (T-15). Who owns the object is read again under that lock: a
 		// transfer that finished meanwhile made another the owner, who alone (or an administrator) gives it on, and who
@@ -975,10 +978,11 @@ func (db *DB) RestoreGroup(ctx context.Context, actor Actor, groupID string) err
 	}
 	// Back from the archive, what is allowed to it holds again (T-48). The lock of the rights comes before the one of the
 	// groups, as for a group put inside another, whose check takes the lock of the groups.
-	if err := db.rights.lock(ctx); err != nil {
+	unlock, err := db.rights.lock(ctx)
+	if err != nil {
 		return err
 	}
-	defer db.rights.unlock()
+	defer unlock()
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if err := lockRights(ctx, tx); err != nil {
 			return err
@@ -1057,10 +1061,11 @@ func (db *DB) SetMember(ctx context.Context, actor Actor, groupID, accountID str
 // one asking sees all of it. One change of the rights of the tenant at a time (T-15), so what it settles is what holds
 // when it is made, an entry given meanwhile included.
 func (db *DB) join(ctx context.Context, groupID, accountID string) error {
-	if err := db.rights.lock(ctx); err != nil {
+	unlock, err := db.rights.lock(ctx)
+	if err != nil {
 		return err
 	}
-	defer db.rights.unlock()
+	defer unlock()
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if err := lockRights(ctx, tx); err != nil {
 			return err
@@ -1081,10 +1086,11 @@ func (db *DB) join(ctx context.Context, groupID, accountID string) error {
 // by the team server, M7), under the lock of the rights and in the transaction of the change. Leaving a group that
 // allows only narrows.
 func (db *DB) leave(ctx context.Context, delete, groupID, who string, own bool) error {
-	if err := db.rights.lock(ctx); err != nil {
+	unlock, err := db.rights.lock(ctx)
+	if err != nil {
 		return err
 	}
-	defer db.rights.unlock()
+	defer unlock()
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if err := lockRights(ctx, tx); err != nil {
 			return err
@@ -1210,10 +1216,11 @@ func (db *DB) SetSubgroup(ctx context.Context, actor Actor, groupID, memberID st
 		}
 	}
 	// Whoever is in the inner group reads what the outer one reads with its subgroups from now on (T-48).
-	if err := db.rights.lock(ctx); err != nil {
+	unlock, err := db.rights.lock(ctx)
+	if err != nil {
 		return err
 	}
-	defer db.rights.unlock()
+	defer unlock()
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if err := lockRights(ctx, tx); err != nil {
 			return err

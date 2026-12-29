@@ -328,7 +328,10 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   again under the lock: of two transfers at once by the same owner, the second is refused, and the former owner who
   keeps edit is the one who owned the object when the transfer was made (B-10). They are made by hand and few; whoever
   changes rights while another change runs waits for it, 30 seconds at most, then the change is refused as busy
-  (`503`, nothing of it made) instead of holding the request without end (B-10).
+  (`503`, nothing of it made) instead of holding the request without end (B-10). Tenants do not wait for each other
+  (T-126): the lock of the database names the tenant, and so does the turn within one instance, so a long change of
+  rights in one tenant never holds back taking a link or unlocking an account in another. At most half the connections
+  of the pool hold changes of rights of all tenants at once, since each reads through the pool while it holds its own.
 - **The search may trail a new deny** for a moment: its counts come from the index until the queue is drained; the hits
   themselves are checked every time.
 - **Members on Samba:** a holder of Members writes in the browser, but the share knows rights per folder only and shows
