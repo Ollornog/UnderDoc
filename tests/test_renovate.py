@@ -74,8 +74,8 @@ def preset_moves(config, workflow, tag):
     expected = [f"curl -fsSL -o {COPY.format(tag=new)} {PRESET_SOURCE.format(tag=new)}", f"rm {COPY.format(tag=tag)}"]
     if commands != expected:
         found.append(f"the post-upgrade commands are {commands}, expected {expected}")
-    if tasks.get("fileFilters") != [COPY.format(tag="*")] or tasks.get("executionMode") != "branch":
-        found.append("the post-upgrade task does not commit the copies (fileFilters, executionMode branch)")
+    if tasks.get("fileFilters") != [COPY.format(tag="*")] or tasks.get("executionMode") != "update":
+        found.append("the post-upgrade task does not commit the copies (fileFilters, executionMode update, where newValue and currentValue come from the upgrade itself)")
     allowed = re.search(r"^\s+RENOVATE_ALLOWED_COMMANDS: '(\[.*\])'$", workflow, re.M)
     if not allowed or not re.search(r"-e RENOVATE_ALLOWED_COMMANDS\b", workflow):
         return found + ["renovate.yml does not hand RENOVATE_ALLOWED_COMMANDS to Renovate"]

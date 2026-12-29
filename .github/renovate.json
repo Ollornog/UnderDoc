@@ -94,7 +94,7 @@
         "fileFilters": [
           "tests/renovate/kit-base-*.json"
         ],
-        "executionMode": "branch"
+        "executionMode": "update"
       }
     },
     {

@@ -1,7 +1,7 @@
 name: renovate
 
-# Renovate, run by this workflow, for the one thing Dependabot cannot read: the Debian package pin of the Samba companion
-# (config and reasons: .github/renovate.json). Daily, because Debian backports drop the old version the day a new one
+# Renovate, run by this workflow, for what Dependabot cannot move: the Debian package pins of the Dockerfiles, the Go
+# toolchain with its images, itself, and the tag of its shared preset (config and reasons: .github/renovate.json). Daily, because Debian backports drop the old version the day a new one
 # lands (two red nightly-repeat runs, 2026-11-30 and 2026-12-01).
 #
 # `docker run` and no renovatebot/github-action: the action only starts this image; here it is pinned by tag AND digest,
