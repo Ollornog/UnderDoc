@@ -855,7 +855,7 @@ function adminHtml(sec){
   /* What a deletion at the same moment as making something below it left alive in the trash (T-52): a page of the server. */
   /* Sources of outside systems (T-61): sources.js fills it, only while the module Sources is on. */
   if(sec==='src'&&S.real&&window.UDSources&&UDSources.on()) return panel('<section data-sources-admin></section>');
-  if(sec==='store'&&S.real&&S.user.admin) return panel(`${ptitle(ADMINTXT[sec][0])}${hint(ADMINTXT[sec][1])}<div class="flex flex-wrap gap-1.5">${plink('/admin/trash','Alive in the trash')}</div>`);
+  if(sec==='store'&&S.real&&S.user.admin) return panel(`${ptitle(ADMINTXT[sec][0])}${hint(ADMINTXT[sec][1])}<div class="flex flex-wrap gap-1.5">${plink('/admin/trash','Alive in the trash')}${(S.modules||[]).some(m=>m.id==='ai'&&m.on)?plink('/admin/ai','AI'):''}</div>`);
   if(sec!=='mods') return panel(`${ptitle(ADMINTXT[sec][0])}${hint(ADMINTXT[sec][1])}`);
   return panel(`${ptitle('Modules')}<div class="item-group" role="list">${MODS.map(m=>pitem('button',`type="button" data-act="mod" data-id="${m[0]}" aria-pressed="${S.mods[m[0]]}"`,m[1],m[2],onOff(S.mods[m[0]]))).join('')}</div>${hint('Off means gone for everyone, and no data is touched. Only administrators see this part of the profile.')}`);
 }

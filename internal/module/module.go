@@ -73,6 +73,8 @@ const (
 	// News adds the view News: feeds each person subscribes to for themselves, which the server fetches through a list of
 	// its own (M-26, T-120, ADR-40, docs/news.md).
 	News = "news"
+	// AI asks the model the tenant set up, over what the person may read (ADR-39, docs/ai.md).
+	AI = "ai"
 )
 
 // All lists the built-in modules, in the order the settings show them; the modules the binary adds follow them
@@ -90,6 +92,7 @@ var All = []Module{
 		Kinds: []Kind{{ID: "bookmark", Name: "Bookmark", Icon: "link"}}},
 	{ID: News, Name: "News", Description: "Feeds (RSS and Atom) each person subscribes to for themselves; the server fetches them only from the addresses the hoster allows.", On: false,
 		Views: []View{{ID: "news", Name: "News", Icon: "list"}}},
+	{ID: AI, Name: "AI", Description: "Answers with their sources from a language model the administrators set up, over what each person may read; nothing leaves the server without it.", On: false},
 }
 
 // Find returns a built-in module by its ID; Policy.Find knows the modules of the instance as well.

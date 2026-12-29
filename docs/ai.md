@@ -1,0 +1,80 @@
+# AI
+
+<p><b>English</b> · <a href="../i18n/docs/ai.de.md">Deutsch</a></p>
+
+The module **AI** answers a question from the documents a person may read, with the pages it took the answer from
+([ADR-39](../backlog/ADR-39-ai-models-through-one-gateway.md), T-112, T-113, migration 106). It is off by default
+([docs/modules.md](modules.md)), and on it does nothing until an administrator sets a model up: without that, nothing
+leaves the server.
+
+## The model
+
+One model per tenant, in the administration of the profile under **AI** (`/admin/ai`), set by an administrator signed in
+in the browser, never by an agent, a key or a job. Any endpoint that speaks the chat API of OpenAI works: a hosted one,
+Mistral, or one running in the own network (Ollama, vLLM, LocalAI).
+
+| | |
+|---|---|
+| Address | the base of the API, `https://…/v1`; UnderDoc posts to `<address>/chat/completions` and nowhere else; no user, query or fragment |
+| Model | the name the endpoint knows it by |
+| Key | optional; sealed in the vault as the secret `ai:key` ([docs/secrets.md](secrets.md)), sent as `Authorization: Bearer`, never shown again, not in the page, the API or the log; needs `UNDERDOC_SECRET_KEY` |
+| Timeout | 5 to 120 seconds, 60 by default |
+| Answer length | 100 to 4000 tokens, 800 by default |
+| Per person | 1 to 1000 uses an hour, 30 by default |
+| Per workspace | 1 to 100000 uses a day, 1000 by default |
+
+**The way out is the allowlist of the operator.** The model is reached only through the same client as the sources
+(`UNDERDOC_SOURCE_TARGETS`, [docs/connectors.md](connectors.md#allowed-targets)): an address outside it is refused when
+it is set up and at every connection; a model in the own network needs its network in the list, and a port other than
+443 or 80 its port (`192.0.2.7:11434` for an Ollama). UnderDoc follows no
+redirect and reads at most 1 MiB of an answer. **Remove the model** deletes the model with its key.
+
+## Asking
+
+```text
+GET  /api/ai           {"ready": true}; for administrators also "setup" (without the key, only whether one is set)
+POST /api/ai/answer    {"question": "…"}  →  {"answer": "…", "sources": [{"n": 1, "id": "…", "anchor": "…", "title": "…", "cited": true}]}
+```
+
+A person signed in, or their agent, asks; a visitor of a share link does not. A question has at most 1000 characters.
+
+**The model reads as the agent of the person.** UnderDoc searches the question with the rights of the person
+(the search of [docs/search.md](search.md), archive and trash left out), then reads the hits again from the database
+in one query, each with `object_decide(…, 'read', agent => true)`: what the person may not read, what their agents may
+not read (*No agents*, [docs/rights.md](rights.md)), what lies in the trash and what belongs to another tenant never
+reaches the model, even when the index of the search is behind. The text is the stored text of the page, from the block
+the hit points to; at most six pages, 6000 characters each and 24000 in all. A proposal of an agent waiting in a
+reviewed folder is not part of the page and never sent. Pages and boards of notes only for now.
+
+**Passwords never reach the model.** Before anything is cut to length, every reference to a password of the page
+(`::secret{…}`) is taken out, and every password typed as text that the rule of [docs/secrets.md](secrets.md) finds is
+replaced by `[password removed]`, inside code blocks too, as are keys in JSON or YAML, `--password` options, passwords in
+addresses and bearer tokens. The question is cleaned the same way.
+
+**The sources are the pages sent.** The model is told to cite by number; UnderDoc keeps only the numbers of passages it
+sent, removes any other from the answer and lists the sources itself, `cited` for those the answer names. The answer is
+plain text, never HTML. Where nothing the person may read matches, the answer is always the same, `"notice": "Nothing
+you may read answers this."` with no sources and no number, whether nothing was found or only what is hidden; no model is
+asked then.
+
+| Answer | When |
+|---|---|
+| 404 | the module is off, or nobody is signed in |
+| 409 | no model is set up |
+| 400 | an empty or too long question |
+| 429 | the hour of the person or the day of the workspace is used up |
+| 502 | the model failed, said in one sentence (*did not answer in time*, *answered with an error (503)*, *not allowed*) |
+
+## The log
+
+Every use is an entry of the class `ai` ([docs/rights.md](rights.md)), written **before** anything is sent: if it
+cannot be written, nothing is sent. The entry `ai` names the purpose, the model, how many passages and characters;
+`ai result` the tokens used, or the failure. Never the question, a word of a page, a title or an ID. An agent's use is the
+person's, marked as an agent's. The limits count these entries, under a lock per tenant, so several instances asking at
+once never pass them. Administrators keep the class 30 to 3650 days, 365 by default (`"ai"` in `PUT /api/log/settings`).
+Setting the model up, changing and removing it is logged in the class `audit`, the key only as *key set*.
+
+## Not yet
+
+The answer box in the search of the workspace, suggestions for searches without hits (T-64), files and other kinds of
+objects as sources, and an MCP tool for AI: agents ask through the same API.

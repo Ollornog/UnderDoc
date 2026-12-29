@@ -88,14 +88,15 @@ func TestTheRetentionOfTheLog(t *testing.T) {
 		}
 		return strings.Join(parts, ", ")
 	}
-	const defaults = "versions 365 (365 30-3650), audit 365 (365 30-3650), access 90 (90 7-365)"
+	const defaults = "versions 365 (365 30-3650), audit 365 (365 30-3650), access 90 (90 7-365), ai 365 (365 30-3650)"
 	if got := days(decode[apiLogSettings](t, s.send(http.MethodGet, "/api/log/settings", "", plain))); got != defaults {
 		t.Errorf("a year, a year, 90 days by default: %s", got)
 	}
 	if got := s.send(http.MethodPut, "/api/log/settings", `{"versions":30,"audit":30,"access":7}`, plain).Code; got != http.StatusForbidden {
 		t.Errorf("bob sets it = %d", got)
 	}
-	for _, bad := range []string{`{"versions":10,"audit":365,"access":90}`, `{"versions":365,"audit":3651,"access":90}`, `{"versions":365,"audit":365,"access":6}`, `{}`} {
+	for _, bad := range []string{`{"versions":10,"audit":365,"access":90}`, `{"versions":365,"audit":3651,"access":90}`, `{"versions":365,"audit":365,"access":6}`,
+		`{"versions":365,"audit":365,"access":90,"ai":20}`, `{"versions":365,"audit":365,"access":90,"ai":3651}`, `{}`} {
 		if got := s.send(http.MethodPut, "/api/log/settings", bad, sameSite).Code; got != http.StatusBadRequest {
 			t.Errorf("%s = %d", bad, got)
 		}
@@ -108,7 +109,7 @@ func TestTheRetentionOfTheLog(t *testing.T) {
 	}
 	entries := decode[[]apiEntry](t, s.send(http.MethodGet, "/api/log", "", sameSite))
 	if !slices.ContainsFunc(entries, func(e apiEntry) bool {
-		return e.Action == db.LogKept && e.Class == "audit" && e.Detail == "versions 365, audit 365, access 90 days, reads off to versions 3650, audit 730, access 7 days, reads off"
+		return e.Action == db.LogKept && e.Class == "audit" && e.Detail == "versions 365, audit 365, access 90, ai 365 days, reads off to versions 3650, audit 730, access 7, ai 365 days, reads off"
 	}) {
 		t.Errorf("the change is logged: %+v", entries)
 	}

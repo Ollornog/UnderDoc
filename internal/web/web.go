@@ -472,6 +472,8 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	// The sources of outside systems answer while their module is on (docs/connectors.md, T-31).
 	h.sourceRoutes(routes(module.Sources))
 	h.reviewRoutes(mux)
+	// AI answers while its module is on and a model is set up (docs/ai.md, ADR-39).
+	h.aiRoutes(routes(module.AI))
 	// The modules of the binary (ADR-38).
 	h.plugins(mux, off)
 	off.register(mux, h.moduleOff)

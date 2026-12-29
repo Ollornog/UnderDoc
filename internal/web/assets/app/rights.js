@@ -322,7 +322,7 @@ window.UDRights = (() => {
   // keepHtml says how long each class of the log keeps an entry and whether reads are logged; administrators change it
   // (ADR-29, T-44). Reads go on only with the confirmation that a works agreement or the information of the people is in
   // place (docs/rights.md#the-log).
-  const CLASSWORD = { versions: "Changes", audit: "Audit", access: "Reads" };
+  const CLASSWORD = { versions: "Changes", audit: "Audit", access: "Reads", ai: "AI" };
   function keepHtml() {
     load("keep", "/api/log/settings");
     if (st.keep === null) return "";
@@ -930,6 +930,7 @@ window.UDRights = (() => {
               versions: Number(v("versions")),
               audit: Number(v("audit")),
               access: Number(v("access")),
+              ai: Number(v("ai")),
               accessOn: f.elements.accessOn.checked,
               confirm: f.elements.confirm.checked,
             }),

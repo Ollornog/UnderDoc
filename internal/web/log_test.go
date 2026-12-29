@@ -116,7 +116,7 @@ func TestReadsAreLoggedOnlyWhenSwitchedOn(t *testing.T) {
 		t.Errorf("reads off by default: %d logged", n)
 	}
 	got := decode[apiLogSettings](t, s.get("/api/log/settings"))
-	if got.AccessOn || len(got.Classes) != 3 || got.Classes[2].Name != "access" || got.Classes[2].Days != 90 || got.Classes[0].Days != 365 {
+	if got.AccessOn || len(got.Classes) != 4 || got.Classes[3].Name != "ai" || got.Classes[2].Name != "access" || got.Classes[2].Days != 90 || got.Classes[0].Days != 365 {
 		t.Errorf("the settings say what is kept: %+v", got)
 	}
 	const on = `{"versions":365,"audit":365,"access":30,"accessOn":true}`
@@ -143,7 +143,7 @@ func TestReadsAreLoggedOnlyWhenSwitchedOn(t *testing.T) {
 	}
 	entries := decode[[]apiEntry](t, s.get("/api/log"))
 	if !slices.ContainsFunc(entries, func(e apiEntry) bool {
-		return e.Action == "log kept" && strings.Contains(e.Detail, "reads off to versions 365, audit 365, access 30 days, reads on (confirmed by 1007 ")
+		return e.Action == "log kept" && strings.Contains(e.Detail, "reads off to versions 365, audit 365, access 30, ai 365 days, reads on (confirmed by 1007 ")
 	}) {
 		t.Errorf("switching reads on is logged with who confirmed: %+v", entries)
 	}

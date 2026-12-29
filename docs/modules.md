@@ -1,14 +1,16 @@
 # Modules
 
 Every module of UnderDoc can be switched on and off ([ADR-25](../backlog/ADR-25-modules-and-profiles.md)). Today there
-are eight: **Documents** (collections, folders and pages with comments, embeddings, tags, attachments, the trash and the
+are nine: **Documents** (collections, folders and pages with comments, embeddings, tags, attachments, the trash and the
 folder source), **Files** (the view Files of [docs/files.md](files.md): its roots, files with versions, uploads),
 **Time tracking** (EightPerDay below `/time/`, [docs/time-tracking.md](time-tracking.md)), **Sources** (outside
 systems searched and read through connectors, [docs/connectors.md](connectors.md)), **Lists** (native tables with typed
 fields, [docs/lists.md](lists.md)), **Search learning**
 (`search-learning`, synonyms and related searches learned from use, [docs/search.md](search.md#learning-from-use)),
-**Bookmarks** (the kind bookmark, with an import and an export for browsers, [docs/bookmarks.md](bookmarks.md)) and
-**News** (feeds each person subscribes to, [docs/news.md](news.md)). All but the first two are off by default. The modules of the later milestones join them.
+**Bookmarks** (the kind bookmark, with an import and an export for browsers, [docs/bookmarks.md](bookmarks.md)),
+**News** (feeds each person subscribes to, [docs/news.md](news.md)) and **AI** (`ai`, answers with their sources from a
+model the administrators set up, [docs/ai.md](ai.md)). All but the first two are off by default. The modules of the
+later milestones join them.
 
 ## Who switches what
 

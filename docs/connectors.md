@@ -44,7 +44,9 @@ port lets sources reach ports 443 and 80 only**; any other port stands in the en
 UNDERDOC_SOURCE_TARGETS=crm-bridge.example.com, desk.example.com:8443, fd00:1234::/64
 ```
 
-**Without the list sources reach nothing.** A source of the kind `records` reaches no outside system and needs none.
+**Without the list sources reach nothing.** A source of the kind `records` reaches no outside system and needs none. The
+model of the module AI goes through the same list and the same client ([docs/ai.md](ai.md#the-model)): it has no way out
+of its own.
 
 | Entry | Lets sources reach |
 |---|---|

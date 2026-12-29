@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Model configuration and an AI gateway
-status: offen
+status: erledigt
 id: T-112
 milestone: M-13
 points: 5

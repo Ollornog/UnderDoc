@@ -74,6 +74,8 @@ const (
 	LogClassAudit = "audit"
 	// LogClassAccess is who read which object. Off unless the tenant switched it on.
 	LogClassAccess = "access"
+	// LogClassAI is every use of an AI model (ADR-39): what went to the model, never a word of it, and how the call ended.
+	LogClassAI = "ai"
 )
 
 // hourly are the actions kept at most once per account, object and hour.
@@ -184,7 +186,7 @@ func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry
 
 // LogSettings are how long each class of the log keeps an entry, in days, and whether reads are logged at all (T-44).
 type LogSettings struct {
-	AuditDays, VersionsDays, AccessDays int
+	AuditDays, VersionsDays, AccessDays, AIDays int
 	// AccessOn logs who read which object. Switching it on needs AccessConfirmed: who confirmed that a works agreement
 	// or the information of the people is in place.
 	AccessOn        bool
@@ -200,20 +202,23 @@ type LogClass struct {
 	MaxDays              int
 }
 
-// LogClasses are the classes of the log: versions and audit a year by default (ADR-29, 2026-11-19), reads 90 days.
+// LogClasses are the classes of the log: versions, audit and the uses of AI a year by default (ADR-29, 2026-11-19;
+// ADR-39), reads 90 days.
 var LogClasses = []LogClass{
 	{Name: LogClassVersions, DefaultDays: 365, MinDays: 30, MaxDays: 3650},
 	{Name: LogClassAudit, DefaultDays: 365, MinDays: 30, MaxDays: 3650},
 	{Name: LogClassAccess, DefaultDays: 90, MinDays: 7, MaxDays: 365},
+	{Name: LogClassAI, DefaultDays: 365, MinDays: 30, MaxDays: 3650},
 }
 
 // DefaultLogSettings are the settings of a tenant that set none: access off.
 func DefaultLogSettings() LogSettings {
-	return LogSettings{VersionsDays: LogClasses[0].DefaultDays, AuditDays: LogClasses[1].DefaultDays, AccessDays: LogClasses[2].DefaultDays}
+	return LogSettings{VersionsDays: LogClasses[0].DefaultDays, AuditDays: LogClasses[1].DefaultDays, AccessDays: LogClasses[2].DefaultDays,
+		AIDays: LogClasses[3].DefaultDays}
 }
 
 // ErrLogKeep is a retention outside the bounds of its class.
-var ErrLogKeep = errors.New("a class of the log keeps its entries within its bounds: versions and audit 30 to 3650 days, access 7 to 365")
+var ErrLogKeep = errors.New("a class of the log keeps its entries within its bounds: versions, audit and ai 30 to 3650 days, access 7 to 365")
 
 // ErrLogConfirm is switching the access class on without confirming that a works agreement or the information of the
 // people is in place.
@@ -222,8 +227,8 @@ var ErrLogConfirm = errors.New("logging reads needs a confirmation that a works 
 // LogSettingsOf returns the settings of the log of the tenant of ctx.
 func (db *DB) LogSettingsOf(ctx context.Context) (LogSettings, error) {
 	s := DefaultLogSettings()
-	err := db.pool.QueryRow(ctx, "SELECT keep_days, versions_days, access_days, access_on, access_confirmed, changed FROM log_settings").
-		Scan(&s.AuditDays, &s.VersionsDays, &s.AccessDays, &s.AccessOn, &s.AccessConfirmed, &s.Changed)
+	err := db.pool.QueryRow(ctx, "SELECT keep_days, versions_days, access_days, ai_days, access_on, access_confirmed, changed FROM log_settings").
+		Scan(&s.AuditDays, &s.VersionsDays, &s.AccessDays, &s.AIDays, &s.AccessOn, &s.AccessConfirmed, &s.Changed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return DefaultLogSettings(), nil
 	}
@@ -236,7 +241,7 @@ func (db *DB) SetLogSettings(ctx context.Context, s LogSettings) error {
 	for _, c := range []struct {
 		days  int
 		class LogClass
-	}{{s.VersionsDays, LogClasses[0]}, {s.AuditDays, LogClasses[1]}, {s.AccessDays, LogClasses[2]}} {
+	}{{s.VersionsDays, LogClasses[0]}, {s.AuditDays, LogClasses[1]}, {s.AccessDays, LogClasses[2]}, {s.AIDays, LogClasses[3]}} {
 		if c.days < c.class.MinDays || c.days > c.class.MaxDays {
 			return ErrLogKeep
 		}
@@ -250,11 +255,11 @@ func (db *DB) SetLogSettings(ctx context.Context, s LogSettings) error {
 	if len([]rune(s.AccessConfirmed)) > 200 {
 		s.AccessConfirmed = string([]rune(s.AccessConfirmed)[:200])
 	}
-	_, err := db.pool.Exec(ctx, `INSERT INTO log_settings (keep_days, versions_days, access_days, access_on, access_confirmed)
-		VALUES ($1, $2, $3, $4, $5)
+	_, err := db.pool.Exec(ctx, `INSERT INTO log_settings (keep_days, versions_days, access_days, ai_days, access_on, access_confirmed)
+		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (tenant) DO UPDATE SET keep_days = EXCLUDED.keep_days, versions_days = EXCLUDED.versions_days,
-			access_days = EXCLUDED.access_days, access_on = EXCLUDED.access_on, access_confirmed = EXCLUDED.access_confirmed,
-			changed = now()`, s.AuditDays, s.VersionsDays, s.AccessDays, s.AccessOn, s.AccessConfirmed)
+			access_days = EXCLUDED.access_days, ai_days = EXCLUDED.ai_days, access_on = EXCLUDED.access_on,
+			access_confirmed = EXCLUDED.access_confirmed, changed = now()`, s.AuditDays, s.VersionsDays, s.AccessDays, s.AIDays, s.AccessOn, s.AccessConfirmed)
 	return err
 }
 
@@ -269,7 +274,7 @@ func (db *DB) ExpireLog(ctx context.Context, now time.Time) (int64, error) {
 	for _, c := range []struct {
 		class string
 		days  int
-	}{{LogClassVersions, s.VersionsDays}, {LogClassAudit, s.AuditDays}, {LogClassAccess, s.AccessDays}} {
+	}{{LogClassVersions, s.VersionsDays}, {LogClassAudit, s.AuditDays}, {LogClassAccess, s.AccessDays}, {LogClassAI, s.AIDays}} {
 		tag, err := db.pool.Exec(ctx, "DELETE FROM audit_log WHERE class = $1 AND at < $2 AND action <> $3",
 			c.class, now.AddDate(0, 0, -c.days), LogExpired)
 		if err != nil {
