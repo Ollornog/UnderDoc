@@ -82,6 +82,10 @@ func TestPDFOpensAtThePageOfAHit(t *testing.T) {
 	if got := b.eval(`document.querySelector('article.typeset [data-pdf] canvas[data-page="1"]').getBoundingClientRect().top < 0`); got != "true" {
 		t.Errorf("the first page is still in view: %s", got)
 	}
+	// The address keeps the file and the page of the hit, so a reload or a sent link goes there again (T-95).
+	if got, want := b.eval(`location.pathname + location.hash`), "/o/"+id+"#page%3D31"; got != want {
+		t.Errorf("the address after opening the hit: %q, want %q", got, want)
+	}
 	b.shot("pdf-at-page")
 	// A hit opened inside the workspace, with the file already shown, goes to its page as well.
 	b.eval(`udSearch.openHit('` + id + `', 'page=12', '', '', '')`)

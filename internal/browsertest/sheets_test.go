@@ -145,6 +145,10 @@ func TestSpreadsheetInTheWorkspace(t *testing.T) {
 	if !b.waitFor(`document.querySelector('article.typeset [data-sheet-tab][aria-selected="true"]')?.textContent === "Odd <&> it's"`) {
 		t.Fatalf("the hit does not open its sheet: %s", b.eval(`document.querySelector('article.typeset')?.innerText.slice(0, 400)`))
 	}
+	// The address keeps the file and the anchor of the hit (T-95).
+	if got := b.eval(`location.pathname + ' ' + decodeURIComponent(location.hash.slice(1))`); got != "/o/"+file+" Odd <&> it's!A1:B2" {
+		t.Errorf("the address after opening the hit: %q", got)
+	}
 	if !b.waitFor(`[...document.querySelectorAll('` + grid + ` td')].some(td => td.textContent.startsWith('Längerer Text'))`) {
 		t.Error("the sheet of the hit shows no cells")
 	}

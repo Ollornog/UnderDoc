@@ -1773,8 +1773,11 @@ function layoutQuery(){
   if(S.wins.length>1||S.wins[0].tabs.length>1)rest.push('w='+S.wins.map(w=>w.a+':'+w.tabs.map(t=>sid(t.d)).join(',')).join(';')+(S.focus?'&f='+S.focus:''));
   return rest.length?'?'+rest.join('&'):'';
 }
+/* An address of a file (/o/<id>#page=31, #<sheet>!<range>) is not in the window yet when the workspace first draws: the
+   address waits until the file is, so neither the path nor the anchor of a hit is lost on the way. */
+let fileStarting=false;
 function syncLayout(){
-  if(!S.real||!S.booted||!S.wins.length)return;
+  if(!S.real||!S.booted||!S.wins.length||fileStarting)return;
   const w=S.wins[S.focus],t=w&&w.tabs[w.a],p=t&&t.d&&D[t.d]&&D[t.d].real?addressOf(t.d):location.pathname,q=layoutQuery();
   if(location.pathname!==p||location.search!==q)history.replaceState(history.state,'',p+q+(p===location.pathname?location.hash:''));
 }
@@ -2816,10 +2819,11 @@ async function boot(){
   const lay=S.real&&layoutFrom(location.search);
   if(lay){S.wins=lay.wins;S.focus=lay.focus;if(start&&D[start]&&at(S.focus).d!==start)openDoc(start);
     S.wins.forEach(w=>w.tabs.forEach(t=>{if(t.d&&D[t.d].real&&!D[t.d].loaded)loadDoc(t.d);}));}
-  S.booted=true;render();
+  fileStarting=!!fileStart;S.booted=true;render();
   /* An address of a file opens the view Files with the file in the window. */
   /* With an anchor <sheet>!<range>, as a hit of the search in a spreadsheet carries it, the table view opens there (ADR-31). */
-  if(fileStart)fget('/api/files/'+fileStart).then(f=>{S.view='files';S.rail=true;const at=decodeURIComponent(location.hash.slice(1)),page=/^page=([1-9][0-9]{0,4})$/.exec(at);if(page)pdfGoto(f.id,+page[1]);else if(at&&window.UDSheets)UDSheets.goto(f.id,at);openFile(f.id);}).catch(()=>{});
+  if(fileStart)fget('/api/files/'+fileStart).then(f=>{S.view='files';S.rail=true;const at=decodeURIComponent(location.hash.slice(1)),page=/^page=([1-9][0-9]{0,4})$/.exec(at);if(page)pdfGoto(f.id,+page[1]);else if(at&&window.UDSheets)UDSheets.goto(f.id,at);fileStarting=false;openFile(f.id);})
+    .catch(()=>{fileStarting=false;syncLayout();});
 }
 /* A link inside a page to another page opens it in the window, as a click in the list does; Ctrl or the middle button
    leave it to the browser. */
