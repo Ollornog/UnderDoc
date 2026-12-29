@@ -6,8 +6,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +19,20 @@ import (
 	_ "github.com/Ollornog/UnderDoc/internal/connector/remote"
 	"github.com/Ollornog/UnderDoc/internal/vault"
 )
+
+// The services of these tests listen on loopback, which the operator has to allow (T-99).
+func TestMain(m *testing.M) {
+	allowTargets("127.0.0.0/8")
+	os.Exit(m.Run())
+}
+
+func allowTargets(list string) {
+	t, err := connector.ParseTargets(list)
+	if err != nil {
+		panic(err)
+	}
+	connector.SetTargets(t)
+}
 
 type sources []connector.Source
 
@@ -221,5 +237,74 @@ func TestARemoteFollowsNoRedirectAndEnds(t *testing.T) {
 		if err := src.Validate(); !errors.Is(err, connector.ErrSource) {
 			t.Errorf("%q: %v", bad, err)
 		}
+	}
+}
+
+// A source outside the targets of the operator is refused when it is set up, and a name that resolves to an address
+// they do not allow is refused at the connection: nothing reaches the service (T-99).
+func TestARemoteOutsideTheTargetsIsRefused(t *testing.T) {
+	b := &bridge{token: "shared-token"}
+	server := httptest.NewServer(b)
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { allowTargets("127.0.0.0/8") })
+	_, port, _ := net.SplitHostPort(server.Listener.Addr().String())
+	source := func(url string) connector.Source {
+		return connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": url + "/bridge"}, Everyone: true,
+			Credential: connector.CredentialShared, Timeout: time.Second}
+	}
+	ask := func(src connector.Source) (connector.Found, error) {
+		s := &connector.Service{Sources: sources{src}, Secrets: secrets{connector.SharedSecret("crm"): "shared-token"}}
+		return s.Search(context.Background(), anna, "customer", nil, 20)
+	}
+
+	allowTargets("")
+	for _, url := range []string{server.URL, "http://localhost:" + port, "https://crm.example.com"} {
+		src := source(url)
+		if err := src.Validate(); !errors.Is(err, connector.ErrSource) || !strings.Contains(err.Error(), connector.TargetsEnv) {
+			t.Errorf("%s with nothing allowed: %v", url, err)
+		}
+	}
+	// A source set up before the operator took its target away stays, and reaches nothing.
+	found, err := ask(source(server.URL))
+	if err != nil || len(found.Hits) != 0 || len(found.Problems) != 1 || !strings.Contains(found.Problems[0], "not set up right") {
+		t.Errorf("a source set up earlier: %+v %v", found, err)
+	}
+
+	// The name is allowed, the loopback address it resolves to is not.
+	allowTargets("localhost")
+	src := source("http://localhost:" + port)
+	if err := src.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	found, err = ask(src)
+	if err != nil || len(found.Hits) != 0 || len(found.Problems) != 1 || !strings.Contains(found.Problems[0], "not one the operator lets") {
+		t.Errorf("a name that resolves to loopback: %+v %v", found, err)
+	}
+	if len(b.asked) != 0 {
+		t.Errorf("the service was reached: %q", b.asked)
+	}
+	allowTargets("127.0.0.0/8, ::1")
+	if found, err = ask(src); err != nil || len(found.Hits) != 2 {
+		t.Errorf("with its network allowed: %+v %v", found, err)
+	}
+}
+
+// A redirect is not followed even to a target that is allowed: what UnderDoc sends goes to the address set up only.
+func TestARemoteSendsNothingAfterARedirect(t *testing.T) {
+	other := &bridge{token: "shared-token"}
+	elsewhere := httptest.NewServer(other)
+	t.Cleanup(elsewhere.Close)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+"/bridge/read", http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(server.Close)
+	src := connector.Source{Name: "crm", Kind: "remote", Settings: map[string]string{"url": server.URL}, Everyone: true,
+		Credential: connector.CredentialShared, Timeout: time.Second}
+	s := &connector.Service{Sources: sources{src}, Secrets: secrets{connector.SharedSecret("crm"): "shared-token"}}
+	if _, err := s.Read(context.Background(), anna, "crm:c-1"); err == nil || !strings.Contains(err.Error(), "answered 307") {
+		t.Errorf("a redirect: %v", err)
+	}
+	if len(other.asked) != 0 {
+		t.Errorf("the redirect was followed: %q", other.asked)
 	}
 }

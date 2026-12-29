@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Target allowlist for sources
-status: offen
+status: erledigt
 id: T-99
 milestone: M-4
 points: 2

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Ollornog/UnderDoc/internal/connector"
 	"github.com/Ollornog/UnderDoc/internal/version"
 )
 
@@ -169,5 +170,35 @@ func TestStartRefusesWhatTheGateCannotCarry(t *testing.T) {
 				t.Errorf("%s=%s: %v", value[0], value[1], err)
 			}
 		})
+	}
+}
+
+// The targets sources may reach are read at the start (T-99): a list that does not read stops it, and without one
+// sources reach nothing.
+func TestStartReadsTheTargetsOfSources(t *testing.T) {
+	dir := t.TempDir()
+	// A setting read later fails the start, so that nothing is served.
+	t.Setenv("UNDERDOC_GATE_KIND", "sometimes")
+	start := func(list string) error {
+		t.Setenv(connector.TargetsEnv, list)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return serve(ctx, dir, io.Discard)
+	}
+	t.Cleanup(func() { connector.SetTargets(connector.Targets{}) })
+	if err := start("crm.example.com:443"); err == nil || !strings.Contains(err.Error(), connector.TargetsEnv) {
+		t.Errorf("a list that does not read: %v", err)
+	}
+	if err := start("crm.example.com"); err == nil || !strings.Contains(err.Error(), "UNDERDOC_GATE_KIND") {
+		t.Fatalf("start: %v", err)
+	}
+	if err := connector.CheckTarget("crm.example.com"); err != nil {
+		t.Errorf("the target named: %v", err)
+	}
+	if err := connector.CheckTarget("other.example.com"); err == nil {
+		t.Error("another host is a target")
+	}
+	if err := start(""); err == nil || connector.CheckTarget("crm.example.com") == nil {
+		t.Errorf("without a list the earlier one stays: %v", err)
 	}
 }

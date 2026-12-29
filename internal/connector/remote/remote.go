@@ -3,7 +3,8 @@
 // Package remote is the kind of connector for a service of one's own that speaks a small protocol over HTTPS (T-31,
 // docs/connectors.md): a private connector plugs in there without a build of UnderDoc. UnderDoc posts JSON to
 // <url>/search, <url>/read and <url>/field, with the person who asks and, where the source has one, the credential as a
-// bearer token; the service answers JSON. It follows no redirect and reads at most 4 MiB of an answer.
+// bearer token; the service answers JSON. It follows no redirect, reads at most 4 MiB of an answer and reaches only the
+// targets the operator allows (connector.HTTPClient, T-99).
 package remote
 
 import (
@@ -48,7 +49,11 @@ func newSource(settings map[string]string) (connector.Connector, error) {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return nil, errors.New("url: an address with https:// (or http:// inside your network), without user, query or fragment")
 	}
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if err := connector.CheckTarget(u.Hostname()); err != nil {
+		return nil, fmt.Errorf("url: %w", err)
+	}
+	client := connector.HTTPClient()
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return source{base: u.String(), client: client}, nil
 }
 
@@ -86,6 +91,9 @@ func (s source) post(ctx context.Context, c connector.Call, path string, in, out
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if errors.Is(err, connector.ErrTarget) {
+			return &connector.RemoteError{Says: "the address of the service is not one the operator lets sources reach"}
 		}
 		return &connector.RemoteError{Says: "the service cannot be reached"}
 	}

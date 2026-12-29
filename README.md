@@ -77,6 +77,7 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 | `UNDERDOC_SECRET_KEY` | 32 random bytes in base64 that seal secrets (passwords in the text, app passwords of Samba, secrets of other systems); without it, these are not offered | none |
 | `UNDERDOC_SECRET_KEY_OLD` | The key before a rotation, until `underdoc rekey` sealed everything again ([docs/secrets.md](docs/secrets.md)) | none |
 | `UNDERDOC_MODULES` | Modules allowed, each on by default or with `:off` off by default ([docs/modules.md](docs/modules.md)) | every module |
+| `UNDERDOC_SOURCE_TARGETS` | Hosts and networks the sources of outside systems may reach ([docs/connectors.md](docs/connectors.md#allowed-targets)) | none: nothing |
 | `UNDERDOC_STORE_DIR` | The content store of the files, with the database; limits and versions in [docs/files.md](docs/files.md) | none: no files |
 | `UNDERDOC_SEARCH_URL` | The search service, Meilisearch by default or OpenSearch (`UNDERDOC_SEARCH_ENGINE`), with its key in `UNDERDOC_SEARCH_KEY_FILE` or `UNDERDOC_SEARCH_KEY` | none: titles only |
 

@@ -7,7 +7,8 @@ change something in its system, and the columns `<system>:<field>` of data pages
 
 The module is off by default; whoever runs the instance allows it (`UNDERDOC_MODULES=…,sources`) and the administrators
 of a tenant switch it on ([modules.md](modules.md)). Switched off, it leaves no route and no tool, and the sources set up
-stay as they were. Sources need the vault (`UNDERDOC_SECRET_KEY`), which seals their credentials.
+stay as they were. Sources need the vault (`UNDERDOC_SECRET_KEY`), which seals their credentials. An outside system is
+reached only where whoever runs the instance allows it: [allowed targets](#allowed-targets).
 
 ## Kinds and sources
 
@@ -16,7 +17,7 @@ A **kind** knows one sort of system. UnderDoc brings two:
 | Kind | What | Credential |
 |---|---|---|
 | `records` | Records written into its setting as a JSON list; no outside system. For trying sources out, for a short list from elsewhere, and for tests. | none |
-| `remote` | A service of your own that speaks the protocol below over HTTPS: the way to plug in a private connector without a build of UnderDoc. | none, shared or per person |
+| `remote` | A service of your own that speaks the protocol below over HTTPS: the way to plug in a private connector without a build of UnderDoc. It reaches [allowed targets](#allowed-targets) only. | none, shared or per person |
 
 A **source** is a system an administrator sets up, of one kind, under a **name** that is the scheme of its addresses:
 the source `crm` has records such as `crm:4711`. The name has 2 to 31 lower case letters, digits and `-`, starts with a
@@ -32,6 +33,37 @@ letter, and is none of `underdoc`, `http`, `https`, `mailto`, `file`, `data`, `j
 | `credential` | `none`, `shared` (one for everyone, given by an administrator) or `person` (each gives their own) |
 | `everyone`, `persons`, `groups` | Who may use it: everyone of the tenant, accounts by their ID, groups by their name (of the gate or local) |
 | `no_agents` | Keeps agents out: the source is for people in the browser only |
+
+## Allowed targets
+
+The administrators of a tenant set up sources, but what a source may reach is decided by whoever runs the instance, in
+`UNDERDOC_SOURCE_TARGETS`: a list of host names, addresses and networks, apart by commas or spaces.
+
+```text
+UNDERDOC_SOURCE_TARGETS=crm-bridge.example.com, desk.example.com, fd00:1234::/64
+```
+
+**Without the list sources reach nothing.** A source of the kind `records` reaches no outside system and needs none.
+
+| Entry | Lets sources reach |
+|---|---|
+| A host name | That name, at the public addresses it resolves to |
+| An address or a network (`192.0.2.7`, `fd00:1234::/64`) | Those addresses, under any name that resolves to them |
+
+- **Private and loopback addresses need their network or address in the list.** A name that is listed and resolves to
+  one is refused without it, as are link-local addresses (where clouds serve their metadata), shared, multicast,
+  documentation and benchmarking ranges, and IPv6 outside the public range, such as translated IPv4 addresses. So a
+  service inside your network is listed by its network or address, not only by its name.
+- **The address is checked when the connection is made**, after the name was resolved: a name that resolves elsewhere
+  the next time does not get around the list.
+- **No redirect leads outside.** The kind `remote` follows none; a kind of your own that follows redirects is checked at
+  every connection.
+- **No proxy of the environment is used** (`HTTP_PROXY`), as it would resolve and connect on its own.
+- A name is written without scheme, port or `*`, an international one in its `xn--` form. An entry allows every port of
+  its target. `0.0.0.0/0` and `::/0` open everything, loopback and the metadata of a cloud included.
+
+A source whose address cannot be reached by the list is refused when it is set up. One set up before the list changed
+stays, and its calls fail until the list names its target again.
 
 ## Rights
 
@@ -107,6 +139,8 @@ POST <url>/field   {"field": "status", "keys": ["4711", "4712"], "person": {…}
 
 A kind is a Go package that registers itself with `connector.Register` from its `init`: an ID, its settings, the ways of
 the credential it takes, and `New`, which makes a source from its settings. It implements `Search` and `Read`, and
-`Field` for data pages and `Actions` for tools that act, where it has them. A build of your own imports the package next
+`Field` for data pages and `Actions` for tools that act, where it has them. It reaches its system with
+`connector.HTTPClient()`, which connects to [allowed targets](#allowed-targets) only, and may refuse a host at setup
+with `connector.CheckTarget`; a kind that dials on its own is not held by the list. A build of your own imports the package next
 to `internal/connector/builtin` in `cmd/underdoc`; nothing else changes. Only the sources a tenant set up are made, per
 call; a kind nobody uses does nothing.

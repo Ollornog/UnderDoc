@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Ollornog/UnderDoc/internal/connector"
 	_ "github.com/Ollornog/UnderDoc/internal/connector/builtin"
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/db/pgtest"
@@ -58,6 +59,13 @@ func deskService(t *testing.T, credential string) *httptest.Server {
 		_ = json.NewEncoder(w).Encode(map[string]any{"hits": hits})
 	}))
 	t.Cleanup(s.Close)
+	// It listens on loopback, which the operator has to let sources reach (T-99).
+	targets, err := connector.ParseTargets("127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	connector.SetTargets(targets)
+	t.Cleanup(func() { connector.SetTargets(connector.Targets{}) })
 	return s
 }
 
