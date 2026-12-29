@@ -15,7 +15,7 @@ func TestAccessAndChangesAreLogged(t *testing.T) {
 	s := withDatabase(t)
 	s.send(http.MethodGet, "/api/state", "", plain)
 	// Reads are logged only with the access class on (T-44).
-	if got := s.send(http.MethodPut, "/api/log/settings", `{"versions":365,"audit":365,"access":90,"accessOn":true,"confirm":true}`, sameSite).Code; got != http.StatusOK {
+	if got := s.send(http.MethodPut, "/api/log/settings", `{"versions":365,"audit":365,"access":90,"accessOn":true,"confirm":true,"case":"de-council"}`, sameSite).Code; got != http.StatusOK {
 		t.Fatalf("reads on = %d", got)
 	}
 	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
@@ -123,16 +123,16 @@ func TestReadsAreLoggedOnlyWhenSwitchedOn(t *testing.T) {
 	if code := s.send(http.MethodPut, "/api/log/settings", on, sameSite).Code; code != http.StatusBadRequest {
 		t.Errorf("reads on without a confirmation = %d", code)
 	}
-	if code := s.send(http.MethodPut, "/api/log/settings", strings.Replace(on, "}", `,"confirm":true}`, 1), plain).Code; code != http.StatusForbidden {
+	if code := s.send(http.MethodPut, "/api/log/settings", strings.Replace(on, "}", `,"confirm":true,"case":"de-council"}`, 1), plain).Code; code != http.StatusForbidden {
 		t.Errorf("bob switches reads on = %d", code)
 	}
-	if code := s.send(http.MethodPut, "/api/log/settings", strings.Replace(on, "}", `,"confirm":true}`, 1), merged2(sameSite, agent)).Code; code < 400 {
+	if code := s.send(http.MethodPut, "/api/log/settings", strings.Replace(on, "}", `,"confirm":true,"case":"de-council"}`, 1), merged2(sameSite, agent)).Code; code < 400 {
 		t.Errorf("anna's agent switches reads on = %d", code)
 	}
-	if code := s.send(http.MethodPut, "/api/log/settings", `{"versions":365,"audit":365,"access":400,"accessOn":true,"confirm":true}`, sameSite).Code; code != http.StatusBadRequest {
+	if code := s.send(http.MethodPut, "/api/log/settings", `{"versions":365,"audit":365,"access":400,"accessOn":true,"confirm":true,"case":"de-council"}`, sameSite).Code; code != http.StatusBadRequest {
 		t.Errorf("reads kept 400 days = %d", code)
 	}
-	got = decode[apiLogSettings](t, s.send(http.MethodPut, "/api/log/settings", strings.Replace(on, "}", `,"confirm":true}`, 1), sameSite))
+	got = decode[apiLogSettings](t, s.send(http.MethodPut, "/api/log/settings", strings.Replace(on, "}", `,"confirm":true,"case":"de-council"}`, 1), sameSite))
 	if !got.AccessOn || got.Classes[2].Days != 30 || !strings.HasPrefix(got.AccessConfirmed, "1007 ") {
 		t.Errorf("reads on, confirmed by anna: %+v", got)
 	}
@@ -166,5 +166,47 @@ func TestReadsAreLoggedOnlyWhenSwitchedOn(t *testing.T) {
 		return e.Action == "change" && e.Agent && e.Actor == "1007" && e.Class == "audit" && e.Object == page.ID
 	}) {
 		t.Errorf("the change of an agent names anna and the agent, as audit: %+v", entries)
+	}
+}
+
+// Reads go on only in one of the four cases (T-136), Germany or Austria, with or without a works council: the settings
+// name each with what is confirmed for it; a confirmation without a case, or with one not known, switches nothing on,
+// and the log names the case confirmed. No case with a works council confirms only that the people were informed.
+func TestReadsGoOnInOneOfTheFourCases(t *testing.T) {
+	s, _ := adminSite(t)
+	s.send(http.MethodGet, "/api/state", "", plain)
+	got := decode[apiLogSettings](t, s.get("/api/log/settings"))
+	var keys []string
+	for _, c := range got.Cases {
+		keys = append(keys, c.Key)
+		if c.Where == "" || c.Confirm == "" {
+			t.Errorf("a case without its text: %+v", c)
+		}
+		if strings.HasSuffix(c.Key, "-council") && !strings.Contains(c.Confirm, "works agreement") {
+			t.Errorf("with a works council more than information is confirmed: %+v", c)
+		}
+	}
+	if strings.Join(keys, " ") != "de-council de-none at-council at-none" {
+		t.Errorf("the cases: %q", keys)
+	}
+	if at := got.Cases[3].Confirm; !strings.Contains(at, "§ 10 AVRAG") || !strings.Contains(at, "consented") {
+		t.Errorf("Austria without a works council asks each person: %q", at)
+	}
+	for _, body := range []string{`"confirm":true`, `"confirm":true,"case":"fr-none"`, `"confirm":false,"case":"de-none"`} {
+		if code := s.send(http.MethodPut, "/api/log/settings", `{"versions":365,"audit":365,"access":30,"accessOn":true,`+body+`}`, sameSite).Code; code != http.StatusBadRequest {
+			t.Errorf("reads on with %s = %d", body, code)
+		}
+	}
+	if decode[apiLogSettings](t, s.get("/api/log/settings")).AccessOn {
+		t.Fatal("reads went on without a case")
+	}
+	on := decode[apiLogSettings](t, s.send(http.MethodPut, "/api/log/settings", `{"versions":365,"audit":365,"access":30,"accessOn":true,"confirm":true,"case":"at-none"}`, sameSite))
+	if !on.AccessOn || !strings.HasSuffix(on.AccessConfirmed, ", Austria, without a works council") {
+		t.Errorf("reads on in the case of Austria without a works council: %+v", on)
+	}
+	if !slices.ContainsFunc(decode[[]apiEntry](t, s.get("/api/log")), func(e apiEntry) bool {
+		return e.Action == "log kept" && strings.Contains(e.Detail, ", Austria, without a works council)")
+	}) {
+		t.Error("the log does not name the case confirmed")
 	}
 }

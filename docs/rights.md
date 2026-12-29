@@ -546,7 +546,10 @@ what it names.
 confirmation that the requirements are met: with a works council a works agreement (Germany: or a ruling of the
 conciliation board); without one the information of the people, and in Austria, where human dignity is touched, the
 consent of each person. Information alone never replaces co-determination
-([log-and-co-determination.md](log-and-co-determination.md)). The log names who confirmed it and when. The confirmation stays while reads are on, and switching them off drops it. Reads logged before stay until their class deletes them. An agent's
+([log-and-co-determination.md](log-and-co-determination.md)). The administrator chooses the case
+([T-136](../backlog/T-136-switching-on-access-logging-names-the-four-cases.md), `case`: `de-council`, `de-none`,
+`at-council`, `at-none`), and the form names what is confirmed for it (`GET /api/log/settings` → `cases`); without a
+known case nothing goes on (400). The log names who confirmed it, when and in which case. The confirmation stays while reads are on, and switching them off drops it. Reads logged before stay until their class deletes them. An agent's
 action is an entry of the person it acts for, marked as an agent's (`via = 'agent'`, `"agent": true`), and always
 `audit` (a use of AI stays `ai`); an agent's read is never an entry, only the state of what it read (`agent_reads`, T-38).
 
@@ -600,7 +603,8 @@ go with the class `audit`, the last one stays). Table `log_settings`, migrations
 ```text
 GET  /api/log/settings   {"classes": [{"name": "versions", "days": 365, "default": 365, "min": 30, "max": 3650}, …],
                           "accessOn": false}
-PUT  /api/log/settings   {"versions": 365, "audit": 730, "access": 90, "ai": 365, "feeds": 365, "accessOn": true, "confirm": true}   administrators
+PUT  /api/log/settings   {"versions": 365, "audit": 730, "access": 90, "ai": 365, "feeds": 365, "accessOn": true, "confirm": true,
+                          "case": "de-council"}   administrators
 ```
 
 ## One check

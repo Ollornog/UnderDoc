@@ -73,7 +73,15 @@ and hour; a reading of the log is not in its own answer.
    works council member as auditor reads the data of individual employees only with their consent unless the law
    gives an unrestricted right ([§ 91 (2) ArbVG](https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008329&Paragraf=91));
    otherwise name the data protection officer.
-5. Keep reads (`access`) off unless the agreement covers them; switch them on only with its confirmation.
+5. Keep reads (`access`) off unless the agreement covers them; switch them on only with its confirmation. The form
+   asks for the case and names what is confirmed for it:
+
+   | Case | Confirmed |
+   |---|---|
+   | Germany, with a works council | A works agreement on logging reads is in place, or a ruling of the conciliation board (§ 87 (1) no. 6 BetrVG). |
+   | Germany, without a works council | The people were informed before reads are logged, and the legal basis is documented. |
+   | Austria, with a works council | A works agreement on logging reads is in place (§ 96 (1) 3 ArbVG where human dignity is touched, otherwise § 96a ArbVG). |
+   | Austria, without a works council | Each person consented in writing where human dignity is touched (§ 10 AVRAG), and the people were informed. |
 6. Inform the people with the notice below, where they first sign in and in the intranet; name those who manage an
    object among the recipients.
 7. Check the threshold for a data protection impact assessment (below) before processing starts.

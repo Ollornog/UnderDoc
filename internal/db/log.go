@@ -240,7 +240,37 @@ var ErrLogKeep = errors.New("a class of the log keeps its entries within its bou
 // ErrLogConfirm is switching the access class on without confirming that its requirements are met: with a works
 // council a works agreement; without one the information of the people, and in Austria, where human dignity is
 // touched, the consent of each person. Information alone never replaces co-determination (review of T-44).
-var ErrLogConfirm = errors.New("logging reads needs a confirmation that its requirements are met: with a works council a works agreement; without one the people informed and, in Austria where human dignity is touched, the consent of each person")
+var ErrLogConfirm = errors.New("logging reads needs the case it is switched on in and a confirmation that its requirements are met: with a works council a works agreement; without one the people informed and, in Austria where human dignity is touched, the consent of each person")
+
+// LogCase is one of the cases in which reads are switched on (T-136): where, with or without a works council, and what
+// the administrator confirms for it. Information alone never replaces co-determination, so no case with a works
+// council confirms only that the people were informed.
+type LogCase struct {
+	Key, Where, Confirm string
+}
+
+// LogCases are the four cases, Germany and Austria, each with and without a works council
+// (docs/log-and-co-determination.md).
+var LogCases = []LogCase{
+	{Key: "de-council", Where: "Germany, with a works council",
+		Confirm: "A works agreement on logging reads is in place, or a ruling of the conciliation board (§ 87 (1) no. 6 BetrVG)."},
+	{Key: "de-none", Where: "Germany, without a works council",
+		Confirm: "The people were informed before reads are logged, and the legal basis is documented."},
+	{Key: "at-council", Where: "Austria, with a works council",
+		Confirm: "A works agreement on logging reads is in place (§ 96 (1) 3 ArbVG where human dignity is touched, otherwise § 96a ArbVG)."},
+	{Key: "at-none", Where: "Austria, without a works council",
+		Confirm: "Each person consented in writing where human dignity is touched (§ 10 AVRAG), and the people were informed."},
+}
+
+// LogCaseOf returns the case of a key, and whether there is one.
+func LogCaseOf(key string) (LogCase, bool) {
+	for _, c := range LogCases {
+		if c.Key == key {
+			return c, true
+		}
+	}
+	return LogCase{}, false
+}
 
 // LogSettingsOf returns the settings of the log of the tenant of ctx.
 func (db *DB) LogSettingsOf(ctx context.Context) (LogSettings, error) {

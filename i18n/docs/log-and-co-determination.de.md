@@ -79,6 +79,14 @@ Objekt und Stunde; das Lesen des Protokolls steht nicht in seiner eigenen Antwor
    ([§ 91 Abs. 2 ArbVG](https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008329&Paragraf=91));
    sonst den Datenschutzbeauftragten benennen.
 5. Lesezugriffe (`access`) aus lassen, solange die Vereinbarung sie nicht abdeckt; nur mit ihrer Bestätigung einschalten.
+   Das Formular fragt nach dem Fall und nennt, was dafür bestätigt wird (die Oberfläche ist noch englisch):
+
+   | Fall | Bestätigt wird |
+   |---|---|
+   | Deutschland, mit Betriebsrat | Eine Betriebsvereinbarung zur Protokollierung der Lesezugriffe liegt vor, oder ein Spruch der Einigungsstelle (§ 87 Abs. 1 Nr. 6 BetrVG). |
+   | Deutschland, ohne Betriebsrat | Die Personen wurden informiert, bevor Lesezugriffe protokolliert werden, und die Rechtsgrundlage ist dokumentiert. |
+   | Österreich, mit Betriebsrat | Eine Betriebsvereinbarung zur Protokollierung der Lesezugriffe liegt vor (§ 96 Abs. 1 Z 3 ArbVG, wo die Menschenwürde berührt ist, sonst § 96a ArbVG). |
+   | Österreich, ohne Betriebsrat | Jede Person hat schriftlich zugestimmt, wo die Menschenwürde berührt ist (§ 10 AVRAG), und die Personen wurden informiert. |
 6. Die Personen mit dem Hinweis unten informieren, bei der ersten Anmeldung und im Intranet; die Verwalter von
    Objekten unter den Empfängern nennen.
 7. Die Schwelle für eine Datenschutz-Folgenabschätzung prüfen (unten), vor Beginn der Verarbeitung.

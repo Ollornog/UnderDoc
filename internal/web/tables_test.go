@@ -262,7 +262,7 @@ func TestTablesFollowNewVersions(t *testing.T) {
 		return s.getWith("/api/files/"+file+"/tables/"+table+"/export?format="+format, merged(headers))
 	}
 	// Such a download is logged as opening the file, where reads are logged: Anna has not opened it otherwise.
-	if got := s.send(http.MethodPut, "/api/log/settings", `{"versions":365,"audit":365,"access":90,"accessOn":true,"confirm":true}`, sameSite).Code; got != http.StatusOK {
+	if got := s.send(http.MethodPut, "/api/log/settings", `{"versions":365,"audit":365,"access":90,"accessOn":true,"confirm":true,"case":"de-council"}`, sameSite).Code; got != http.StatusOK {
 		t.Fatalf("reads on = %d", got)
 	}
 	opens := func() int {

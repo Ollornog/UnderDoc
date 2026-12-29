@@ -12,7 +12,7 @@ window.UDRights = (() => {
   const MODES = [["read", "Read"], ["comment", "Comment"], ["edit", "Edit"], ["upload", "Upload only"]];
   const VALUES = [["", "Inherit"], ["allow", "Allow"], ["deny", "Deny"]];
   const VIA = { owner: "owns it", "owner above": "owns what lies above", person: "as a person", group: "through a group", tenant: "as everyone", link: "through a link" };
-  const st = { people: null, groups: null, links: null, users: null, log: null, keep: null, agents: null, held: null, heldFor: "", check: null, who: null, members: {}, open: {}, error: "", busy: false,
+  const st = { logCase: "", people: null, groups: null, links: null, users: null, log: null, keep: null, agents: null, held: null, heldFor: "", check: null, who: null, members: {}, open: {}, error: "", busy: false,
     // Accounts through the gate (T-33): what each account is in the gate, a sign-in link shown once, a reset under way.
     acct: {}, signin: null, reset: null };
   let redraw = () => {};
@@ -332,7 +332,15 @@ window.UDRights = (() => {
     // A number with its unit is C22's input group.
     const day = (c) =>
       `<label class="text-sm" for="udkeep-${esc(c.name)}">${CLASSWORD[c.name] || esc(c.name)}</label><div class="input-group w-28"><input class="input" id="udkeep-${esc(c.name)}" type="number" name="${esc(c.name)}" min="${c.min}" max="${c.max}" value="${c.days}" required aria-label="Days the log keeps ${esc(c.name)}"><span data-align="inline-end">days</span></div>`;
-    return `<form class="flex flex-col gap-2" data-rform="keep" data-keep><div class="flex flex-wrap items-center gap-2">${k.classes.map(day).join("")}</div><label class="label"><input class="input" type="checkbox" name="accessOn"${k.accessOn ? " checked" : ""}> Log who read what</label><label class="label"><input class="input" type="checkbox" name="confirm"> The requirements are met: with a works council a works agreement; without one the people informed, and in Austria, where human dignity is touched, the consent of each person</label>${hint("Information alone never replaces co-determination.", " data-confirm-hint")}${k.accessOn && k.accessConfirmed ? hint(`Reads confirmed by ${named(k.accessConfirmed)}.`) : ""}<div>${submit("Save")}</div></form>`;
+    return `<form class="flex flex-col gap-2" data-rform="keep" data-keep><div class="flex flex-wrap items-center gap-2">${k.classes.map(day).join("")}</div><label class="label"><input class="input" type="checkbox" name="accessOn"${k.accessOn ? " checked" : ""}> Log who read what</label>${k.accessOn ? "" : caseHtml(k)}${k.accessOn && k.accessConfirmed ? hint(`Reads confirmed by ${named(k.accessConfirmed)}.`) : ""}<div>${submit("Save")}</div></form>`;
+  }
+
+  // caseHtml asks in which case reads go on (T-136), Germany or Austria, with or without a works council, and names what
+  // the administrator confirms for it; nothing is confirmed before a case is chosen.
+  function caseHtml(k) {
+    const c = k.cases.find((x) => x.key === st.logCase);
+    const options = `<option value="">Where, and with a works council?</option>${k.cases.map((x) => `<option value="${esc(x.key)}"${x.key === st.logCase ? " selected" : ""}>${esc(x.where)}</option>`).join("")}`;
+    return `<label class="text-sm" for="udkeep-case">Case</label><select class="select" id="udkeep-case" name="case" data-log-case>${options}</select><label class="label"><input class="input" type="checkbox" name="confirm"${c ? "" : " disabled"}> <span data-confirm-text>${c ? esc(c.confirm) : "Choose the case first."}</span></label>${hint("Information alone never replaces co-determination.", " data-confirm-hint")}`;
   }
 
   function logHtml() {
@@ -892,6 +900,17 @@ window.UDRights = (() => {
       dlg.history = hist.checked;
       return;
     }
+    // The case of reads names what is confirmed for it (T-136), and the confirmation goes with the case.
+    const logCase = e.target.closest("select[data-log-case]");
+    if (logCase) {
+      st.logCase = logCase.value;
+      const c = (st.keep?.cases || []).find((x) => x.key === st.logCase);
+      const form = logCase.form;
+      form.querySelector("[data-confirm-text]").textContent = c ? c.confirm : "Choose the case first.";
+      form.elements.confirm.checked = false;
+      form.elements.confirm.disabled = !c;
+      return;
+    }
     // A choice for later readers changes only what is kept for them (T-91): whoever reads already keeps what they got.
     const tenantLater = e.target.closest("select[data-tenant-history]");
     if (tenantLater) {
@@ -933,7 +952,8 @@ window.UDRights = (() => {
               ai: Number(v("ai")),
               feeds: Number(v("feeds")),
               accessOn: f.elements.accessOn.checked,
-              confirm: f.elements.confirm.checked,
+              confirm: !!f.elements.confirm?.checked,
+              case: v("case"),
             }),
           "keep",
         );

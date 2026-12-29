@@ -215,7 +215,7 @@ func TestWebToolsExportAndMCP(t *testing.T) {
 	}
 	export := "/api/tools/" + tool.ID + "/export"
 	// A download is logged as opening the place, where reads are logged.
-	if got := s.send(http.MethodPut, "/api/log/settings", `{"versions":365,"audit":365,"access":90,"accessOn":true,"confirm":true}`, sameSite).Code; got != http.StatusOK {
+	if got := s.send(http.MethodPut, "/api/log/settings", `{"versions":365,"audit":365,"access":90,"accessOn":true,"confirm":true,"case":"de-council"}`, sameSite).Code; got != http.StatusOK {
 		t.Fatalf("reads on = %d", got)
 	}
 	opens := func() (n int) {

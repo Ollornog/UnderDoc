@@ -152,16 +152,27 @@ type apiLogClass struct {
 	Max     int    `json:"max"`
 }
 
+type apiLogCase struct {
+	Key     string `json:"key"`
+	Where   string `json:"where"`
+	Confirm string `json:"confirm"`
+}
+
 type apiLogSettings struct {
 	Classes []apiLogClass `json:"classes"`
-	// AccessOn logs who read which object; AccessConfirmed names who confirmed the works agreement or information.
+	// AccessOn logs who read which object; AccessConfirmed names who confirmed it, when and in which case.
 	AccessOn        bool   `json:"accessOn"`
 	AccessConfirmed string `json:"accessConfirmed,omitempty"`
+	// Cases are the cases reads are switched on in, with what is confirmed for each (T-136).
+	Cases []apiLogCase `json:"cases"`
 }
 
 func logSettingsOut(s db.LogSettings) apiLogSettings {
 	days := map[string]int{db.LogClassVersions: s.VersionsDays, db.LogClassAudit: s.AuditDays, db.LogClassAccess: s.AccessDays, db.LogClassAI: s.AIDays, db.LogClassFeeds: s.FeedsDays}
-	out := apiLogSettings{AccessOn: s.AccessOn, AccessConfirmed: s.AccessConfirmed}
+	out := apiLogSettings{AccessOn: s.AccessOn, AccessConfirmed: s.AccessConfirmed, Cases: []apiLogCase{}}
+	for _, c := range db.LogCases {
+		out.Cases = append(out.Cases, apiLogCase{Key: c.Key, Where: c.Where, Confirm: c.Confirm})
+	}
 	for _, c := range db.LogClasses {
 		out.Classes = append(out.Classes, apiLogClass{Name: c.Name, Days: days[c.Name], Default: c.DefaultDays, Min: c.MinDays, Max: c.MaxDays})
 	}
@@ -183,8 +194,8 @@ func (h *handler) apiLogSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // apiSetLogSettings sets the retention of the classes and whether reads are logged; only administrators do, and the change
-// is logged with what it was before. Switching reads on needs confirm: that a works agreement or the information of the
-// people is in place; the log names who confirmed it.
+// is logged with what it was before. Switching reads on needs the case (T-136: Germany or Austria, with or without a
+// works council) and confirm, that what the case asks for is in place; the log names who confirmed it in which case.
 func (h *handler) apiSetLogSettings(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Versions int `json:"versions"`
@@ -193,9 +204,10 @@ func (h *handler) apiSetLogSettings(w http.ResponseWriter, r *http.Request) {
 		// AI is the class of the uses of AI (ADR-39); a client that sends none keeps what is set.
 		AI int `json:"ai"`
 		// Feeds is the class of what the server fetched (ADR-40); a client that sends none keeps what is set.
-		Feeds    int  `json:"feeds"`
-		AccessOn bool `json:"accessOn"`
-		Confirm  bool `json:"confirm"`
+		Feeds    int    `json:"feeds"`
+		AccessOn bool   `json:"accessOn"`
+		Confirm  bool   `json:"confirm"`
+		Case     string `json:"case"`
 	}
 	if _, ok := h.change(w, r, 1<<10, &in); !ok || !h.adminAPI(w, r) {
 		return
@@ -210,12 +222,13 @@ func (h *handler) apiSetLogSettings(w http.ResponseWriter, r *http.Request) {
 		next.AccessConfirmed = before.AccessConfirmed
 		// The confirmation is given when reads go on and stays until they go off.
 		if !before.AccessOn {
-			if !in.Confirm {
+			c, known := db.LogCaseOf(in.Case)
+			if !in.Confirm || !known {
 				h.failed(w, db.ErrLogConfirm, "log")
 				return
 			}
 			user, _ := account.From(r.Context())
-			next.AccessConfirmed = user.ID + " " + stamp(time.Now())
+			next.AccessConfirmed = user.ID + " " + stamp(time.Now()) + ", " + c.Where
 		}
 	}
 	if h.failed(w, h.options.DB.SetLogSettings(r.Context(), next), "log") {
