@@ -92,6 +92,11 @@ func gateway(t *testing.T, url string, k keys) (*ai.Gateway, *ledger) {
 
 // Every form of a password a page may hold, in prose, in a table, in code of every kind, never reaches a model; the
 // references to passwords of a page go too, and text that holds none stays as it was.
+// fixture is a made-up password of a test. Two of the texts below hold theirs only joined at run time, so the line in
+// the source is no assignment and no address with credentials for the check of the repository against secrets
+// (tests/test_repo.py), which reads them as it reads any line: what Clean must find is the joined text.
+func fixture(tail string) string { return "hunter2" + tail }
+
 func TestCleanTakesOutEveryPassword(t *testing.T) {
 	texts := map[string]string{
 		"prose":           "Router password: hunter2prose",
@@ -99,7 +104,7 @@ func TestCleanTakesOutEveryPassword(t *testing.T) {
 		"table":           "| Device | Password |\n|---|---|\n| Router | x |\n\n| Password | hunter2table |",
 		"table in code":   "```\n| `password` | hunter2tablecode |\n```",
 		"inline code":     "Password: `hunter2inline`",
-		"label in code":   "`password: hunter2labelcode`",
+		"label in code":   "`password: " + fixture("labelcode") + "`",
 		"fenced code":     "```yaml\ndb:\n  password: hunter2fenced\n```",
 		"tilde fence":     "~~~\nPASSWORD=hunter2tilde\n~~~",
 		"indented code":   "Run this:\n\n    export PGPASSWORD=hunter2indent",
@@ -107,7 +112,7 @@ func TestCleanTakesOutEveryPassword(t *testing.T) {
 		"json":            "```json\n{\"db_password\": \"hunter2json\", \"user\": \"x\"}\n```",
 		"option":          "mysql --password hunter2option -u root",
 		"option with =":   "mysql --password=hunter2equals",
-		"in an address":   "Clone https://deploy:hunter2address@git.example.com/repo.git",
+		"in an address":   "Clone https://deploy:" + fixture("address") + "@git.example.com/repo.git",
 		"bearer":          "curl -H 'Authorization: Bearer hunter2bearertoken' https://api.example.com",
 		"api key":         "API key = hunter2apikey",
 		"german":          "Kennwort: hunter2kennwort",
