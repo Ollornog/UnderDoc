@@ -248,6 +248,12 @@ hat, „written by AI, not checked“, bis eine Person sie prüft, und was er he
 Änderung wird als Änderung der Person protokolliert, einmal je Stunde und Objekt wie im Browser (ADR-11); die Versionen
 halten jede einzelne fest.
 
+In einem [geprüften Ordner](../../docs/page-kinds.md#reviewed-folders) (T-35) speichern `write`, `replace`,
+`set_front_matter`, `create_page`, `move` und `trash` an Doku für Menschen nichts: Die Antwort beginnt mit „Proposed, not
+saved“ und nennt die Vorschläge, die warten, bis eine Person sie annimmt; Lesende sehen die Seite wie zuvor. Ein neuer
+Vorschlag desselben Teils ersetzt den älteren. Dort werden `upload_link` und `set_file_notes` verweigert, ebenso
+Verschiebungen über die Grenze des Ordners und das Verschieben eines Blocks auf eine andere Seite oder von dort.
+
 ## Struktur
 
 - `create_page` legt eine Seite in einer Sammlung, einem Ordner oder einer Seite an, mit ihrem Text in einer

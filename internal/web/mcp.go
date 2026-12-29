@@ -236,7 +236,12 @@ const errNotFound = "Not found: no such object, or the person you act for may no
 // only as an internal error.
 func (t *mcpTools) failure(err error, what string) *mcp.CallToolResult {
 	var rule *db.RuleError
+	var proposed *db.Proposed
+	err = db.Refusal(err)
 	switch {
+	case errors.As(err, &proposed):
+		// In a reviewed place the change waits for a person (T-35): no error, but nothing was saved either.
+		return text(proposedText(proposed))
 	case errors.Is(err, db.ErrNotFound):
 		return refusal(errNotFound)
 	case errors.As(err, &rule):

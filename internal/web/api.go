@@ -147,6 +147,8 @@ type apiDocument struct {
 	Auto []apiAuto `json:"auto,omitempty"`
 	// Fields are the fields of a page of the database (T-65, T-66), where it has some.
 	Fields *db.Fields `json:"fields,omitempty"`
+	// Review is the mode of a reviewed place and the proposals of agents waiting on the object (T-35).
+	Review *apiReview `json:"review,omitempty"`
 }
 
 // apiEmbed is one thing a page embeds: a value (a part with a name), a part, a section, a block or a whole page.
@@ -336,7 +338,7 @@ func (h *handler) apiDocument(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, apiDocument{ID: o.ID, Title: o.Title, Kind: o.Kind, Description: o.Description, Tags: tagList(o.Tags),
 				Path: "not a file, lives in the database", Changed: stamp(o.Changed), Intro: "", Sections: [][]string{},
 				UsedIn: []string{}, Links: []string{}, Stable: true, Owner: h.options.DB.AccountName(ctx, o.Owner), SeenBy: h.seenBy(r, o),
-				Archived: h.inArchive(r, o), Archive: o.Parent == "" && h.mayArchive(r, o)})
+				Archived: h.inArchive(r, o), Archive: o.Parent == "" && h.mayArchive(r, o), Review: h.reviewOf(r, o)})
 			return
 		}
 		if !errors.Is(err, db.ErrNotFound) {

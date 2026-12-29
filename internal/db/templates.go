@@ -125,6 +125,10 @@ func (db *DB) CreatePageOf(ctx context.Context, owner account.User, title, paren
 		if err != nil {
 			return Object{}, err
 		}
+		// In a reviewed place a new page of human documentation by an agent waits as a proposal (T-35).
+		if err := db.proposePage(ctx, p, owner.ID, title, kind, nil); err != nil {
+			return Object{}, err
+		}
 		if err := db.mayDo(ctx, p, owner.ID, ActCreate); err != nil {
 			return Object{}, err
 		}
@@ -166,15 +170,23 @@ func (db *DB) CreatePageOf(ctx context.Context, owner account.User, title, paren
 	if err != nil {
 		return Object{}, err
 	}
-	if err := db.mayDo(ctx, p, owner.ID, ActCreate); err != nil {
-		return Object{}, err
-	}
 	// A page made from a template takes its text: an agent makes none from a template fewer may read than the new
 	// page's readers, as it copies none there (T-38).
 	if !strings.HasPrefix(template, BuiltIn) {
 		if err := db.agentNoWider(ctx, []string{template}, parent, false); err != nil {
 			return Object{}, err
 		}
+	}
+	// In a reviewed place a new page of human documentation by an agent waits as a proposal (T-35).
+	proposed := make([]Block, 0, len(bodies))
+	for _, body := range bodies {
+		proposed = append(proposed, Block{Body: body})
+	}
+	if err := db.proposePage(ctx, p, owner.ID, title, kind, proposed); err != nil {
+		return Object{}, err
+	}
+	if err := db.mayDo(ctx, p, owner.ID, ActCreate); err != nil {
+		return Object{}, err
 	}
 	var made Object
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {

@@ -117,6 +117,9 @@ func (db *DB) SetPageFields(ctx context.Context, objectID, viewer string, f Fiel
 	if o.Kind != KindPage {
 		return Fields{}, ErrPlace
 	}
+	if err := db.proposeOr(ctx, o, viewer, ProposeFields, f, false); err != nil {
+		return Fields{}, err
+	}
 	if err := db.mayDo(ctx, o, viewer, ActWrite); err != nil {
 		return Fields{}, err
 	}

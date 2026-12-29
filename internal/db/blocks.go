@@ -51,6 +51,10 @@ func (db *DB) CreatePage(ctx context.Context, owner account.User, title, parent 
 	if err != nil {
 		return Object{}, err
 	}
+	// In a reviewed place a new page by an agent waits as a proposal (T-35).
+	if err := db.proposePage(ctx, p, owner.ID, title, "", nil); err != nil {
+		return Object{}, err
+	}
 	if err := db.mayDo(ctx, p, owner.ID, ActCreate); err != nil {
 		return Object{}, err
 	}
@@ -132,7 +136,7 @@ func (db *DB) AddBlockFrom(ctx context.Context, pageID, viewer, after, body, ori
 		return Block{}, err
 	}
 	var b Block
-	err := db.change(ctx, pageID, viewer, func(tx pgx.Tx) error {
+	err := db.changeOrPropose(ctx, pageID, viewer, func(tx pgx.Tx) error {
 		if err := roomForBytes(ctx, tx, int64(len(body))); err != nil {
 			return err
 		}
@@ -163,6 +167,22 @@ func (db *DB) AddBlockFrom(ctx context.Context, pageID, viewer, after, body, ori
 			return err
 		}
 		return noteChange(ctx, tx, pageID, b.ID, [2]string{})
+	}, func(tx pgx.Tx) error {
+		// In a reviewed place the new block waits as a proposal, with the ID it will get (T-35).
+		if after != "" {
+			if err := tx.QueryRow(ctx, "SELECT 1 FROM blocks WHERE page = $1 AND id = $2", pageID, after).Scan(new(int)); err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return ErrNotFound
+				}
+				return err
+			}
+		}
+		id, err := newBlockID(ctx, tx, pageID)
+		if err != nil {
+			return err
+		}
+		b = Block{ID: id, Body: body}
+		return storeBlockPlans(ctx, tx, pageID, viewer, []blockPlan{{Block: id, Body: &body, After: &after}})
 	})
 	return b, err
 }
@@ -210,7 +230,7 @@ func (db *DB) MoveBlock(ctx context.Context, pageID, blockID, viewer, after stri
 	if after == blockID {
 		return ErrPlace
 	}
-	return db.change(ctx, pageID, viewer, func(tx pgx.Tx) error {
+	return db.changeOrPropose(ctx, pageID, viewer, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, "SELECT id FROM blocks WHERE page = $1 ORDER BY position, id", pageID)
 		if err != nil {
 			return err
@@ -231,6 +251,24 @@ func (db *DB) MoveBlock(ctx context.Context, pageID, blockID, viewer, after stri
 		ids = slices.Insert(ids, to, blockID)
 		_, err = tx.Exec(ctx, "UPDATE blocks b SET position = o.n - 1 FROM unnest($2::text[]) WITH ORDINALITY o(id, n) WHERE b.page = $1 AND b.id = o.id", pageID, ids)
 		return err
+	}, func(tx pgx.Tx) error {
+		// In a reviewed place the new place waits as a proposal (T-35).
+		var n int
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM blocks WHERE page = $1 AND id = ANY ($2::text[])", pageID, []string{blockID, after}).Scan(&n); err != nil {
+			return err
+		}
+		want := 1
+		if after != "" {
+			want = 2
+		}
+		if n != want {
+			return ErrNotFound
+		}
+		head, err := headOf(ctx, tx, pageID, blockID)
+		if err != nil {
+			return err
+		}
+		return storeBlockPlans(ctx, tx, pageID, viewer, []blockPlan{{Block: blockID, Base: head, Keep: true, After: &after}})
 	})
 }
 
@@ -255,8 +293,25 @@ func (db *DB) EditBlockFrom(ctx context.Context, pageID, blockID, viewer, body s
 	if err := refuse(blockID, body); err != nil {
 		return Block{}, err
 	}
-	err := db.change(ctx, pageID, viewer, func(tx pgx.Tx) error {
+	err := db.changeOrPropose(ctx, pageID, viewer, func(tx pgx.Tx) error {
 		return db.editBlock(ctx, tx, pageID, blockID, viewer, body, ways, origin)
+	}, func(tx pgx.Tx) error {
+		// In a reviewed place the new text waits as a proposal (T-35); the same text again proposes nothing.
+		var old string
+		if err := tx.QueryRow(ctx, "SELECT body FROM blocks WHERE page = $1 AND id = $2", pageID, blockID).Scan(&old); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		if old == body {
+			return nil
+		}
+		head, err := headOf(ctx, tx, pageID, blockID)
+		if err != nil {
+			return err
+		}
+		return storeBlockPlans(ctx, tx, pageID, viewer, []blockPlan{{Block: blockID, Base: head, Body: &body}})
 	})
 	return Block{ID: blockID, Body: body}, err
 }
@@ -303,8 +358,21 @@ func (db *DB) DeleteBlock(ctx context.Context, pageID, blockID, viewer string) e
 
 // DeleteBlockWays is DeleteBlock with the way chosen for the block in use, its parts and its section ("*").
 func (db *DB) DeleteBlockWays(ctx context.Context, pageID, blockID, viewer string, ways map[string]Way) error {
-	return db.change(ctx, pageID, viewer, func(tx pgx.Tx) error {
+	return db.changeOrPropose(ctx, pageID, viewer, func(tx pgx.Tx) error {
 		return db.deleteBlock(ctx, tx, pageID, blockID, viewer, ways)
+	}, func(tx pgx.Tx) error {
+		// In a reviewed place the deletion waits as a proposal (T-35); what becomes of its uses the person decides then.
+		head, err := headOf(ctx, tx, pageID, blockID)
+		if err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, "SELECT 1 FROM blocks WHERE page = $1 AND id = $2", pageID, blockID).Scan(new(int)); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		return storeBlockPlans(ctx, tx, pageID, viewer, []blockPlan{{Block: blockID, Base: head}})
 	})
 }
 

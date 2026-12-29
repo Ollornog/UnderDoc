@@ -2,7 +2,8 @@
 
 Every page names its kind, and the kind decides who the page is written for (T-20,
 [ADR-33](../backlog/ADR-33-ai-documentation-and-human-documentation.md)). Agents may write every kind; their changes to
-human documentation stay visible until a person checks them ([Changes by agents](#changes-by-agents)). The rules of each
+human documentation stay visible until a person checks them ([Changes by agents](#changes-by-agents)), and in a
+[reviewed folder](#reviewed-folders) they wait as proposals. The rules of each
 kind are checked at every write, through every door: the web editor, the API, and later the MCP access (T-21) and the
 import (T-28). The rules live once, in `internal/pagekind`; the database runs them at write time.
 
@@ -168,7 +169,91 @@ People may still edit it. Structure pages carry neither.
 page. `pagekind.ParseChecked` reads it, and `db.MarkPageChecked` gives the mark to every block of the page and ends its
 hints. It has no door in the API, and agents may not call it.
 
-Not yet: a folder that makes changes of agents wait as a proposal (T-35, M-20), and the inbox list (T-36, M-16).
+Not yet: the inbox list (T-36, M-16), which collects the proposals of [reviewed folders](#reviewed-folders) as well.
+
+## Reviewed folders
+
+A collection, space or folder can be **reviewed** (T-35, M-20, migration 086). There a change of an agent to human
+documentation is not saved but **waits as a proposal**, until a person accepts it or takes it back. Readers see the page
+as it was, and so do search, exports, embeds and the versions: a proposal is no version.
+
+**The mode.** `objects.reviewed` on a collection, space or folder; it holds for everything below, and nothing below
+switches it off. Only who manages the place switches it, in the browser (`PUT /api/objects/<id>/reviewed`
+`{"reviewed": true|false}`): never an agent, a key or an app password, also not on a page or in private notes. Switching it
+off applies nothing: what waits keeps waiting. The settings of the space or folder show the switch, and the head of each
+page below says **Reviewed** and, if it holds from above, from where.
+
+**What waits, and what does not.** Of an agent (`account.User.Agent`: OAuth, keys, app passwords, every MCP request):
+
+| Change | In a reviewed place |
+|---|---|
+| Text of human documentation (how-to, explanation, tutorial, no kind): a block added, changed, deleted or moved within the page; `write` and `replace` | waits as proposals, one per block |
+| Title, tags, kind, description, fields of such a page; its move to another place; its trash | waits as a proposal of the page |
+| A new page of human documentation (`create_page`, `POST /api/pages`, from a template) | waits as a proposal of its place: no object is made, nothing shows in the tree |
+| Agent side (reference, agent notes) and structure (overview, register, record, plan, source), folders | changes at once (ADR-33) |
+| Making a page of the agent side human documentation | waits (the kind is the proposal) |
+| Files: upload, a new version, file notes; attachments of human documentation | **refused** (see below) |
+| Human documentation moved into the place, or a folder holding some moved in or out, put into the trash or brought back; a block moved to or from another page (`move` with a block or section); copy into the place; align, parts, width, template, converting | **refused**: a person does it |
+| Comments | free, as everywhere |
+
+**A proposal** lies in its own table (`proposals`), never in `blocks`, `block_versions` or `objects`. It names its
+object, what it changes (`op`: block, title, tags, kind, description, fields, move, trash, page), for a block the version
+of the block it was made against (`base`), and whose agent made it. One proposal per object, kind of change, block and
+person: a newer one of the same person's agents takes the place of the older under a new ID, so a person never accepts
+what they did not see. New pages are the exception: each `create_page` is a proposal of its own. A new block gets the ID it will have and the block it comes after. At most 500 wait per person and
+object. Proposals do not count against the storage of a person yet.
+
+**Accepting ("Checked") and taking back.** Whoever may change the page (for a new page: create in the place) sees the
+proposals in the head of the page (**"n proposals by agents wait"**), opens them as diffs, and accepts or takes back
+each one. Accepting replays the change through the normal door **as that person**, with their rights and the checks of
+the kind: the version is theirs (origin "proposal of … by an agent, accepted"), the block is checked by them, and a new
+page belongs to them. Accepting names the version of the block as shown (`{"version": n}`); if the block changed
+meanwhile the proposal says so (`stale`) and accepting the older view is refused (409). Taking back deletes the proposal
+and changes nothing. Only a person in the browser accepts or takes back: agents, keys and app passwords never, also not
+their own proposal. A reader who may not change the page sees no proposal. Both are logged (`proposal accepted`,
+`proposal dropped`), as is switching the mode (`reviewed`).
+
+**Why files are refused, not proposed** (decision of 2026-12-29, sprint master): a proposal of a file would have to keep
+its bytes outside the file, readable to nobody but the reviewer, and count against storage; until that is built, an agent
+uploads no file into a reviewed place, replaces none, writes no file notes and attaches nothing to human documentation
+there, and gets a clear refusal that says so. Leaving files free (option B) was rejected because it would leave a back
+door: an agent could change what a reviewed page shows through its attachments, or the files a team reviews.
+
+**The guard of the database.** Every write of the application checks the mode in Go (`mayDo`, the doors of blocks and
+pages). Behind it, constraint triggers on `blocks`, `objects`, `attachments`, `file_versions`, `file_notes`,
+`page_secrets`, `page_secret_versions` and `page_secret_readers` refuse at
+commit, with SQLSTATE `UD035`, every change an agent's connection would make to human documentation of a reviewed place
+(`request_agent()`), so a door that forgets the check refuses as well. A trial that is rolled back (a dry run, the
+simulated write a proposal is made from) passes. Switching the mode and the decision of an agent's change take one lock
+(`pg_advisory_xact_lock`), so a change decided on a free place never lands after the switch.
+
+**Known limits:**
+
+- A reviewed page that embeds a part of a free page shows that part as it is now.
+- The mode of a space does not reach the files of the space (they are a root of their own); switch it there too.
+- Boards of notes are not reviewed.
+- Only proposals of blocks check that what they change is still what the person saw. Accepting a title, tags, a kind, a
+  description, fields or a move sets the proposed value over what a person may have set meanwhile.
+- Files saved over the Samba share (ADR-30) come in by its own sync, not through a request of an agent; whether a
+  reviewed place should hold them back is open (follow-up).
+- Agents reach no password of a page at all; the guard of the database also holds `page_secrets` and their versions and
+  readers.
+- An attachment, a move across the border, the move of a block between pages and bringing something back from the trash
+  are refused, not proposed; proposals of them are follow-ups.
+
+| Door | What |
+|---|---|
+| `GET /api/doc/<id>` | `review`: `here`, `held`, `from`, `fromTitle`, `maySet`, `proposals[]` (`id`, `op`, `block`, `body`, `deleted`, `new`, `after`, `now`, `version`, `stale`, `value`, `current`, `page`, `by`, `at`, `wider`) |
+| `GET /api/objects/<id>/reviewed` | the same `review`, for any object |
+| `PUT /api/objects/<id>/reviewed` | `{"reviewed": bool}`: who manages the place, in the browser |
+| `GET /api/objects/<id>/proposals` | the proposals the viewer may decide |
+| `POST /api/proposals/<id>/accept` | `{"version": n, "ways": {…}}`: accept as the person; `ways` settle the uses of what it takes away, as a deletion does |
+| `POST /api/proposals/<id>/drop` | take it back |
+| any write of an agent | `202 {"proposed": [ids], "message"}` instead of the change; MCP answers "Proposed, not saved: …" |
+
+For the inbox (T-36): a list of what waits is `SELECT … FROM proposals` joined with `objects` for the places the viewer
+may change; `db.Proposals` decides for one object what the viewer may see, and `AcceptProposal`/`DropProposal` are the
+only ways to end a proposal besides the deletion of its object.
 
 ## The list of problems
 

@@ -65,6 +65,13 @@ func (db *DB) deleteOnce(ctx context.Context, objectID, viewer string, before fu
 	if IsDivider(o.Kind) {
 		return db.DeleteDivider(ctx, objectID, viewer)
 	}
+	// In a reviewed place an agent's trash of human documentation waits as a proposal (T-35).
+	if err := db.proposeOr(ctx, o, viewer, ProposeTrash, struct{}{}, false); err != nil {
+		return err
+	}
+	if err := refuseHolder(ctx, db.pool, o.ID, o.ID); err != nil {
+		return err
+	}
 	if err := db.mayDo(ctx, o, viewer, ActDelete); err != nil {
 		return err
 	}
@@ -206,6 +213,10 @@ func (db *DB) Restore(ctx context.Context, objectID, viewer string) (Object, err
 		return Object{}, err
 	}
 	notes := ""
+	// What holds human documentation comes back into a reviewed place through a person only (T-35).
+	if err := refuseHolder(ctx, db.pool, objectID, t.Parent); err != nil {
+		return Object{}, err
+	}
 	if t.Parent != "" {
 		if requestAgent(ctx) {
 			var grew bool

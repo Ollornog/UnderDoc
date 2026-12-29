@@ -29,6 +29,7 @@ var noBlobKept = map[string]string{
 	"connectors.settings":      "settings of a connection",
 	"gate_approvals.fields":    "what an approval at the gate is for",
 	"objects.fields":           "fields of a page, which name files by address",
+	"proposals.payload":        "a change an agent proposed: text, metadata and fields; files are refused, not proposed",
 	"removed.blocks":           "the text of blocks taken out",
 	"time_absences.doc":        "a record of time tracking",
 	"time_access_log.doc":      "a record of time tracking",

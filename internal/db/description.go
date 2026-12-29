@@ -30,6 +30,9 @@ func (db *DB) SetDescription(ctx context.Context, objectID, viewer, description 
 	if IsDivider(o.Kind) {
 		return Object{}, ErrPlace
 	}
+	if err := db.proposeOr(ctx, o, viewer, ProposeDescription, description, false); err != nil {
+		return Object{}, err
+	}
 	if err := db.mayDo(ctx, o, viewer, ActWrite); err != nil {
 		return Object{}, err
 	}

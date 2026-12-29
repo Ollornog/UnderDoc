@@ -59,6 +59,10 @@ type Written struct {
 	Blocks   []Block
 	Findings []pagekind.Finding
 	DryRun   bool
+	// Waits tells that the write waits as proposals, in a reviewed place (T-35): nothing of the page changed, Version
+	// is the one written against, and Proposed names the proposals kept (none in a dry run).
+	Waits    bool
+	Proposed []int64
 }
 
 // WriteBlocks replaces the blocks of a page, or of the section that opens at block from (its block alone if it opens no
@@ -83,10 +87,11 @@ func (db *DB) WriteBlocks(ctx context.Context, pageID, viewer string, base int64
 	if err != nil {
 		return Written{}, err
 	}
-	if err := db.mayDo(ctx, o, viewer, ActWrite); err != nil {
+	if err := db.mayDecide(ctx, o, viewer, ActWrite); err != nil {
 		return Written{}, err
 	}
 	var out Written
+	var proposed error
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", pageID); err != nil {
 			return err
@@ -94,6 +99,84 @@ func (db *DB) WriteBlocks(ctx context.Context, pageID, viewer string, base int64
 		if err := holdSpace(ctx, tx, pageID); err != nil {
 			return err
 		}
+		wait, err := proposesIn(ctx, tx, o)
+		if err != nil {
+			return err
+		}
+		if !wait {
+			if err := reviewedGuard(ctx, tx, o, ActWrite); err != nil {
+				return err
+			}
+			if out, _, err = db.writeTx(ctx, tx, pageID, viewer, base, from, blocks); err != nil {
+				return err
+			}
+			if dryRun {
+				return errDryRun
+			}
+			return nil
+		}
+		// In a reviewed place the write of an agent waits as proposals (T-35): it runs as a trial, with every check of a
+		// write, and is undone; what it would change is kept as proposals of its blocks.
+		trial, err := tx.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		var part trialPart
+		out, part, err = db.writeTx(ctx, trial, pageID, viewer, base, from, blocks)
+		if rollback := trial.Rollback(ctx); err == nil {
+			err = rollback
+		}
+		if err != nil {
+			return err
+		}
+		out.Waits = true
+		if dryRun {
+			return errDryRun
+		}
+		if err := proposeWrite(ctx, tx, pageID, viewer, part, out); IsProposed(err) {
+			proposed = err
+		} else if err != nil {
+			return err
+		}
+		return nil
+	})
+	if err == nil && proposed != nil {
+		out.Version = base
+		var p *Proposed
+		errors.As(proposed, &p)
+		out.Proposed = p.IDs
+	}
+	if dryRun && errors.Is(err, errDryRun) {
+		err = nil
+		out.DryRun = true
+		out.Version = base
+	}
+	if err != nil {
+		return Written{}, err
+	}
+	if o.Kind == KindPage {
+		var values []pagekind.Value
+		if o.PageKind == pagekind.HowTo || o.PageKind == pagekind.Explanation {
+			if values, err = db.values(ctx, viewer); err != nil {
+				return Written{}, err
+			}
+		}
+		out.Findings = db.findingsOf(ctx, o, out.Blocks, values, viewer, ownTarget(o, out.Blocks))
+	}
+	return out, nil
+}
+
+// trialPart is what a write found before it changed anything: the blocks of the page and the part it wrote.
+type trialPart struct {
+	current    []Block
+	start, end int
+}
+
+// writeTx is the change of WriteBlocks inside its transaction, after the page is locked.
+func (db *DB) writeTx(ctx context.Context, tx pgx.Tx, pageID, viewer string, base int64, from string, blocks []Block) (Written, trialPart, error) {
+	var out Written
+	var part trialPart
+	err := func() error {
 		var now int64
 		if err := tx.QueryRow(ctx, "SELECT coalesce(max(version), 0) FROM block_versions WHERE page = $1", pageID).Scan(&now); err != nil {
 			return err
@@ -197,29 +280,10 @@ func (db *DB) WriteBlocks(ctx context.Context, pageID, viewer string, base int64
 		}); err != nil {
 			return err
 		}
-		if dryRun {
-			return errDryRun
-		}
+		part = trialPart{current: current, start: start, end: end}
 		return nil
-	})
-	if dryRun && errors.Is(err, errDryRun) {
-		err = nil
-		out.DryRun = true
-		out.Version = base
-	}
-	if err != nil {
-		return Written{}, err
-	}
-	if o.Kind == KindPage {
-		var values []pagekind.Value
-		if o.PageKind == pagekind.HowTo || o.PageKind == pagekind.Explanation {
-			if values, err = db.values(ctx, viewer); err != nil {
-				return Written{}, err
-			}
-		}
-		out.Findings = db.findingsOf(ctx, o, out.Blocks, values, viewer, ownTarget(o, out.Blocks))
-	}
-	return out, nil
+	}()
+	return out, part, err
 }
 
 // ownTarget is what the check finds of the page itself: the blocks as written, not as the database holds them, so a
@@ -293,6 +357,17 @@ func (db *DB) CreatePageWithSecrets(ctx context.Context, owner account.User, tit
 	p, err := db.Object(ctx, parent, owner.ID)
 	if err != nil {
 		return Object{}, Written{}, err
+	}
+	// In a reviewed place a new page of human documentation by an agent waits as a proposal (T-35); passwords have no
+	// proposal, and the page is not made.
+	if len(secrets) == 0 {
+		if err := db.proposePage(ctx, p, owner.ID, title, kind, blocks); err != nil {
+			var proposed *Proposed
+			if errors.As(err, &proposed) {
+				return Object{}, Written{Waits: true, Proposed: proposed.IDs, Blocks: blocks}, err
+			}
+			return Object{}, Written{}, err
+		}
 	}
 	if err := db.mayDo(ctx, p, owner.ID, ActCreate); err != nil {
 		return Object{}, Written{}, err

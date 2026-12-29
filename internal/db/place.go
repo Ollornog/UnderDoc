@@ -181,6 +181,10 @@ func (db *DB) moveOnce(ctx context.Context, objectID, viewer string, seen *strin
 	}
 	// Within its parent, write on the object reorders it; to another place it goes with delete where it is and create
 	// where it goes (ADR-36), and only if the move gives the mover no right on it they did not hold (below).
+	// In a reviewed place a move of human documentation by an agent waits as a proposal (T-35).
+	if err := db.proposeMove(ctx, o, viewer, parent, after); err != nil {
+		return Object{}, err
+	}
 	need := ActDelete
 	if parent == o.Parent {
 		need = ActWrite

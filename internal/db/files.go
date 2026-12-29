@@ -721,6 +721,15 @@ func (db *DB) finishUpload(ctx context.Context, uploadID, viewer, sha string, si
 			err = db.mayDo(ctx, target, viewer, ActWrite)
 		}
 	}
+	// The one-time link of an agent carries no sign-in, so the guard of reviewed places in mayDo does not see the agent
+	// (T-35): asked here, also for a place switched to reviewed since the upload began.
+	if err == nil && byAgent {
+		action := ActWrite
+		if u.Parent != "" {
+			action = ActCreate
+		}
+		err = reviewedRefuse(ctx, db.pool, target, action)
+	}
 	if err != nil {
 		return Finished{}, err
 	}

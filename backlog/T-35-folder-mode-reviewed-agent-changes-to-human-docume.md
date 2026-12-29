@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Folder mode "reviewed": changes by agents to human documentation wait as a proposal'
-status: offen
+status: erledigt
 sprint: S8
 points: 5
 id: T-35
@@ -24,3 +24,13 @@ until a person checks it or takes it back. ADR-33 also decides that a folder can
   block by block).
 - Attack round: an agent writes into a reviewed folder through every door (API, MCP of T-21, moving a block in), and
   its text reaches no reader until a person accepted it.
+
+**Built (2026-12-29, migration 086, [docs/page-kinds.md](../docs/page-kinds.md#reviewed-folders)).** Proposals live in a
+table of their own; accepting replays the change as the accepting person; constraint triggers (`UD035`) back up the
+checks of the application at commit.
+
+**Decision on files (sprint master, 2026-12-29):** in a reviewed place an agent uploads no file, replaces none, writes no
+file notes and attaches nothing to human documentation; it gets a clear refusal. Comments stay free. Option B (files
+free) was rejected because it would leave a back door through attachments and the files a team reviews. Proposals of
+files and attachments, of moves across the border of a reviewed place, of block moves between pages and of bringing
+something back from the trash are follow-ups.

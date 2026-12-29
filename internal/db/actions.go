@@ -228,8 +228,18 @@ func (db *DB) ActionsOf(ctx context.Context, objectID, viewer string) ([]string,
 }
 
 // mayDo refuses an action the account of the request may not do on an object. A refusal by a deny, for Agents or for
-// the account, is logged with the deciding entry once per account, object and hour, so the log tells why (ADR-36).
+// the account, is logged with the deciding entry once per account, object and hour, so the log tells why (ADR-36). An
+// agent changes no human documentation and no file of a reviewed place (T-35): where that waits as a proposal, the
+// door asks mayDecide before.
 func (db *DB) mayDo(ctx context.Context, o Object, viewer, action string) error {
+	if err := db.mayDecide(ctx, o, viewer, action); err != nil {
+		return err
+	}
+	return reviewedGuard(ctx, db.pool, o, action)
+}
+
+// mayDecide is mayDo without the guard of reviewed places: what the rights alone allow.
+func (db *DB) mayDecide(ctx context.Context, o Object, viewer, action string) error {
 	d, err := scanDecision(db.pool.QueryRow(ctx, `SELECT `+decideColumns+` FROM (SELECT object_decide($1, $2, $3, request_agent(), true) AS d OFFSET 0) x`,
 		o.ID, viewer, action), action)
 	if err != nil {

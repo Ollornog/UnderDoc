@@ -68,6 +68,10 @@ func (db *DB) SetPageKind(ctx context.Context, pageID, viewer, kind string) (Obj
 	if o.Kind != KindPage {
 		return Object{}, ErrKind
 	}
+	// In a reviewed place a kind an agent gives waits: on human documentation, and where it makes a page one (T-35).
+	if err := db.proposeOr(ctx, o, viewer, ProposeKind, k, pagekind.ForPeople(k)); err != nil {
+		return Object{}, err
+	}
 	if err := db.mayDo(ctx, o, viewer, ActWrite); err != nil {
 		return Object{}, err
 	}

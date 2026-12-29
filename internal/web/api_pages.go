@@ -125,9 +125,14 @@ const codeMovedElsewhere = "moved_elsewhere"
 // failed answers an error of the database in the words a person can act on. It reports whether there was one.
 func (h *handler) failed(w http.ResponseWriter, err error, what string) bool {
 	var rule *db.RuleError
+	var proposed *db.Proposed
+	err = db.Refusal(err)
 	switch {
 	case err == nil:
 		return false
+	case errors.As(err, &proposed):
+		// In a reviewed place the change of an agent waits as a proposal (T-35): nothing changed, and the answer says so.
+		writeJSON(w, http.StatusAccepted, map[string]any{"proposed": proposed.IDs, "message": err.Error()})
 	case errors.As(err, &rule):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "findings": rule.Findings})
 	case errors.Is(err, db.ErrTitle), errors.Is(err, db.ErrKind), errors.Is(err, db.ErrBlock), errors.Is(err, db.ErrPlace), errors.Is(err, db.ErrTooMany), errors.Is(err, db.ErrSettings), errors.Is(err, db.ErrComment), errors.Is(err, db.ErrTag), errors.Is(err, db.ErrDescription), errors.Is(err, db.ErrTool), errors.Is(err, db.ErrFields), errors.Is(err, db.ErrView), errors.Is(err, db.ErrAlign), errors.Is(err, db.ErrTemplate), errors.Is(err, db.ErrRole), errors.Is(err, db.ErrGroupName),
@@ -425,6 +430,7 @@ func (h *handler) pageDocument(w http.ResponseWriter, r *http.Request, o db.Obje
 			answer.Findings = h.findings(r, o.ID)
 		}
 		h.aiMarks(r, o, &answer)
+		answer.Review = h.reviewOf(r, o)
 	}
 	writeJSON(w, http.StatusOK, answer)
 }

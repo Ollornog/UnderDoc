@@ -1,0 +1,1095 @@
+// SPDX-License-Identifier: MIT
+
+package db
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/Ollornog/UnderDoc/internal/account"
+	"github.com/Ollornog/UnderDoc/internal/pagekind"
+)
+
+// Reviewed places (T-35, ADR-33, M-20, docs/page-kinds.md#reviewed-folders). Whoever manages a collection, space or
+// folder switches it to reviewed in the browser; it holds for everything below it, and nothing further down switches it
+// off. There a change of an agent to human documentation does not change the page: it waits as a proposal, which a
+// person who may change the page accepts with their own rights ("Checked") or drops ("Take back"). Readers see the page
+// as it is. The agent side and structure pages never wait (ADR-33). Files, their versions and their notes are not
+// changed by agents in a reviewed place at all (decision of the master, 2026-12-29: a file has no diff to check).
+//
+// A proposal is kept in a table of its own, never in blocks, block_versions or objects, which readers, versions, the
+// search and the export read. Accepting runs the change a person makes in the browser, as that person. A guard in the
+// database refuses at commit whatever an agent's connection changes there anyway (migration 086), so a door forgotten
+// here refuses instead of publishing.
+
+// lockReviewed is the lock of the mode: switching it takes the lock alone, every decision about it takes it shared
+// (migration 086 names the same number).
+const lockReviewed = 7272886
+
+// Ops of a proposal.
+const (
+	ProposeBlock       = "block"
+	ProposeTitle       = "title"
+	ProposeTags        = "tags"
+	ProposeKind        = "kind"
+	ProposeDescription = "description"
+	ProposeFields      = "fields"
+	ProposeMove        = "move"
+	ProposeTrash       = "trash"
+	ProposePage        = "page"
+)
+
+// Actions of the log of reviewed places, each kept.
+const (
+	LogReviewed         = "reviewed"
+	LogProposalAccepted = "proposal accepted"
+	LogProposalDropped  = "proposal dropped"
+)
+
+// maxProposals is how many proposals one person's agents keep waiting on one object at most.
+const maxProposals = 500
+
+// ErrReviewed is a change an agent may not make in a reviewed place, and that has no proposal: a file, its versions or
+// notes, an attachment, a block moved across pages, a restore. A person makes it in the browser.
+var ErrReviewed = fmt.Errorf("%w: this place is reviewed: agents propose changes to its human documentation with write, replace, create_page, set_front_matter, move or trash, and change nothing else of it; a person does that in the browser", ErrNotAllowed)
+
+// ErrProposalStale is accepting a proposal that is not what the person saw: the agent proposed anew, or the block
+// changed since it was shown.
+var ErrProposalStale = fmt.Errorf("%w: the proposal or its block changed since you opened it; open it again", ErrStale)
+
+// Proposed is the answer of a change that waits as a proposal instead of changing the page: an error, so that no
+// caller takes it for a change made. IDs name the proposals it left.
+type Proposed struct {
+	Object string
+	IDs    []int64
+}
+
+func (p *Proposed) Error() string {
+	return "proposed, not saved: this place is reviewed, so the change waits for a person who may change the page; readers see it as it was"
+}
+
+// IsProposed tells whether an error is the answer of a change that waits as a proposal.
+func IsProposed(err error) bool {
+	var p *Proposed
+	return errors.As(err, &p)
+}
+
+// Refusal is an error of the database as the application names it: the refusal of the guard of reviewed places
+// (SQLSTATE UD035) becomes ErrReviewed, anything else stays.
+func Refusal(err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "UD035" {
+		return ErrReviewed
+	}
+	return err
+}
+
+// waitsKind tells whether a change of an object of this kind waits in a reviewed place: a page of human documentation,
+// or a file.
+func waitsKind(kind, pageKind string) bool {
+	return (kind == KindPage && pagekind.ForPeople(pageKind)) || kind == KindFile
+}
+
+// inReviewed tells whether an object lies in a reviewed place.
+func inReviewed(ctx context.Context, q execer, objectID string) (bool, error) {
+	var in bool
+	err := q.QueryRow(ctx, "SELECT object_reviewed($1)", objectID).Scan(&in)
+	return in, err
+}
+
+// proposes tells whether a change of the request to o waits as a proposal: one of an agent, of a page of human
+// documentation in a reviewed place.
+func proposes(ctx context.Context, q execer, o Object) (bool, error) {
+	if !requestAgent(ctx) || o.Kind != KindPage || !pagekind.ForPeople(o.PageKind) {
+		return false, nil
+	}
+	return inReviewed(ctx, q, o.ID)
+}
+
+// reviewedGuard refuses an agent what it may not do in a reviewed place: change or delete a page of human documentation
+// or a file there (what waits is turned into a proposal before the check of rights, see proposeOr), or bring a file in.
+// It runs in mayDo, so every door that checks a right refuses; the database refuses at commit what gets past.
+func reviewedGuard(ctx context.Context, q execer, o Object, action string) error {
+	if !requestAgent(ctx) {
+		return nil
+	}
+	return reviewedRefuse(ctx, q, o, action)
+}
+
+// reviewedRefuse is reviewedGuard for an agent known otherwise than by the request: an upload through its one-time
+// link, which carries no sign-in (ADR-34).
+func reviewedRefuse(ctx context.Context, q execer, o Object, action string) error {
+	switch {
+	case waitsKind(o.Kind, o.PageKind) && (action == ActWrite || action == ActDelete):
+	case o.Area == AreaFiles && action == ActCreate:
+	default:
+		return nil
+	}
+	in, err := inReviewed(ctx, q, o.ID)
+	if err != nil || !in {
+		return err
+	}
+	return ErrReviewed
+}
+
+// ReviewState is the mode of an object: whether it is set here, whether it holds (here or above), from where, and
+// whether the viewer may switch it.
+type ReviewState struct {
+	Here, Held bool
+	// From is the reviewed object above that it holds from, empty when it is set here or nowhere.
+	From, FromTitle string
+	// MaySet tells that the viewer may switch it here: who manages it, in the browser, on a collection, space or folder.
+	MaySet bool
+}
+
+// ReviewStateOf returns the mode of an object the viewer sees.
+func (db *DB) ReviewStateOf(ctx context.Context, objectID, viewer string) (ReviewState, error) {
+	o, err := db.Object(ctx, objectID, viewer)
+	if err != nil {
+		return ReviewState{}, err
+	}
+	var s ReviewState
+	if err := db.pool.QueryRow(ctx, `WITH RECURSIVE up AS (
+			SELECT id, parent, reviewed, 0 AS depth FROM objects WHERE id = $1
+			UNION ALL SELECT o.id, o.parent, o.reviewed, up.depth + 1 FROM objects o JOIN up ON o.id = up.parent WHERE NOT up.reviewed AND up.depth < 1000
+		) SELECT coalesce((SELECT reviewed FROM up WHERE depth = 0), false), coalesce(bool_or(reviewed), false),
+			coalesce((SELECT id FROM up WHERE reviewed AND depth > 0 LIMIT 1), '') FROM up`, o.ID).Scan(&s.Here, &s.Held, &s.From); err != nil {
+		return ReviewState{}, err
+	}
+	// Only a place above the viewer sees is named.
+	if s.From != "" {
+		if above, err := db.Object(ctx, s.From, viewer); err == nil {
+			s.FromTitle = above.Title
+		} else {
+			s.From = ""
+		}
+	}
+	if u, ok := account.From(ctx); ok && u.AuthKind == account.AuthSession && !u.Agent() && settable(o) {
+		ok, err := db.May(ctx, o.ID, viewer, ActManage)
+		s.MaySet = err == nil && ok && !requestAgent(ctx)
+	}
+	return s, nil
+}
+
+// settable tells whether the mode can be set on an object: a collection, a space or a folder.
+func settable(o Object) bool { return o.Kind == KindCollection || o.Kind == KindFolder }
+
+// SetReviewed switches the mode of a collection, space or folder: only who manages it, in the browser, never an agent.
+// Switching it off applies nothing: what waits keeps waiting until a person accepts or drops it.
+func (db *DB) SetReviewed(ctx context.Context, objectID string, actor Actor, on bool) error {
+	if err := browserSession(ctx, actor.ID); err != nil {
+		return err
+	}
+	o, err := db.forRights(ctx, objectID, actor)
+	if err != nil {
+		return err
+	}
+	if !settable(o) {
+		return ErrPlace
+	}
+	if err := db.mayDo(ctx, o, actor.ID, ActManage); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockReviewed); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "UPDATE objects SET reviewed = $2 WHERE id = $1", o.ID, on)
+		return err
+	})
+}
+
+// proposeOr turns a change of the page or file o by an agent into a proposal where it waits, and answers *Proposed;
+// where it does not wait it answers nil, and the caller goes on. into tells that the change makes the page human
+// documentation (a kind of that side), which waits as well. The agent's own right to do it is checked first, so a
+// proposal is never a way into a place the agent may not change.
+func (db *DB) proposeOr(ctx context.Context, o Object, viewer, op string, value any, into bool) error {
+	if !requestAgent(ctx) || o.Kind != KindPage || (!pagekind.ForPeople(o.PageKind) && !into) {
+		return nil
+	}
+	in, err := inReviewed(ctx, db.pool, o.ID)
+	if err != nil || !in {
+		return err
+	}
+	need := ActWrite
+	if op == ProposeTrash {
+		need = ActDelete
+	}
+	if err := db.mayDecide(ctx, o, viewer, need); err != nil {
+		return err
+	}
+	payload, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	var id int64
+	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if err := roomForProposals(ctx, tx, o.ID, viewer); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM proposals WHERE object = $1 AND op = $2 AND block = '' AND author = $3", o.ID, op, viewer); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, "INSERT INTO proposals (object, op, payload, author, wider) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+			o.ID, op, payload, viewer, requestWider(ctx)).Scan(&id)
+	})
+	if err != nil {
+		return err
+	}
+	return &Proposed{Object: o.ID, IDs: []int64{id}}
+}
+
+// roomForProposals refuses a proposal beyond maxProposals of one person on one object.
+func roomForProposals(ctx context.Context, q execer, objectID, author string) error {
+	var n int
+	if err := q.QueryRow(ctx, "SELECT count(*) FROM proposals WHERE object = $1 AND author = $2", objectID, author).Scan(&n); err != nil {
+		return err
+	}
+	if n >= maxProposals {
+		return ErrTooMany
+	}
+	return nil
+}
+
+// movePayload, pagePayload: what a move and a new page propose.
+type movePayload struct {
+	Parent string `json:"parent"`
+	After  string `json:"after"`
+}
+
+type pagePayload struct {
+	Title  string  `json:"title"`
+	Kind   string  `json:"kind"`
+	Blocks []Block `json:"blocks"`
+}
+
+// proposeMove is proposeOr for a move: the agent must be allowed to take the page from where it lies and put it where
+// it goes, and publish nothing by it (B-5).
+func (db *DB) proposeMove(ctx context.Context, o Object, viewer, parent, after string) error {
+	wait, err := proposes(ctx, db.pool, o)
+	if err != nil {
+		return err
+	}
+	if !wait {
+		return crossesReview(ctx, db.pool, o, parent)
+	}
+	if parent == "" {
+		return ErrPlace
+	}
+	p, err := db.Object(ctx, parent, viewer)
+	if err != nil {
+		return err
+	}
+	need := ActCreate
+	if parent == o.Parent {
+		need = ActWrite
+	} else if err := db.mayDecide(ctx, o, viewer, ActDelete); err != nil {
+		return err
+	}
+	if err := db.mayDecide(ctx, p, viewer, need); err != nil {
+		return err
+	}
+	if IsDivider(p.Kind) || p.Area != o.Area || p.Kind == KindFile {
+		return ErrPlace
+	}
+	if parent != o.Parent {
+		if err := db.agentNoWider(ctx, []string{o.ID}, parent, true); err != nil {
+			return err
+		}
+	}
+	return db.proposeOr(ctx, o, viewer, ProposeMove, movePayload{Parent: parent, After: after}, false)
+}
+
+// crossesReview refuses an agent to move human documentation into a reviewed place, or a folder that holds some into
+// or out of one: the move would take it past the review. Such a move is a person's (a proposal of it is a follow-up).
+// The guard of the database refuses the same at commit.
+func crossesReview(ctx context.Context, q execer, o Object, parent string) error {
+	if !requestAgent(ctx) {
+		return nil
+	}
+	var crosses bool
+	err := q.QueryRow(ctx, `SELECT NOT o.reviewed
+			AND coalesce(object_reviewed(o.parent), false) IS DISTINCT FROM (nullif($2, '') IS NOT NULL AND object_reviewed(nullif($2, '')))
+			AND (reviewed_kind(o.kind, o.page_kind) OR EXISTS (WITH RECURSIVE down AS (
+					SELECT id, kind, page_kind, 1 AS depth FROM objects WHERE parent = o.id
+					UNION ALL SELECT c.id, c.kind, c.page_kind, down.depth + 1 FROM objects c JOIN down ON c.parent = down.id WHERE down.depth < 1000
+				) SELECT 1 FROM down WHERE reviewed_kind(kind, page_kind)))
+		FROM objects o WHERE o.id = $1`, o.ID, parent).Scan(&crosses)
+	if err != nil || !crosses {
+		return err
+	}
+	return ErrReviewed
+}
+
+// refuseHolder refuses an agent to put into the trash, or bring back from it, what holds human documentation in a
+// reviewed place: a folder with such pages or files below, or such a page itself (whose trash otherwise waits as a
+// proposal, see proposeOr). place is where it lies; the guard of the database refuses the same at commit.
+func refuseHolder(ctx context.Context, q execer, id, place string) error {
+	if !requestAgent(ctx) || place == "" {
+		return nil
+	}
+	var holds bool
+	err := q.QueryRow(ctx, `SELECT object_reviewed($2) AND EXISTS (WITH RECURSIVE down AS (
+			SELECT id, kind, page_kind, 1 AS depth FROM objects WHERE id = $1
+			UNION ALL SELECT c.id, c.kind, c.page_kind, down.depth + 1 FROM objects c JOIN down ON c.parent = down.id WHERE down.depth < 1000
+		) SELECT 1 FROM down WHERE reviewed_kind(kind, page_kind))`, id, place).Scan(&holds)
+	if err != nil || !holds {
+		return err
+	}
+	return ErrReviewed
+}
+
+// proposePage turns a new page of human documentation an agent makes in a reviewed place into a proposal of the place:
+// no object is made, so nothing of it shows in the tree, the search or anywhere else. The agent must be allowed to
+// create there.
+func (db *DB) proposePage(ctx context.Context, parent Object, viewer, title, kind string, blocks []Block) error {
+	if !requestAgent(ctx) || !pagekind.ForPeople(kind) {
+		return nil
+	}
+	in, err := inReviewed(ctx, db.pool, parent.ID)
+	if err != nil || !in {
+		return err
+	}
+	if err := db.mayDecide(ctx, parent, viewer, ActCreate); err != nil {
+		return err
+	}
+	title = strings.TrimSpace(title)
+	if n := len([]rune(title)); n < 1 || n > 200 {
+		return ErrTitle
+	}
+	if len(blocks) > 2000 {
+		return ErrTooMany
+	}
+	payload, err := json.Marshal(pagePayload{Title: title, Kind: kind, Blocks: blocks})
+	if err != nil {
+		return err
+	}
+	var id int64
+	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if err := roomForProposals(ctx, tx, parent.ID, viewer); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, "INSERT INTO proposals (object, op, payload, author, wider) VALUES ($1, 'page', $2, $3, $4) RETURNING id",
+			parent.ID, payload, viewer, requestWider(ctx)).Scan(&id)
+	})
+	if err != nil {
+		return err
+	}
+	return &Proposed{Object: parent.ID, IDs: []int64{id}}
+}
+
+// blockPlan is what an agent proposes for one block: its new text (nil to delete it), its alignment (nil to keep it),
+// the block it comes after (nil to keep its place, "" for first). base is the version of the block it was proposed
+// against, 0 for a new one. Keep leaves the text as an earlier proposal of the same person has it, or as it stands:
+// a block only moved.
+type blockPlan struct {
+	Block string
+	Base  int64
+	Body  *string
+	Keep  bool
+	Align *string
+	After *string
+}
+
+// headOf returns the latest version of a block of a page, 0 when it has none.
+func headOf(ctx context.Context, q execer, pageID, blockID string) (int64, error) {
+	var head int64
+	err := q.QueryRow(ctx, "SELECT coalesce(max(version), 0) FROM block_versions WHERE page = $1 AND block = $2", pageID, blockID).Scan(&head)
+	return head, err
+}
+
+// storeBlockPlans keeps the plans of an agent for blocks of a page inside the transaction of its change, each in place
+// of what the same person's agents proposed for that block before, and answers *Proposed.
+func storeBlockPlans(ctx context.Context, tx pgx.Tx, pageID, viewer string, plans []blockPlan) error {
+	if err := roomForProposals(ctx, tx, pageID, viewer); err != nil {
+		return err
+	}
+	out := &Proposed{Object: pageID}
+	for _, p := range plans {
+		// What the same person's agents proposed for the block before gives way, but for what this one leaves as it is.
+		var was struct {
+			found        bool
+			body         *string
+			align, after *string
+		}
+		err := tx.QueryRow(ctx, "DELETE FROM proposals WHERE object = $1 AND op = 'block' AND block = $2 AND author = $3 RETURNING body, align, after",
+			pageID, p.Block, viewer).Scan(&was.body, &was.align, &was.after)
+		switch {
+		case err == nil:
+			was.found = true
+		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		}
+		if p.Keep {
+			if was.found && was.body != nil {
+				p.Body = was.body
+			} else {
+				var now string
+				if err := tx.QueryRow(ctx, "SELECT body FROM blocks WHERE page = $1 AND id = $2", pageID, p.Block).Scan(&now); err != nil {
+					return err
+				}
+				p.Body = &now
+			}
+		}
+		if was.found && p.Body != nil {
+			if p.Align == nil {
+				p.Align = was.align
+			}
+			if p.After == nil {
+				p.After = was.after
+			}
+		}
+		var base *int64
+		if p.Base > 0 {
+			base = &p.Base
+		}
+		var id int64
+		if err := tx.QueryRow(ctx, `INSERT INTO proposals (object, op, block, base, body, align, after, author, wider)
+			VALUES ($1, 'block', $2, $3, $4, $5, $6, $7, $8) RETURNING id`, pageID, p.Block, base, p.Body, p.Align, p.After, viewer, requestWider(ctx)).Scan(&id); err != nil {
+			return err
+		}
+		out.IDs = append(out.IDs, id)
+	}
+	return out
+}
+
+// newBlockID gives out the next ID of a block of a page, inside the transaction of its change.
+func newBlockID(ctx context.Context, tx pgx.Tx, pageID string) (string, error) {
+	var next int
+	if err := tx.QueryRow(ctx, "UPDATE objects SET next_block = next_block + 1 WHERE id = $1 RETURNING next_block - 1", pageID).Scan(&next); err != nil {
+		return "", err
+	}
+	return "b" + strconv.Itoa(next), nil
+}
+
+// changeOrPropose is change for the doors of blocks that have a proposal: where the change of an agent waits, propose
+// runs in its place inside the same transaction, with the page locked, and do does not; nothing of the page changes.
+// The agent's own right to change the page is checked either way.
+func (db *DB) changeOrPropose(ctx context.Context, pageID, viewer string, do, propose func(tx pgx.Tx) error) error {
+	o, err := db.page(ctx, pageID, viewer)
+	if err != nil {
+		return err
+	}
+	if err := db.mayDecide(ctx, o, viewer, ActWrite); err != nil {
+		return err
+	}
+	var proposed error
+	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", pageID); err != nil {
+			return err
+		}
+		if err := holdSpace(ctx, tx, pageID); err != nil {
+			return err
+		}
+		wait, err := proposesIn(ctx, tx, o)
+		if err != nil {
+			return err
+		}
+		if wait {
+			err := propose(tx)
+			if IsProposed(err) {
+				// The proposal is kept: the transaction commits, and the caller hears that it waits.
+				proposed = err
+				return nil
+			}
+			return err
+		}
+		if err := reviewedGuard(ctx, tx, o, ActWrite); err != nil {
+			return err
+		}
+		if err := do(tx); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, "UPDATE objects SET changed = now() WHERE id = $1", pageID)
+		return err
+	})
+	if err == nil {
+		err = proposed
+	}
+	return err
+}
+
+// proposesIn is proposes inside the transaction of a change, under the lock of the mode, so a switch of the mode waits
+// for it or it for the switch.
+func proposesIn(ctx context.Context, tx pgx.Tx, o Object) (bool, error) {
+	if !requestAgent(ctx) {
+		return false, nil
+	}
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1)", lockReviewed); err != nil {
+		return false, err
+	}
+	return proposes(ctx, tx, o)
+}
+
+// proposeWrite keeps what the trial of a write of an agent would change as proposals of its blocks (T-35): a block made
+// gets the ID it will have and the block it comes after, a block changed its new text, a block left out its deletion, a
+// block put elsewhere among those there the block it comes after now. The write states what the agent wants of the part
+// it wrote, so it takes the place of what the same person's agents proposed there before: of every block of the part,
+// and of the new blocks that would come after one of them or after the block before the part.
+func proposeWrite(ctx context.Context, tx pgx.Tx, pageID, viewer string, part trialPart, out Written) error {
+	inPart := map[string]bool{}
+	for _, b := range part.current[part.start:part.end] {
+		inPart[b.ID] = true
+	}
+	anchors := map[string]bool{}
+	for id := range inPart {
+		anchors[id] = true
+	}
+	if part.start > 0 {
+		anchors[part.current[part.start-1].ID] = true
+	} else {
+		anchors[""] = true
+	}
+	rows, err := tx.Query(ctx, "SELECT block, coalesce(after, '') FROM proposals WHERE object = $1 AND op = 'block' AND author = $2 AND base IS NULL", pageID, viewer)
+	if err != nil {
+		return err
+	}
+	type added struct{ block, after string }
+	earlier, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (added, error) {
+		var a added
+		err := row.Scan(&a.block, &a.after)
+		return a, err
+	})
+	if err != nil {
+		return err
+	}
+	var drop []string
+	for grew := true; grew; {
+		grew = false
+		for _, a := range earlier {
+			if anchors[a.after] && !anchors[a.block] {
+				anchors[a.block], grew = true, true
+				drop = append(drop, a.block)
+			}
+		}
+	}
+	for id := range inPart {
+		drop = append(drop, id)
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM proposals WHERE object = $1 AND op = 'block' AND author = $2 AND block = ANY ($3::text[])", pageID, viewer, drop); err != nil {
+		return err
+	}
+
+	before := map[string]Block{}
+	for _, b := range part.current {
+		before[b.ID] = b
+	}
+	kind := map[string]string{}
+	for _, c := range out.Changes {
+		kind[c.Block] = c.Kind
+	}
+	// Where each block there stood among those that stay, and where it stands after the write.
+	prevOld := map[string]string{}
+	last := ""
+	for _, b := range part.current {
+		if kind[b.ID] == ChangeDeleted {
+			continue
+		}
+		prevOld[b.ID], last = last, b.ID
+	}
+	var plans []blockPlan
+	lastExisting, lastAny := "", ""
+	for _, b := range out.Blocks {
+		if kind[b.ID] == ChangeAdded {
+			id, err := newBlockID(ctx, tx, pageID)
+			if err != nil {
+				return err
+			}
+			body, after := b.Body, lastAny
+			plan := blockPlan{Block: id, Body: &body, After: &after}
+			if b.Align != "" {
+				align := b.Align
+				plan.Align = &align
+			}
+			plans = append(plans, plan)
+			lastAny = id
+			continue
+		}
+		was := before[b.ID]
+		prev := lastExisting
+		lastExisting, lastAny = b.ID, b.ID
+		if was.Body == b.Body && was.Align == b.Align && prevOld[b.ID] == prev {
+			continue
+		}
+		head, err := headOf(ctx, tx, pageID, b.ID)
+		if err != nil {
+			return err
+		}
+		body := b.Body
+		plan := blockPlan{Block: b.ID, Base: head, Body: &body}
+		if was.Align != b.Align {
+			align := b.Align
+			plan.Align = &align
+		}
+		if prevOld[b.ID] != prev {
+			plan.After = &prev
+		}
+		plans = append(plans, plan)
+	}
+	for _, c := range out.Changes {
+		if c.Kind != ChangeDeleted {
+			continue
+		}
+		head, err := headOf(ctx, tx, pageID, c.Block)
+		if err != nil {
+			return err
+		}
+		plans = append(plans, blockPlan{Block: c.Block, Base: head})
+	}
+	if len(plans) == 0 {
+		return nil
+	}
+	return storeBlockPlans(ctx, tx, pageID, viewer, plans)
+}
+
+// Proposal is one change agents proposed and nobody accepted or dropped yet, with what stands there now, for whoever may
+// change what it changes.
+type Proposal struct {
+	ID int64
+	// Object is what it changes: a page, or for a new page the place it goes.
+	Object string
+	Op     string
+	// Block, Body, Deleted, New, Align and After are a proposal of a block: its ID, its proposed text, that it takes the
+	// block out, that it makes it, its alignment and the block it comes after, where set.
+	Block   string
+	Body    string
+	Deleted bool
+	New     bool
+	Align   *string
+	After   *string
+	// Now is the text of the block as readers see it, Version its latest version (0 when it has none), which accepting
+	// names, Stale that the block changed since the agent proposed it.
+	Now     string
+	Version int64
+	Stale   bool
+	// Value is what a change of the page proposes (title, tags, kind, description, fields, where it moves, a new page);
+	// Current is what it is now, both as words to show.
+	Value, Current string
+	// Page is the new page a proposal of a page makes.
+	Page *NewPage
+	// By is whom the agent works for, Author the account; At when it proposed it last; Wider that it read what fewer may
+	// read before (T-38).
+	By, Author string
+	At         time.Time
+	Wider      bool
+}
+
+// NewPage is the page a proposal of a page makes.
+type NewPage struct {
+	Title, Kind string
+	Blocks      []Block
+}
+
+// Proposals returns the proposals of agents on an object the viewer sees: on a page what changes it, on a place the
+// new pages that go there. Only who may change the page sees them (who may create in the place for a new page), as
+// they hold text no reader has seen.
+func (db *DB) Proposals(ctx context.Context, objectID, viewer string) ([]Proposal, error) {
+	o, err := db.Object(ctx, objectID, viewer)
+	if err != nil {
+		return nil, err
+	}
+	write, err := db.May(ctx, o.ID, viewer, ActWrite)
+	if err != nil {
+		return nil, err
+	}
+	create, err := db.May(ctx, o.ID, viewer, ActCreate)
+	if err != nil {
+		return nil, err
+	}
+	if !write && !create {
+		return nil, nil
+	}
+	rows, err := db.pool.Query(ctx, `SELECT p.id, p.op, p.block, p.base IS NULL, p.body, p.body IS NULL, p.align, p.after, p.payload,
+			coalesce(b.body, ''), (SELECT coalesce(max(version), 0) FROM block_versions v WHERE v.page = p.object AND v.block = p.block),
+			p.author, coalesce(a.name, p.author), p.at, p.wider, coalesce(p.base, 0)
+		FROM proposals p LEFT JOIN blocks b ON b.page = p.object AND b.id = p.block AND p.op = 'block'
+		LEFT JOIN accounts a ON a.id = p.author
+		LEFT JOIN blocks after ON after.page = p.object AND after.id = p.after
+		WHERE p.object = $1 AND (p.op = 'page' AND $3 OR p.op <> 'page' AND $2)
+		ORDER BY p.op <> 'block', coalesce(b.position, after.position, 1000000), p.id`, o.ID, write, create)
+	if err != nil {
+		return nil, err
+	}
+	type row struct {
+		p       Proposal
+		body    *string
+		payload []byte
+		base    int64
+	}
+	found, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
+		var x row
+		err := r.Scan(&x.p.ID, &x.p.Op, &x.p.Block, &x.p.New, &x.body, &x.p.Deleted, &x.p.Align, &x.p.After, &x.payload,
+			&x.p.Now, &x.p.Version, &x.p.Author, &x.p.By, &x.p.At, &x.p.Wider, &x.base)
+		return x, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Proposal, 0, len(found))
+	for _, x := range found {
+		p := x.p
+		p.Object = o.ID
+		if x.body != nil {
+			p.Body = *x.body
+		}
+		if p.Op == ProposeBlock {
+			p.Stale = !p.New && x.base != p.Version
+		} else {
+			p.Value, p.Current, p.Page = db.describe(ctx, o, viewer, p.Op, x.payload)
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// describe says in words what a proposal of the page proposes and what it is now.
+func (db *DB) describe(ctx context.Context, o Object, viewer, op string, payload []byte) (value, current string, page *NewPage) {
+	switch op {
+	case ProposeTitle, ProposeKind, ProposeDescription:
+		_ = json.Unmarshal(payload, &value)
+		current = map[string]string{ProposeTitle: o.Title, ProposeKind: o.PageKind, ProposeDescription: o.Description}[op]
+	case ProposeTags:
+		var tags []string
+		_ = json.Unmarshal(payload, &tags)
+		value, current = strings.Join(tags, ", "), strings.Join(o.Tags, ", ")
+	case ProposeFields:
+		value = string(payload)
+		if f, err := db.PageFields(ctx, o.ID, viewer); err == nil {
+			if raw, err := json.Marshal(f); err == nil {
+				current = string(raw)
+			}
+		}
+	case ProposeMove:
+		var m movePayload
+		_ = json.Unmarshal(payload, &m)
+		value = db.placeTitle(ctx, m.Parent, viewer)
+		current = db.placeTitle(ctx, o.Parent, viewer)
+	case ProposePage:
+		var p pagePayload
+		_ = json.Unmarshal(payload, &p)
+		value = p.Title
+		page = &NewPage{Title: p.Title, Kind: p.Kind, Blocks: p.Blocks}
+	}
+	return value, current, page
+}
+
+// placeTitle names a place the viewer sees by its title, and one they do not see by nothing.
+func (db *DB) placeTitle(ctx context.Context, objectID, viewer string) string {
+	if objectID == "" {
+		return ""
+	}
+	p, err := db.Object(ctx, objectID, viewer)
+	if err != nil {
+		return ""
+	}
+	return p.Title
+}
+
+// proposalRow is a proposal as it is kept.
+type proposalRow struct {
+	id                 int64
+	object, op, block  string
+	base               *int64
+	body, align, after *string
+	payload            []byte
+	author, authorName string
+	wider              bool
+}
+
+func (db *DB) proposal(ctx context.Context, q execer, id int64, lock bool) (proposalRow, error) {
+	var p proposalRow
+	sql := `SELECT p.id, p.object, p.op, p.block, p.base, p.body, p.align, p.after, p.payload, p.author, coalesce(a.name, p.author), p.wider
+		FROM proposals p LEFT JOIN accounts a ON a.id = p.author WHERE p.id = $1`
+	if lock {
+		sql += " FOR UPDATE OF p"
+	}
+	err := q.QueryRow(ctx, sql, id).Scan(&p.id, &p.object, &p.op, &p.block, &p.base, &p.body, &p.align, &p.after, &p.payload, &p.author, &p.authorName, &p.wider)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return p, ErrProposalStale
+	}
+	return p, err
+}
+
+// mayReview checks that the viewer may accept or drop a proposal: a person in the browser (never an agent, a key or an
+// app password, B-8) who sees what it changes and may change it, or create in the place of a new page.
+func (db *DB) mayReview(ctx context.Context, id int64, viewer string) (proposalRow, Object, error) {
+	if err := browserSession(ctx, viewer); err != nil {
+		return proposalRow{}, Object{}, err
+	}
+	p, err := db.proposal(ctx, db.pool, id, false)
+	if err != nil {
+		return p, Object{}, err
+	}
+	o, err := db.Object(ctx, p.object, viewer)
+	if err != nil {
+		return p, Object{}, err
+	}
+	need := ActWrite
+	if p.op == ProposePage {
+		need = ActCreate
+	}
+	return p, o, db.mayDo(ctx, o, viewer, need)
+}
+
+// DropProposal drops a proposal ("Take back"): nothing of it reaches the page.
+func (db *DB) DropProposal(ctx context.Context, id int64, viewer string) (string, error) {
+	p, _, err := db.mayReview(ctx, id, viewer)
+	if err != nil {
+		return "", err
+	}
+	tag, err := db.pool.Exec(ctx, "DELETE FROM proposals WHERE id = $1", id)
+	if err == nil && tag.RowsAffected() == 0 {
+		err = ErrProposalStale
+	}
+	return p.object, err
+}
+
+// AcceptProposal accepts a proposal ("Checked"): the change is made as the viewer's own, with the viewer's rights, and
+// the proposal goes in the same step. version is the latest version of the block the viewer saw (0 for none), so a
+// block changed since is never accepted blind; ways settle the uses of what it takes away (ADR-22). The block is marked
+// checked by the viewer. It answers the object it changed, or the page it made.
+func (db *DB) AcceptProposal(ctx context.Context, id int64, viewer string, version int64, ways map[string]Way) (string, error) {
+	p, o, err := db.mayReview(ctx, id, viewer)
+	if err != nil {
+		return "", err
+	}
+	if p.op == ProposeBlock {
+		return o.ID, db.acceptBlock(ctx, p, o, viewer, version, ways)
+	}
+	made := o.ID
+	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		// The row stays locked while the change runs, so the proposal is accepted once.
+		if _, err := db.proposal(ctx, tx, id, true); err != nil {
+			return err
+		}
+		if err := db.applyProposal(ctx, p, o, viewer, &made); err != nil {
+			return err
+		}
+		if err := endWindow(ctx, tx, p, viewer); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "DELETE FROM proposals WHERE id = $1", id)
+		return err
+	})
+	return made, err
+}
+
+// applyProposal makes a change of the page that a proposal holds, as the viewer.
+func (db *DB) applyProposal(ctx context.Context, p proposalRow, o Object, viewer string, made *string) error {
+	var err error
+	switch p.op {
+	case ProposeTitle:
+		var v string
+		if err = json.Unmarshal(p.payload, &v); err == nil {
+			_, err = db.Rename(ctx, o.ID, viewer, v)
+		}
+	case ProposeTags:
+		var v []string
+		if err = json.Unmarshal(p.payload, &v); err == nil {
+			_, err = db.SetTags(ctx, o.ID, viewer, v)
+		}
+	case ProposeKind:
+		var v string
+		if err = json.Unmarshal(p.payload, &v); err == nil {
+			_, err = db.SetPageKind(ctx, o.ID, viewer, v)
+		}
+	case ProposeDescription:
+		var v string
+		if err = json.Unmarshal(p.payload, &v); err == nil {
+			_, err = db.SetDescription(ctx, o.ID, viewer, v)
+		}
+	case ProposeFields:
+		var v Fields
+		if err = json.Unmarshal(p.payload, &v); err == nil {
+			_, err = db.SetPageFields(ctx, o.ID, viewer, v)
+		}
+	case ProposeMove:
+		var v movePayload
+		if err = json.Unmarshal(p.payload, &v); err == nil {
+			_, err = db.Move(ctx, o.ID, viewer, v.Parent, v.After)
+		}
+	case ProposeTrash:
+		err = db.Delete(ctx, o.ID, viewer)
+	case ProposePage:
+		var v pagePayload
+		if err = json.Unmarshal(p.payload, &v); err != nil {
+			return err
+		}
+		user, ok := account.From(ctx)
+		if !ok || user.ID != viewer {
+			return ErrSession
+		}
+		var page Object
+		if page, _, err = db.CreatePageWithBlocks(ctx, user, v.Title, o.ID, v.Kind, v.Blocks); err != nil {
+			return err
+		}
+		*made = page.ID
+		_, err = db.pool.Exec(ctx, `UPDATE blocks SET checked_by = $2, checked_name = coalesce((SELECT name FROM accounts WHERE id = $2), $2),
+			checked_at = now() WHERE page = $1`, page.ID, viewer)
+	default:
+		err = ErrNotFound
+	}
+	return err
+}
+
+// endWindow ends the window of the reads of the viewer's agents when the viewer accepts what their own agent wrote after
+// reading what fewer may read, as a check does (B-7, B-8).
+func endWindow(ctx context.Context, tx pgx.Tx, p proposalRow, viewer string) error {
+	if !p.wider || p.author != viewer {
+		return nil
+	}
+	_, err := tx.Exec(ctx, "DELETE FROM agent_reads WHERE account = $1", viewer)
+	return err
+}
+
+// acceptBlock makes the change of a block a proposal holds, as the viewer, in one transaction with the page locked.
+func (db *DB) acceptBlock(ctx context.Context, p proposalRow, o Object, viewer string, version int64, ways map[string]Way) error {
+	if !HasBlocks(o.Kind) {
+		return ErrNotFound
+	}
+	if p.body != nil {
+		if err := checkBody(*p.body); err != nil {
+			return err
+		}
+		if err := refuse(p.block, *p.body); err != nil {
+			return err
+		}
+	}
+	origin := "proposal of " + p.authorName + " by an agent, accepted"
+	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", o.ID); err != nil {
+			return err
+		}
+		if err := holdSpace(ctx, tx, o.ID); err != nil {
+			return err
+		}
+		if _, err := db.proposal(ctx, tx, p.id, true); err != nil {
+			return err
+		}
+		head, err := headOf(ctx, tx, o.ID, p.block)
+		if err != nil {
+			return err
+		}
+		if head != version {
+			return ErrProposalStale
+		}
+		var now *string
+		if err := tx.QueryRow(ctx, "SELECT body FROM blocks WHERE page = $1 AND id = $2", o.ID, p.block).Scan(&now); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		switch {
+		case p.body == nil:
+			if now == nil {
+				return ErrProposalStale
+			}
+			if err := db.deleteBlock(ctx, tx, o.ID, p.block, viewer, ways); err != nil {
+				return err
+			}
+		case p.base == nil:
+			if now != nil || head != 0 {
+				return ErrProposalStale
+			}
+			after := ""
+			if p.after != nil {
+				after = *p.after
+			}
+			if err := insertAt(ctx, tx, o.ID, p.block, after, *p.body, viewer, origin); err != nil {
+				return err
+			}
+		default:
+			if now == nil {
+				return ErrProposalStale
+			}
+			if *now != *p.body {
+				if err := db.editBlock(ctx, tx, o.ID, p.block, viewer, *p.body, ways, origin); err != nil {
+					return err
+				}
+			}
+			if p.after != nil {
+				if err := placeAfter(ctx, tx, o.ID, p.block, *p.after); err != nil {
+					return err
+				}
+			}
+		}
+		if p.body != nil {
+			if p.align != nil {
+				if _, err := tx.Exec(ctx, "UPDATE blocks SET align = nullif($3, '') WHERE page = $1 AND id = $2", o.ID, p.block, *p.align); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.Exec(ctx, `UPDATE blocks SET checked_by = $3, checked_name = coalesce((SELECT name FROM accounts WHERE id = $3), $3),
+				checked_at = now() WHERE page = $1 AND id = $2`, o.ID, p.block, viewer); err != nil {
+				return err
+			}
+		}
+		if err := endWindow(ctx, tx, p, viewer); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM proposals WHERE id = $1", p.id); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, "UPDATE objects SET changed = now() WHERE id = $1", o.ID)
+		return err
+	})
+}
+
+// insertAt puts a new block with its ID after the block named by after, first when after is empty, at the end when that
+// block is gone, and keeps its first version.
+func insertAt(ctx context.Context, tx pgx.Tx, pageID, blockID, after, body, viewer, origin string) error {
+	if err := roomForBytes(ctx, tx, int64(len(body))); err != nil {
+		return err
+	}
+	var position int
+	if err := tx.QueryRow(ctx, `SELECT CASE WHEN $2 = '' THEN 0 ELSE coalesce(
+			(SELECT position + 1 FROM blocks WHERE page = $1 AND id = $2),
+			(SELECT max(position) + 1 FROM blocks WHERE page = $1), 0) END`, pageID, after).Scan(&position); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "UPDATE blocks SET position = position + 1 WHERE page = $1 AND position >= $2", pageID, position); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "INSERT INTO blocks (page, id, position, body) VALUES ($1, $2, $3, $4)", pageID, blockID, position, body); err != nil {
+		return err
+	}
+	if err := syncRefs(ctx, tx, pageID, blockID, body); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "INSERT INTO block_versions (page, block, body, author, origin) VALUES ($1, $2, $3, $4, $5)", pageID, blockID, body, viewer, origin); err != nil {
+		return err
+	}
+	return noteChange(ctx, tx, pageID, blockID, [2]string{})
+}
+
+// placeAfter puts a block after another of its page, first when after is empty; a block that is gone leaves it where it
+// is.
+func placeAfter(ctx context.Context, tx pgx.Tx, pageID, blockID, after string) error {
+	rows, err := tx.Query(ctx, "SELECT id FROM blocks WHERE page = $1 ORDER BY position, id", pageID)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	from := slices.Index(ids, blockID)
+	if from < 0 || (after != "" && !slices.Contains(ids, after)) || after == blockID {
+		return nil
+	}
+	ids = slices.Delete(ids, from, from+1)
+	to := 0
+	if after != "" {
+		to = slices.Index(ids, after) + 1
+	}
+	ids = slices.Insert(ids, to, blockID)
+	_, err = tx.Exec(ctx, "UPDATE blocks b SET position = o.n - 1 FROM unnest($2::text[]) WITH ORDINALITY o(id, n) WHERE b.page = $1 AND b.id = o.id", pageID, ids)
+	return err
+}

@@ -492,6 +492,16 @@ func insertObject(ctx context.Context, tx execer, o Object) (Object, error) {
 	if o.Access != "" && (!grantable(o.Access) || o.Private || IsDivider(o.Kind)) {
 		return Object{}, ErrRole
 	}
+	// An agent makes no page of human documentation and no file in a reviewed place (T-35): a new page waits as a
+	// proposal before it gets here (proposePage), a file is not brought in.
+	if requestAgent(ctx) && o.Parent != "" && waitsKind(o.Kind, o.PageKind) {
+		if in, err := inReviewed(ctx, tx, o.Parent); err != nil || in {
+			if err == nil {
+				err = ErrReviewed
+			}
+			return Object{}, err
+		}
+	}
 	// Nothing new lands in a space that is archived meanwhile (B-6): the insert holds the space, in a transaction of its
 	// own where the caller has none.
 	if o.Parent != "" {
@@ -653,6 +663,9 @@ func (db *DB) Rename(ctx context.Context, objectID, viewer, title string) (Objec
 	}
 	o, err := db.Object(ctx, objectID, viewer)
 	if err != nil {
+		return Object{}, err
+	}
+	if err := db.proposeOr(ctx, o, viewer, ProposeTitle, title, false); err != nil {
 		return Object{}, err
 	}
 	if err := db.mayDo(ctx, o, viewer, ActWrite); err != nil {

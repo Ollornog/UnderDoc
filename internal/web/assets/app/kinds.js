@@ -5,7 +5,8 @@
 // the kind and the warnings in the head of a page, the choice of the kind in its settings, and the writing rules in the
 // list of problems. On human documentation it shows the hint "written by AI, not checked" on every block an agent changed
 // and nobody checked, and whoever may change the page opens the change as a diff and checks it or takes it back, one at a
-// time. It uses the state and helpers of demo.js (D, S, render, toast, esc, prow, hint, loadDoc), which loads after it and
+// time. In a reviewed space or folder (T-35) it shows the mode under the title and in the settings, and the proposals of
+// agents that wait there in a dialog of their own, each accepted or taken back by a person. It uses the state and helpers of demo.js (D, S, render, toast, esc, prow, hint, loadDoc), which loads after it and
 // calls it while drawing. Every word it shows stands in T, so a translation (T-32) finds them in one place.
 window.UDKinds = (() => {
   'use strict';
@@ -79,6 +80,30 @@ window.UDKinds = (() => {
     reviewNoRight: 'Only who may change this page checks changes.',
     inUse: 'Taking it back would take away something other pages embed. Change the block in the editor, where you choose what happens to it.',
     doneFailed: 'This did not work.',
+    // Reviewed places (T-35, docs/page-kinds.md#reviewed-folders).
+    reviewed: 'Reviewed',
+    reviewedHere: 'Changes by agents to human documentation here wait for a person',
+    reviewedFrom: (from) => `Reviewed, from ${from}: changes by agents to human documentation wait for a person`,
+    reviewedHint: 'In a reviewed space or folder, what an agent changes in human documentation (how-to, explanation, tutorial, a page without a kind) and in files waits as a proposal: readers see the page as it was until someone who may change it accepts the proposal. Pages for agents and structure pages change at once. Agents upload no file there and write no file notes.',
+    reviewedOn: 'Reviewed: on',
+    reviewedOff: 'Reviewed: off',
+    reviewedSwitchOn: 'Make it reviewed',
+    reviewedSwitchOff: 'No longer reviewed',
+    reviewedInherited: (from) => `Holds from ${from}; switch it off there.`,
+    reviewedFailed: 'Only who manages this space or folder switches it, in the browser.',
+    proposals: (n) => (n === 1 ? '1 proposal by an agent waits' : `${n} proposals by agents wait`),
+    proposalsTitle: 'Proposals by agents',
+    proposalsIntro: 'Nothing of this is on the page yet. Accept a proposal if it is right, or take it back; each one for itself.',
+    proposalsNone: 'Nothing waits.',
+    propBlock: (id) => `Block #${id}`,
+    propNewBlock: (after) => (after ? `New block after #${after}` : 'New block at the top'),
+    propRemove: (id) => `Remove block #${id}`,
+    propMoveBlock: (id, after) => (after ? `Move block #${id} after #${after}` : `Move block #${id} to the top`),
+    propOps: { title: 'Title', tags: 'Tags', kind: 'Kind', description: 'Description', fields: 'Fields', move: 'Move', trash: 'Move to the trash', page: 'New page' },
+    propTrash: 'Moves the page to the trash.',
+    propStale: 'The block changed since the agent proposed this: what stands there now is shown as before.',
+    propWider: 'The agent read what fewer may read before it proposed this: check who reads it here.',
+    propGone: 'The proposal changed or was handled meanwhile. The list is fresh now.',
   };
 
   const name = (kind) => (kind ? T.names[kind] || kind : T.noKind);
@@ -260,14 +285,17 @@ window.UDKinds = (() => {
     return `<div class="alert" data-findings><section><details><summary>${esc(T.hints(list.length))}</summary><ul>${list.map(item).join('')}</ul></details></section></div>`;
   }
 
-  /** head is what stands under the title of a page: its kind and side. */
+  /** head is what stands under the title of a page: its kind and side, and whether its place is reviewed and what
+   * waits there (T-35). */
   function head(d) {
-    const m = marks(d);
+    const m = marks(d) + reviewHead(d);
     return m ? `<div class="flex flex-wrap items-center gap-2" data-kind-head>${m}</div>` : '';
   }
 
-  /** kindRow is the choice of the kind in the settings of a page of the database. */
+  /** kindRow is the choice of the kind in the settings of a page of the database; for a space or folder, the switch
+   * of the reviewed mode (T-35). */
   function kindRow(key, d, mayChange) {
+    if (d.db && !d.blocks && (d.t === 'folder' || d.t === 'coll')) return reviewRow(d);
     if (!d.db || !d.blocks || d.t === 'notes') return '';
     const opt = (k) => `<option value="${esc(k)}"${(d.kind || '') === k ? ' selected' : ''}>${esc(name(k))}</option>`;
     const groups = T.groups.map(([label, kinds]) => `<optgroup label="${esc(label)}">${kinds.map(opt).join('')}</optgroup>`).join('');
@@ -357,6 +385,193 @@ window.UDKinds = (() => {
       .join('');
     return `<h2>${esc(T.problems)}</h2>${hint(esc(T.problemsHint))}<div class="table-container"><table class="table"><tr><th>${esc(T.page)}</th><th>${esc(T.rule)}</th><th>${esc(T.what)}</th></tr>${rows}</table></div>`;
   }
+
+  // --- Reviewed places (T-35, docs/page-kinds.md#reviewed-folders): the mode of a space or folder, inherited below,
+  // and the proposals of agents that wait in it. The state of each object comes from /api/objects/<id>/reviewed, once
+  // per opening; accepting or dropping a proposal goes to /api/proposals/<id>/accept or drop, as the person.
+
+  const RV = {};
+
+  /** reviewOf is the state of an object as far as it is loaded, and loads it the first time. */
+  function reviewOf(d) {
+    if (!d || !d.db || !d.sid || !d.real || !['page', 'folder', 'coll'].includes(d.t)) return null;
+    const c = RV[d.sid];
+    if (c) return c.state || null;
+    RV[d.sid] = { loading: true };
+    fetchReview(d.sid);
+    return null;
+  }
+
+  async function fetchReview(sid) {
+    let state = {};
+    try {
+      const r = await fetch(`/api/objects/${encodeURIComponent(sid)}/reviewed`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      if (r.ok) state = (await r.json()) || {};
+    } catch (e) {
+      state = {};
+    }
+    RV[sid] = { state };
+    if (pv.sid === sid && pv.el && pv.el.open) drawProposals();
+    render();
+  }
+
+  const proposalsOf = (st) => (st && Array.isArray(st.proposals) ? st.proposals : []);
+
+  function reviewHead(d) {
+    const st = reviewOf(d);
+    if (!st) return '';
+    const badge = st.held
+      ? `<span class="badge" data-variant="outline" data-reviewed="${st.here ? 'here' : 'held'}" title="${esc(T.reviewedHint)}">☑ ${esc(T.reviewed)}</span><small class="text-muted-foreground">${esc(st.here || !st.fromTitle ? T.reviewedHere : T.reviewedFrom(st.fromTitle))}</small>`
+      : '';
+    const n = proposalsOf(st).length;
+    const waits = n
+      ? `<button type="button" class="btn" data-variant="outline" data-size="xs" data-ud-proposals="${esc(d.sid)}">✦ ${esc(T.proposals(n))}</button>`
+      : '';
+    return badge + waits;
+  }
+
+  function reviewRow(d) {
+    const st = reviewOf(d);
+    if (!st) return '';
+    const state = `<span class="badge" data-variant="${st.held ? 'secondary' : 'outline'}" data-reviewed-state="${st.held ? 'on' : 'off'}">${st.held ? '✅' : '⚪'} ${esc(st.held ? T.reviewedOn : T.reviewedOff)}</span>`;
+    let act = '';
+    if (st.here && st.maySet) act = ` <button type="button" class="btn" data-variant="outline" data-size="xs" data-setreviewed="${esc(d.sid)}" data-on="false">${esc(T.reviewedSwitchOff)}</button>`;
+    else if (!st.held && st.maySet) act = ` <button type="button" class="btn" data-variant="outline" data-size="xs" data-setreviewed="${esc(d.sid)}" data-on="true">${esc(T.reviewedSwitchOn)}</button>`;
+    const from = st.held && !st.here && st.fromTitle ? hint(esc(T.reviewedInherited(st.fromTitle))) : '';
+    return `${prow(T.reviewed, state + act)}${from}${hint(esc(T.reviewedHint))}`;
+  }
+
+  async function setReviewed(sid, on) {
+    try {
+      const r = await fetch(`/api/objects/${encodeURIComponent(sid)}/reviewed`, {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ reviewed: on }),
+      });
+      if (!r.ok) throw new Error(String(r.status));
+    } catch (e) {
+      toast(T.reviewedFailed);
+    }
+    // What lies below holds the mode too: every state is loaded again.
+    Object.keys(RV).forEach((k) => delete RV[k]);
+    render();
+  }
+
+  // The dialog of the proposals of one object, each with its diff and its own Checked and Take back.
+  const pv = { sid: '', el: null, error: '' };
+
+  function proposalsEl() {
+    let el = document.getElementById('udproposals');
+    if (!el) {
+      el = document.createElement('dialog');
+      el.id = 'udproposals';
+      el.className = 'dialog';
+      el.setAttribute('aria-labelledby', 'udproposals-title');
+      document.body.appendChild(el);
+    }
+    pv.el = el;
+    return el;
+  }
+
+  function proposalWhat(p) {
+    if (p.op !== 'block') return T.propOps[p.op] || p.op;
+    if (p.deleted) return T.propRemove(p.block);
+    if (p.new) return T.propNewBlock(p.after);
+    if (p.body === p.now && p.after !== undefined) return T.propMoveBlock(p.block, p.after);
+    return T.propBlock(p.block);
+  }
+
+  function proposalDiff(p) {
+    if (p.op === 'trash') return `<p class="text-xs">${esc(T.propTrash)}</p>`;
+    if (p.op === 'page') {
+      const pg = p.page || { title: '', blocks: [] };
+      return diffHtml({ before: '', now: [`# ${pg.title}`, ...(pg.blocks || [])].join('\n\n') });
+    }
+    if (p.op === 'kind') return diffHtml({ before: name(p.current), now: name(p.value), older: false });
+    if (p.op === 'block') return diffHtml({ before: p.new ? '' : p.now, now: p.deleted ? '' : p.body });
+    return diffHtml({ before: p.current || '', now: p.value || '' });
+  }
+
+  function drawProposals() {
+    const el = proposalsEl();
+    const list = proposalsOf((RV[pv.sid] || {}).state);
+    const may = !(S.user && S.user.agent);
+    const item = (p) =>
+      `<section class="card" data-proposal="${esc(String(p.id))}" data-op="${esc(p.op)}"><header><h3 class="text-sm">${esc(proposalWhat(p))}</h3><p class="text-xs text-muted-foreground">${esc(T.aiBy(p.by, moment(p.at)))}</p></header><section>${p.stale ? `<p class="text-xs" role="note" data-proposal-stale>⚠ ${esc(T.propStale)}</p>` : ''}${p.wider ? `<p class="text-xs" data-proposal-wider>⚠ ${esc(T.propWider)}</p>` : ''}${proposalDiff(p)}</section>${may ? `<footer><button class="btn" data-variant="outline" data-size="sm" type="button" data-prop-act="drop" data-prop-id="${esc(String(p.id))}">${esc(T.takeBack)}</button><button class="btn" data-size="sm" type="button" data-prop-act="accept" data-prop-id="${esc(String(p.id))}" data-version="${esc(String(p.version || 0))}">${esc(T.check)}</button></footer>` : ''}</section>`;
+    const body = list.length ? list.map(item).join('') : `<p class="text-sm text-muted-foreground">${esc(T.proposalsNone)}</p>`;
+    el.innerHTML = `<div><header><h2 id="udproposals-title">${esc(T.proposalsTitle)}</h2><p>${esc(T.proposalsIntro)}</p></header><section>${pv.error ? `<p class="text-sm" role="alert">${esc(pv.error)}</p>` : ''}${body}</section><footer><button class="btn" data-variant="outline" type="button" data-prop-act="close">${esc(T.cancel)}</button></footer></div>`;
+  }
+
+  function openProposals(sid) {
+    Object.assign(pv, { sid, error: '' });
+    drawProposals();
+    const el = proposalsEl();
+    if (!el.open) el.showModal();
+  }
+
+  const keyOfSid = (sid) => Object.keys(D).find((k) => D[k] && D[k].sid === sid);
+
+  async function actOnProposal(kind, id, version) {
+    const p = proposalsOf((RV[pv.sid] || {}).state).find((x) => String(x.id) === id);
+    if (!p) return;
+    try {
+      const r = await fetch(`/api/proposals/${encodeURIComponent(id)}/${kind === 'accept' ? 'accept' : 'drop'}`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: kind === 'accept' ? JSON.stringify({ version: Number(version) || 0 }) : '{}',
+      });
+      if (!r.ok) {
+        let answer = {};
+        try {
+          answer = (await r.json()) || {};
+        } catch (x) {
+          answer = {};
+        }
+        throw Object.assign(new Error(String(r.status)), { detail: answer.error || '', inUse: !!answer.inUse });
+      }
+      if (kind === 'accept' && p.op === 'page') {
+        const made = await r.json();
+        location.assign('/o/' + encodeURIComponent(made.object));
+        return;
+      }
+      if (kind === 'accept' && p.op !== 'block') {
+        // A title, a move or the trash changes the tree as well: the workspace is drawn again from the server.
+        location.reload();
+        return;
+      }
+      pv.error = '';
+    } catch (e) {
+      pv.error = e.inUse ? T.inUse : e.message === '409' || e.message === '404' ? T.propGone : e.message === '403' ? T.reviewNoRight : e.detail || T.doneFailed;
+    }
+    delete RV[pv.sid];
+    const key = keyOfSid(pv.sid);
+    if (key && D[key].blocks) {
+      D[key].loaded = false;
+      await loadDoc(key);
+    }
+    fetchReview(pv.sid);
+  }
+
+  document.addEventListener('click', (e) => {
+    const t = e.target && e.target.closest ? e.target : null;
+    if (!t) return;
+    const open = t.closest('[data-ud-proposals]');
+    if (open) {
+      openProposals(open.dataset.udProposals);
+      return;
+    }
+    const sw = t.closest('[data-setreviewed]');
+    if (sw) {
+      setReviewed(sw.dataset.setreviewed, sw.dataset.on === 'true');
+      return;
+    }
+    const a = t.closest('#udproposals [data-prop-act]');
+    if (!a) return;
+    if (a.dataset.propAct === 'close') proposalsEl().close();
+    else actOnProposal(a.dataset.propAct, a.dataset.propId, a.dataset.version);
+  });
 
   return { T, name, head, findingsHtml, kindRow, problemsHtml, blockHint, removedHtml, diffLines };
 })();

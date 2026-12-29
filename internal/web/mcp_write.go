@@ -156,30 +156,45 @@ func (t *mcpTools) setFrontMatter(_ context.Context, _ *mcp.CallToolRequest, in 
 	}
 	// A title or tags carry content too: the agent learns the readers before it writes, as for blocks (B-7).
 	ctx, readers := t.beforeWrite(a.Object)
-	var done []string
-	if in.Title != nil {
-		if o, err = database.Rename(ctx, a.Object, user.ID, *in.Title); err != nil {
-			return t.failure(err, "set the title"), nil, nil
+	var done, waits []string
+	// set applies one part; in a reviewed place it waits as a proposal (T-35), and the rest goes on.
+	set := func(what string, changed db.Object, err error) *mcp.CallToolResult {
+		switch {
+		case db.IsProposed(db.Refusal(err)):
+			waits = append(waits, what)
+		case err != nil:
+			return t.failure(err, "set the "+what)
+		default:
+			if changed.ID != "" {
+				o = changed
+			}
+			done = append(done, what)
 		}
-		done = append(done, "title")
+		return nil
+	}
+	if in.Title != nil {
+		changed, err := database.Rename(ctx, a.Object, user.ID, *in.Title)
+		if failed := set("title", changed, err); failed != nil {
+			return failed, nil, nil
+		}
 	}
 	if in.Tags != nil {
-		if o, err = database.SetTags(ctx, a.Object, user.ID, in.Tags); err != nil {
-			return t.failure(err, "set the tags"), nil, nil
+		changed, err := database.SetTags(ctx, a.Object, user.ID, in.Tags)
+		if failed := set("tags", changed, err); failed != nil {
+			return failed, nil, nil
 		}
-		done = append(done, "tags")
 	}
 	if in.Kind != nil {
-		if o, err = database.SetPageKind(ctx, a.Object, user.ID, *in.Kind); err != nil {
-			return t.failure(err, "set the kind"), nil, nil
+		changed, err := database.SetPageKind(ctx, a.Object, user.ID, *in.Kind)
+		if failed := set("kind", changed, err); failed != nil {
+			return failed, nil, nil
 		}
-		done = append(done, "kind")
 	}
 	if in.Description != nil {
-		if o, err = database.SetDescription(ctx, a.Object, user.ID, *in.Description); err != nil {
-			return t.failure(err, "set the description"), nil, nil
+		changed, err := database.SetDescription(ctx, a.Object, user.ID, *in.Description)
+		if failed := set("description", changed, err); failed != nil {
+			return failed, nil, nil
 		}
-		done = append(done, "description")
 	}
 	if in.Fields != nil {
 		f := *in.Fields
@@ -188,10 +203,18 @@ func (t *mcpTools) setFrontMatter(_ context.Context, _ *mcp.CallToolRequest, in 
 				return refusal("fields: " + err.Error() + "."), nil, nil
 			}
 		}
-		if _, err = database.SetPageFields(ctx, a.Object, user.ID, f); err != nil {
-			return t.failure(err, "set the fields"), nil, nil
+		_, err := database.SetPageFields(ctx, a.Object, user.ID, f)
+		if failed := set("fields", db.Object{}, err); failed != nil {
+			return failed, nil, nil
 		}
-		done = append(done, "fields")
+	}
+	if len(waits) > 0 {
+		note := fmt.Sprintf("Proposed, not saved: %s of %s, which lies in a reviewed place; a person who may change the page accepts it. Readers see it as it was.\n",
+			strings.Join(waits, ", "), uri(db.Address{Object: o.ID}))
+		if len(done) == 0 {
+			return text(withReaders(note, readers)), nil, nil
+		}
+		readers = note + readers
 	}
 	t.h.noteChange(t.r, o.ID, "mcp front matter: "+strings.Join(done, ", "))
 	found, _ := database.Findings(ctx, o.ID, user.ID)
@@ -443,9 +466,17 @@ func changeCounts(changes []db.BlockChange) string {
 // writtenText is the answer of a write: saved or not, the version, the changes with their diff, and the check.
 func (t *mcpTools) writtenText(pageID string, w db.Written) string {
 	var b strings.Builder
-	if w.DryRun {
+	switch {
+	case w.DryRun && w.Waits:
+		fmt.Fprintf(&b, "Dry run, nothing saved: %s stays at version %d. It lies in a reviewed place, so this write would wait as a proposal for a person.\n",
+			uri(db.Address{Object: pageID}), w.Version)
+	case w.Waits && len(w.Proposed) > 0:
+		fmt.Fprintf(&b, "Proposed, not saved: %s lies in a reviewed place, so your change waits for a person who may change the page "+
+			"(%d proposals); readers see version %d as it is. A new write against version %d takes the place of what you proposed for that part.\n",
+			uri(db.Address{Object: pageID}), len(w.Proposed), w.Version, w.Version)
+	case w.DryRun:
 		fmt.Fprintf(&b, "Dry run, nothing saved: %s stays at version %d.\n", uri(db.Address{Object: pageID}), w.Version)
-	} else if len(w.Changes) > 0 {
+	case len(w.Changes) > 0 && !w.Waits:
 		fmt.Fprintf(&b, "Saved %s: version %d. Write against it next.\n", uri(db.Address{Object: pageID}), w.Version)
 		t.h.noteChange(t.r, pageID, "mcp write")
 	}
