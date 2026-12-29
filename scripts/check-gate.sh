@@ -32,7 +32,7 @@ docker info >/dev/null 2>&1 || fail "the test of the gate needs Docker (locally:
 run="ud-gate-$$-$RANDOM"
 work="$(mktemp -d)"
 mkdir -m 0777 "$work/out"
-mkdir -m 0755 "$work/folder" "$work/gate-secrets"
+mkdir -m 0755 "$work/folder" "$work/gate-secrets" "$work/postgres"
 : >"$work/empty.env"
 gate_image="$(sed -n 's/^    image: \(ghcr\.io\/ollornog\/tinysesam:.*\)$/\1/p' deploy/gate/compose.yml)"
 [[ -n "$gate_image" ]] || fail "deploy/gate/compose.yml runs no TinySesam"
@@ -53,7 +53,13 @@ export UNDERDOC_GATE_CADDY_IP="10.231.$net.200" UNDERDOC_EDGE_CADDY_IP="10.231.$
 export TS_TLS=internal TS_AUTH_HOST=auth.example.com TS_APP_HOST=wiki.example.com
 UNDERDOC_DB_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
 UNDERDOC_OIDC_CLIENT_SECRET="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
-export UNDERDOC_DB_PASSWORD UNDERDOC_OIDC_CLIENT_SECRET
+export UNDERDOC_OIDC_CLIENT_SECRET
+# The database's password and UnderDoc's key come from files alone, as compose.yml reads them (T-130): no variable of
+# the run carries them.
+(umask 022 && printf '%s\n' "$UNDERDOC_DB_PASSWORD" >"$work/postgres/password" &&
+    printf 'postgres://underdoc:%s@postgres:5432/underdoc?sslmode=disable\n' "$UNDERDOC_DB_PASSWORD" >"$work/out/database-url" &&
+    head -c 32 /dev/urandom | base64 >"$work/out/secret-key")
+unset UNDERDOC_DB_PASSWORD
 # The gate reads the client secret from its file (oidc_client_secret_file), as an installation does; the made-up
 # provider gets it as a variable.
 (umask 022 && printf '%s\n' "$UNDERDOC_OIDC_CLIENT_SECRET" >"$work/gate-secrets/oidc-client-secret")
@@ -101,6 +107,7 @@ services:
       UNDERDOC_ACCOUNTS_ROLES: underdoc-user
       UNDERDOC_APPROVALS: "on"
       UNDERDOC_GATE_PERMISSIONS: "on"
+      UNDERDOC_SECRET_KEY_FILE: /run/underdoc/secret-key
       SSL_CERT_FILE: /run/underdoc/gate-ca.crt
     volumes: !override
       - $work/folder:/data:ro
@@ -108,6 +115,9 @@ services:
       - $work/out:/run/underdoc:ro
   postgres:
     labels: ["underdoc.test=$run"]
+    volumes: !override
+      - postgres:/var/lib/postgresql
+      - $work/postgres:/run/postgres:ro
   idp:
     image: $gate_image
     labels: ["underdoc.test=$run"]
@@ -195,11 +205,16 @@ services:
     environment:
       UNDERDOC_TENANTS: many
       UNDERDOC_TENANT_DOMAIN: $TS_APP_HOST
+      UNDERDOC_SECRET_KEY_FILE: /run/underdoc/secret-key
     volumes: !override
       - $work/folder:/data:ro
       - underdoc-store:/var/lib/underdoc
+      - $work/out:/run/underdoc:ro
   postgres:
     labels: ["underdoc.test=$run"]
+    volumes: !override
+      - postgres:/var/lib/postgresql
+      - $work/postgres:/run/postgres:ro
 EOF
 many() { docker compose -p "$run" --env-file "$work/empty.env" -f deploy/gate/compose.yml -f "$work/many.yml" "$@"; }
 logs() { many logs --no-color --tail 30 "$@" >&2 || true; }

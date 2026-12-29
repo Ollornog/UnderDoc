@@ -9,7 +9,7 @@
 # behind that gate as before (docs/sign-in.md#the-gate). The search and the other services next to UnderDoc come from
 # deploy/compose.yml, whose network UnderDoc joins (docs/services.md).
 #
-# Secrets come from .env next to this file (mode 0600), never from here. The images of the gate and PostgreSQL are
+# Secrets come from files below secrets/ next to this file (docs/sign-in.md#the-built-in-gate), never from here. The images of the gate and PostgreSQL are
 # pinned by tag and digest; Dependabot moves them, and scripts/check-services.sh starts this file as it is to accept
 # them. UnderDoc is built from this checkout; to run a published image instead, replace `build` with
 # `image: ghcr.io/ollornog/underdoc:main-<commit>@sha256:…`.
@@ -78,12 +78,14 @@ services:
     build:
       context: ../..
     environment:
-      UNDERDOC_DATABASE_URL: postgres://underdoc:${UNDERDOC_DB_PASSWORD:?set UNDERDOC_DB_PASSWORD in deploy/gate/.env}@postgres:5432/underdoc?sslmode=disable
+      # The address of PostgreSQL with its password, from a file (T-130): secrets/underdoc/database-url next to this one.
+      UNDERDOC_DATABASE_URL_FILE: /run/underdoc/database-url
       # The content store of the files, in the image's folder for it: a new volume takes over its owner.
       UNDERDOC_STORE_DIR: /var/lib/underdoc/store
       # The headers of the gate count from Caddy's address alone: not from the network, whose gateway is the host.
       UNDERDOC_GATE_PROXIES: ${UNDERDOC_EDGE_CADDY_IP:?set UNDERDOC_EDGE_CADDY_IP in deploy/gate/.env}/32
-      UNDERDOC_SECRET_KEY: ${UNDERDOC_SECRET_KEY:-}
+      # Optional: the key that seals secrets, from a file as well (secrets/underdoc/secret-key, docs/secrets.md).
+      UNDERDOC_SECRET_KEY_FILE: ${UNDERDOC_SECRET_KEY_FILE:-}
       # The gate's account API and approvals (docs/accounts.md): on once the service account svc-underdoc has an
       # automation key in the gate, in the file gate-service.key next to this one (docs/sign-in.md#the-built-in-gate).
       UNDERDOC_GATE_URL: ${UNDERDOC_GATE_URL:-}
@@ -111,10 +113,12 @@ services:
     environment:
       POSTGRES_USER: underdoc
       POSTGRES_DB: underdoc
-      POSTGRES_PASSWORD: ${UNDERDOC_DB_PASSWORD:?set UNDERDOC_DB_PASSWORD in deploy/gate/.env}
+      # The same password as in UnderDoc's address, from a file: secrets/postgres/password next to this one.
+      POSTGRES_PASSWORD_FILE: /run/postgres/password
     volumes:
       # Since PostgreSQL 18 the image keeps its data below /var/lib/postgresql/<major>/docker.
       - postgres:/var/lib/postgresql
+      - ./secrets/postgres:/run/postgres:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "underdoc", "-d", "underdoc"]
       interval: 5s

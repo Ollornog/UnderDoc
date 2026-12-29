@@ -123,6 +123,11 @@ bound to its tenant, its secret and its number, so a sealed value copied to anot
   # restart without UNDERDOC_SECRET_KEY_OLD
   ```
 
+  **The key in a file** (T-130): `UNDERDOC_SECRET_KEY_FILE` and `UNDERDOC_SECRET_KEY_OLD_FILE` name files that hold the
+  key and nothing else, instead of the variables, for example Docker secrets; a key set both ways stops the start, and an
+  error names the file, never what is in it. `UNDERDOC_DATABASE_URL_FILE` does the same for the address of the database,
+  which carries its password.
+
   `underdoc rekey` takes the passwords of pages with every version, the secrets of other systems and the Samba
   hashes, one transaction per tenant. A value that opens with neither key stops it, and that tenant keeps everything as it
   was. It can run again; what the new key already opens is left alone.

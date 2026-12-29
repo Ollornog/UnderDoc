@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The database address and the secret key can come from files
-status: offen
+status: erledigt
 id: T-130
 milestone: M-32
 points: 2

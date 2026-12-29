@@ -11,6 +11,8 @@
 //	UNDERDOC_DEV_UI         "1" turns on the component gallery at /dev/ui
 //	UNDERDOC_DEV_USER       a login that stands in for the gate, for development on one machine only
 //	UNDERDOC_DATABASE_URL   PostgreSQL for accounts and what is made in the web (none: the folder is all there is)
+//	UNDERDOC_DATABASE_URL_FILE, UNDERDOC_SECRET_KEY_FILE, UNDERDOC_SECRET_KEY_OLD_FILE
+//	                        a file that holds the address or the key instead of the variable; both set stop (secrets.go)
 //	UNDERDOC_TENANTS        "one" tenant, or "many", found by their host name and named by the gate (T-45, tenants.go)
 //	UNDERDOC_STORE_DIR      the content store of the files, with the database (none: no files; docs/files.md)
 //	UNDERDOC_FILES_MAX_SIZE, _QUOTA, _USER_QUOTA, _COLLECTION_QUOTA, _KEEP_ALL_DAYS, _KEEP_DAILY_DAYS, _KEEP_WEEKLY_DAYS
@@ -280,7 +282,7 @@ func serve(ctx context.Context, dir string, stdout io.Writer) error {
 	if options.GateClient, err = account.NewGate(gateConfig); err != nil {
 		return fmt.Errorf("gate: %w", err)
 	}
-	keys, err := vault.NewRotating(os.Getenv(vault.KeyEnv), os.Getenv(vault.OldKeyEnv))
+	keys, err := vaultKeys()
 	if err != nil {
 		return err
 	}
@@ -297,7 +299,11 @@ func serve(ctx context.Context, dir string, stdout io.Writer) error {
 	}
 	healthy := lib.Healthy
 	build := web.Build{Revision: version.Rev()}
-	if url := os.Getenv("UNDERDOC_DATABASE_URL"); url != "" {
+	url, err := databaseURL()
+	if err != nil {
+		return err
+	}
+	if url != "" {
 		database, err := db.Open(ctx, url)
 		if err != nil {
 			return fmt.Errorf("database: %w", err)

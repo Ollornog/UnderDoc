@@ -26,7 +26,7 @@ on one sign-in page, and the sign-in stays in one hardened place: the gate, not 
 | `postgres` | PostgreSQL 19 |
 
 ```bash
-cp deploy/gate/example.env deploy/gate/.env && chmod 600 deploy/gate/.env   # host names, TLS, the database password, Caddy's addresses
+cp deploy/gate/example.env deploy/gate/.env && chmod 600 deploy/gate/.env   # host names, TLS, Caddy's addresses; the secrets below
 # replace auth.example.com and wiki.example.com in deploy/gate/tinysesam.toml as well
 docker compose -f deploy/gate/compose.yml up -d --build
 ```
@@ -37,11 +37,20 @@ network: the gateway of a Docker network is the host, so a network would believe
 UnderDoc would take an administrator's headers from it. `example.env` says which address to take; the other containers
 get theirs from the lower half of each network.
 
-**Secrets** are files where the program reads them from a file: the gate's client secret of a provider
-(`secrets/gate/`), UnderDoc's key of the account API and the CA (`secrets/underdoc/`), each folder mounted into its
-container alone. Three are still variables in `.env` (mode 0600), as the programs read them only so:
-`UNDERDOC_DB_PASSWORD` (UnderDoc takes the database as one address, `UNDERDOC_DATABASE_URL`, with no `_FILE` variant),
-`UNDERDOC_SECRET_KEY` and Caddy's `TS_DNS_API_TOKEN`.
+**Secrets** are files, each folder below `deploy/gate/secrets/` mounted into its container alone (T-130): the gate's
+client secret of a provider (`secrets/gate/`), the password of PostgreSQL (`secrets/postgres/password`, read as
+`POSTGRES_PASSWORD_FILE`), and UnderDoc's address of the database with that password
+(`secrets/underdoc/database-url`, `UNDERDOC_DATABASE_URL_FILE`), its optional key that seals secrets
+(`secrets/underdoc/secret-key`, `UNDERDOC_SECRET_KEY_FILE`), its key of the account API and the CA. Each file holds the
+value and nothing else, mode 0600 and readable by the user of its container (PostgreSQL UID 70, UnderDoc UID 65532, the
+gate UID 1000). One is still a variable in `.env` (mode 0600), as Caddy reads it only so: `TS_DNS_API_TOKEN`.
+
+```bash
+cd deploy/gate && mkdir -p secrets/postgres secrets/underdoc && pw="$(openssl rand -hex 24)"
+printf '%s\n' "$pw" > secrets/postgres/password
+printf 'postgres://underdoc:%s@postgres:5432/underdoc?sslmode=disable\n' "$pw" > secrets/underdoc/database-url
+openssl rand -base64 32 > secrets/underdoc/secret-key      # then UNDERDOC_SECRET_KEY_FILE=/run/underdoc/secret-key in .env
+```
 
 **The first administrator.** The gate writes a one-time token for its panel next to its database. Its image has no shell:
 

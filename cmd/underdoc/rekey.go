@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 
 	"github.com/Ollornog/UnderDoc/internal/tenant"
 	"github.com/Ollornog/UnderDoc/internal/vault"
@@ -18,7 +17,7 @@ import (
 // and the NT hashes of Samba. A value that does not open with either key stops it, and the tenant it was in keeps
 // everything as it was. It can run again: what the new key opens is left alone.
 func rekey(ctx context.Context, stdout io.Writer) error {
-	keys, err := vault.NewRotating(os.Getenv(vault.KeyEnv), os.Getenv(vault.OldKeyEnv))
+	keys, err := vaultKeys()
 	if err != nil {
 		return err
 	}

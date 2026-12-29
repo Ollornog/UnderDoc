@@ -25,9 +25,12 @@ import (
 
 // openDatabase opens the database that export and import work on.
 func openDatabase(ctx context.Context) (*db.DB, error) {
-	url := os.Getenv("UNDERDOC_DATABASE_URL")
+	url, err := databaseURL()
+	if err != nil {
+		return nil, err
+	}
 	if url == "" {
-		return nil, errors.New("no database: set UNDERDOC_DATABASE_URL")
+		return nil, errors.New("no database: set UNDERDOC_DATABASE_URL or UNDERDOC_DATABASE_URL_FILE")
 	}
 	// An import brings back the objects of the kinds of modules, which the database must know (ADR-38).
 	if err := learnKinds(); err != nil {
