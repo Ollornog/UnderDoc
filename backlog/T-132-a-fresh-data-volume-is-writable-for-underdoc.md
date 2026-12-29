@@ -1,7 +1,7 @@
 ---
 type: Task
 title: A fresh data volume is writable for UnderDoc
-status: offen
+status: erledigt
 id: T-132
 milestone: M-32
 points: 1

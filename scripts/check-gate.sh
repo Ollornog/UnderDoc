@@ -13,7 +13,7 @@
 #      gate's own address through Caddy, over TLS with Caddy's own CA.
 #   4. The Go tests play the browser and the operator over TLS through Caddy (internal/account, internal/gateapi, tag
 #      gate): the door without a sign-in, local accounts, the provider, the account API, the reset of access, the
-#      approvals.
+#      approvals, and a file uploaded into the fresh volume of the content store and read back (T-132).
 #   5. Many tenants (T-116, docs/tenants.md#with-the-built-in-gate): the same stack again from fresh volumes, the gate
 #      with the table [tenants] of TinySesam's template and two tenants (scripts/gate/seed_tenants.py), Caddy with the
 #      sign-in hosts and the workspaces of the tenants in its two host names, UnderDoc with UNDERDOC_TENANTS=many and
