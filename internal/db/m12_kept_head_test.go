@@ -33,14 +33,18 @@ func placeHash(t *testing.T, db *DB, ctx context.Context, seq int64) ChainHead {
 func problems(c ChainCheck) string { return strings.Join(c.Problems, " | ") }
 
 // Whoever can write the database can delete every entry of the class audit, those younger than any retention too, and
-// fold them into the anchor with a place dated back after them, so the walk alone finds nothing (M12): an entry dated
-// back written after them, or a fresh one whose time is set back and whose hash is matched in the head. A head kept
-// outside before shows it: its place was folded, or the anchor at its place has another hash.
+// fold them into the anchor with a place dated back after them (M12): an entry dated back written after them, or a
+// fresh one whose time is set back and whose hash is matched in the head. The anchor keeps the time of the chain of
+// its place, which the writer does not set, so the walk alone finds both. Only a chain made anew with its times set
+// back passes the walk alone; a head kept outside before shows all three: its place was folded, or the anchor at its
+// place has another hash.
 func TestAHeadKeptOutsideShowsAFoldThatHidesYoungDeletions(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		// attack runs through the pool, with the rights of the application, after five young entries.
 		attack func(t *testing.T, db *DB, ctx context.Context)
+		// alone is what the walk without a head finds, empty for nothing; kept what it finds with the head kept.
+		alone, kept string
 	}{
 		{"an entry dated back after them", func(t *testing.T, db *DB, ctx context.Context) {
 			if _, err := db.pool.Exec(ctx, "INSERT INTO audit_log (actor, action, detail, at) VALUES ('', $1, 'cover', now() - interval '400 days')", LogGrant); err != nil {
@@ -49,7 +53,7 @@ func TestAHeadKeptOutsideShowsAFoldThatHidesYoungDeletions(t *testing.T) {
 			if _, err := db.deleteAudit(ctx, "true"); err != nil {
 				t.Fatal(err)
 			}
-		}},
+		}, "the entries up to place 6 were deleted outside the retention", "the head kept outside, place 5, was folded into the start of the chain at place 6"},
 		{"a fresh entry set back, the head matched", func(t *testing.T, db *DB, ctx context.Context) {
 			if err := db.Log(ctx, bob.ID, LogGrant, "", "cover"); err != nil {
 				t.Fatal(err)
@@ -65,7 +69,13 @@ func TestAHeadKeptOutsideShowsAFoldThatHidesYoungDeletions(t *testing.T) {
 			if _, err := db.pool.Exec(ctx, "UPDATE audit_chain SET last_hash = anchor_hash"); err != nil {
 				t.Fatal(err)
 			}
-		}},
+		}, "the entries up to place 6 were deleted outside the retention", "the head kept outside, place 5, was folded into the start of the chain at place 6"},
+		{"the chain made anew with its times set back", func(t *testing.T, db *DB, ctx context.Context) {
+			ageChain(t, db, ctx, 5, 400)
+			if _, err := db.deleteAudit(ctx, "true"); err != nil {
+				t.Fatal(err)
+			}
+		}, "", "the start of the chain at place 5 is not the head kept outside"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			db := open(t)
@@ -85,11 +95,12 @@ func TestAHeadKeptOutsideShowsAFoldThatHidesYoungDeletions(t *testing.T) {
 			}
 			c.attack(t, db, ctx)
 			alone := checkChain(t, db, ctx)
-			// The known limit (ADR-41): the walk alone sees nothing of it.
-			t.Logf("the walk without a head kept outside: %+v", alone)
+			if (c.alone == "") != (len(alone.Problems) == 0) || !strings.Contains(problems(alone), c.alone) {
+				t.Errorf("the walk without a head kept outside found %q, want %q", alone.Problems, c.alone)
+			}
 			got := checkKept(t, db, ctx, time.Now(), kept)
-			if want := "the head kept outside, place 5, was folded into the start of the chain at place 6"; !strings.Contains(problems(got), want) {
-				t.Errorf("five entries younger than any retention deleted and folded: the walk with the head found %q, want %q", got.Problems, want)
+			if !strings.Contains(problems(got), c.kept) {
+				t.Errorf("five entries younger than any retention deleted and folded: the walk with the head found %q, want %q", got.Problems, c.kept)
 			}
 		})
 	}
@@ -114,8 +125,8 @@ func TestAHeadKeptOutsideShowsAFoldThatHidesYoungDeletions(t *testing.T) {
 		if _, err := db.pool.Exec(ctx, "UPDATE audit_chain SET last_hash = anchor_hash"); err != nil {
 			t.Fatal(err)
 		}
-		if alone := checkChain(t, db, ctx); len(alone.Problems) != 0 {
-			t.Logf("the walk alone: %q", alone.Problems)
+		if alone := checkChain(t, db, ctx); !strings.Contains(problems(alone), "the entries up to place 6 were deleted outside the retention") {
+			t.Errorf("the walk alone: %q", alone.Problems)
 		}
 		got := checkKept(t, db, ctx, time.Now(), kept)
 		if want := "the start of the chain at place 6 is not the head kept outside"; !strings.Contains(problems(got), want) {
@@ -124,40 +135,63 @@ func TestAHeadKeptOutsideShowsAFoldThatHidesYoungDeletions(t *testing.T) {
 	})
 }
 
-// The known limit of a head kept outside (ADR-41): an entry dated back that was there before the head was kept, anywhere
-// up to it, lets whoever can write the database later delete and fold every entry up to it, the young ones too, while
-// the head kept stays alive with its hash. The test holds the limit: once the chain keeps a time of its own that cannot
-// go back, this walk finds the fold and the test is turned round.
-func TestAHeadKeptOutsideMissesAnEntryDatedBackBeforeIt(t *testing.T) {
-	db := open(t)
-	ctx := inMain()
-	for i := range 3 {
-		if err := db.Log(ctx, bob.ID, LogGrant, "", fmt.Sprintf("young %d", i)); err != nil {
+// An entry dated back that was there before the head was kept, anywhere up to it, no longer lets whoever can write the
+// database delete and fold every entry up to it unseen (M12, the limit the head alone left): the entry joined the
+// chain when it was written, so the anchor folded onto it is young. Setting its time of the chain back breaks the time
+// of the chain going forward while the entries before it are there, and changes the hash of every place after it, the
+// head kept among them.
+func TestAnEntryDatedBackBeforeTheHeadKeptHidesNothing(t *testing.T) {
+	plant := func(t *testing.T) (*DB, context.Context, ChainHead) {
+		db := open(t)
+		ctx := inMain()
+		for i := range 3 {
+			if err := db.Log(ctx, bob.ID, LogGrant, "", fmt.Sprintf("young %d", i)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := db.pool.Exec(ctx, "INSERT INTO audit_log (actor, action, detail, at) VALUES ('', $1, 'planted', now() - interval '400 days')", LogGrant); err != nil {
 			t.Fatal(err)
 		}
+		if err := db.Log(ctx, bob.ID, LogGrant, "", "young after"); err != nil {
+			t.Fatal(err)
+		}
+		before := checkChain(t, db, ctx)
+		if len(before.Problems) != 0 || before.HeadSeq != 5 {
+			t.Fatalf("the check before the head is kept: %+v", before)
+		}
+		return db, ctx, before.Head()
 	}
-	if _, err := db.pool.Exec(ctx, "INSERT INTO audit_log (actor, action, detail, at) VALUES ('', $1, 'planted', now() - interval '400 days')", LogGrant); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Log(ctx, bob.ID, LogGrant, "", "young after"); err != nil {
-		t.Fatal(err)
-	}
-	before := checkChain(t, db, ctx)
-	if len(before.Problems) != 0 || before.HeadSeq != 5 {
-		t.Fatalf("the check before the head is kept: %+v", before)
-	}
-	kept := before.Head()
-	if _, err := db.deleteAudit(ctx, "chain_seq <= 4"); err != nil {
-		t.Fatal(err)
-	}
-	got := checkKept(t, db, ctx, time.Now(), kept)
-	var anchor int64
-	if err := db.pool.QueryRow(ctx, "SELECT anchor_seq FROM audit_chain").Scan(&anchor); err != nil {
-		t.Fatal(err)
-	}
-	if len(got.Problems) != 0 || anchor != 4 || got.Entries != 1 {
-		t.Errorf("the limit moved: %+v, anchor %d (turn the test round and close the limit in ADR-41)", got, anchor)
-	}
+	t.Run("folded onto it", func(t *testing.T) {
+		db, ctx, kept := plant(t)
+		if _, err := db.deleteAudit(ctx, "chain_seq <= 4"); err != nil {
+			t.Fatal(err)
+		}
+		want := "the entries up to place 4 were deleted outside the retention"
+		if got := checkChain(t, db, ctx); !strings.Contains(problems(got), want) {
+			t.Errorf("the walk alone: %q, want %q", got.Problems, want)
+		}
+		if got := checkKept(t, db, ctx, time.Now(), kept); !strings.Contains(problems(got), want) {
+			t.Errorf("the walk with the head kept: %q, want %q", got.Problems, want)
+		}
+	})
+	t.Run("its time of the chain set back", func(t *testing.T) {
+		db, ctx, kept := plant(t)
+		rewriteChain(t, db, ctx, func(seq int64, _, chained time.Time) time.Time {
+			if seq == 4 {
+				return chained.AddDate(0, 0, -400)
+			}
+			return chained
+		})
+		if got := checkChain(t, db, ctx); !strings.Contains(problems(got), "the time of the chain goes back at place 4") {
+			t.Errorf("the walk alone, the entries before still there: %q", got.Problems)
+		}
+		if _, err := db.deleteAudit(ctx, "chain_seq <= 4"); err != nil {
+			t.Fatal(err)
+		}
+		if got := checkKept(t, db, ctx, time.Now(), kept); !strings.Contains(problems(got), "the entry at place 5 is not the head kept outside") {
+			t.Errorf("the walk with the head kept: %q", got.Problems)
+		}
+	})
 }
 
 // A head kept outside holds when its place is still there with its hash: alive, left by the retention, or the anchor
@@ -173,12 +207,15 @@ func TestAHeadKeptOutside(t *testing.T) {
 	prepare := func(t *testing.T, expire bool) setup {
 		db, ctx, _ := chainWith(t)
 		s := setup{db: db, ctx: ctx, hash: map[int64]ChainHead{}}
+		if expire {
+			ageChain(t, db, ctx, 7, 400)
+		}
 		for seq := int64(1); seq <= 8; seq++ {
 			s.hash[seq] = placeHash(t, db, ctx, seq)
 		}
 		if expire {
-			// 5 and 7 go and leave their places; the expiry joins at 9.
-			if _, err := db.ExpireLog(ctx, time.Now()); err != nil {
+			// 5 and 7, joined 400 days ago, go and leave their places.
+			if _, err := db.deleteAudit(ctx, "chain_seq IN (5, 7)"); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -197,7 +234,7 @@ func TestAHeadKeptOutside(t *testing.T) {
 			}
 		}
 		head := checkChain(t, s.db, s.ctx).Head()
-		if got := checkKept(t, s.db, s.ctx, time.Now(), head); len(got.Problems) != 0 || head.Seq != 9 {
+		if got := checkKept(t, s.db, s.ctx, time.Now(), head); len(got.Problems) != 0 || head.Seq != 8 {
 			t.Errorf("the head of the chain itself, %s: %q", head, got.Problems)
 		}
 		if got := checkKept(t, s.db, s.ctx, time.Now(), ChainHead{}); len(got.Problems) != 0 {
@@ -296,13 +333,12 @@ func TestARestoreHoldsTheHeadKeptBeforeIt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := db.pool.Exec(ctx, "INSERT INTO audit_log (actor, action, detail, at) VALUES ('', $1, 'old', now() - interval '400 days')", LogGrant); err != nil {
-		t.Fatal(err)
-	}
 	if err := db.Log(ctx, bob.ID, LogGrant, "", "after the old one"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExpireLog(ctx, time.Now()); err != nil {
+	// Place 4 joined 400 days ago and left its place.
+	ageChain(t, db, ctx, 4, 400)
+	if _, err := db.deleteAudit(ctx, "chain_seq = 4"); err != nil {
 		t.Fatal(err)
 	}
 	before := checkChain(t, db, ctx)
@@ -356,6 +392,7 @@ func TestTwoRetentionsAtOnceKeepTheChainWhole(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	ageChain(t, db, ctx, 3, 380)
 	owner, err := pgx.ConnectConfig(ctx, db.owner)
 	if err != nil {
 		t.Fatal(err)
@@ -464,6 +501,8 @@ func TestTheChainUnderLoadHoldsTheHeadsKept(t *testing.T) {
 				}
 			}
 		}
+		// What was there joined the chain 400 days ago; the retention takes it during the load.
+		ageChain(t, db, c, 25, 400)
 	}
 	base, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
@@ -556,4 +595,149 @@ func TestTheChainUnderLoadHoldsTheHeadsKept(t *testing.T) {
 func tenantCtx(base, c context.Context) context.Context {
 	id, _ := tenant.From(c)
 	return tenant.With(base, id)
+}
+
+// The age of an entry of the class audit counts from when it joined the chain, not from its own time, which whoever
+// writes it sets (M12): an entry dated back, as an import writes it, stays through the retention at once and goes when
+// it has been in the chain longer than the retention; deleted earlier it is a deletion younger than any retention.
+func TestAnEntryDatedBackAgesFromItsTimeOfTheChain(t *testing.T) {
+	db := open(t)
+	ctx := inMain()
+	for _, sql := range []string{
+		"INSERT INTO audit_log (actor, action, detail, at) VALUES ('', 'grant', 'imported', now() - interval '400 days')",
+		"INSERT INTO audit_log (actor, action, detail) VALUES ('', 'grant', 'written now')",
+	} {
+		if _, err := db.pool.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := db.ExpireLog(ctx, time.Now()); err != nil || n != 0 {
+		t.Errorf("the retention took %d entries at once, %v", n, err)
+	}
+	if got := checkChain(t, db, ctx); len(got.Problems) != 0 || got.Entries != 2 {
+		t.Errorf("the chain after the retention: %+v", got)
+	}
+	later := time.Now().AddDate(0, 0, 366)
+	if n, err := db.ExpireLog(ctx, later); err != nil || n != 2 {
+		t.Errorf("a year on, the retention took %d entries, %v", n, err)
+	}
+	if got := checkChainAt(t, db, ctx, later); len(got.Problems) != 0 {
+		t.Errorf("the chain a year on: %+v", got)
+	}
+	// Deleted as the retention deletes, while it joined the chain just now: younger than any retention.
+	if _, err := db.pool.Exec(ctx, "INSERT INTO audit_log (actor, action, detail, at) VALUES ('', 'grant', 'imported', now() - interval '400 days')"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Log(ctx, bob.ID, LogGrant, "", "after"); err != nil {
+		t.Fatal(err)
+	}
+	seq := checkChain(t, db, ctx).HeadSeq - 1
+	if _, err := db.deleteAudit(ctx, "chain_seq = $1", seq); err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("the entry at place %d was deleted outside the retention, younger than any retention", seq)
+	if got := checkChain(t, db, ctx); !strings.Contains(problems(got), want) {
+		t.Errorf("an entry dated back deleted at once: %q, want %q", got.Problems, want)
+	}
+}
+
+// The time of the chain never goes back, also when the clock of the database does (M12): the next place takes the time
+// of the head if the clock is behind it.
+func TestTheTimeOfTheChainNeverGoesBackWhenTheClockDoes(t *testing.T) {
+	db := open(t)
+	ctx := inMain()
+	for i := range 3 {
+		if err := db.Log(ctx, bob.ID, LogGrant, "", fmt.Sprintf("entry %d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// As if the clock had stood an hour ahead when place 3 joined.
+	ahead := time.Now().Add(time.Hour)
+	rewriteChain(t, db, ctx, func(seq int64, _, chained time.Time) time.Time {
+		if seq == 3 {
+			return ahead
+		}
+		return chained
+	})
+	if err := db.Log(ctx, bob.ID, LogGrant, "", "after the clock went back"); err != nil {
+		t.Fatal(err)
+	}
+	var chained time.Time
+	if err := db.pool.QueryRow(ctx, "SELECT chained_at FROM audit_log WHERE chain_seq = 4").Scan(&chained); err != nil {
+		t.Fatal(err)
+	}
+	if got := checkChain(t, db, ctx); len(got.Problems) != 0 || chained.Before(ahead.Truncate(time.Microsecond)) {
+		t.Errorf("the place after the clock went back: %s before %s, %q", chained, ahead, got.Problems)
+	}
+}
+
+// Migration 126 gives the chain that is there its time of the chain and makes every hash anew (M12): the newest own
+// time up to each place, so an entry dated back among them takes the time of the one before it, nothing goes back, the
+// places the retention left and the anchor keep holding, and the retention of what was there stays as it was.
+func TestTheChainBeforeItsTimeIsMadeAnew(t *testing.T) {
+	ctx := context.Background()
+	url := pgtest.URL(t)
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, conn, 125); err != nil {
+		t.Fatal(err)
+	}
+	// Places 1 to 3 old, 5 dated back between young ones; the retention deletes 1 (it folds into the anchor) and 3 from
+	// the middle, in the format of 120.
+	if _, err := conn.Exec(ctx, `SELECT set_config('underdoc.tenant', 'main', false);
+		INSERT INTO audit_log (actor, action, detail, at) VALUES ('', 'grant', 'one', now() - interval '500 days');
+		INSERT INTO audit_log (actor, action, detail, at) VALUES ('', 'grant', 'two', now() - interval '450 days');
+		INSERT INTO audit_log (actor, action, detail, at) VALUES ('', 'grant', 'three', now() - interval '440 days');
+		INSERT INTO audit_log (actor, action, detail) VALUES ('', 'grant', 'four');
+		INSERT INTO audit_log (actor, action, detail, at) VALUES ('', 'grant', 'dated back', now() - interval '400 days');
+		INSERT INTO audit_log (actor, action, detail) VALUES ('', 'grant', 'six')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, `
+		WITH gone AS (DELETE FROM audit_log WHERE chain_seq IN (1, 3)
+			RETURNING chain_seq, at, audit_content(tenant, id, actor, via, action, object, detail) AS content)
+		INSERT INTO audit_chain_gone (seq, at, content) SELECT chain_seq, at, content FROM gone`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, `WITH RECURSIVE run AS (
+			SELECT anchor_seq AS seq, anchor_hash AS hash, anchor_prev AS prev, anchor_at AS stamp, anchor_content AS content FROM audit_chain
+			UNION ALL SELECT g.seq, audit_link(run.hash, g.seq, g.at, g.content), run.hash, g.at, g.content
+			FROM audit_chain_gone g JOIN run ON g.seq = run.seq + 1),
+		tip AS (SELECT * FROM run ORDER BY seq DESC LIMIT 1),
+		folded AS (DELETE FROM audit_chain_gone WHERE seq <= (SELECT seq FROM tip))
+		UPDATE audit_chain SET anchor_seq = tip.seq, anchor_hash = tip.hash, anchor_prev = tip.prev, anchor_at = tip.stamp,
+			anchor_content = tip.content FROM tip`); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.Close(ctx)
+	db, err := Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	main := inMain()
+	var anchor int64
+	if err := db.pool.QueryRow(main, "SELECT anchor_seq FROM audit_chain").Scan(&anchor); err != nil {
+		t.Fatal(err)
+	}
+	if got := checkChain(t, db, main); len(got.Problems) != 0 || got.Entries != 4 || got.Gone != 1 || got.HeadSeq != 6 || anchor != 1 {
+		t.Errorf("the chain made anew: %+v, anchor %d", got, anchor)
+	}
+	var four, dated time.Time
+	if err := db.pool.QueryRow(main, "SELECT (SELECT chained_at FROM audit_log WHERE chain_seq = 4), (SELECT chained_at FROM audit_log WHERE chain_seq = 5)").
+		Scan(&four, &dated); err != nil || !dated.Equal(four) {
+		t.Errorf("the entry dated back takes the time of the one before: %s, %s, %v", dated, four, err)
+	}
+	// Place 2 is as old as before and goes, the place left at 3 folds with it; the entry dated back stays.
+	if n, err := db.ExpireLog(main, time.Now()); err != nil || n != 1 {
+		t.Errorf("the retention after the migration took %d, %v", n, err)
+	}
+	if err := db.pool.QueryRow(main, "SELECT anchor_seq FROM audit_chain").Scan(&anchor); err != nil {
+		t.Fatal(err)
+	}
+	if got := checkChain(t, db, main); len(got.Problems) != 0 || anchor != 3 || got.Entries != 4 || got.HeadSeq != 7 {
+		t.Errorf("after the retention and its entry: %+v, anchor %d", got, anchor)
+	}
 }

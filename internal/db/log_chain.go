@@ -16,24 +16,25 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// The hash chain of the class audit (T-134, ADR-41, migration 120): every entry of the class carries its place in the
-// chain of its tenant and a hash over the hash before it, its place, its time and the hash of its other fields. The
-// database links an entry when its transaction commits; what the retention deletes leaves its place, its time and the
-// hash of its fields behind, so the walk sees a deletion outside the retention, and one younger than any retention
-// allows. Whoever can write the database can also write a new chain: the head the check names is what an operator
-// keeps outside to see that.
+// The hash chain of the class audit (T-134, ADR-41, migrations 120 and 126): every entry of the class carries its place
+// in the chain of its tenant, its time of the chain and a hash over the hash before it, its place, its own time, its time
+// of the chain and the hash of its other fields. The database links an entry when its transaction commits and stamps it
+// then, never earlier than the place before; the retention and the walk count its age from that stamp, not from the
+// time whoever wrote it set. What the retention deletes leaves its place, its times and the hash of its fields behind,
+// so the walk sees a deletion outside the retention, and one younger than any retention allows. Whoever can write the
+// database can also write a new chain: the head the check names is what an operator keeps outside to see that.
 
 // chainLink is the hash of a place, as audit_link computes it in the database.
-func chainLink(prev []byte, seq int64, at time.Time, content []byte) []byte {
+func chainLink(prev []byte, seq int64, at, chained time.Time, content []byte) []byte {
 	h := sha256.New()
 	h.Write(prev)
-	h.Write([]byte(strconv.FormatInt(seq, 10) + "|" + strconv.FormatInt(at.UnixMicro(), 10) + "|"))
+	h.Write([]byte(strconv.FormatInt(seq, 10) + "|" + strconv.FormatInt(at.UnixMicro(), 10) + "|" + strconv.FormatInt(chained.UnixMicro(), 10) + "|"))
 	h.Write(content)
 	return h.Sum(nil)
 }
 
 // deleteAudit deletes the entries of the class audit that where selects (with args from $1 on), in one transaction with
-// the chain: each leaves its place, time and the hash of its fields behind, and a run of such places from the start of
+// the chain: each leaves its place, its times and the hash of its fields behind, and a run of such places from the start of
 // the chain folds into its anchor. It returns how many entries went.
 func (db *DB) deleteAudit(ctx context.Context, where string, args ...any) (int64, error) {
 	var n int64
@@ -46,20 +47,21 @@ func (db *DB) deleteAudit(ctx context.Context, where string, args ...any) (int64
 			return err
 		}
 		if err := tx.QueryRow(ctx, `WITH gone AS (DELETE FROM audit_log WHERE class = 'audit' AND `+where+`
-				RETURNING chain_seq, at, audit_content(tenant, id, actor, via, action, object, detail) AS content),
-			behind AS (INSERT INTO audit_chain_gone (seq, at, content) SELECT chain_seq, at, content FROM gone WHERE chain_seq IS NOT NULL)
+				RETURNING chain_seq, at, chained_at, audit_content(tenant, id, actor, via, action, object, detail) AS content),
+			behind AS (INSERT INTO audit_chain_gone (seq, at, chained, content) SELECT chain_seq, at, chained_at, content FROM gone WHERE chain_seq IS NOT NULL)
 			SELECT count(*) FROM gone`, args...).Scan(&n); err != nil {
 			return err
 		}
 		// The places left from the start of the chain on fold into its anchor, which keeps what its hash was made of.
 		_, err := tx.Exec(ctx, `WITH RECURSIVE run AS (
-				SELECT anchor_seq AS seq, anchor_hash AS hash, anchor_prev AS prev, anchor_at AS stamp, anchor_content AS content FROM audit_chain
-				UNION ALL SELECT g.seq, audit_link(run.hash, g.seq, g.at, g.content), run.hash, g.at, g.content
+				SELECT anchor_seq AS seq, anchor_hash AS hash, anchor_prev AS prev, anchor_at AS stamp, anchor_chained AS chained,
+					anchor_content AS content FROM audit_chain
+				UNION ALL SELECT g.seq, audit_link(run.hash, g.seq, g.at, g.chained, g.content), run.hash, g.at, g.chained, g.content
 				FROM audit_chain_gone g JOIN run ON g.seq = run.seq + 1),
 			tip AS (SELECT * FROM run ORDER BY seq DESC LIMIT 1),
 			folded AS (DELETE FROM audit_chain_gone WHERE seq <= (SELECT seq FROM tip))
 			UPDATE audit_chain SET anchor_seq = tip.seq, anchor_hash = tip.hash, anchor_prev = tip.prev, anchor_at = tip.stamp,
-				anchor_content = tip.content FROM tip`)
+				anchor_chained = tip.chained, anchor_content = tip.content FROM tip`)
 		return err
 	})
 	return n, err
@@ -114,8 +116,8 @@ func (h ChainHead) String() string {
 }
 
 // CheckLogChain walks the chain of the class audit of the tenant of ctx, from its anchor to its head, as it is at one
-// moment. A place the retention left, or the anchor, younger at now than the shortest retention of the class is a
-// deletion outside the retention. With kept, a head an earlier walk named, the chain must still hold that place with
+// moment. A place the retention left, or the anchor, whose time of the chain is younger at now than the shortest
+// retention of the class is a deletion outside the retention, and a time of the chain that goes back is a break. With kept, a head an earlier walk named, the chain must still hold that place with
 // that hash: alive, left by the retention or as the anchor itself; past the head of the chain it was cut off, folded
 // into the anchor it was deleted outside the retention, provided the head was kept less than the shortest retention
 // ago (the walk cannot tell when it was kept).
@@ -126,9 +128,9 @@ func (db *DB) CheckLogChain(ctx context.Context, now time.Time, kept *ChainHead)
 		var anchorSeq, lastSeq int64
 		anchorHash, lastHash := []byte{}, []byte{}
 		var anchorPrev, anchorContent []byte
-		var anchorAt *time.Time
-		err := tx.QueryRow(ctx, `SELECT anchor_seq, anchor_hash, anchor_prev, anchor_at, anchor_content, last_seq, last_hash FROM audit_chain`).
-			Scan(&anchorSeq, &anchorHash, &anchorPrev, &anchorAt, &anchorContent, &lastSeq, &lastHash)
+		var anchorAt, anchorChained *time.Time
+		err := tx.QueryRow(ctx, `SELECT anchor_seq, anchor_hash, anchor_prev, anchor_at, anchor_chained, anchor_content, last_seq, last_hash FROM audit_chain`).
+			Scan(&anchorSeq, &anchorHash, &anchorPrev, &anchorAt, &anchorChained, &anchorContent, &lastSeq, &lastHash)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
@@ -136,9 +138,9 @@ func (db *DB) CheckLogChain(ctx context.Context, now time.Time, kept *ChainHead)
 		switch {
 		case anchorSeq == 0 && len(anchorHash) != 0:
 			out.Problems = append(out.Problems, "the start of the chain was changed")
-		case anchorSeq > 0 && (anchorAt == nil || !bytes.Equal(chainLink(anchorPrev, anchorSeq, *anchorAt, anchorContent), anchorHash)):
+		case anchorSeq > 0 && (anchorAt == nil || anchorChained == nil || !bytes.Equal(chainLink(anchorPrev, anchorSeq, *anchorAt, *anchorChained, anchorContent), anchorHash)):
 			out.Problems = append(out.Problems, fmt.Sprintf("the start of the chain at place %d was changed", anchorSeq))
-		case anchorSeq > 0 && anchorAt.After(young):
+		case anchorSeq > 0 && anchorChained.After(young):
 			out.Problems = append(out.Problems, fmt.Sprintf("the entries up to place %d were deleted outside the retention", anchorSeq))
 		}
 		// The head kept outside: past the head, folded or the anchor itself is told here, any other place in the walk.
@@ -163,10 +165,10 @@ func (db *DB) CheckLogChain(ctx context.Context, now time.Time, kept *ChainHead)
 			out.Problems = append(out.Problems, fmt.Sprintf("%d entries of the class audit are not in the chain", unchained))
 		}
 		// The places in order: the entries with the hash written, and the places the retention left; each with its
-		// time and the hash of its fields as they are now.
-		rows, err := tx.Query(ctx, `SELECT chain_seq, id, chain_hash, at, audit_content(tenant, id, actor, via, action, object, detail)
+		// times and the hash of its fields as they are now.
+		rows, err := tx.Query(ctx, `SELECT chain_seq, id, chain_hash, at, chained_at, audit_content(tenant, id, actor, via, action, object, detail)
 			FROM audit_log WHERE chain_seq IS NOT NULL
-			UNION ALL SELECT seq, 0, NULL, at, content FROM audit_chain_gone ORDER BY 1`)
+			UNION ALL SELECT seq, 0, NULL, at, chained, content FROM audit_chain_gone ORDER BY 1`)
 		if err != nil {
 			return err
 		}
@@ -174,10 +176,11 @@ func (db *DB) CheckLogChain(ctx context.Context, now time.Time, kept *ChainHead)
 			seq, id         int64
 			stored, content []byte
 			at              time.Time
+			chained         *time.Time
 		}
 		places, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (place, error) {
 			var p place
-			err := row.Scan(&p.seq, &p.id, &p.stored, &p.at, &p.content)
+			err := row.Scan(&p.seq, &p.id, &p.stored, &p.at, &p.chained, &p.content)
 			return p, err
 		})
 		if err != nil {
@@ -185,6 +188,8 @@ func (db *DB) CheckLogChain(ctx context.Context, now time.Time, kept *ChainHead)
 		}
 		// known tells that the hash before is known: after a gap it is not, until an entry gives it again.
 		prevSeq, prevHash, known := anchorSeq, anchorHash, true
+		// The time of the chain never goes back from one place to the next, from the anchor on.
+		prevChained := anchorChained
 		for _, p := range places {
 			live := p.stored != nil
 			if live {
@@ -200,7 +205,17 @@ func (db *DB) CheckLogChain(ctx context.Context, now time.Time, kept *ChainHead)
 				out.Problems = append(out.Problems, gap(prevSeq+1, p.seq-1)+" outside the retention")
 				known = false
 			}
-			want := chainLink(prevHash, p.seq, p.at, p.content)
+			var chained time.Time
+			if p.chained == nil {
+				out.Problems = append(out.Problems, fmt.Sprintf("the entry at place %d has no time of the chain", p.seq))
+			} else {
+				chained = *p.chained
+				if prevChained != nil && chained.Before(*prevChained) {
+					out.Problems = append(out.Problems, fmt.Sprintf("the time of the chain goes back at place %d", p.seq))
+				}
+				prevChained = p.chained
+			}
+			want := chainLink(prevHash, p.seq, p.at, chained, p.content)
 			switch {
 			case live:
 				if known && !bytes.Equal(want, p.stored) {
@@ -208,7 +223,7 @@ func (db *DB) CheckLogChain(ctx context.Context, now time.Time, kept *ChainHead)
 				}
 				prevHash, known = p.stored, true
 			default:
-				if p.at.After(young) {
+				if chained.After(young) {
 					out.Problems = append(out.Problems, fmt.Sprintf("the entry at place %d was deleted outside the retention, younger than any retention", p.seq))
 				}
 				prevHash = want

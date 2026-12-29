@@ -112,6 +112,10 @@ func TestTheLogKeepsItsDays(t *testing.T) {
 			}
 		}
 	}
+	// The age of the class audit counts from when an entry joined its chain (M12): as if each had joined at its time.
+	for _, c := range []context.Context{ctx, acme} {
+		rewriteChain(t, db, c, func(_ int64, at, _ time.Time) time.Time { return at })
+	}
 	left := func(c context.Context, class string) string {
 		t.Helper()
 		rows, err := db.pool.Query(c, "SELECT detail FROM audit_log WHERE class = $1 AND action <> $2 ORDER BY at DESC", class, LogExpired)

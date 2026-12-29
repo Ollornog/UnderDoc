@@ -312,7 +312,7 @@ func (db *DB) SetLogSettings(ctx context.Context, s LogSettings) error {
 }
 
 // ExpireLog deletes the entries of the log of the tenant of ctx that their class keeps no longer, as of now, and returns
-// how many went. What went is logged, per class, as one entry of the audit class (T-44).
+// how many went; the class audit counts from when an entry joined its chain (M12). What went is logged, per class, as one entry of the audit class (T-44).
 func (db *DB) ExpireLog(ctx context.Context, now time.Time) (int64, error) {
 	s, err := db.LogSettingsOf(ctx)
 	if err != nil {
@@ -325,8 +325,9 @@ func (db *DB) ExpireLog(ctx context.Context, now time.Time) (int64, error) {
 	}{{LogClassVersions, s.VersionsDays}, {LogClassAudit, s.AuditDays}, {LogClassAccess, s.AccessDays}, {LogClassAI, s.AIDays}, {LogClassFeeds, s.FeedsDays}} {
 		var n int64
 		if c.class == LogClassAudit {
-			// The class audit is a chain (T-134): what goes leaves its place behind.
-			n, err = db.deleteAudit(ctx, "at < $1 AND action <> $2", now.AddDate(0, 0, -c.days), LogExpired)
+			// The class audit is a chain (T-134): what goes leaves its place behind. Its age counts from when it joined
+			// the chain (M12), so an entry dated back does not go at once.
+			n, err = db.deleteAudit(ctx, "chained_at < $1 AND action <> $2", now.AddDate(0, 0, -c.days), LogExpired)
 		} else {
 			var tag pgconn.CommandTag
 			tag, err = db.pool.Exec(ctx, "DELETE FROM audit_log WHERE class = $1 AND at < $2 AND action <> $3",
@@ -345,7 +346,7 @@ func (db *DB) ExpireLog(ctx context.Context, now time.Time) (int64, error) {
 		}
 	}
 	// The entries of the expiry itself go with the audit class, but never the last one: it says what went before.
-	_, err = db.deleteAudit(ctx, `action = $1 AND at < $2 AND id < (SELECT max(id) FROM audit_log WHERE action = $1)`,
+	_, err = db.deleteAudit(ctx, `action = $1 AND chained_at < $2 AND id < (SELECT max(id) FROM audit_log WHERE action = $1)`,
 		LogExpired, now.AddDate(0, 0, -s.AuditDays))
 	return total, err
 }

@@ -604,7 +604,7 @@ profile fails its test.
 **Retention:** each tenant keeps the entries of each class as long as the table says (with one tenant: the instance).
 Administrators set the days in the section Log of the tab Rights; the change is logged (`log kept`, with the settings
 before and after). The job that empties the trash deletes older entries of every tenant at start and then every hour,
-class by class, and logs what it deleted (`log expired`: the class, how many, older than how many days; these entries
+class by class (the class `audit` by when an entry joined its chain, see below), and logs what it deleted (`log expired`: the class, how many, older than how many days; these entries
 go with the class `audit`, the last one stays). Table `log_settings`, migrations 026, 058, 106 and 115.
 
 ### The chain of the audit
@@ -640,7 +640,7 @@ ticket, a mail to the works council) and give it to the next check, **at least e
 after a green check. With `--head` the place must still be there with that hash: alive, left by the retention, or the
 anchor itself (whose age is checked as before). Past the head of the chain it was cut off or the chain written anew;
 folded into the anchor, entries were deleted outside the retention, the young ones too, behind an entry dated back
-after them, which the walk alone does not see; after a gap it cannot be confirmed; elsewhere it is gone without a
+after them; after a gap it cannot be confirmed; elsewhere it is gone without a
 trace. Since the walk cannot tell when the head was kept, a head older than 30 days may be folded by the retention
 itself; compare in time. `0:` is the head of a chain without a place. After a restore from a dump the chain is as it
 was at the dump: a head kept before it holds, a later one is past its end, so keep the new head of the restored
@@ -648,9 +648,15 @@ database.
 
 Taking the rights to change the log away from the application does not hold (ADR-41): a pool stepped down from a
 superuser leaves `underdoc_app` with `RESET ROLE`, and in the recommended setup the pool owns the tables. Whoever has
-the rights of the pool can switch the trigger off; the head kept outside shows what they did to the places up to it,
-not to entries written after it. One limit stays (ADR-41): an entry dated back that was already there, anywhere before
-the head kept, lets them delete and fold every entry up to it later, the young ones too, without the head showing it.
+the rights of the pool can switch the trigger off; the head kept outside shows what they did to the places up to it.
+What stays unseen (ADR-41): the content of entries written after the head kept, made anew with every hash after it.
+
+**The time of the chain (M12, migration 126).** Each entry is stamped when it joins the chain (`chained_at`, the clock of
+the database at the commit, never before the place before it), and the hash covers that time too. The retention of the
+class `audit` counts from it, not from the time of the entry: **an entry imported or written dated back does not age
+away at once**, it stays for the days of the class from when it joined. The walk counts the age of a place left and of
+the anchor from it and names a time that goes back (`broken: the time of the chain goes back at place 12`). So an
+entry dated back can no longer stand in for young entries deleted and folded behind it, with or without a head kept.
 
 ```text
 GET  /api/log/settings   {"classes": [{"name": "versions", "days": 365, "default": 365, "min": 30, "max": 3650}, …],

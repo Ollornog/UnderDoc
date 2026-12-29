@@ -60,6 +60,77 @@ func checkChainAt(t *testing.T, db *DB, ctx context.Context, now time.Time) Chai
 	return got
 }
 
+// rewriteChain sets the times of the chain of the tenant of ctx with change (place, own time, time of the chain → new
+// time) and
+// makes every hash anew from the anchor, through the pool, as whoever can write the database can: the chain stays whole
+// for the walk. Tests age a part of the chain with it, and attack it.
+func rewriteChain(t *testing.T, db *DB, ctx context.Context, change func(seq int64, at, chained time.Time) time.Time) {
+	t.Helper()
+	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		var seq int64
+		var prev, hash, content []byte
+		var at, chained *time.Time
+		if err := tx.QueryRow(ctx, "SELECT anchor_seq, anchor_prev, anchor_hash, anchor_at, anchor_chained, anchor_content FROM audit_chain").
+			Scan(&seq, &prev, &hash, &at, &chained, &content); err != nil {
+			return err
+		}
+		var last time.Time
+		if seq > 0 {
+			c := change(seq, *at, *chained)
+			hash, last = chainLink(prev, seq, *at, c, content), c
+			if _, err := tx.Exec(ctx, "UPDATE audit_chain SET anchor_chained = $1, anchor_hash = $2", c, hash); err != nil {
+				return err
+			}
+		}
+		type place struct {
+			seq, id     int64
+			at, chained time.Time
+			content     []byte
+		}
+		rows, err := tx.Query(ctx, `SELECT chain_seq, id, at, chained_at, audit_content(tenant, id, actor, via, action, object, detail)
+			FROM audit_log WHERE chain_seq IS NOT NULL UNION ALL SELECT seq, 0, at, chained, content FROM audit_chain_gone ORDER BY 1`)
+		if err != nil {
+			return err
+		}
+		places, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (place, error) {
+			var p place
+			return p, row.Scan(&p.seq, &p.id, &p.at, &p.chained, &p.content)
+		})
+		if err != nil {
+			return err
+		}
+		for _, p := range places {
+			c := change(p.seq, p.at, p.chained)
+			hash = chainLink(hash, p.seq, p.at, c, p.content)
+			last = c
+			if p.id == 0 {
+				_, err = tx.Exec(ctx, "UPDATE audit_chain_gone SET chained = $1 WHERE seq = $2", c, p.seq)
+			} else {
+				_, err = tx.Exec(ctx, "UPDATE audit_log SET chained_at = $1, chain_hash = $2 WHERE id = $3", c, hash, p.id)
+			}
+			if err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(ctx, "UPDATE audit_chain SET last_hash = $1, last_chained = $2", hash, last)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// ageChain makes the places up to upTo older by days, as if they had joined the chain then: the chain stays whole.
+func ageChain(t *testing.T, db *DB, ctx context.Context, upTo int64, days int) {
+	t.Helper()
+	rewriteChain(t, db, ctx, func(seq int64, _, chained time.Time) time.Time {
+		if seq <= upTo {
+			return chained.AddDate(0, 0, -days)
+		}
+		return chained
+	})
+}
+
 // checkKept walks the chain as of now with a head kept outside.
 func checkKept(t *testing.T, db *DB, ctx context.Context, now time.Time, kept ChainHead) ChainCheck {
 	t.Helper()
@@ -85,13 +156,26 @@ func TestTheAuditIsAChainTheRetentionKeepsWhole(t *testing.T) {
 	if err := db.pool.QueryRow(ctx, "SELECT count(*) FROM audit_log WHERE class <> 'audit' AND chain_seq IS NOT NULL").Scan(&other); err != nil || other != 0 {
 		t.Errorf("entries of other classes in the chain: %d %v", other, err)
 	}
+	// The entries dated back joined the chain now: their age counts from then, so none goes (M12).
 	if _, err := db.ExpireLog(ctx, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	got := checkChain(t, db, ctx)
-	// Two dated back went from the middle; the entry of the expiry joined at the end.
-	if len(got.Problems) != 0 || got.Entries != 7 || got.Gone != 2 || got.HeadSeq != 9 {
-		t.Errorf("the chain after the retention: %+v", got)
+	if len(got.Problems) != 0 || got.Entries != 8 || got.Gone != 0 || got.HeadSeq != 8 {
+		t.Errorf("the chain after the retention, nothing old: %+v", got)
+	}
+	// Places 1 to 7 joined 400 days ago: they go, and fold into the anchor; the entry of the expiry joins at the end.
+	ageChain(t, db, ctx, 7, 400)
+	if _, err := db.ExpireLog(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	got = checkChain(t, db, ctx)
+	var first int64
+	if err := db.pool.QueryRow(ctx, "SELECT anchor_seq FROM audit_chain").Scan(&first); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Problems) != 0 || got.Entries != 2 || got.Gone != 0 || got.HeadSeq != 9 || first != 7 {
+		t.Errorf("the chain after the retention: %+v, anchor %d", got, first)
 	}
 	// A year and a half on, everything before goes: the places left fold into the anchor.
 	later := time.Now().AddDate(1, 6, 0)
@@ -123,18 +207,20 @@ func TestTheChainShowsWhatWasDeletedOrChanged(t *testing.T) {
 		{"a detail changed", "UPDATE audit_log SET detail = 'nothing' WHERE chain_seq = 2", "the entry at place 2 (id "},
 		{"a time changed", "UPDATE audit_log SET at = at - interval '1 day' WHERE chain_seq = 5", "the entry at place 5 (id "},
 		{"an actor changed", "UPDATE audit_log SET actor = 'u-anna' WHERE chain_seq = 1", "the entry at place 1 (id "},
+		{"a time of the chain changed", "UPDATE audit_log SET chained_at = chained_at - interval '400 days' WHERE chain_seq = 3", "the entry at place 3 (id "},
+		{"a time of the chain taken", "UPDATE audit_log SET chained_at = NULL WHERE chain_seq = 4", "the entry at place 4 has no time of the chain"},
 		{"the newest changed", "UPDATE audit_log SET detail = 'nothing' WHERE chain_seq = 8", "the entry at place 8 (id "},
-		{"the newest rewritten with its hash", "UPDATE audit_log l SET detail = 'nothing', chain_hash = audit_link((SELECT chain_hash FROM audit_log WHERE chain_seq = 7), l.chain_seq, l.at, audit_content(l.tenant, l.id, l.actor, l.via, l.action, l.object, 'nothing')) WHERE chain_seq = 8",
+		{"the newest rewritten with its hash", "UPDATE audit_log l SET detail = 'nothing', chain_hash = audit_link((SELECT chain_hash FROM audit_log WHERE chain_seq = 7), l.chain_seq, l.at, l.chained_at, audit_content(l.tenant, l.id, l.actor, l.via, l.action, l.object, 'nothing')) WHERE chain_seq = 8",
 			"the entry at place 8 is not the head the chain wrote"},
 		{"a place moved", "UPDATE audit_log SET chain_seq = 20 WHERE chain_seq = 4", "the entry at place 4 was deleted outside the retention"},
-		{"a place left behind made up", "INSERT INTO audit_chain_gone (seq, at, content) SELECT chain_seq, at - interval '400 days', '\\x00' FROM audit_log WHERE chain_seq = 6; DELETE FROM audit_log WHERE chain_seq = 6",
+		{"a place left behind made up", "INSERT INTO audit_chain_gone (seq, at, chained, content) SELECT chain_seq, at - interval '400 days', chained_at - interval '400 days', '\\x00' FROM audit_log WHERE chain_seq = 6; DELETE FROM audit_log WHERE chain_seq = 6",
 			"the entry at place 7 (id "},
 		// As the retention would leave it, copied right: the time tells it, younger than any retention.
-		{"a place left behind copied", "INSERT INTO audit_chain_gone (seq, at, content) SELECT chain_seq, at, audit_content(tenant, id, actor, via, action, object, detail) FROM audit_log WHERE chain_seq = 6; DELETE FROM audit_log WHERE chain_seq = 6",
+		{"a place left behind copied", "INSERT INTO audit_chain_gone (seq, at, chained, content) SELECT chain_seq, at, chained_at, audit_content(tenant, id, actor, via, action, object, detail) FROM audit_log WHERE chain_seq = 6; DELETE FROM audit_log WHERE chain_seq = 6",
 			"the entry at place 6 was deleted outside the retention, younger than any retention"},
-		{"the start moved on", "UPDATE audit_chain c SET anchor_seq = 2, anchor_hash = l.chain_hash, anchor_prev = (SELECT chain_hash FROM audit_log WHERE chain_seq = 1), anchor_at = l.at, anchor_content = audit_content(l.tenant, l.id, l.actor, l.via, l.action, l.object, l.detail) FROM audit_log l WHERE l.chain_seq = 2; DELETE FROM audit_log WHERE chain_seq <= 2",
+		{"the start moved on", "UPDATE audit_chain c SET anchor_seq = 2, anchor_hash = l.chain_hash, anchor_prev = (SELECT chain_hash FROM audit_log WHERE chain_seq = 1), anchor_at = l.at, anchor_chained = l.chained_at, anchor_content = audit_content(l.tenant, l.id, l.actor, l.via, l.action, l.object, l.detail) FROM audit_log l WHERE l.chain_seq = 2; DELETE FROM audit_log WHERE chain_seq <= 2",
 			"the entries up to place 2 were deleted outside the retention"},
-		{"the start moved on, made up", "UPDATE audit_chain c SET anchor_seq = 2, anchor_hash = l.chain_hash, anchor_prev = '\\x00', anchor_at = l.at - interval '400 days', anchor_content = '\\x00' FROM audit_log l WHERE l.chain_seq = 2; DELETE FROM audit_log WHERE chain_seq <= 2",
+		{"the start moved on, made up", "UPDATE audit_chain c SET anchor_seq = 2, anchor_hash = l.chain_hash, anchor_prev = '\\x00', anchor_at = l.at - interval '400 days', anchor_chained = l.chained_at - interval '400 days', anchor_content = '\\x00' FROM audit_log l WHERE l.chain_seq = 2; DELETE FROM audit_log WHERE chain_seq <= 2",
 			"the start of the chain at place 2 was changed"},
 		{"the start changed", "UPDATE audit_chain SET anchor_seq = 0, anchor_hash = '\\x00'",
 			"the start of the chain was changed"},

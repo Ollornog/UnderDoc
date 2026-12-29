@@ -71,15 +71,25 @@ import). The chain must survive that deletion and still show any other.
 - Whoever can write every table can write a whole new chain. Only a head kept outside shows that; the documentation
   says so.
 - **Known limit (M12):** whoever has the rights of the pool can today switch the trigger off, delete every entry of the
-  class, also those younger than 30 days, and fold them into an anchor dated back (an entry written dated back after
-  them, or a fresh one whose time is set back and whose head is matched). The walk alone sees nothing of it; only
-  `--head` with a head kept outside, and a pool with a role of its own, help against it. With `--head` it shows as a
-  head folded or an anchor with another hash. Still unseen: entries written after the last head was kept (a check
-  that keeps the next head without comparing first takes the forged chain as its start), and an entry dated back that
-  was there before the head was kept, anywhere up to it: later every entry up to it, the young ones too, can be deleted
-  and folded into it while the head kept stays alive with its hash (`TestAHeadKeptOutsideMissesAnEntryDatedBackBeforeIt`
-  holds that limit). A time of the chain set by the trigger, inside the hash and never going back, would close it. A restore from a dump brings the chain back as it was: it holds a head kept before
-  the dump, a head kept after it is past its end; the operator keeps a new head after a restore.
+  class, also those younger than 30 days, and fold them into an anchor; only `--head` with a head kept outside, and a
+  pool with a role of its own, help against a chain made anew. Since migration 126 (addendum below) the anchor keeps
+  the time of the chain of its place, so a fold onto an entry dated back, written after the young ones or before the
+  head was kept, shows in the walk alone; a chain made anew with its times set back shows only with `--head` (a head
+  folded or an anchor with another hash). Still unseen: the content of entries written after the last head was kept,
+  made anew with every hash after it (their times of the chain cannot go back before that of the head kept, so they
+  cannot be aged away); a check that keeps the next head without comparing first takes such a chain as its start. A
+  restore from a dump brings the chain back as it was: it holds a head kept before the dump, a head kept after it is
+  past its end; the operator keeps a new head after a restore.
+- **Addendum 2026-12-29 (M12, migration 126): a time of the chain.** The trigger stamps each entry when it joins the
+  chain, `chained_at = greatest(clock_timestamp(), last_chained)`, so it never goes back, also when the clock does; the
+  hash covers it (`audit_link(prev, seq, at, chained, content)`, and so do the places left and the anchor). The
+  retention of the class audit deletes by `chained_at`, not by `at`, which whoever writes an entry sets: an entry
+  dated back (an import) does not age away at once, it stays for the days of the class from when it joined. The walk
+  counts the age of a place left and of the anchor from the time of the chain and names a time of the chain that goes
+  back. Migration 126 gives what is there, as its time of the chain, the newest own time up to it in the order of the
+  chain and makes every hash anew (120 came in the same release, so no older proof is lost); a place the old retention
+  left behind a younger entry then shows as deleted too young, which only a test database of this release can hold.
+  `TestAnEntryDatedBackBeforeTheHeadKeptHidesNothing` shows the limit the head alone left closed.
 - An entry joins the chain at commit, so the row of the chain is the last lock a transaction takes and is held only
   for its commit: a transaction that wrote an entry neither waits on nor deadlocks with another on the chain, and the
   order of the chain is that of the commits. Commits of entries of one tenant are one after the other.
