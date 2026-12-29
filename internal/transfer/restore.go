@@ -180,6 +180,9 @@ func Restore(ctx context.Context, database *db.DB, fsys fs.FS, fallback string) 
 		// The history without the horizons, or without the accounts it knew, would show readers more of it (T-67).
 		return out, fmt.Errorf("the backup holds versions but no %s or %s: it is not complete", ReadersFile, AccountsFile)
 	}
+	if set.Feeds, err = readFeeds(fsys, byLogin, warn); err != nil {
+		return out, err
+	}
 	done, err := database.ImportAll(ctx, fallback, set)
 	if err != nil {
 		return out, err

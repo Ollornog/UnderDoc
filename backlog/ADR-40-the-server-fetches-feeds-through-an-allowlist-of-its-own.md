@@ -54,6 +54,10 @@ Decided with the coordinator of the sprint on 2026-12-29, with two additions (at
 8. **A subscription is a private object of the kind `feed`** of whoever subscribes, which holds its entries and what
    was read. A feed that is down keeps its last entries. UnderDoc's own backup carries the subscriptions (address,
    title, what was read), not the entries, which the next fetch brings again.
+   Addendum 2026-12-29 (T-120, as built): a subscription is no object of the tree but a row of tables of its own
+   (migration 114), private to its person by its account, as the coordinator decided for built-in modules; and the
+   backup carries the entries too, as text, so what was read holds after a restore also for entries the feed no longer
+   lists, and a feed that is down keeps them through it (`.underdoc-feeds.json`, docs/export.md).
 9. **Attack tests** (addition): `public` refuses private, shared, loopback, link-local and translated addresses, also
    for a name that answers with a public address first and a private one at the connection (DNS rebinding), and a
    redirect to a private address reaches nothing.

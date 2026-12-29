@@ -415,6 +415,8 @@ type Imported struct {
 	Versions int
 	// Pictures is how many pictures came as attachments of pages (T-111).
 	Pictures int
+	// Feeds is how many subscriptions of the module News came back (ImportSet.Feeds, T-120).
+	Feeds int
 }
 
 var blockID = regexp.MustCompile(`^b[1-9][0-9]{0,8}$`)
@@ -657,6 +659,9 @@ type ImportSet struct {
 	// it, it inherits the rights of its place, and nothing of the tree sets a right, an ID or anything of the top.
 	Into   string
 	Viewer string
+	// Feeds are the subscriptions of the module News a backup brings (T-120), each with the account here it belongs to;
+	// one without an account is left out.
+	Feeds []FeedOut
 }
 
 // ImportedGroup is a local group an import makes: its parent a group made before it in the same import or a local group
@@ -980,6 +985,10 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 			if err := importList(ctx, tx, a.id, a.owner, a.n, accounts, byLogin, ids, &result); err != nil {
 				return fmt.Errorf("%s: %w", a.n.Title, err)
 			}
+		}
+		// The subscriptions of the module News, each of its account (T-120).
+		if result.Feeds, err = importFeeds(ctx, tx, set.Feeds); err != nil {
+			return err
 		}
 		// numbers are the versions the history of each page became here, for its proposals (T-122).
 		numbers := map[string][]int64{}

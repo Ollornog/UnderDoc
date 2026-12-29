@@ -212,6 +212,9 @@ func Write(t Tree, put Put) ([]string, error) {
 		if err := w.writeReaders(); err != nil {
 			return nil, err
 		}
+		if err := w.writeFeeds(); err != nil {
+			return nil, err
+		}
 	}
 	if len(t.Private) == 0 {
 		return w.warnings, nil

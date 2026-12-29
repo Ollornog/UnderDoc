@@ -12,10 +12,12 @@ import (
 	"io/fs"
 	"path"
 	"slices"
+	"strings"
 	"time"
 
 	"go.yaml.in/yaml/v4"
 
+	"github.com/Ollornog/UnderDoc/internal/bookmarks"
 	"github.com/Ollornog/UnderDoc/internal/db"
 )
 
@@ -38,6 +40,8 @@ type Backup struct {
 	ReadSince []db.ReadSince
 	// Proposals are what agents proposed and nobody accepted or dropped yet, by object (T-35, T-122).
 	Proposals map[string][]db.ProposalOut
+	// Feeds are the subscriptions of the module News with their entries and what was read (T-120, FeedsFile).
+	Feeds []db.FeedOut
 }
 
 // BackupOf reads what only the backup of the command line carries from the database of ctx: the accounts by login and
@@ -55,6 +59,9 @@ func BackupOf(ctx context.Context, database *db.DB) (*Backup, error) {
 		}
 	}
 	if b.History, b.ReadSince, err = database.HistoryOut(ctx); err != nil {
+		return nil, err
+	}
+	if b.Feeds, err = database.FeedsOut(ctx); err != nil {
 		return nil, err
 	}
 	if b.Proposals, err = database.ProposalsOut(ctx); err != nil {
@@ -147,6 +154,12 @@ func readProposals(fsys fs.FS, top *db.Node) error {
 // and every account here that none names reads what it brings from the restore on (T-109). Only the command line writes
 // it.
 const AccountsFile = ".underdoc-accounts.json"
+
+// FeedsFile at the root of UnderDoc's own backup holds the subscriptions of the module News (T-120, ADR-40): the login of
+// each person, the address, the title they gave, the entries of the feed and which of them they read. Only the command
+// line writes it; a restore gives each to the account of its login and leaves out, with a warning, those of a login
+// that has no account here.
+const FeedsFile = ".underdoc-feeds.json"
 
 // maxHistory bounds the HistoryFile of a collection and the ReadersFile.
 const maxHistory = 1 << 30
@@ -409,4 +422,66 @@ func (w *writer) writeGroups(b *Backup) error {
 		return err
 	}
 	return w.put(GroupsFile, data)
+}
+
+type feedsFile struct {
+	Feeds []db.FeedOut `json:"feeds"`
+}
+
+// writeFeeds writes the FeedsFile of a backup, also when it is empty.
+func (w *writer) writeFeeds() error {
+	file := feedsFile{Feeds: w.backup.Feeds}
+	if file.Feeds == nil {
+		file.Feeds = []db.FeedOut{}
+	}
+	data, err := json.Marshal(file)
+	if err != nil {
+		return err
+	}
+	return w.put(FeedsFile, data)
+}
+
+// readFeeds reads the FeedsFile of a backup and gives each subscription the account of its login (byLogin, from
+// db.AccountsOfBackup, the one way logins are resolved); one of a login that has no account here, or with an address
+// that is no plain http or https link, is left out and named. The address shows without its query, which may hold a
+// token.
+func readFeeds(fsys fs.FS, byLogin map[string]string, warn func(string, ...any)) ([]db.FeedOut, error) {
+	data, err := readBounded(fsys, FeedsFile)
+	if err != nil || data == nil {
+		return nil, err
+	}
+	var file feedsFile
+	if err := json.Unmarshal(data, &file); err != nil {
+		return nil, fmt.Errorf("%s: %w", FeedsFile, err)
+	}
+	var out []db.FeedOut
+	for _, f := range file.Feeds {
+		u, err := bookmarks.CheckURL(f.URL)
+		if err != nil {
+			warn("%s: a subscription of %s is not an address of the web, it was left out", FeedsFile, f.Login)
+			continue
+		}
+		account, ok := byLogin[f.Login]
+		if !ok {
+			warn("%s: the account %s is not here, its subscription of %s was left out", FeedsFile, f.Login, withoutQuery(u))
+			continue
+		}
+		f.Account, f.URL = account, u
+		if f.Site, err = bookmarks.CheckURL(f.Site); err != nil {
+			f.Site = ""
+		}
+		for i := range f.Entries {
+			f.Entries[i].Link, _ = bookmarks.CheckURL(f.Entries[i].Link) // empty where it is no plain web link
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+// withoutQuery is an address without its query and fragment.
+func withoutQuery(u string) string {
+	if i := strings.IndexAny(u, "?#"); i >= 0 {
+		return u[:i]
+	}
+	return u
 }

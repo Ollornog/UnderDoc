@@ -48,6 +48,7 @@ backup/
   .underdoc-groups.yaml         the groups, only in the export of the command line (T-75)
   .underdoc-readers.json        when each account began to read an object, only there (T-109)
   .underdoc-accounts.json       every account by login and lasting ID of the gate, only there
+  .underdoc-feeds.json          the subscriptions of the module News with their entries and what was read, only there (T-120)
   Team/                         a collection
     .underdoc.yaml              id, kind, title, description, access, owner, and the order of what lies in it
     .underdoc-sources.json      where its objects came from, only where an import kept it (T-56)
@@ -175,6 +176,12 @@ backup/
   named as imported. A head whose text could not come back, or a base that is no older version of the same block, keeps
   the hint on the newest text of the block against the text before it, and the restore names it: a hint is never lost.
   The zip of the web carries neither.
+- **The subscriptions of the module News** (T-120, ADR-40) go only into the export of the command line:
+  `.underdoc-feeds.json` at the top holds, for each, the login of its person, the address, the title they gave, what the
+  feed said of itself and its entries as text, each with whether that person read it. A restore gives each subscription
+  to the account of its login (found as all people are, below) with its entries and what was read, and fetches it again
+  at once; one of a person who is not found is left out and named by its address without the query, and an address or a
+  link that is no plain `http` or `https` link does not come in.
 - What lies in the trash is not exported. The zip of the web is the current state, without versions.
 - **Objects of modules** ([modules.md](modules.md#objects-of-modules-in-exports), ADR-38) go into the backup with their
   kind, title, description, tags and rights, also while their module is off; `underdoc import` brings them back where the
@@ -267,8 +274,8 @@ POST /api/objects/{id}/import-zip      form fields file (the zip), title, plain
 
 `underdoc import --backup --owner <login> <dir>` brings back what `underdoc export <dir>` wrote (T-75), in this order:
 
-1. The groups of `.underdoc-groups.yaml`, every collection in the order of the root `.underdoc.yaml`, and the private
-   notes below `private/<login>/`, all in one transaction. Each collection and object belongs to the owner it names.
+1. The groups of `.underdoc-groups.yaml`, every collection in the order of the root `.underdoc.yaml`, the private
+   notes below `private/<login>/` and the subscriptions of `.underdoc-feeds.json`, all in one transaction. Each collection and object belongs to the owner it names.
 2. The files below `files/` ([files.md](files.md#backup)), with `UNDERDOC_STORE_DIR`. A backup that has `files/` is
    refused before anything changes when there is no store.
 
