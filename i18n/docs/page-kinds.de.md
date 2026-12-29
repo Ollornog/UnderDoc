@@ -314,7 +314,8 @@ entschieden wurde, nie nach dem Umschalten.
   denn die Freigabe benutzen Menschen: Ein geprüfter Ort nimmt sie sofort. Ein Dienstkonto ist überall ein Agent, wo es
   schreibt; an einem geprüften Ort werden seine Änderungen über SMB abgelehnt, nicht vorgeschlagen: Speichern,
   Umbenennen, Verschieben und Löschen werden auf der Platte zurückgesetzt, eine neue Datei oder ein neuer Ordner bleibt
-  dort, ohne ein Objekt zu werden ([samba.de.md](samba.de.md#die-arbeitskopie)).
+  dort, ohne ein Objekt zu werden ([samba.de.md](samba.de.md#die-arbeitskopie)). Das gilt auch für eine Verschiebung über
+  die Grenze, die ein Agent sonst vorschlägt (T-124): Keine Änderung über SMB wird als Vorschlag behalten.
 - Agenten erreichen überhaupt kein Passwort einer Seite; die Wache der Datenbank schützt auch `page_secrets` und deren
   Versionen und Leser.
 - Ein Vorschlag, etwas zurückzuholen, zeigt sich nur, wer es selbst zurückholen darf (wem es gehört oder wer es gelöscht

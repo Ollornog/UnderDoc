@@ -293,7 +293,8 @@ export names those it leaves out ([export.md](export.md#import)).
 - Files saved over the Samba share (ADR-30, T-125) come in as the person who saved them, since people use the share:
   a reviewed place takes them at once. A service account is an agent wherever it writes, so in a reviewed place its
   changes over SMB are refused, not proposed: a save, a rename, a move and a deletion go back on disk, a new file or
-  folder stays there without becoming an object ([samba.md](samba.md#the-working-copy)).
+  folder stays there without becoming an object ([samba.md](samba.md#the-working-copy)). That holds for a move across
+  the border too, which an agent elsewhere proposes (T-124): no change over SMB is kept as a proposal.
 - Agents reach no password of a page at all; the guard of the database also holds `page_secrets` and their versions and
   readers.
 - A proposal of a restore shows only to whoever may bring it back themselves (its owner, or who deleted it), as the

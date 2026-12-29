@@ -349,8 +349,12 @@ func (db *DB) wasChanged(ctx context.Context, o Object, viewer, op string, was [
 	return !sameJSON(was, now), nil
 }
 
-// roomForProposals refuses a proposal beyond maxProposals of one person on one object.
+// roomForProposals refuses a proposal beyond maxProposals of one person on one object, and any of the working copy of
+// the Samba share: every proposal passes here before it is kept.
 func roomForProposals(ctx context.Context, q execer, objectID, author string) error {
+	if err := noProposalFromShare(ctx); err != nil {
+		return err
+	}
 	var n int
 	if err := q.QueryRow(ctx, "SELECT count(*) FROM proposals WHERE object = $1 AND author = $2", objectID, author).Scan(&n); err != nil {
 		return err
@@ -1398,4 +1402,14 @@ func placeAfter(ctx context.Context, tx pgx.Tx, pageID, blockID, after string) e
 	ids = slices.Insert(ids, to, blockID)
 	_, err = tx.Exec(ctx, "UPDATE blocks b SET position = o.n - 1 FROM unnest($2::text[]) WITH ORDINALITY o(id, n) WHERE b.page = $1 AND b.id = o.id", pageID, ids)
 	return err
+}
+
+// noProposalFromShare refuses a proposal of a change that comes over SMB (FromShare): in a reviewed place the share
+// refuses what a service account changes and puts it back on disk, it proposes nothing (T-125), whichever door of a
+// proposal the change reaches (a move across the border since T-124).
+func noProposalFromShare(ctx context.Context) error {
+	if ctx.Value(fromShareKey{}) != nil {
+		return ErrReviewed
+	}
+	return nil
 }
