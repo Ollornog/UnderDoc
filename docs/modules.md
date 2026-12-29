@@ -10,7 +10,7 @@ fields, [docs/lists.md](lists.md)), **Search learning**
 **Bookmarks** (the kind bookmark, with an import and an export for browsers, [docs/bookmarks.md](bookmarks.md)),
 **News** (feeds each person subscribes to, [docs/news.md](news.md)) and **AI** (`ai`, answers with their sources from a
 model the administrators set up, [docs/ai.md](ai.md)). All but the first two are off by default. The modules of the
-later milestones join them.
+later milestones join them; a new built-in module is off by default, and an administrator switches it on.
 
 ## Who switches what
 

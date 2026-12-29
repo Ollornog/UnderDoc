@@ -1,0 +1,189 @@
+//go:build browser
+
+// SPDX-License-Identifier: MIT
+
+package browsertest
+
+import (
+	"context"
+	"strconv"
+	"testing"
+
+	"github.com/Ollornog/UnderDoc/internal/db"
+	"github.com/Ollornog/UnderDoc/internal/db/pgtest"
+	"github.com/Ollornog/UnderDoc/internal/module"
+	"github.com/Ollornog/UnderDoc/internal/web"
+)
+
+// listRows reads the grid as it stands: the cells of every row, rows apart by a semicolon.
+const listRows = `[...document.querySelectorAll('[data-list] tbody tr')].map(tr => [...tr.querySelectorAll('td[data-field]')].map(td => td.textContent).join('|')).join(';')`
+
+// The grid of a list (T-108): with the mouse and the keyboard, fields and rows are added, a row is edited and deleted,
+// the rows are sorted and filtered; whoever only reads the list sorts and filters it, and finds no way to change it.
+func TestTheGridOfAList(t *testing.T) {
+	database, err := db.Open(context.Background(), pgtest.URL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(database.Close)
+	policy, err := module.ParsePolicy("documents,files,lists")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, base := setupWith(t, web.Options{DB: database, Modules: policy}, nil)
+	clean(t, "workspace", b.open(base+"/o/plan"))
+	b.ready("Network plan")
+	team := makeTeam(b)
+	b.eval(`window.list = null; fetch('/api/objects', {method: 'POST', headers: {'Content-Type': 'application/json'},
+		body: JSON.stringify({kind: 'list', title: 'Inventory', parent: '` + team + `'})}).then(r => r.json()).then(x => { window.list = x.id; })`)
+	if !b.waitFor(`!!window.list`) {
+		t.Fatal("a list")
+	}
+	list := b.eval(`window.list`)
+	clean(t, "a list", b.open(base+"/o/"+list))
+	b.ready("Inventory")
+
+	shows := func(what, want string) {
+		t.Helper()
+		if !b.waitFor(listRows + ` === ` + strconv.Quote(want)) {
+			t.Fatalf("%s: the grid shows %q, want %q; %s", what, b.eval(listRows), want,
+				b.eval(`document.querySelector('[data-list]')?.textContent.slice(0, 300)`))
+		}
+	}
+	closed := func() {
+		t.Helper()
+		if !b.waitFor(`!document.getElementById('udlists')?.open`) {
+			t.Fatalf("the form stays: %s", b.eval(`document.getElementById('udlists').textContent`))
+		}
+		b.settled()
+	}
+	choose := func(selector, value string) {
+		t.Helper()
+		if !b.exists(selector) {
+			t.Fatalf("%s is not there", selector)
+		}
+		b.eval(`(() => { const s = document.querySelector(` + strconv.Quote(selector) + `); s.value = ` + strconv.Quote(value) + `; s.dispatchEvent(new Event('change', {bubbles: true})); return s.value; })()`)
+	}
+	addField := func(name, kind string) {
+		t.Helper()
+		b.pressOn(`[data-list] [data-name="addField"]`)
+		b.typeInto(`#udlists [data-field-name]`, name)
+		choose(`#udlists [data-field-type]`, kind)
+		b.pressOn(`#udlists [type="submit"]`)
+		closed()
+		if !b.waitFor(`[...document.querySelectorAll('[data-list] thead button')].some(n => n.textContent === ` + strconv.Quote(name) + `)`) {
+			t.Fatalf("no column %s: %s", name, b.eval(`document.querySelector('[data-list]')?.textContent`))
+		}
+	}
+	addField("Name", "text")
+	addField("Count", "number")
+	addField("Done", "checkbox")
+	b.eval(`window.fields = null; fetch('/api/lists/` + list + `').then(r => r.json()).then(x => { window.fields = Object.fromEntries(x.fields.map(f => [f.name, f.id])); })`)
+	if !b.waitFor(`!!window.fields`) {
+		t.Fatal("the fields")
+	}
+	name, count, done := b.eval(`window.fields.Name`), b.eval(`window.fields.Count`), b.eval(`window.fields.Done`)
+	input := func(field string) string { return `#udlists [data-value-of="` + field + `"]` }
+
+	addRow := func(title, number string, ticked bool) {
+		t.Helper()
+		b.pressOn(`[data-list] [data-name="addRow"]`)
+		b.typeInto(input(name), title)
+		if number != "" {
+			b.typeInto(input(count), number)
+		}
+		if ticked {
+			b.pressOn(input(done))
+		}
+		b.pressOn(`#udlists [type="submit"]`)
+		closed()
+	}
+	addRow("banana", "9", false)
+	shows("one row", "banana|9|No")
+	addRow("Apple", "10", false)
+	addRow("cherry", "", true)
+	shows("three rows", "banana|9|No;Apple|10|No;cherry||Yes")
+	// The grid is not a table of a page: it gets no address of its own to copy.
+	if got := b.eval(`String(document.querySelectorAll('[data-mod-body] [data-act="blocklink"], [data-mod-body] [data-comment]').length)`); got != "0" {
+		t.Errorf("the grid is labelled as a table of a page: %s", got)
+	}
+
+	// Edit a row: the form holds its values; only what is changed is written.
+	rowOf := func(title string) string {
+		t.Helper()
+		return `[data-list] tr[data-row="` + b.eval(`[...document.querySelectorAll('[data-list] tbody tr')].find(tr => tr.querySelector('td').textContent === `+strconv.Quote(title)+`).dataset.row`) + `"]`
+	}
+	b.pressOn(rowOf("banana") + ` [data-name="editRow"]`)
+	if !b.waitFor(`document.querySelector('` + input(count) + `')?.value === '9' && document.querySelector('` + input(name) + `').value === 'banana'`) {
+		t.Fatal("the form of a row holds its values")
+	}
+	b.eval(`(() => { const n = document.querySelector('` + input(count) + `'); n.value = ''; n.focus(); return ''; })()`)
+	b.typeText("42")
+	b.pressOn(`#udlists [type="submit"]`)
+	closed()
+	shows("edited", "banana|42|No;Apple|10|No;cherry||Yes")
+
+	// Sort by a column: up, down, the order of the list again. A row without a value comes last.
+	column := func(field string) string {
+		return `[data-list] thead [data-name="sort"][data-arg="` + list + `/` + field + `"]`
+	}
+	b.pressOn(column(count))
+	shows("by number", "Apple|10|No;banana|42|No;cherry||Yes")
+	b.pressOn(column(count))
+	shows("by number, down", "banana|42|No;Apple|10|No;cherry||Yes")
+	b.pressOn(column(name))
+	shows("by name", "Apple|10|No;banana|42|No;cherry||Yes")
+	b.pressOn(column(name))
+	b.pressOn(column(name))
+	shows("the order of the list", "banana|42|No;Apple|10|No;cherry||Yes")
+
+	// Filter: typed and confirmed with Enter, or chosen; clearing brings every row back.
+	filter := func(field string) string { return `[data-list] [data-filter="` + field + `"]` }
+	b.typeInto(filter(name), "an")
+	b.press("Enter", "Enter", 13, 0)
+	shows("a part of a name", "banana|42|No")
+	if !b.waitFor(`document.querySelector('[data-list-count]').textContent === '1 of 1 rows' && document.querySelector('` + filter(name) + `').value === 'an'`) {
+		t.Errorf("the count and the filter: %s", b.eval(`document.querySelector('[data-list]').textContent`))
+	}
+	b.pressOn(`[data-list] [data-name="clear"]`)
+	shows("cleared", "banana|42|No;Apple|10|No;cherry||Yes")
+	if got := b.eval(`document.querySelector('` + filter(name) + `').value`); got != "" {
+		t.Errorf("the input keeps %q", got)
+	}
+	choose(filter(done), "false")
+	shows("not ticked", "banana|42|No;Apple|10|No")
+	choose(filter(done), "")
+	shows("any", "banana|42|No;Apple|10|No;cherry||Yes")
+
+	// Delete asks in place.
+	apple := rowOf("Apple")
+	b.pressOn(apple + ` [data-name="deleteRow"]`)
+	if !b.waitFor(`document.querySelector('` + apple + ` [data-name="deleteRow"]')?.textContent === 'Really delete?'`) {
+		t.Fatal("delete asks first")
+	}
+	shows("asked, not deleted", "banana|42|No;Apple|10|No;cherry||Yes")
+	b.pressOn(apple + ` [data-name="deleteRow"]`)
+	shows("deleted", "banana|42|No;cherry||Yes")
+	b.settled()
+	b.shot("list-grid")
+
+	// Who only reads sorts and filters, and finds no way to change anything.
+	b.eval(`window.shared = null; fetch('/api/objects/` + team + `/grants', {method: 'PUT', headers: {'Content-Type': 'application/json'},
+		body: JSON.stringify({kind: 'tenant', role: 'read'})}).then(r => { window.shared = r.status; })`)
+	if !b.waitFor(`!!window.shared`) {
+		t.Fatal("the share")
+	}
+	b.signInAs("bob", "Bob")
+	clean(t, "a reader", b.open(base+"/o/"+list))
+	b.ready("Inventory")
+	shows("the reader sees the rows", "banana|42|No;cherry||Yes")
+	if got := b.eval(`[...document.querySelectorAll('[data-list] [data-name]')].map(n => n.dataset.name).filter(n => ['addRow', 'addField', 'editRow', 'deleteRow'].includes(n)).join(' ')`); got != "" {
+		t.Errorf("a reader is offered %q", got)
+	}
+	b.pressOn(column(count))
+	b.pressOn(column(count))
+	shows("the reader sorts", "banana|42|No;cherry||Yes")
+	b.typeInto(filter(name), "che")
+	b.press("Enter", "Enter", 13, 0)
+	shows("the reader filters", "cherry||Yes")
+}

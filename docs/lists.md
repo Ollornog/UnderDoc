@@ -2,8 +2,22 @@
 
 A **list** is a table of the documents with typed fields and rows ([ADR-27](../backlog/ADR-27-database-tables.md)): an
 object like a page, in a collection or folder. It has its place, rights, trash and search entry by its title. Lists are
-the module `lists` ([modules.md](modules.md)), which is **off by default**: there is no view of a list in the workspace
-yet, only the model and the API (T-107).
+the module `lists` ([modules.md](modules.md)), which is **off by default**: an administrator switches it on.
+
+## In the workspace
+
+**New** in a collection or folder offers a list; it opens as a grid in its window (T-108). The grid shows 500 rows at
+first and more on request.
+
+- **Add a field** with a name and a type; for a choice field, the choices separated by commas.
+- **Add a row** and **Edit** open the row in a form. Only what was changed is written; if someone else changed the row
+  meanwhile, the form says so and nothing is written.
+- **Delete** asks in place.
+- A click on the head of a column sorts by it, a second turns the order round, a third brings back the order of the list.
+- The inputs below the heads filter the rows, confirmed with Enter or by leaving them.
+
+Whoever may only read the list sorts and filters it and is offered no way to change it. Renaming, deleting and reordering
+fields is in the API only.
 
 ## Fields and values
 
@@ -53,7 +67,7 @@ and the rows as they stand, without their history.
 | `GET /api/lists/{id}/rows/{row}/history` | the versions of a row, the newest first |
 
 A filter on a text keeps the rows that contain it, whatever the case; on several choices those that include it; on any
-other field those that have exactly this value. Rows without a value come last in either direction.
+other field those that have exactly this value. A check box never ticked counts as not ticked. Rows without a value come last in either direction.
 
 A change of a row names the version it was made against; if the row changed meanwhile the answer is 409 and nothing is
 written.

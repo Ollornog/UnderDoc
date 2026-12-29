@@ -5,8 +5,25 @@
 Eine **Liste** ist eine Tabelle der Dokumente mit typisierten Feldern und Zeilen
 ([ADR-27](../../backlog/ADR-27-database-tables.md)): ein Objekt wie eine Seite, in einer Sammlung oder einem Ordner. Sie
 hat ihren Ort, Rechte, Papierkorb und wird über ihren Titel gefunden. Listen sind das Modul `lists`
-([modules.md](../../docs/modules.md)), das **standardmäßig aus** ist: Im Arbeitsbereich gibt es noch keine Ansicht einer
-Liste, nur das Modell und die API (T-107).
+([modules.md](../../docs/modules.md)), das **standardmäßig aus** ist: Ein Administrator schaltet es ein.
+
+## Im Arbeitsbereich
+
+**Neu** in einer Sammlung oder einem Ordner bietet eine Liste an; sie öffnet sich als Raster in ihrem Fenster (T-108). Das
+Raster zeigt zuerst 500 Zeilen und auf Wunsch mehr.
+
+- **Feld hinzufügen** mit Name und Typ; bei einem Auswahlfeld die Auswahlen, durch Kommas getrennt.
+- **Zeile hinzufügen** und **Bearbeiten** öffnen die Zeile in einem Formular. Geschrieben wird nur, was geändert wurde; hat
+  inzwischen jemand anderes die Zeile geändert, sagt das Formular es und nichts wird geschrieben.
+- **Löschen** fragt an Ort und Stelle nach.
+- Ein Klick auf den Kopf einer Spalte sortiert danach, ein zweiter dreht die Ordnung um, ein dritter bringt die Ordnung der
+  Liste zurück.
+- Die Eingaben unter den Köpfen filtern die Zeilen, bestätigt mit Enter oder beim Verlassen.
+
+Wer die Liste nur lesen darf, sortiert und filtert sie und bekommt keinen Weg, sie zu ändern. Felder umbenennen, löschen
+und umordnen geht nur über die API.
+
+Die Oberfläche selbst ist bisher englisch.
 
 ## Felder und Werte
 
@@ -58,7 +75,7 @@ Eine Kopie bekommt die Felder und die Zeilen im jetzigen Stand, ohne Verlauf.
 | `GET /api/lists/{id}/rows/{row}/history` | die Fassungen einer Zeile, neueste zuerst |
 
 Ein Filter auf einen Text behält die Zeilen, die ihn enthalten, ohne auf Groß- und Kleinschreibung zu achten; auf eine
-Mehrfachauswahl die, die ihn einschließen; auf jedes andere Feld die mit genau diesem Wert. Zeilen ohne Wert stehen in
+Mehrfachauswahl die, die ihn einschließen; auf jedes andere Feld die mit genau diesem Wert. Ein nie angehaktes Kästchen gilt als nicht angehakt. Zeilen ohne Wert stehen in
 beiden Richtungen am Ende.
 
 Die Änderung einer Zeile nennt die Fassung, gegen die sie gemacht wurde; wurde die Zeile inzwischen geändert, ist die

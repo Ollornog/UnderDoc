@@ -410,6 +410,9 @@ func listSQL(listID string, fields []ListField, q ListQuery) (where, order strin
 			where += " AND strpos(lower(data->>" + key + "), lower(" + arg(filter.Value) + "::text)) > 0"
 		case FieldMultiSelect:
 			where += " AND (data->" + key + ") ? " + arg(filter.Value) + "::text"
+		case FieldCheckbox:
+			// A box never ticked has no value and is not ticked.
+			where += " AND coalesce(data->>" + key + ", 'false') = " + arg(filter.Value) + "::text"
 		case FieldNumber, FieldRating:
 			n, err := strconv.ParseFloat(filter.Value, 64)
 			if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
@@ -436,6 +439,8 @@ func listSQL(listID string, fields []ListField, q ListQuery) (where, order strin
 		value = "(data->>" + key + ")::numeric"
 	case FieldText, FieldSelect:
 		value = "lower(data->>" + key + ")"
+	case FieldCheckbox:
+		value = "coalesce(data->>" + key + ", 'false')"
 	case FieldPerson:
 		value = "(SELECT lower(a.name) FROM accounts a WHERE a.id = data->>" + key + ")"
 	}

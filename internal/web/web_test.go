@@ -580,6 +580,20 @@ func TestPagesHaveNoInlineCode(t *testing.T) {
 	if found := regexp.MustCompile(`\sstyle="|\son[a-z]+="`).Find(script); found != nil {
 		t.Errorf("demo.js writes %q", found)
 	}
+	// So do the scripts of the built-in modules.
+	moduleScripts, err := filepath.Glob(filepath.Join("modassets", "*", "*.js"))
+	if err != nil || len(moduleScripts) < 1 {
+		t.Fatal(moduleScripts, err)
+	}
+	for _, file := range moduleScripts {
+		content, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if found := regexp.MustCompile(`\sstyle="|\son[a-z]+="`).Find(content); found != nil {
+			t.Errorf("%s writes %q", file, found)
+		}
+	}
 }
 
 func TestNothingFromThirdParties(t *testing.T) {
