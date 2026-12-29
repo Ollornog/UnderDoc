@@ -74,9 +74,11 @@ import). The chain must survive that deletion and still show any other.
   class, also those younger than 30 days, and fold them into an anchor dated back (an entry written dated back after
   them, or a fresh one whose time is set back and whose head is matched). The walk alone sees nothing of it; only
   `--head` with a head kept outside, and a pool with a role of its own, help against it. With `--head` it shows as a
-  head folded or an anchor with another hash. Still unseen: what was changed after the last head was kept (the next
-  head kept is then already the forged one), and a manipulation made before a head was kept, such as an entry dated
-  back that is itself the head kept. A restore from a dump brings the chain back as it was: it holds a head kept before
+  head folded or an anchor with another hash. Still unseen: entries written after the last head was kept (a check
+  that keeps the next head without comparing first takes the forged chain as its start), and an entry dated back that
+  was there before the head was kept, anywhere up to it: later every entry up to it, the young ones too, can be deleted
+  and folded into it while the head kept stays alive with its hash (`TestAHeadKeptOutsideMissesAnEntryDatedBackBeforeIt`
+  holds that limit). A time of the chain set by the trigger, inside the hash and never going back, would close it. A restore from a dump brings the chain back as it was: it holds a head kept before
   the dump, a head kept after it is past its end; the operator keeps a new head after a restore.
 - An entry joins the chain at commit, so the row of the chain is the last lock a transaction takes and is held only
   for its commit: a transaction that wrote an entry neither waits on nor deadlocks with another on the chain, and the

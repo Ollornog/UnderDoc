@@ -124,6 +124,42 @@ func TestAHeadKeptOutsideShowsAFoldThatHidesYoungDeletions(t *testing.T) {
 	})
 }
 
+// The known limit of a head kept outside (ADR-41): an entry dated back that was there before the head was kept, anywhere
+// up to it, lets whoever can write the database later delete and fold every entry up to it, the young ones too, while
+// the head kept stays alive with its hash. The test holds the limit: once the chain keeps a time of its own that cannot
+// go back, this walk finds the fold and the test is turned round.
+func TestAHeadKeptOutsideMissesAnEntryDatedBackBeforeIt(t *testing.T) {
+	db := open(t)
+	ctx := inMain()
+	for i := range 3 {
+		if err := db.Log(ctx, bob.ID, LogGrant, "", fmt.Sprintf("young %d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.pool.Exec(ctx, "INSERT INTO audit_log (actor, action, detail, at) VALUES ('', $1, 'planted', now() - interval '400 days')", LogGrant); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Log(ctx, bob.ID, LogGrant, "", "young after"); err != nil {
+		t.Fatal(err)
+	}
+	before := checkChain(t, db, ctx)
+	if len(before.Problems) != 0 || before.HeadSeq != 5 {
+		t.Fatalf("the check before the head is kept: %+v", before)
+	}
+	kept := before.Head()
+	if _, err := db.deleteAudit(ctx, "chain_seq <= 4"); err != nil {
+		t.Fatal(err)
+	}
+	got := checkKept(t, db, ctx, time.Now(), kept)
+	var anchor int64
+	if err := db.pool.QueryRow(ctx, "SELECT anchor_seq FROM audit_chain").Scan(&anchor); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Problems) != 0 || anchor != 4 || got.Entries != 1 {
+		t.Errorf("the limit moved: %+v, anchor %d (turn the test round and close the limit in ADR-41)", got, anchor)
+	}
+}
+
 // A head kept outside holds when its place is still there with its hash: alive, left by the retention, or the anchor
 // itself (M12). Each other state is a break: past the head, folded, another hash at the anchor, alive or left behind,
 // after a gap, or gone without a trace.

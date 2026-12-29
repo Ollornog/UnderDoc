@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 
 // Package pgtest starts a throwaway PostgreSQL for tests: initdb into a temporary folder, a server that listens only on
-// a Unix socket there, and a fresh database per call. It needs the server binaries (initdb, pg_ctl, postgres), found
-// through $PG_BIN or under /usr/lib/postgresql/<version>/bin. Without them the test fails: a skipped database test is
-// not a green one.
+// a Unix socket there, and a fresh database per call. It needs the server binaries (initdb, pg_ctl, postgres; pg_dump
+// and pg_restore for Tool), found through $PG_BIN or under /usr/lib/postgresql/<version>/bin. Without them the test
+// fails: a skipped database test is not a green one.
 //
 // The server is stopped when the test binary ends through Main. A binary that ends otherwise (killed, a timeout, a
 // panic) cannot stop it, so every folder names its test binary in a file "owner", and the next start stops the server

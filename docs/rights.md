@@ -648,8 +648,9 @@ database.
 
 Taking the rights to change the log away from the application does not hold (ADR-41): a pool stepped down from a
 superuser leaves `underdoc_app` with `RESET ROLE`, and in the recommended setup the pool owns the tables. Whoever has
-the rights of the pool can switch the trigger off; only the head kept outside shows what they did before it was kept
-anew.
+the rights of the pool can switch the trigger off; the head kept outside shows what they did to the places up to it,
+not to entries written after it. One limit stays (ADR-41): an entry dated back that was already there, anywhere before
+the head kept, lets them delete and fold every entry up to it later, the young ones too, without the head showing it.
 
 ```text
 GET  /api/log/settings   {"classes": [{"name": "versions", "days": 365, "default": 365, "min": 30, "max": 3650}, …],
