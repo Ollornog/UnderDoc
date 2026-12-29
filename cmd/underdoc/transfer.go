@@ -297,15 +297,10 @@ func importTree(ctx context.Context, owner, dir, title string, archived bool, st
 	defer database.Close()
 	tree.Archived = tree.Archived || archived
 	done, err := database.Import(ctx, owner, title, tree)
-	if errors.Is(err, db.ErrNotAnalyzed) {
-		// The import holds; the planner learns of it when autovacuum comes by (T-80).
-		fmt.Fprintln(stderr, "warning:", err)
-		err = nil
-	}
 	if err != nil {
 		return err
 	}
-	for _, w := range warnings {
+	for _, w := range append(warnings, done.Warnings...) {
 		fmt.Fprintln(stderr, "warning:", w)
 	}
 	for _, old := range slices.Sorted(maps.Keys(done.Renamed)) {
@@ -435,15 +430,10 @@ func importWiki(ctx context.Context, owner, dir, title, ref string, archived, dr
 		read.Set.Have = func(sha string) bool { return s.Has(t, sha) }
 	}
 	done, err := database.ImportAll(ctx, owner, read.Set)
-	if errors.Is(err, db.ErrNotAnalyzed) {
-		// The import holds; the planner learns of it when autovacuum comes by (T-80).
-		fmt.Fprintln(stderr, "warning:", err)
-		err = nil
-	}
 	if err != nil {
 		return err
 	}
-	for _, w := range read.Warnings {
+	for _, w := range append(slices.Clone(read.Warnings), done.Warnings...) {
 		fmt.Fprintln(stderr, "warning:", w)
 	}
 	for _, skipped := range done.Skipped {

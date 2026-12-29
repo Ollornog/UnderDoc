@@ -191,6 +191,7 @@ func Restore(ctx context.Context, database *db.DB, fsys fs.FS, fallback string) 
 		return out, err
 	}
 	out.Imported = done
+	out.Warnings = append(out.Warnings, done.Warnings...)
 	return out, nil
 }
 

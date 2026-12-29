@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/module"
 )
 
@@ -239,5 +240,28 @@ func TestImportAZipWithManyPictures(t *testing.T) {
 		if c := s.getWith(m[2], merged(nil)); c.Code != http.StatusOK || c.Body.String() != png+fmt.Sprintf("picture %d", n) {
 			t.Errorf("picture %d at %s = %d %q", n, m[2], c.Code, c.Body.String())
 		}
+	}
+}
+
+// A large import of a zip brings the statistics up to date at most once in ten minutes (review of T-80): the second
+// one right after the first comes in and names that in its warnings.
+func TestASecondLargeZipWarns(t *testing.T) {
+	s := withFiles(t)
+	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
+	files := map[string]string{}
+	for i := range db.AnalyzeAfter {
+		files[fmt.Sprintf("Many/P%d.md", i)] = fmt.Sprintf("# P%d\n", i)
+	}
+	content := zipOf(t, files)
+	first := s.importZip(team.ID, content, nil, nil)
+	if first.Code != http.StatusCreated || strings.Contains(first.Body.String(), "statistics") {
+		t.Fatalf("the first large zip = %d %s", first.Code, first.Body.String())
+	}
+	second := s.importZip(team.ID, content, nil, nil)
+	if second.Code != http.StatusCreated {
+		t.Fatalf("the second large zip = %d %s", second.Code, second.Body.String())
+	}
+	if in := decode[zipAnswer](t, second); !slices.ContainsFunc(in.Warnings, func(w string) bool { return strings.Contains(w, "less than 10 minutes") }) {
+		t.Errorf("the second large zip warns: %q", in.Warnings)
 	}
 }

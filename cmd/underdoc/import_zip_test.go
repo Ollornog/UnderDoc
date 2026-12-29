@@ -5,6 +5,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -94,5 +95,38 @@ func TestImportZip(t *testing.T) {
 	}
 	if code, _, errOut := runCommand(t, "import", "--into", team.ID, "--owner", "anna"); code != 2 || !strings.Contains(errOut, "usage:") {
 		t.Errorf("no zip: %d %q", code, errOut)
+	}
+}
+
+// A large import brings the statistics up to date at most once in ten minutes (review of T-80): the second large
+// import right after the first holds and says why the statistics follow later, as a warning, with exit code 0.
+func TestASecondLargeImportWarns(t *testing.T) {
+	ctx := inMain()
+	database, url := database(t)
+	anna := account.User{ID: "u-anna", Login: "anna"}
+	team, err := database.CreateCollection(ctx, anna, "Team", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	for i := range db.AnalyzeAfter {
+		w, _ := z.Create(fmt.Sprintf("Many/P%d.md", i))
+		_, _ = fmt.Fprintf(w, "# P%d\n", i)
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(t.TempDir(), "many.zip")
+	if err := os.WriteFile(name, b.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	t.Setenv("UNDERDOC_STORE_DIR", t.TempDir())
+	if code, _, errOut := runCommand(t, "import", "--into", team.ID, "--owner", "anna", name, "One"); code != 0 || strings.Contains(errOut, "statistics") {
+		t.Fatalf("the first large import: %d %q", code, errOut)
+	}
+	if code, _, errOut := runCommand(t, "import", "--into", team.ID, "--owner", "anna", name, "Two"); code != 0 || !strings.Contains(errOut, "warning: the statistics of the database were brought up to date less than 10 minutes ago") {
+		t.Errorf("the second large import: %d %q", code, errOut)
 	}
 }

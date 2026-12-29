@@ -419,6 +419,9 @@ type Imported struct {
 	Pictures int
 	// Feeds is how many subscriptions of the module News came back (ImportSet.Feeds, T-120).
 	Feeds int
+	// Warnings is what an import that holds says beside, as a sentence each: statistics of the database not brought up
+	// to date after it (T-80).
+	Warnings []string
 }
 
 var blockID = regexp.MustCompile(`^b[1-9][0-9]{0,8}$`)
@@ -1101,10 +1104,12 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 		err = nil
 	}
 	// A large import changes the tables more than the statistics of the planner know until autovacuum comes by, and the
-	// recursive queries of the rights go quadratic without them (T-80): it brings them up to date, after the commit; a
-	// dry run committed nothing.
+	// recursive queries of the rights go quadratic without them (T-80): it brings them up to date, after the commit, at
+	// most once in analyzeEvery; a dry run committed nothing.
 	if err == nil && !set.DryRun && result.Objects >= AnalyzeAfter {
-		err = db.Analyze(ctx)
+		if warning := db.analyzeImport(ctx); warning != "" {
+			result.Warnings = append(result.Warnings, warning)
+		}
 	}
 	return result, err
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/Ollornog/UnderDoc/internal/db"
@@ -73,7 +74,7 @@ func importZip(ctx context.Context, owner, into, name, title string, plain bool,
 	if err != nil {
 		return err
 	}
-	for _, w := range z.Warnings {
+	for _, w := range append(slices.Clone(z.Warnings), done.Warnings...) {
 		fmt.Fprintln(stderr, "warning:", w)
 	}
 	for _, skipped := range done.Skipped {

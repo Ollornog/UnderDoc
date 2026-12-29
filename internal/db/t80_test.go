@@ -5,6 +5,7 @@ package db
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 )
@@ -84,5 +85,66 @@ func TestALargeImportBringsTheStatisticsUpToDate(t *testing.T) {
 	at, rows := analyzedObjects(t, db, ctx)
 	if at.IsZero() || rows < 2*AnalyzeAfter-1 {
 		t.Errorf("after an import of %d objects the statistics are of %v and count %v rows", large.Objects, at, rows)
+	}
+}
+
+// An import analyzes at most once in analyzeEvery per database (review of T-80): within it, a large import leaves the
+// statistics to autovacuum and says so; after it, it analyzes again. Where the statistics cannot be brought up to
+// date, the import holds and says so, without the cause, and the next large import tries again.
+func TestAnImportAnalyzesAtMostEveryTenMinutes(t *testing.T) {
+	db, ctx := setup(t)
+	tree := func(title string) *Node {
+		top := &Node{Object: Object{Kind: KindCollection, Title: title}}
+		for i := range AnalyzeAfter {
+			top.Kids = append(top.Kids, &Node{Object: Object{Kind: KindPage, Title: fmt.Sprintf("P%d", i)}})
+		}
+		return top
+	}
+	first, err := db.Import(ctx, anna.Login, "First", tree("First"))
+	if err != nil || len(first.Warnings) != 0 {
+		t.Fatalf("the first large import: %q %v", first.Warnings, err)
+	}
+	_, counted := analyzedObjects(t, db, ctx)
+	second, err := db.Import(ctx, anna.Login, "Second", tree("Second"))
+	if err != nil || !slices.Equal(second.Warnings, []string{warnAnalyzedLately}) {
+		t.Fatalf("the second large import within ten minutes: %q %v", second.Warnings, err)
+	}
+	if _, rows := analyzedObjects(t, db, ctx); rows != counted {
+		t.Errorf("the second import analyzed: %v rows, %v before", rows, counted)
+	}
+	key := fmt.Sprintf("%s:%d/%s", db.owner.Host, db.owner.Port, db.owner.Database)
+	analyzed.Lock()
+	analyzed.at[key] = time.Now().Add(-analyzeEvery - time.Second)
+	analyzed.Unlock()
+	third, err := db.Import(ctx, anna.Login, "Third", tree("Third"))
+	if err != nil || len(third.Warnings) != 0 {
+		t.Fatalf("the third large import after ten minutes: %q %v", third.Warnings, err)
+	}
+	if _, rows := analyzedObjects(t, db, ctx); rows < counted+2*AnalyzeAfter {
+		t.Errorf("the third import did not analyze: %v rows, %v before the second", rows, counted)
+	}
+	// The statistics cannot be brought up to date: the import holds, and names no server.
+	analyzed.Lock()
+	delete(analyzed.at, key)
+	analyzed.Unlock()
+	good := db.owner
+	db.owner = good.Copy()
+	db.owner.User = "underdoc_no_such_role"
+	failed, err := db.Import(ctx, anna.Login, "Fourth", tree("Fourth"))
+	db.owner = good
+	if err != nil || !slices.Equal(failed.Warnings, []string{warnNotAnalyzed}) || failed.Objects != AnalyzeAfter+1 {
+		t.Fatalf("an import whose statistics fail: %+v %v", failed.Warnings, err)
+	}
+	if _, err := db.Object(ctx, failed.Top.ID, anna.ID); err != nil {
+		t.Errorf("the import whose statistics failed is not there: %v", err)
+	}
+	analyzed.Lock()
+	_, kept := analyzed.at[key]
+	analyzed.Unlock()
+	if kept {
+		t.Error("a failed analyze holds the next large import back")
+	}
+	if again, err := db.Import(ctx, anna.Login, "Fifth", tree("Fifth")); err != nil || len(again.Warnings) != 0 {
+		t.Errorf("the next large import tries again: %q %v", again.Warnings, err)
 	}
 }

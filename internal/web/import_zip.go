@@ -100,6 +100,6 @@ func (h *handler) apiImportZip(w http.ResponseWriter, r *http.Request) {
 		"node":     h.databaseNode(r, done.Top, 0),
 		"objects":  done.Objects,
 		"pictures": done.Pictures,
-		"warnings": append(append([]string{}, z.Warnings...), done.Skipped...),
+		"warnings": append(append(append([]string{}, z.Warnings...), done.Skipped...), done.Warnings...),
 	})
 }
