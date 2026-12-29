@@ -451,7 +451,7 @@ function nav2Html(){
   if(S.view==='search') return '<div>'+[['exact','Exact words','quote'],['full','Full text','search'],['meaning','Similar meaning','spark']].map(x=>navItem('strat',x[0],x[1],x[2],S.strat===x[0])).join('')+'<hr>'+navItem('ai','ai','Also ask AI','ai',S.ai)+'</div>';
   if(S.view==='profile') return '<div>'+PROFSET.map(x=>navItem('sec',x[0],x[1],x[2],S.sec.profile===x[0])).join('')+'<hr>'+navLabel('shield','Administration')+PROFADM.map(x=>navItem('sec',x[0],x[1],x[2],S.sec.profile===x[0])).join('')+'</div>';
   /* Lists that belong to the user can be sorted by dragging. Entries that act, such as import, sit apart below them. */
-  const all=(SECTIONS[S.view]||modSections)(),srt=!!SORT[S.view],items=all.filter(x=>!x[3]),acts=all.filter(x=>x[3]);
+  const mv=modView(S.view),all=(mv?modSections:SECTIONS[S.view]||modSections)(),srt=!mv&&!!SORT[S.view],items=all.filter(x=>!x[3]),acts=all.filter(x=>x[3]);
   const so=S.so[S.view],sp=S.spin[S.view]||{};
   const one=x=>navItem('sec',x[0],x[1],x[2],so&&!x[3]?!!so[x[0]]:S.sec[S.view]===x[0],(srt&&!x[3]&&!x[4]?`data-secid="${x[0]}"${isSel('sec',x[0])?' aria-selected="true"':''}`:'')+(sp[x[0]]&&!x[3]?' data-pinned="1"':''));
   return '<div>'+items.map(one).join('')+(acts.length?'<hr>'+acts.map(one).join(''):'')+'</div>';
@@ -986,6 +986,8 @@ function nav3Html(){
     if(sec==='ext') return `<div>${panel(`${ptitle('Add a source')}<div class="item-group" role="list">${[['SMB share','A Windows or NAS share'],['WebDAV','A cloud folder over WebDAV'],['SFTP','A folder on a server'],['S3','An object store bucket']].map(x=>pitem('button','type="button" disabled',x[0],x[1],'')).join('')}</div>${hint('Later. A source you add shows here next to your files and the share, and every user sees only the sources they may use.')}`)}</div>`;
     const root=sec==='home'?'~':'',head=sec==='home'?'My files · only you':'Share';
     return `<div id="tree">${colLabel(head)}<ul class="workspace-tree">${listRow('dir:'+root,'folder',sec==='home'?'All my files':'All of the share')}${FILEROWS[root].map(x=>diskRow(root,x)).join('')}</ul></div>`;}
+  /* A view a module on brings beats what the mockup has under that name (News, Bookmarks). */
+  if(modView(v))return modNav3(v);
   if(v==='bookmarks'){
     if(sec==='import') return `<div id="tree">${colLabel('Import')}<ul class="workspace-tree">${listRow('bm:import','down','From a browser')}</ul>${muted('Every browser exports its bookmarks as one HTML file.')}</div>`;
     const f=BM.find(x=>x.id===sec);return `<div id="tree">${colLabel(f.n)}<ul class="workspace-tree">${f.items.map((b,k)=>listRow(`bm:${f.id}/${k}`,'globe',b.n)).join('')}</ul></div>`;}
@@ -993,7 +995,6 @@ function nav3Html(){
     if(sec==='sub') return `<div id="tree">${colLabel('Subscribe')}<ul class="workspace-tree">${listRow('news:sub','plus','Add a feed')}</ul></div>`;
     const t=at(S.focus),its=NEWS.filter(n=>sec==='all'||n.f===sec);return `<div id="tree">${colLabel(FEEDS.find(x=>x.id===sec).n)}${msgList(its.map(n=>['news:'+n.id,FEEDS.find(x=>x.id===n.f).n,n.date,n.h,n.unread]))}${hint('Later. Made-up entries.')}</div>`;}
   if(v==='resources'){const g=RES.find(x=>x.id===sec);return `<div id="tree">${colLabel(g.n)}<ul class="workspace-tree">${listRow('res:'+g.id,'list','All '+g.n.toLowerCase())}${g.rows.map(r=>listRow(resTarget(g,r),g.i,r[0])).join('')}</ul></div>`;}
-  if(modView(v))return modNav3(v);
   if(v==='mail'){const t=at(S.focus),ms=MAILS.filter(m=>m.box===sec);return `<div id="tree">${colLabel(sec)}${(ms.length?msgList(ms.map(m=>['mail:'+m.id,m.from,m.date,m.subj,m.unread])):hint('Nothing here.'))}${hint('Comes with M-22. Made-up mail.')}</div>`;}
   return '';
 }

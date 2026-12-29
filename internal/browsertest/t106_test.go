@@ -135,4 +135,15 @@ func TestTheViewOfAModuleOnIsNotGreyed(t *testing.T) {
 	if got := b.eval(`(() => { const n = document.querySelectorAll('[aria-label=Nav1] [data-act="view"][data-id="news"]'); return n.length + ' ' + n[0].disabled + ' ' + (n[0].dataset.later || '-'); })()`); got != "1 false -" {
 		t.Errorf("News once and not greyed: %s", got)
 	}
+	// Its sections and lists come from the module, never the made-up feeds of the mockup.
+	b.clickOn(`[aria-label=Nav1] [data-act="view"][data-id="news"]`, 1)
+	if !b.waitFor(`document.querySelector('[aria-label=Nav1] [data-act="view"][data-id="news"]').getAttribute('aria-current') === 'page'`) {
+		t.Fatal("News opens")
+	}
+	if got := b.eval(`String(/Security notes|Made-up|Add a feed/.test(document.querySelector('[aria-label=Nav2]').textContent + document.querySelector('[aria-label=Nav3]').textContent))`); got != "false" {
+		t.Errorf("News shows the mockup: %s | %s", b.eval(`document.querySelector('[aria-label=Nav2]').textContent`), b.eval(`document.querySelector('[aria-label=Nav3]').textContent`))
+	}
+	if _, errors := b.drain(); len(errors) != 0 {
+		t.Errorf("the page: %v", errors)
+	}
 }
