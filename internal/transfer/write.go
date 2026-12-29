@@ -361,12 +361,15 @@ func (w *writer) node(dir string, names *namer, n *db.Node) (entry, error) {
 // ListFile lies in the directory of a list and holds its fields and rows (T-107).
 const ListFile = ".underdoc-list.json"
 
-// list writes the ListFile of a list: the history of its rows only into the backup of the command line (T-109).
+// list writes the ListFile of a list: the history of its rows and the open changes of agents of its rows and fields
+// only into the backup of the command line (T-109, T-151), as for pages.
 func (w *writer) list(dir string, data *db.ListData) error {
-	out := db.ListData{Fields: data.Fields, Rows: slices.Clone(data.Rows)}
+	out := db.ListData{Fields: data.Fields, Rows: slices.Clone(data.Rows), OpenFields: data.OpenFields}
 	if w.backup == nil {
+		out.OpenFields = nil
 		for i := range out.Rows {
 			out.Rows[i].History = nil
+			out.Rows[i].Open = nil
 		}
 	}
 	text, err := json.Marshal(out)

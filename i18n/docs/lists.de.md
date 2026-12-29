@@ -65,7 +65,8 @@ Löschen geht.
 
 Ein Agent (OAuth, ein Schlüssel, ein App-Passwort) fügt Zeilen und Felder hinzu und ändert sie, wo seine Person schreiben
 darf und der Bereich Agenten zulässt (T-129, [ADR-33](../../backlog/ADR-33-ai-documentation-and-human-documentation.md)),
-so wie er Blöcke einer Seite schreibt:
+so wie er Blöcke einer Seite schreibt: über die API oder, solange das Modul an ist, über die MCP-Werkzeuge `read_list`
+und `change_list` (T-153, [mcp.md](mcp.de.md#werkzeuge)); Löschen und Umordnen bleiben einer Person.
 
 - **Der Hinweis.** Jede Zeile und jedes Feld, das ein Agent hinzufügte oder änderte, zeigt im Raster in Worten *Added by
   AI, not checked* oder *Changed by AI, not checked*, für wen der Agent arbeitete und wann; eine geänderte Zeile nennt,
@@ -85,6 +86,8 @@ so wie er Blöcke einer Seite schreibt:
   Liste mit Feldern oder Zeilen, die er dorthin kopiert, wird beim Speichern der Kopie abgelehnt.
 - **Kopien.** Kopieren ist kein Prüfen: Die Kopie einer Liste behält die Hinweise, jede Zeile und jedes Feld neu in der
   Kopie; eine Kopie durch einen Agenten markiert jede Zeile und jedes Feld (T-128).
+- **Zu prüfen.** Eine Liste mit Hinweis findet der Filter *AI changes to check* der Suche (T-152), für alle, die sie
+  lesen, solange das Modul an ist. Der Eingang führt sie noch nicht.
 
 ## Die API
 
@@ -118,7 +121,11 @@ Antwort 409 und nichts wird geschrieben.
 ## Export und Sicherung
 
 Im Export der Kommandozeile ist eine Liste ein Verzeichnis mit `.underdoc.yaml` und `.underdoc-list.json`
-([export.md](../../docs/export.md)): ihre Felder, ihre Zeilen mit Verlauf, Personen mit ihrem Login. Eine
-Wiederherstellung bringt alles zurück; ein einfaches `underdoc import` bringt die Zeilen im jetzigen Stand, wie bei
+([export.md](../../docs/export.md)): ihre Felder, ihre Zeilen mit Verlauf, Personen mit ihrem Login. Die Sicherung trägt
+auch, welche Fassung einer Zeile ein Agent schrieb (`"agent": true`), und die offenen Änderungen der Agenten (T-151):
+`open` an einer Zeile mit `base` (die Fassung davor, `null`, wo ein Agent die Zeile anlegte), `head`, `for` als Login,
+`at` und `wider`, und `open_fields` für die Felder mit `made`, `name` und `choices` von davor. Eine Wiederherstellung
+behält sie, so dass eine Person sie weiter prüft oder zurücknimmt; fehlt die Fassung davor in der Sicherung, bleibt der
+Hinweis an der Zeile im jetzigen Stand, und die Wiederherstellung nennt das. Eine Wiederherstellung bringt alles zurück; ein einfaches `underdoc import` bringt die Zeilen im jetzigen Stand, wie bei
 Seiten. Jeder Wert wird wie in der API geprüft; eine Person ohne Konto dort wird weggelassen und genannt. Das Zip aus dem
 Web lässt Listen weg, wie jedes Objekt eines Moduls, und nennt sie in `.left-out.txt`.

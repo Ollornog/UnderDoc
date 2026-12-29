@@ -114,6 +114,9 @@ sichtbar:
   *after reading what fewer may read*. Eine spätere Änderung durch einen Agenten nimmt die Markierung nicht, auch keine,
   die das Feld leert; ändert ein Mensch das Feld, endet seine Markierung, und wer die Datei bearbeiten darf, prüft beide mit
   **Checked** ([files.md](../../docs/files.md#notes-and-a-summary)). Eine Kopie der Datei trägt die Markierung mit.
+- **Listen** (T-153): `read_list` zählt als Lesen der Liste, und eine Änderung per `change_list` dorthin, wo mehr lesen
+  dürfen als das, was der Agent las, markiert die geschriebenen Zeilen und Felder. Prüft eine Person eine solche Änderung,
+  die ihr eigener Agent schrieb, endet das Fenster dessen, was dieser Agent las, wie bei einem Block.
 - **Kopien behalten die Markierungen** (T-110): Kopieren ist kein Prüfen. Die Kopie einer Seite behält den Hinweis jedes
   Blocks, den ein Agent änderte und niemand prüfte, mit dem, für wen der Agent arbeitete, wann, und *after reading what
   fewer may read*; in der Kopie ist der Block neu, einen Text davor gibt es dort nicht, und **Take back** entfernt ihn. Auch
@@ -177,6 +180,8 @@ Host). Eine Adresse wird immer nur über ihre ID nachgeschlagen: Nichts davon er
 | `set_file_notes` | Notizen oder Zusammenfassung einer Datei setzen, die die Person bearbeiten darf; eine von einem Agenten gesetzte Zusammenfassung trägt die KI-Marke, für die aktuelle Version; keine Passwörter (`plain` wie bei `write`) (Modul Dateien) |
 | `list_web_tools` | Die Web-Tools einer Sammlung oder eines Ordners: ID, Name, Version, Größe, Beschreibung ([web-tools.md](web-tools.de.md), T-89) |
 | `read_web_tool` | Eine Datei eines Web-Tools als Text, ohne Angabe die Startdatei, mit `version` eine frühere Version, eine lange Datei in Teilen mit `from`; Agenten lesen Web-Tools und machen oder ändern nie eins |
+| `read_list` | Eine Liste: ihre Felder mit ID, Name, Typ und Auswahlen, dann bis zu 20 Zeilen (`offset` für mehr) mit ID, Fassung und Werten nach den IDs der Felder als JSON, jede Zeile und jedes Feld, das ein Agent änderte und niemand prüfte, mit seinem Hinweis; der Inhalt zwischen der Grenze (Modul Listen, [lists.md](../../docs/lists.md#changes-by-agents), T-153) |
+| `change_list` | Felder und Zeilen einer Liste hinzufügen und ändern, die die Person bearbeiten darf, in der Folge `add_fields`, `change_fields`, `add_rows`, `change_rows` (eine Zeile gegen die gelesene Fassung), höchstens 50 je Aufruf; hält beim ersten an, das nicht geht, und nennt, was davor gespeichert ist. Jede Änderung trägt den KI-Hinweis; Löschen und Umordnen bleibt einer Person im Browser; eine Liste an einem geprüften Ort wird abgelehnt, ohne Vorschlag (Modul Listen) |
 | `source_search` | Eine Suche über die als Quellen angebundenen Fremdsysteme, die die Person nutzen darf: „Search for: …“, eine Zeile je Treffer mit seiner Adresse `<quelle>:<ref>`, höchstens 20, und eine Zeile für eine Quelle, die nicht geantwortet hat (Modul Quellen, [connectors.md](../../docs/connectors.md)) |
 | `source_read` | Einen Datensatz einer Quelle über seine Adresse, sein Text zwischen der Grenze (Modul Quellen) |
 | `act_<quelle>_<aktion>` | Eine Aktion, die eine Konnektor-Art mitbringt und die in ihrem System etwas ändert; je ein Werkzeug, für wen die Quelle nutzen darf (Modul Quellen) |

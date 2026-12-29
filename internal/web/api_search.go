@@ -80,7 +80,7 @@ func (h *handler) apiSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	// The filter "AI changes to check" (ADR-33): the pages the database names, of what the reader sees.
 	if query.Get("check") == "ai" && h.options.DB != nil {
-		pages, err := h.options.DB.PagesToCheck(r.Context(), user.ID)
+		pages, err := h.options.DB.PagesToCheck(r.Context(), user.ID, h.kindsOff(r.Context())...)
 		if h.failed(w, err, "search") {
 			return
 		}

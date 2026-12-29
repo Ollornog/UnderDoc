@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The search filter for AI changes to check knows lists
-status: offen
+status: erledigt
 id: T-152
 milestone: M-6
 points: 2

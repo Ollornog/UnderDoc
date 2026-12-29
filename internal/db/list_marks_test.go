@@ -299,3 +299,80 @@ func TestMovingTheFieldsOfAList(t *testing.T) {
 		t.Errorf("a refused move changed the order: %s", order())
 	}
 }
+
+// TestCheckingAListEndsTheWindowOfReads: a person who checks a change of a row or field of a list that her own agent
+// wrote after reading narrower content ends the window of what that agent read, as with a block (T-38, T-153). A change
+// without the mark, or one another person's agent wrote, leaves it.
+func TestCheckingAListEndsTheWindowOfReads(t *testing.T) {
+	db, ctx := setup(t)
+	space, list := newList(t, db, ctx)
+	if err := db.SetGrant(ctx, space.ID, Actor{ID: anna.ID}, ToPerson, bob.ID, RoleEdit); err != nil {
+		t.Fatal(err)
+	}
+	person, wider, plain, bobs := asPerson(anna), WithWider(asAgent(anna)), asAgent(anna), WithWider(asAgent(bob))
+	item := must(db.AddListField(person, list.ID, anna.ID, ListField{Name: "Item", Type: FieldText}))
+	rows := map[string]ListRow{}
+	for _, name := range []string{"marked", "plain", "bobs"} {
+		rows[name] = must(db.AddListRow(person, list.ID, anna.ID, raw(item.ID, name)))
+	}
+	must(db.ChangeListRow(wider, list.ID, rows["marked"].ID, anna.ID, 1, raw(item.ID, "marked by AI")))
+	must(db.ChangeListRow(plain, list.ID, rows["plain"].ID, anna.ID, 1, raw(item.ID, "plain by AI")))
+	must(db.ChangeListRow(bobs, list.ID, rows["bobs"].ID, bob.ID, 1, raw(item.ID, "by bob's agent")))
+	markedField := must(db.AddListField(wider, list.ID, anna.ID, ListField{Name: "Marked", Type: FieldText}))
+	plainField := must(db.AddListField(plain, list.ID, anna.ID, ListField{Name: "Plain", Type: FieldText}))
+	bobsField := must(db.AddListField(bobs, list.ID, bob.ID, ListField{Name: "Bobs", Type: FieldText}))
+
+	reads := func(account string) int {
+		t.Helper()
+		var n int
+		if err := db.pool.QueryRow(ctx, "SELECT count(*) FROM agent_reads WHERE account = $1", account).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	read := func() {
+		t.Helper()
+		for _, who := range []string{anna.ID, bob.ID} {
+			if err := db.NoteAgentRead(ctx, who, list.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	checkRow := func(name string) {
+		t.Helper()
+		marks, _, err := db.ListRowMarks(ctx, list.ID, anna.ID, []string{rows[name].ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.CheckListRow(person, list.ID, rows[name].ID, anna.ID, marks[rows[name].ID].Head); err != nil {
+			t.Fatalf("check %s: %v", name, err)
+		}
+	}
+	checkField := func(id string) {
+		t.Helper()
+		marks, err := db.ListFieldMarks(ctx, list.ID, anna.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.CheckListField(person, list.ID, id, anna.ID, marks[id].Head); err != nil {
+			t.Fatalf("check field %s: %v", id, err)
+		}
+	}
+	read()
+	checkRow("plain")
+	checkRow("bobs")
+	checkField(plainField.ID)
+	checkField(bobsField.ID)
+	if reads(anna.ID) != 1 || reads(bob.ID) != 1 {
+		t.Fatalf("checks without the mark or of another's agent ended a window: anna %d, bob %d", reads(anna.ID), reads(bob.ID))
+	}
+	checkRow("marked")
+	if reads(anna.ID) != 0 || reads(bob.ID) != 1 {
+		t.Errorf("the check of a marked row: anna %d, bob %d", reads(anna.ID), reads(bob.ID))
+	}
+	read()
+	checkField(markedField.ID)
+	if reads(anna.ID) != 0 || reads(bob.ID) != 1 {
+		t.Errorf("the check of a marked field: anna %d, bob %d", reads(anna.ID), reads(bob.ID))
+	}
+}

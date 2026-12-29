@@ -105,6 +105,9 @@ the chat (T-38). So the agent learns who reads before it writes, and what it doe
   may read*. A later change by an agent does not take it away, not even one that empties the field; a person who changes
   the field ends its mark, and a person who may edit the file checks both with **Checked**
   ([files.md](files.md#notes-and-a-summary)). A copy of the file is marked too.
+- **Lists** (T-153): `read_list` counts as reading the list, and a change by `change_list` to where more may read than
+  read what the agent read marks the rows and fields it wrote. A person who checks such a change that her own agent wrote
+  ends the window of what that agent read, as with a block.
 - **Copies keep the marks** (T-110): copying is no check. The copy of a page keeps the hint of every block an agent changed
   and nobody checked, with for whom the agent worked, when, and *after reading what fewer may read*; the block is new in
   the copy, so there is no text before, and **Take back** removes it there. The marks of attachments and of the version a
@@ -172,6 +175,8 @@ address is only ever looked up by its ID: nothing in it reaches a path on a disk
 | `set_file_notes` | Set the notes or the summary of a file the person may edit; a summary set by an agent is marked as written by AI, for the current version; no passwords (`plain` as in `write`) (module Files) |
 | `list_web_tools` | The web tools of a collection or folder: id, name, version, size, description ([web-tools.md](web-tools.md), T-89) |
 | `read_web_tool` | One file of a web tool as text, the start file unless named, an earlier version with `version`, a long file in parts with `from`; agents read web tools and never make or change one |
+| `read_list` | A list: its fields with ID, name, type and choices, then up to 20 rows (`offset` for more) with ID, version and values by the IDs of the fields as JSON, each row and field an agent changed and nobody checked with its hint; the content between the border (module Lists, [lists.md](lists.md#changes-by-agents), T-153) |
+| `change_list` | Add and change fields and rows of a list the person may edit, in the order `add_fields`, `change_fields`, `add_rows`, `change_rows` (a row against the version read), at most 50 in a call; it stops at the first that cannot be and names what it saved before. Each change carries the hint of AI; deleting and reordering is for a person in the browser; a list in a reviewed place is refused, with no proposal (module Lists) |
 | `source_search` | One search over the outside systems connected as sources the person may use: "Search for: …", one line per hit with its address `<source>:<ref>`, at most 20, and a line for a source that did not answer (module Sources, [connectors.md](connectors.md)) |
 | `source_read` | One record of a source by its address, its text between the border (module Sources) |
 | `act_<source>_<action>` | An action a kind of connector brings, which changes something in its system; one tool each, for whoever may use the source (module Sources) |

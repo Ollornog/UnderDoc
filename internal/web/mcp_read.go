@@ -58,8 +58,8 @@ func (t *mcpTools) context(_ context.Context, _ *mcp.CallToolRequest, in context
 	} else {
 		b.WriteString("Rules page: none yet. An administrator names one in the browser, a page of the kind agent-notes; ask a person for it.\n")
 	}
-	if pages, err := database.PagesToCheck(ctx, user.ID); err == nil && len(pages) > 0 {
-		fmt.Fprintf(&b, "Open hints: %d pages of human documentation have changes by agents a person has not checked yet.\n", len(pages))
+	if pages, err := database.PagesToCheck(ctx, user.ID, t.h.kindsOff(ctx)...); err == nil && len(pages) > 0 {
+		fmt.Fprintf(&b, "Open hints: %d pages of human documentation or lists have changes by agents a person has not checked yet.\n", len(pages))
 	}
 	if notices, err := database.Notices(ctx, user.ID, mcpMaxRows); err == nil {
 		unread := 0

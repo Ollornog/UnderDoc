@@ -165,7 +165,7 @@ People may still edit it. Structure pages carry neither.
 | `GET /api/pages/<id>/blocks/<block>/change` | the diff: `before`, `now`, `version`; for whoever may change the page |
 | `POST /api/pages/<id>/blocks/<block>/check` | `{"version": n}`: Checked |
 | `POST /api/pages/<id>/blocks/<block>/takeback` | `{"version": n}`: take back; a block in use needs a way, as a deletion does |
-| `GET /api/search?check=ai` | the filter **AI changes to check**: pages with open hints the reader may read, with or without words |
+| `GET /api/search?check=ai` | the filter **AI changes to check**: pages with open hints the reader may read, with or without words, and lists with a row or field an agent changed and nobody checked (T-152, [lists.md](lists.md#changes-by-agents)) while their module is on |
 
 **For the import (T-28):** a team wiki keeps its check as `geprüft: <KÜRZEL> <JJJJ-MM-TT>` in the front matter of a
 page. `pagekind.ParseChecked` reads it, and `db.MarkPageChecked` gives the mark to every block of the page and ends its

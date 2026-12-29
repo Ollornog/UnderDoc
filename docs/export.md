@@ -58,7 +58,7 @@ backup/
     .underdoc-proposals.json    what agents proposed there and nobody accepted or dropped yet, only there (T-122)
     Orders/                     a list
       .underdoc.yaml
-      .underdoc-list.json       its fields, rows and their history ([lists.md](lists.md)), only from the command line
+      .underdoc-list.json       its fields, rows and their history, with the hints of AI ([lists.md](lists.md)), only from the command line
     Network plan.md             a page
     Network plan/               the children of that page, beside it under the same name
       .underdoc.yaml            only the order

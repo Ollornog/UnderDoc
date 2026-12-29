@@ -179,7 +179,7 @@ Menschen dürfen die Seite weiterhin bearbeiten. Strukturseiten tragen keines vo
 | `GET /api/pages/<id>/blocks/<block>/change` | der Diff: `before`, `now`, `version`; für alle, die die Seite ändern dürfen |
 | `POST /api/pages/<id>/blocks/<block>/check` | `{"version": n}`: Checked |
 | `POST /api/pages/<id>/blocks/<block>/takeback` | `{"version": n}`: zurücknehmen; ein verwendeter Block braucht einen Weg, wie beim Löschen |
-| `GET /api/search?check=ai` | der Filter **AI changes to check**: Seiten mit offenen Hinweisen, die die lesende Person lesen darf, mit oder ohne Wörter |
+| `GET /api/search?check=ai` | der Filter **AI changes to check**: Seiten mit offenen Hinweisen, die die lesende Person lesen darf, mit oder ohne Wörter, und Listen mit einer Zeile oder einem Feld, das ein Agent änderte und niemand prüfte (T-152, [lists.md](../../docs/lists.md#changes-by-agents)), solange ihr Modul an ist |
 
 **Für den Import (T-28):** Ein Team-Wiki führt seine Prüfung als `geprüft: <KÜRZEL> <JJJJ-MM-TT>` im Front Matter einer
 Seite. `pagekind.ParseChecked` liest sie, und `db.MarkPageChecked` gibt die Markierung jedem Block der Seite und beendet

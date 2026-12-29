@@ -372,12 +372,19 @@ func (db *DB) MarkPageChecked(ctx context.Context, pageID, viewer, name string, 
 // maxToCheck is how many pages the filter "AI changes to check" names at most.
 const maxToCheck = 1000
 
-// PagesToCheck returns the pages of human documentation the viewer sees that have changes of agents nobody checked, for
-// the search filter "AI changes to check": the newest change first.
-func (db *DB) PagesToCheck(ctx context.Context, viewer string) ([]string, error) {
-	rows, err := db.pool.Query(ctx, `SELECT o.id FROM objects o JOIN ai_changes c ON c.page = o.id
-		WHERE o.kind = 'page' AND (o.page_kind = ANY($2) OR c.wider) AND `+alive+` AND `+visible+`
-		GROUP BY o.id ORDER BY max(c.at) DESC, o.id LIMIT $3`, viewer, pagekind.PeopleKinds, maxToCheck)
+// PagesToCheck returns the pages of human documentation and the lists the viewer sees that have changes of agents nobody
+// checked, for the search filter "AI changes to check": the newest change first. A list counts with a hint on a row or a
+// field (T-129, T-152), in every kind of place, as the grid shows them, unless its kind is one of off: the kinds of
+// modules that are off or hidden for the viewer (ADR-38).
+func (db *DB) PagesToCheck(ctx context.Context, viewer string, off ...string) ([]string, error) {
+	rows, err := db.pool.Query(ctx, `SELECT id FROM (
+			SELECT o.id, max(c.at) AS at FROM objects o JOIN ai_changes c ON c.page = o.id
+			WHERE o.kind = 'page' AND (o.page_kind = ANY($2) OR c.wider) AND `+alive+` AND `+visible+` GROUP BY o.id
+			UNION ALL
+			SELECT o.id, max(m.at) FROM objects o
+			JOIN (SELECT list, at FROM list_row_marks UNION ALL SELECT list, at FROM list_field_marks) m ON m.list = o.id
+			WHERE o.kind = $4 AND NOT o.kind = ANY($5) AND `+alive+` AND `+visible+` GROUP BY o.id
+		) x ORDER BY at DESC, id LIMIT $3`, viewer, pagekind.PeopleKinds, maxToCheck, KindList, append([]string{}, off...))
 	if err != nil {
 		return nil, err
 	}

@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Backup and export carry the AI hints of lists
-status: offen
+status: erledigt
 id: T-151
 milestone: M-17
 points: 2

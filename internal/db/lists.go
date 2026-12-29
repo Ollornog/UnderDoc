@@ -541,8 +541,14 @@ func (db *DB) ListRows(ctx context.Context, listID, viewer string, q ListQuery) 
 
 // keepImported keeps the row as it is now in its history; an import checks the storage of the tenant once, at its end.
 func keepImported(ctx context.Context, tx pgx.Tx, listID, rowID string) error {
-	_, err := tx.Exec(ctx, `INSERT INTO list_row_history (list, row_id, version, data, author, at)
-		SELECT list, id, version, data, changed_by, changed FROM list_rows WHERE list = $1 AND id = $2`, listID, rowID)
+	return keepImportedAs(ctx, tx, listID, rowID, false)
+}
+
+// keepImportedAs is keepImported with the mark of an agent a backup gives the version (T-151); the request marks it too
+// where an agent writes (migration 077).
+func keepImportedAs(ctx context.Context, tx pgx.Tx, listID, rowID string, agent bool) error {
+	_, err := tx.Exec(ctx, `INSERT INTO list_row_history (list, row_id, version, data, author, at, agent)
+		SELECT list, id, version, data, changed_by, changed, $3 FROM list_rows WHERE list = $1 AND id = $2`, listID, rowID, agent)
 	return err
 }
 

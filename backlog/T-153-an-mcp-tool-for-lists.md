@@ -1,7 +1,7 @@
 ---
 type: Task
 title: An MCP tool for lists
-status: offen
+status: erledigt
 id: T-153
 milestone: M-6
 points: 3

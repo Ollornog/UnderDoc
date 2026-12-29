@@ -16,10 +16,36 @@ import (
 // another instance. The backup of the command line carries the rows with their history (T-109); the zip of the web
 // leaves the objects of modules out.
 
-// ListData is the content of a list.
+// ListData is the content of a list. OpenFields are the open changes of agents of its fields, only in UnderDoc's own
+// backup (T-151).
 type ListData struct {
-	Fields []ListField   `json:"fields"`
-	Rows   []ListRowData `json:"rows"`
+	Fields     []ListField     `json:"fields"`
+	Rows       []ListRowData   `json:"rows"`
+	OpenFields []ListFieldOpen `json:"open_fields,omitempty"`
+}
+
+// ListRowOpen is the open change of agents of a row as UnderDoc's own backup carries it (T-129, T-151): Base is the
+// version before the first change of agents, nil where an agent made the row, Head the latest; For is whom the agent
+// worked for, by login; Wider the mark of narrower reading (T-38).
+type ListRowOpen struct {
+	Base  *int      `json:"base"`
+	Head  int       `json:"head"`
+	Wider bool      `json:"wider,omitempty"`
+	For   string    `json:"for,omitempty"`
+	At    time.Time `json:"at"`
+}
+
+// ListFieldOpen is the open change of agents of a field as UnderDoc's own backup carries it (T-151): Made tells that an
+// agent made the field, else Name and Choices are what it was before; Head counts the changes of agents.
+type ListFieldOpen struct {
+	Field   string    `json:"field"`
+	Made    bool      `json:"made,omitempty"`
+	Name    string    `json:"name,omitempty"`
+	Choices []string  `json:"choices,omitempty"`
+	Head    int       `json:"head"`
+	Wider   bool      `json:"wider,omitempty"`
+	For     string    `json:"for,omitempty"`
+	At      time.Time `json:"at"`
 }
 
 // ListRowData is a row of a list in an export, in its place.
@@ -32,6 +58,8 @@ type ListRowData struct {
 	ChangedBy string            `json:"changed_by,omitempty"`
 	Changed   time.Time         `json:"changed"`
 	History   []ListVersionData `json:"history,omitempty"`
+	// Open is the change of agents of the row nobody checked yet, only in UnderDoc's own backup (T-151).
+	Open *ListRowOpen `json:"open,omitempty"`
 }
 
 // ListVersionData is an earlier or the newest version of a row.
@@ -40,6 +68,8 @@ type ListVersionData struct {
 	Values  map[string]any `json:"values"`
 	Author  string         `json:"author,omitempty"`
 	At      time.Time      `json:"at"`
+	// Agent marks a version an agent wrote (T-129); a restore keeps the mark, as for blocks (migration 077, T-151).
+	Agent bool `json:"agent,omitempty"`
 }
 
 // personsByLogin puts the login of its account in place of every person of values, by the person fields of a list; a
@@ -82,26 +112,68 @@ func (db *DB) fillLists(ctx context.Context, byID map[string]*Node, logins map[s
 			n.List.Rows = append(n.List.Rows, ListRowData{ID: r.ID, Version: r.Version, Values: r.Data,
 				CreatedBy: logins[r.CreatedBy], Created: r.Created.UTC(), ChangedBy: logins[r.ChangedBy], Changed: r.Changed.UTC()})
 		}
-		versions, err := db.pool.Query(ctx, "SELECT row_id, version, data, author, at FROM list_row_history WHERE list = $1 ORDER BY row_id, version", listID)
+		versions, err := db.pool.Query(ctx, "SELECT row_id, version, data, author, at, agent FROM list_row_history WHERE list = $1 ORDER BY row_id, version", listID)
 		if err != nil {
 			return err
 		}
 		var rowID, author string
 		var v ListVersionData
 		var data map[string]any
-		if _, err := pgx.ForEachRow(versions, []any{&rowID, &v.Version, &data, &author, &v.At}, func() error {
+		if _, err := pgx.ForEachRow(versions, []any{&rowID, &v.Version, &data, &author, &v.At, &v.Agent}, func() error {
 			personsByLogin(fields, data, logins)
 			i, ok := at[rowID]
 			if ok {
-				n.List.Rows[i].History = append(n.List.Rows[i].History, ListVersionData{Version: v.Version, Values: data, Author: logins[author], At: v.At.UTC()})
+				n.List.Rows[i].History = append(n.List.Rows[i].History, ListVersionData{Version: v.Version, Values: data, Author: logins[author], At: v.At.UTC(), Agent: v.Agent})
 			}
 			data = nil
 			return nil
 		}); err != nil {
 			return err
 		}
+		if err := db.fillListMarks(ctx, listID, n.List, at, logins); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// fillListMarks gives the content of a list the open changes of agents of its rows and fields (T-151), whom the agent
+// worked for by login.
+func (db *DB) fillListMarks(ctx context.Context, listID string, data *ListData, at map[string]int, logins map[string]string) error {
+	rows, err := db.pool.Query(ctx, "SELECT row_id, base, head, wider, author, at FROM list_row_marks WHERE list = $1 ORDER BY row_id", listID)
+	if err != nil {
+		return err
+	}
+	var rowID, author string
+	var o ListRowOpen
+	if _, err := pgx.ForEachRow(rows, []any{&rowID, &o.Base, &o.Head, &o.Wider, &author, &o.At}, func() error {
+		if i, ok := at[rowID]; ok {
+			open := o
+			open.For, open.At = logins[author], o.At.UTC()
+			data.Rows[i].Open = &open
+		}
+		o = ListRowOpen{}
+		return nil
+	}); err != nil {
+		return err
+	}
+	fields, err := db.pool.Query(ctx, `SELECT field, made, name, choices, head, wider, author, at FROM list_field_marks
+		WHERE list = $1 ORDER BY field`, listID)
+	if err != nil {
+		return err
+	}
+	var f ListFieldOpen
+	_, err = pgx.ForEachRow(fields, []any{&f.Field, &f.Made, &f.Name, &f.Choices, &f.Head, &f.Wider, &author, &f.At}, func() error {
+		open := f
+		open.For, open.At = logins[author], f.At.UTC()
+		if len(open.Choices) == 0 {
+			open.Choices = nil
+		}
+		data.OpenFields = append(data.OpenFields, open)
+		f = ListFieldOpen{}
+		return nil
+	})
+	return err
 }
 
 // listKey is the form of the ID of a field or a row, which an import keeps: they count within their list only.
@@ -201,20 +273,83 @@ func importList(ctx context.Context, tx pgx.Tx, listID, owner string, n *Node, a
 			versions = slices.Clone(r.History)
 		}
 		slices.SortFunc(versions, func(a, b ListVersionData) int { return a.Version - b.Version })
-		last := 0
+		last, agent := 0, false
+		kept := map[int]bool{}
 		for _, v := range versions {
+			if v.Version == version {
+				// The one that stands is written from the row, with the mark of its writer (T-151).
+				agent = v.Agent
+			}
 			if v.Version <= last || v.Version >= version {
 				continue
 			}
 			last = v.Version
-			if _, err := tx.Exec(ctx, "INSERT INTO list_row_history (list, row_id, version, data, author, at) VALUES ($1, $2, $3, $4, $5, $6)",
-				listID, r.ID, v.Version, values(v.Values), author(v.Author), when(v.At)); err != nil {
+			kept[v.Version] = true
+			// Whoever writes a version may mark it, never unmark it (migration 077): the mark of a backup stays.
+			if _, err := tx.Exec(ctx, "INSERT INTO list_row_history (list, row_id, version, data, author, at, agent) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+				listID, r.ID, v.Version, values(v.Values), author(v.Author), when(v.At), v.Agent); err != nil {
 				return err
 			}
 		}
-		if err := keepImported(ctx, tx, listID, r.ID); err != nil {
+		if err := keepImportedAs(ctx, tx, listID, r.ID, agent); err != nil {
+			return err
+		}
+		if r.Open != nil && authors != nil {
+			if err := importRowOpen(ctx, tx, listID, r.ID, version, *r.Open, kept, authors, leftOut); err != nil {
+				return err
+			}
+		}
+	}
+	if authors == nil {
+		return nil
+	}
+	for _, f := range data.OpenFields {
+		if _, ok := fields[f.Field]; !ok {
+			leftOut(fmt.Sprintf("the open change of an agent of a field %q that is not there was left out", f.Field))
+			continue
+		}
+		choices := f.Choices
+		if choices == nil {
+			choices = []string{}
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO list_field_marks (list, field, made, name, choices, head, wider, author, at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, listID, f.Field, f.Made, f.Name, choices, max(f.Head, 1), f.Wider,
+			forOf(f.For, authors), when(f.At)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// forOf is whom an agent worked for, by the account of the login here; one who has no account here is named as imported,
+// so the hint still names them (T-151).
+func forOf(login string, authors map[string]string) string {
+	if account, ok := authors[login]; ok {
+		return account
+	}
+	if login == "" {
+		return ""
+	}
+	return login + " (imported)"
+}
+
+// importRowOpen writes the open change of agents of a row that a backup carries (T-151): on the version that stands,
+// since a person's change ends a hint. A hint is never lost: a version before it that the backup does not hold, or that
+// came after it, would make taking back delete the row or bring back nothing, so the hint keeps the version that stands
+// as its text before, and the restore names it.
+func importRowOpen(ctx context.Context, tx pgx.Tx, listID, rowID string, version int, o ListRowOpen, kept map[int]bool,
+	authors map[string]string, leftOut func(string)) error {
+	base := o.Base
+	if base != nil && !kept[*base] {
+		stands := version
+		base = &stands
+		leftOut(fmt.Sprintf("the open change of an agent of row %s was not in its history whole, it stays marked on the row as it stands", rowID))
+	}
+	at := o.At
+	if at.IsZero() || at.After(time.Now()) {
+		at = time.Now()
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO list_row_marks (list, row_id, base, head, wider, author, at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		listID, rowID, base, version, o.Wider, forOf(o.For, authors), at)
+	return err
 }

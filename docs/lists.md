@@ -55,6 +55,8 @@ Rows and their history count in the storage of the tenant. Over its limit no row
 
 An agent (OAuth, a key, an app password) adds and changes rows and fields where its person may write and the space lets
 agents in (T-129, [ADR-33](../backlog/ADR-33-ai-documentation-and-human-documentation.md)), as it writes blocks of a page:
+through the API, or through the MCP tools `read_list` and `change_list` while the module is on (T-153,
+[mcp.md](mcp.md#tools)); deleting and reordering stay with a person.
 
 - **The hint.** Each row and field an agent added or changed shows *Added by AI, not checked* or *Changed by AI, not
   checked*, for whom the agent worked and when, in words in the grid; a changed row names what it held before, a renamed
@@ -72,6 +74,8 @@ agents in (T-129, [ADR-33](../backlog/ADR-33-ai-documentation-and-human-document
   there with fields or rows is refused when the copy is saved.
 - **Copies.** Copying is no check: the copy of a list keeps the hints, each row and field new in the copy; a copy an agent
   makes marks every row and field (T-128).
+- **To check.** A list with a hint is found by the filter *AI changes to check* of the search (T-152), for whoever reads
+  it, while the module is on. The inbox does not list it yet.
 
 ## The API
 
@@ -104,7 +108,11 @@ written.
 ## Export and backup
 
 In the export of the command line a list is a directory with `.underdoc.yaml` and `.underdoc-list.json`
-([export.md](export.md)): its fields, its rows with their history, people by their login. A restore brings all of it; a
+([export.md](export.md)): its fields, its rows with their history, people by their login. The backup also carries which
+version of a row an agent wrote (`"agent": true`) and the open changes of agents (T-151): `open` on a row with `base` (the
+version before, `null` where an agent made the row), `head`, `for` by login, `at` and `wider`, and `open_fields` for the
+fields with `made`, `name` and `choices` before. A restore keeps them, so a person still checks or takes them back; a
+version before that the backup does not hold keeps the hint on the row as it stands, and the restore names it. A restore brings all of it; a
 plain `underdoc import` brings the rows as they stand, as it brings pages. Every value goes through the same checks as
 in the API; a person who has no account there is left out and named. The zip of the web leaves lists out, as every
 object of a module, and names them in `.left-out.txt`.

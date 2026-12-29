@@ -194,6 +194,9 @@ func (h *handler) mcpServer(r *http.Request, cache *mcp.SchemaCache) *mcp.Server
 	if t.h.moduleOn(r.Context(), module.AI) {
 		t.addAITool(server, readOnly)
 	}
+	if t.h.moduleOn(r.Context(), module.Lists) {
+		t.addListTools(server, readOnly)
+	}
 	h.addSourceTools(server, t, r)
 	return server
 }
@@ -254,6 +257,9 @@ func (t *mcpTools) failure(err error, what string) *mcp.CallToolResult {
 		return refusal("Not allowed: " + err.Error())
 	case errors.Is(err, db.ErrTitle), errors.Is(err, db.ErrKind), errors.Is(err, db.ErrBlock), errors.Is(err, db.ErrPlace), errors.Is(err, db.ErrArchivePlace),
 		errors.Is(err, db.ErrTooMany), errors.Is(err, db.ErrTag), errors.Is(err, db.ErrDescription), errors.Is(err, db.ErrFields), errors.Is(err, db.ErrQuota):
+		return refusal(err.Error())
+	case errors.Is(err, db.ErrList), errors.Is(err, db.ErrRowChanged):
+		// A field or value of a list that cannot be, or a row changed since it was read (T-153).
 		return refusal(err.Error())
 	case errors.Is(err, db.ErrTryAgain), errors.Is(err, db.ErrMovedElsewhere):
 		// Another change at the same moment (B-8, B-12): nothing was changed, and the answer says how to go on.

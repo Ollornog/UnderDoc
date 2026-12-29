@@ -187,9 +187,17 @@ func (db *DB) reviewList(ctx context.Context, listID, viewer, table, column, ite
 	})
 }
 
-// CheckListRow marks the open change of agents of a row as checked: the hint goes.
+// CheckListRow marks the open change of agents of a row as checked: the hint goes. Where the change was marked as
+// written after reading narrower content and the viewer's own agent wrote it, the window of what that agent read ends
+// too, as with a block (CheckChange, T-38, T-153): the person saw what came of it.
 func (db *DB) CheckListRow(ctx context.Context, listID, rowID, viewer string, head int) error {
 	return db.reviewList(ctx, listID, viewer, "list_row_marks", "row_id", rowID, head, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM agent_reads WHERE account = $1
+			AND EXISTS (SELECT 1 FROM list_row_marks m JOIN list_row_history v ON v.list = m.list AND v.row_id = m.row_id
+				AND v.version > coalesce(m.base, 0) AND v.version <= m.head AND v.agent AND v.author = $1
+				WHERE m.list = $2 AND m.row_id = $3 AND m.wider)`, viewer, listID, rowID); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, "DELETE FROM list_row_marks WHERE list = $1 AND row_id = $2", listID, rowID)
 		return err
 	})
@@ -238,9 +246,16 @@ func (db *DB) TakeBackListRow(ctx context.Context, listID, rowID, viewer string,
 	})
 }
 
-// CheckListField marks the open change of agents of a field as checked: the hint goes.
+// CheckListField marks the open change of agents of a field as checked: the hint goes, and with it the window of what
+// the viewer's own agent read, as for a row (CheckListRow); a field keeps no versions, so whom the agent worked for last
+// stands for who wrote it.
 func (db *DB) CheckListField(ctx context.Context, listID, fieldID, viewer string, head int) error {
 	return db.reviewList(ctx, listID, viewer, "list_field_marks", "field", fieldID, head, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM agent_reads WHERE account = $1
+			AND EXISTS (SELECT 1 FROM list_field_marks WHERE list = $2 AND field = $3 AND wider AND author = $1)`,
+			viewer, listID, fieldID); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, "DELETE FROM list_field_marks WHERE list = $1 AND field = $2", listID, fieldID)
 		return err
 	})

@@ -104,7 +104,8 @@ func (db *DB) ReadNotice(ctx context.Context, id int64, viewer string) error {
 }
 
 // changeToCheck is an open change of an agent the viewer may check: on a page they may change, of human documentation,
-// or marked as written after reading narrower content (T-38), as PagesToCheck and AIChanges name them.
+// or marked as written after reading narrower content (T-38), as AIChanges names them. The hints of lists are in the
+// filter of the search (PagesToCheck), not yet here.
 const changeToCheck = `o.kind = 'page' AND ` + alive + ` AND (o.page_kind = ANY($2) OR c.wider) AND object_may(o.id, $1, 'write')`
 
 func (db *DB) inboxToCheck(ctx context.Context, viewer string) ([]InboxChange, int, error) {
