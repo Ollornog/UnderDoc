@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Copies of a file carry its notes and summary
-status: offen
+status: erledigt
 sprint: S2
 id: T-86
 milestone: M-31

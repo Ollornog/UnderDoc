@@ -181,6 +181,13 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 				made.ID, n.o.ID, title, viewer); err != nil {
 				return Object{}, err
 			}
+			// The notes and the summary of a file go with it (T-86); the summary stays for the version it was written for.
+			// What an import kept in its record for a field that looked like a password is not copied: the copy has no record.
+			if _, err := tx.Exec(ctx, `INSERT INTO file_notes (file, notes, summary, summary_ai, summary_for, changed_by)
+				SELECT $1, notes, summary, summary_ai, summary_for, $3 FROM file_notes WHERE file = $2 AND (notes <> '' OR summary <> '')`,
+				made.ID, n.o.ID, viewer); err != nil {
+				return Object{}, err
+			}
 			if _, err := tx.Exec(ctx, "INSERT INTO block_versions (page, block, body, author) SELECT page, id, body, $2 FROM blocks WHERE page = $1 ORDER BY position", made.ID, viewer); err != nil {
 				return Object{}, err
 			}

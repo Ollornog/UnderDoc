@@ -173,6 +173,9 @@ reads them; whoever may edit it changes them: in the browser ("Edit notes"), wit
   `zus_ki`, `zus_fuer`, [export.md](export.md#the-file-store-of-a-wiki)). A field that looks like a password stays in the
   record of the store only: never shown, written back by the export as it came, and replaced once someone writes the
   field anew. The export writes what changed in UnderDoc back into `meta.json`.
+- **Copies.** A copy of a file, on its own or within a copied folder, has its notes and summary: the AI mark stays, a
+  summary of an older version stays old, and the copy is the change of who copied. A field kept in the record of an
+  import is not copied, since the copy has no record.
 - **Backup.** They travel in `.underdoc-files.yaml` (`notes:` per file). Each is at most 50,000 characters. Migration
   064.
 

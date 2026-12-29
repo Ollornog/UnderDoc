@@ -137,3 +137,69 @@ func TestCopyCarriesThePageFields(t *testing.T) {
 		t.Errorf("the fields of the child: %+v %v", got, err)
 	}
 }
+
+// TestCopyCarriesTheNotesOfFiles: a copy of a file, or of a folder with files, has their notes and summary (T-86): the
+// AI mark stays, a summary of an older version stays old, and the copy is its copier's change. A field an import kept in
+// its record is not copied, as the copy has no record; the originals stay as they are.
+func TestCopyCarriesTheNotesOfFiles(t *testing.T) {
+	db, ctx := setup(t)
+	inbox, file := notesFile(t, db)
+	if _, err := db.SetFileNotes(ctx, file.ID, anna.ID, NotesChange{Summary: ptr("An offer for the roof."), Notes: ptr("Sign it."), Agent: true}); err != nil {
+		t.Fatal(err)
+	}
+	upload(t, db, anna.ID, UploadTarget{File: file.ID}, "offer.pdf", 20, sha(2))
+	archive, _ := db.createSharedFiles(ctx, anna, "Archive")
+	made, err := db.Copy(ctx, file.ID, anna.ID, archive.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := db.FileNotes(ctx, made.ID, anna.ID)
+	if err != nil || v.Notes != "Sign it." || v.Summary != "An offer for the roof." || !v.SummaryAI || v.SummaryFor != sha(1) || !v.Stale ||
+		v.ChangedBy != anna.ID {
+		t.Errorf("the notes of the copy: %+v %v", v, err)
+	}
+	// Within a folder that is copied, by another person.
+	sub, err := db.createSharedFiles(ctx, bob, "Bobs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetGrant(ctx, inbox.ID, Actor{ID: anna.ID}, ToPerson, bob.ID, RoleRead); err != nil {
+		t.Fatal(err)
+	}
+	folder, err := db.Copy(ctx, inbox.ID, bob.ID, sub.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	kids, _ := db.Children(ctx, folder.ID, bob.ID)
+	if len(kids) != 1 {
+		t.Fatalf("the file is in the copy: %+v", kids)
+	}
+	if v, err := db.FileNotes(ctx, kids[0].ID, bob.ID); err != nil || v.Notes != "Sign it." || v.ChangedBy != bob.ID {
+		t.Errorf("notes within a copied folder: %+v %v", v, err)
+	}
+	// A kept field is in the record of the source only: the copy has none of it, the other field stays.
+	if _, err := db.pool.Exec(ctx, "UPDATE file_notes SET notes = '', notes_kept = true WHERE file = $1", file.ID); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := db.Copy(ctx, file.ID, anna.ID, archive.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, err := db.FileNotes(ctx, kept.ID, anna.ID); err != nil || v.NotesKept || v.Notes != "" || v.Summary != "An offer for the roof." {
+		t.Errorf("a kept field is not copied: %+v %v", v, err)
+	}
+	if _, err := db.pool.Exec(ctx, "UPDATE file_notes SET summary = '', summary_ai = false, summary_for = '', summary_kept = true WHERE file = $1", file.ID); err != nil {
+		t.Fatal(err)
+	}
+	empty, err := db.Copy(ctx, file.ID, anna.ID, archive.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows int
+	if err := db.pool.QueryRow(ctx, "SELECT count(*) FROM file_notes WHERE file = $1", empty.ID).Scan(&rows); err != nil || rows != 0 {
+		t.Errorf("nothing to keep, no row: %d %v", rows, err)
+	}
+	if v, err := db.FileNotes(ctx, file.ID, anna.ID); err != nil || !v.NotesKept || !v.SummaryKept {
+		t.Errorf("the original is untouched: %+v %v", v, err)
+	}
+}
