@@ -41,6 +41,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- Dependencies: TinySesam client 0.38.1, goldmark 1.8.8, `golang.org/x/crypto` 0.62.0 and `@codemirror/view` 6.44.3.
 - CI: the shared workflows of repokit-workflows move from 1.0.0 to 1.5.1 and `actions/create-github-app-token` from 3.4.0 to 3.5.0.
 - **The CI runs the suite once per pull request.** `ci.yml` no longer has the step "Second run, repeatability": `nightly-repeat.yml` calls the workflow twice and compares, and with both runs the job outgrew its 40 minutes.
 - **`source_search` takes its arguments as agents send them (T-62).** As `search` does since T-37: the words also as `q`, `text`, `suche` or `begriff`, and `sources` as a JSON list, a string of names apart by spaces or commas, or a JSON list inside a string, empty names dropped (input schema: a list or a string). A source the person may not use stays refused in every form. `TestSourceSearchTakesArgumentsAsAgentsSend`; 6 mutations turn the tests red.
