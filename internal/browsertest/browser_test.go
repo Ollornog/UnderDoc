@@ -663,19 +663,6 @@ func (b *browser) settingsSent() {
 	}
 }
 
-// openSettings opens the settings of the page in the first window and waits until its drawer holds what the gear loads:
-// on a page of the database the versions, which draw the whole workspace again when they come. A click into the drawer
-// whose press and release that redraw falls between loses its button, and nothing opens (nightly-repeat on 5d7de57,
-// 2026-11-24: the passwords dialog never came). For a gear opened the first time on the page: the versions of an earlier
-// opening are there already and say nothing.
-func (b *browser) openSettings() {
-	b.t.Helper()
-	b.clickOn(`[data-win="0"] [data-act="gear"]`, 1)
-	if !b.waitFor(`(() => { const d = D[at(0).d]; return !!document.querySelector('[data-win="0"] aside[data-drawer][aria-label="Document settings"]') && (!d.blocks || !d.canEdit || !!d.versions); })()`) {
-		b.t.Fatalf("the settings did not open with the versions: %s", b.eval(`document.querySelector('aside[data-drawer]')?.innerText.slice(0, 200) || 'none'`))
-	}
-}
-
 // ready waits until the workspace has drawn itself and, on the address of a page, has loaded that page.
 func (b *browser) ready(title string) {
 	b.t.Helper()

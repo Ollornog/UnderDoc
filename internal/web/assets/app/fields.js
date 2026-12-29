@@ -49,7 +49,7 @@ window.UDFields = (() => {
       const type = k === 'plus' ? ' type="number" min="0" step="1"' : ' type="text"';
       const max = k === 'plus' ? '' : ` maxlength="${k.startsWith('netplan') ? 300 : 80}"`;
       const id = `udfield-${k}`;
-      return `<div class="field"><label class="label" for="${id}">${esc(T.names[k])}</label><input class="input" id="${id}" data-size="sm"${type}${max} data-fieldin="${k}" value="${esc(v)}"></div>`;
+      return `<div class="field"><label class="label" for="${id}">${esc(T.names[k])}</label><input class="input" id="${id}" data-size="sm"${type}${max} data-fieldin="${k}" data-keep="udfield:${esc(key)}:${k}" value="${esc(v)}"></div>`;
     }).join('');
     return `<h3>${esc(T.fields)}</h3><div class="grid gap-2" data-fieldform="${esc(key)}">${inputs}<button type="button" class="btn" data-variant="outline" data-size="sm" data-fieldsave="${esc(key)}">${esc(T.save)}</button></div>${hint(esc(T.hint))}`;
   }

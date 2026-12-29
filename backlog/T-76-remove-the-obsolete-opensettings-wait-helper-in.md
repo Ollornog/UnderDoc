@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Remove the obsolete openSettings() wait helper in browser_test.go
-status: offen
+status: erledigt
 sprint: S2
 id: T-76
 milestone: M-14

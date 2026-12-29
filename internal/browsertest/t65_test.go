@@ -44,11 +44,29 @@ func TestNetworkPlanSection(t *testing.T) {
 	b.ready("Netz")
 
 	// The fields, set in the settings of the page.
-	b.openSettings()
+	b.clickOn(`[data-win="0"] [data-act="gear"]`, 1)
 	b.typeInto(`[data-fieldin="status"]`, "active")
 	b.typeInto(`[data-fieldin="netplan"]`, "underdoc:"+actual)
 	b.typeInto(`[data-fieldin="netplan_target"]`, "underdoc:"+target)
-	b.clickOn(`[data-fieldsave]`, 1)
+	// What is typed stays when an answer of the server draws the workspace anew, as the versions of the settings do, also
+	// in the number field with the focus, which has no selection to put back.
+	b.typeInto(`[data-fieldin="plus"]`, "2")
+	b.drain()
+	b.eval(`(() => { window.drawn = false; setTimeout(() => { render(); window.drawn = true; }); return 1; })()`)
+	if !b.waitFor(`window.drawn`) {
+		t.Errorf("the redraw did not finish")
+	}
+	typed := "plus=2 status=active netplan=underdoc:" + actual + " netplan_target=underdoc:" + target
+	if got := b.eval(`[...document.querySelectorAll('[data-fieldin]')].filter(n => n.value).map(n => n.dataset.fieldin + '=' + n.value).join(' ')`); got != typed {
+		t.Errorf("a redraw took what was typed: %q", got)
+	}
+	if got := b.eval(`document.activeElement?.dataset?.fieldin || '-'`); got != "plus" {
+		t.Errorf("a redraw took the focus: %q", got)
+	}
+	if _, errors := b.drain(); len(errors) != 0 {
+		t.Errorf("the redraw: %v", errors)
+	}
+	b.pressOn(`[data-fieldsave]`) // scrolls to it: after the redraw it may be out of view
 	if !b.waitFor(`document.querySelector('.workspace-main > header [data-field="status"]')?.textContent === 'Status: active'`) {
 		t.Fatalf("the fields under the title: %s", b.eval(`document.querySelector('.workspace-main > header')?.innerText`))
 	}

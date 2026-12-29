@@ -1014,7 +1014,7 @@ function render(){
      focus: a redraw of anything else (a toast going, an upload ending) would otherwise put the first name back and drop
      the focus, and the typing or the Enter after it would go nowhere (2026-11-17). */
   kept.forEach(x=>{const n=[...document.querySelectorAll('[data-keep]')].find(m=>m.dataset.keep===x.k);if(!n)return;if(x.field||x.pick)n.value=x.v;
-    if(x.f){n.focus({preventScroll:true});if(x.field)n.setSelectionRange(x.a,x.b);}});
+    if(x.f){n.focus({preventScroll:true});if(x.field&&x.a!==null)n.setSelectionRange(x.a,x.b);}});/* a number input has no selection */
   const tr=document.getElementById('tree');if(tr)tr.scrollTop=S.treeTop;
   /* A menu with no room below its heading opens above it. */
   /* A menu stays inside the window: at the edge it moves in, and a long one scrolls (2026-11-09). Its place lives in
