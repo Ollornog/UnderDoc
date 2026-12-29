@@ -134,7 +134,8 @@ func TestSpreadsheetInTheWorkspace(t *testing.T) {
 		t.Errorf("the downloads of the embedded table: %q", got)
 	}
 	got := fetchText(b, b.eval(`document.querySelector('`+row+` a[data-table-format="csv"]').getAttribute('href')`))
-	if !strings.HasPrefix(got, "200 ") || !strings.Contains(got, "Rent") {
+	// The table is the marked range B2:C3: its values, without the column of the names.
+	if got != "200 \"1234.5\",\"0.256\"\n\"-89.9\",\"0.031\"\n" {
 		t.Errorf("the embedded table as CSV: %q", got)
 	}
 
