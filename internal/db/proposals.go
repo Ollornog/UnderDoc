@@ -306,7 +306,11 @@ func (db *DB) wasOf(ctx context.Context, o Object, viewer, op string) ([]byte, e
 	case ProposeDescription:
 		v = o.Description
 	case ProposeMove:
-		v = o.Parent
+		w, err := wasOfMove(ctx, db.pool, o)
+		if err != nil {
+			return nil, err
+		}
+		v = w
 	case ProposeFields, ProposeTerms:
 		f, err := db.PageFields(ctx, o.ID, viewer)
 		if err != nil {
@@ -377,7 +381,11 @@ func (db *DB) proposeMove(ctx context.Context, o Object, viewer, parent, after s
 		return err
 	}
 	if !wait {
-		return crossesReview(ctx, db.pool, o, parent)
+		// Across the border of a reviewed place the move waits too (T-124), as a proposal of what moves.
+		if err := crossesReview(ctx, db.pool, o, parent); !errors.Is(err, ErrReviewed) {
+			return err
+		}
+		return db.crossingMove(ctx, o, viewer, parent, after)
 	}
 	if parent == "" {
 		return ErrPlace
@@ -406,9 +414,9 @@ func (db *DB) proposeMove(ctx context.Context, o Object, viewer, parent, after s
 	return db.proposeOr(ctx, o, viewer, ProposeMove, movePayload{Parent: parent, After: after}, false)
 }
 
-// crossesReview refuses an agent to move human documentation into a reviewed place, or a folder that holds some into
-// or out of one: the move would take it past the review. Such a move is a person's (a proposal of it is a follow-up).
-// The guard of the database refuses the same at commit.
+// crossesReview tells (ErrReviewed) that an agent moves human documentation into a reviewed place, or a folder that
+// holds some into or out of one: the move would take it past the review, so it waits as a proposal (crossingMove,
+// T-124). The guard of the database refuses the same at commit.
 func crossesReview(ctx context.Context, q execer, o Object, parent string) error {
 	if !requestAgent(ctx) {
 		return nil
@@ -1193,13 +1201,18 @@ func (db *DB) applyProposal(ctx context.Context, p proposalRow, o Object, viewer
 		if err = json.Unmarshal(p.payload, &v); err != nil {
 			return err
 		}
-		// From where the agent saw it (T-124): moved meanwhile by someone, it stays, and the proposal is stale.
-		var seen string
-		if len(p.was) == 0 || json.Unmarshal(p.was, &seen) != nil {
+		// From where the agent saw it (T-124): moved meanwhile by someone, it stays, and the proposal is stale; moved
+		// into a reviewed place, also when anything of it changed since. A proposal from before T-124 saw nothing.
+		if len(p.was) == 0 {
 			_, err = db.Move(ctx, o.ID, viewer, v.Parent, v.After)
 			break
 		}
-		if _, err = db.MoveSeen(ctx, o.ID, viewer, seen, v.Parent, v.After); errors.Is(err, ErrMovedElsewhere) {
+		w, ok := movedFrom(p.was)
+		if !ok {
+			err = ErrProposalStale
+			break
+		}
+		if _, err = db.move(ctx, o.ID, viewer, &moveSeen{parent: w.Parent, tree: w.Tree}, v.Parent, v.After); errors.Is(err, ErrMovedElsewhere) {
 			err = ErrProposalStale
 		}
 	case ProposeTrash:

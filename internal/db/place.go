@@ -126,10 +126,17 @@ func (db *DB) Move(ctx context.Context, objectID, viewer, parent, after string) 
 // reordering from a view that still showed the object where it was moved away from was a move back, which nobody asked
 // for: the request names only where it goes.
 func (db *DB) MoveSeen(ctx context.Context, objectID, viewer, seen, parent, after string) (Object, error) {
-	return db.move(ctx, objectID, viewer, &seen, parent, after)
+	return db.move(ctx, objectID, viewer, &moveSeen{parent: seen}, parent, after)
 }
 
-func (db *DB) move(ctx context.Context, objectID, viewer string, seen *string, parent, after string) (Object, error) {
+// moveSeen is what a move saw of its object: where it lay, and for a move an agent proposed into a reviewed place
+// (T-124) the digest of everything below it (treeDigest), so a person never takes in what changed after it was
+// proposed.
+type moveSeen struct {
+	parent, tree string
+}
+
+func (db *DB) move(ctx context.Context, objectID, viewer string, seen *moveSeen, parent, after string) (Object, error) {
 	for attempt := 0; ; attempt++ {
 		moved, err := db.moveOnce(ctx, objectID, viewer, seen, parent, after)
 		if attempt == 0 && errors.Is(err, errReorderedAway) {
@@ -164,7 +171,7 @@ var errMovedMeanwhile = errors.New("moved meanwhile")
 // errReorderedAway is errMovedMeanwhile for a reordering within the parent the object lay in.
 var errReorderedAway = fmt.Errorf("%w: it was to be reordered", errMovedMeanwhile)
 
-func (db *DB) moveOnce(ctx context.Context, objectID, viewer string, seen *string, parent, after string) (Object, error) {
+func (db *DB) moveOnce(ctx context.Context, objectID, viewer string, seen *moveSeen, parent, after string) (Object, error) {
 	o, err := db.Object(ctx, objectID, viewer)
 	if err != nil {
 		return Object{}, err
@@ -173,7 +180,7 @@ func (db *DB) moveOnce(ctx context.Context, objectID, viewer string, seen *strin
 	// place is read again, and a move that finds it changed reads the object again, so this holds to the end. Only to
 	// whoever may reorder it (write): to a reader the answer would tell whether it lies in a place they may not read
 	// (N15 of the team server's look at B-15).
-	if seen != nil && *seen != o.Parent {
+	if seen != nil && seen.parent != o.Parent {
 		if err := db.mayDo(ctx, o, viewer, ActWrite); err != nil {
 			return Object{}, err
 		}
@@ -325,6 +332,20 @@ func (db *DB) moveOnce(ctx context.Context, objectID, viewer string, seen *strin
 				return errReorderedAway
 			}
 			return errMovedMeanwhile
+		}
+		// A proposed move into a reviewed place (T-124): what moves is the same as when the agent proposed it, read
+		// with everything below it locked, so no change of it lands between this check and the move.
+		if seen != nil && seen.tree != "" {
+			if err := lockTree(ctx, tx, objectID); err != nil {
+				return err
+			}
+			digest, err := treeDigest(ctx, tx, objectID)
+			if err != nil {
+				return err
+			}
+			if digest != seen.tree {
+				return ErrProposalStale
+			}
 		}
 		if parent != "" && parent != o.Parent {
 			// Create where it goes, whether that is private, and who reads it there were decided on the way up from there

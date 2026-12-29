@@ -260,7 +260,7 @@ func proposedText(p *db.Proposed) string {
 		return fmt.Sprintf("Proposed, not saved: the attachment waits for a person who may change %s (proposal %s); once accepted it is %s. "+
 			"Readers see the page as it was.\n", uri(db.Address{Object: p.Object}), joinIDs(p.IDs), attachmentURI(p.Object, p.Attachment))
 	}
-	return fmt.Sprintf("Proposed, not saved: %s lies in a reviewed place, so the change waits for a person who may change it (proposal %s). "+
+	return fmt.Sprintf("Proposed, not saved: the change of %s touches a reviewed place, so it waits for a person who may make it (proposal %s). "+
 		"Readers see it as it was. Proposing the same change of a page again takes the place of what you proposed before; a new page is proposed anew each time.\n",
 		uri(db.Address{Object: p.Object}), joinIDs(p.IDs))
 }

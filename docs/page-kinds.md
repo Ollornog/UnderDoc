@@ -199,7 +199,8 @@ page below says **Reviewed** and, if it holds from above, from where.
 | Files: a new file, a new version (also one through the one-time link of MCP `upload_link`), file notes; an attachment of human documentation | waits as a proposal with its bytes (see [proposals of files](#proposals-of-files)) |
 | Files: rename, tags, trash, a move within the place | **refused**: a person does it |
 | Lists: a field or a row added or changed (T-129) | **refused**; also a list copied in with fields or rows |
-| Human documentation moved into the place, or a folder holding some moved in or out, put into the trash or brought back; a block moved to or from another page (`move` with a block or section); copy into the place; align, parts, width, template, converting | **refused**: a person does it |
+| Human documentation moved into the place, or a folder holding some moved in or out; a block or section moved to or from another page (`move` with a block or section) | waits as a proposal of what moves (see [proposals of moves](#proposals-of-moves)) |
+| A folder holding human documentation put into the trash; anything brought back from the trash; copy into the place; align, parts, width, template, converting | **refused**: a person does it |
 | Comments | free, as everywhere |
 
 **A proposal** lies in its own table (`proposals`), never in `blocks`, `block_versions` or `objects`. It names its
@@ -244,6 +245,22 @@ free would have let an agent change what a reviewed page shows through its attac
   accept, not before.
 - **Still refused:** renaming a file, its tags, its trash and a move within the reviewed place: a person does it.
 
+### Proposals of moves
+
+Since T-124 what an agent moves across the border of a reviewed place waits as a proposal too (until then it was
+refused):
+
+- **Into or out of the place.** A page of human documentation moved into a reviewed place, or a folder holding some
+  moved in or out (`move`, a proposal of what moves). What moves in lies free until it is accepted, so the agent could
+  still change it: the proposal remembers where it lay and a digest of it and everything below it (blocks, versions,
+  attachments, file versions and notes). Anything of that changed since, it is stale, also when the digest is checked
+  once more inside the move, with all of it locked. To or from the top of the workspace stays refused.
+- **A block or a section between pages** of which one is human documentation of a reviewed place (`blockmove`,
+  `section`, a proposal of the page it leaves; through MCP's `move` and the browser's move of a block). It shows the
+  text it takes and the page it goes to, and is stale once one of the blocks changed or the place it goes to is gone.
+- **Accepting** makes the move through the same door, as the person: they need the rights of the move themselves (to
+  delete where it leaves, to create or write where it arrives), else it is refused and keeps waiting.
+
 **The guard of the database.** Every write of the application checks the mode in Go (`mayDo`, the doors of blocks and
 pages). Behind it, constraint triggers on `blocks`, `objects`, `attachments`, `file_versions`, `file_notes`,
 `page_secrets`, `page_secret_versions`, `page_secret_readers` and `space_files` refuse at
@@ -262,7 +279,8 @@ export names those it leaves out ([export.md](export.md#import)).
 - Boards of notes are not reviewed.
 - Proposals check that what they change is still what the agent saw (T-124): a block its version, a kind the text of
   the page, a title, tags, a description, fields and a move the value as it stood (`was`), a new file that its name is
-  free, a version the latest version, an attachment its ID, notes their last change; else it is `stale` and accepting
+  free, a version the latest version, an attachment its ID, notes their last change, a move into the place what it
+  holds, a block that moves its version; else it is `stale` and accepting
   is refused (409). A trash and a new page have nothing to compare. Proposals made before T-124 have no `was` and are
   not checked.
 - Files saved over the Samba share (ADR-30, T-125) come in as the person who saved them, since people use the share:
@@ -271,8 +289,7 @@ export names those it leaves out ([export.md](export.md#import)).
   folder stays there without becoming an object ([samba.md](samba.md#the-working-copy)).
 - Agents reach no password of a page at all; the guard of the database also holds `page_secrets` and their versions and
   readers.
-- A move across the border, the move of a block between pages and bringing something back from the trash are refused,
-  not proposed; proposals of them are follow-ups (T-124).
+- Bringing something back from the trash is refused for an agent there, not proposed.
 - UnderDoc's own backup carries no proposal of a file (its bytes are in no file of the backup): `underdoc export` warns
   of each one it leaves out, per page or per object of the view Files, and a restore skips and names one it finds.
 

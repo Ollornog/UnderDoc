@@ -87,6 +87,16 @@ func (db *DB) MoveSectionTo(ctx context.Context, pageID, blockID, viewer, toPage
 	if toPage == pageID {
 		return nil, ErrSectionHere
 	}
+	// Between pages of which one is human documentation of a reviewed place, the move of an agent waits (T-124).
+	if err := db.proposeBlockMove(ctx, pageID, blockID, viewer, toPage, after, true); err != nil {
+		return nil, err
+	}
+	return db.moveSectionTo(ctx, pageID, blockID, viewer, toPage, after, nil)
+}
+
+// moveSectionTo is MoveSectionTo; seen, when given, is what a proposal of the move saw (T-124), checked with the page
+// locked.
+func (db *DB) moveSectionTo(ctx context.Context, pageID, blockID, viewer, toPage, after string, seen []sectionBlock) ([]string, error) {
 	to, err := db.page(ctx, toPage, viewer)
 	if err != nil {
 		return nil, err
@@ -100,6 +110,9 @@ func (db *DB) MoveSectionTo(ctx context.Context, pageID, blockID, viewer, toPage
 	var ids []string
 	err = db.change(ctx, pageID, viewer, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", toPage); err != nil {
+			return err
+		}
+		if err := sameBlocks(ctx, tx, pageID, blockID, true, seen); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, "SELECT id, body FROM blocks WHERE page = $1 ORDER BY position, id", pageID)

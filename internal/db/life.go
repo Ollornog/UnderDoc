@@ -937,6 +937,16 @@ func (db *DB) MoveBlockTo(ctx context.Context, pageID, blockID, viewer, toPage, 
 	if toPage == pageID {
 		return blockID, db.MoveBlock(ctx, pageID, blockID, viewer, after)
 	}
+	// Between pages of which one is human documentation of a reviewed place, the move of an agent waits (T-124).
+	if err := db.proposeBlockMove(ctx, pageID, blockID, viewer, toPage, after, false); err != nil {
+		return "", err
+	}
+	return db.moveBlockTo(ctx, pageID, blockID, viewer, toPage, after, nil)
+}
+
+// moveBlockTo is MoveBlockTo between two pages; seen, when given, is what a proposal of the move saw (T-124), checked
+// with the page locked.
+func (db *DB) moveBlockTo(ctx context.Context, pageID, blockID, viewer, toPage, after string, seen []sectionBlock) (string, error) {
 	to, err := db.page(ctx, toPage, viewer)
 	if err != nil {
 		return "", err
@@ -951,6 +961,9 @@ func (db *DB) MoveBlockTo(ctx context.Context, pageID, blockID, viewer, toPage, 
 	var id string
 	err = db.change(ctx, pageID, viewer, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", toPage); err != nil {
+			return err
+		}
+		if err := sameBlocks(ctx, tx, pageID, blockID, false, seen); err != nil {
 			return err
 		}
 		id, err = moveBlockTx(ctx, tx, pageID, blockID, viewer, toPage, after)

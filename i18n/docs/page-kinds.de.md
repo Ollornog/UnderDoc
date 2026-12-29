@@ -215,7 +215,8 @@ MCP-Anfrage):
 | Dateien: eine neue Datei, eine neue Version (auch über den Einmal-Link von MCP `upload_link`), Dateinotizen; ein Anhang von Doku für Menschen | wartet als Vorschlag mit seinen Bytes (siehe [Vorschläge von Dateien](#vorschläge-von-dateien)) |
 | Dateien: umbenennen, Tags, Papierkorb, eine Verschiebung innerhalb des Orts | **verweigert**: Das tut eine Person |
 | Listen: ein Feld oder eine Zeile hinzugefügt oder geändert (T-129) | **verweigert**; auch eine hineinkopierte Liste mit Feldern oder Zeilen |
-| Doku für Menschen an den Ort verschoben, oder ein Ordner, der welche enthält, hinein- oder herausverschoben, in den Papierkorb gelegt oder zurückgeholt; ein Block auf eine andere Seite oder von dort verschoben (`move` mit einem Block oder Abschnitt); Kopie an den Ort; Ausrichtung, Teile, Breite, Vorlage, Umwandeln | **verweigert**: Das tut eine Person |
+| Doku für Menschen an den Ort verschoben, oder ein Ordner, der welche enthält, hinein- oder herausverschoben; ein Block oder Abschnitt auf eine andere Seite oder von dort verschoben (`move` mit einem Block oder Abschnitt) | wartet als Vorschlag dessen, was verschoben wird (siehe [Vorschläge von Verschiebungen](#vorschläge-von-verschiebungen)) |
+| Ein Ordner mit Doku für Menschen in den Papierkorb gelegt; etwas aus dem Papierkorb zurückgeholt; Kopie an den Ort; Ausrichtung, Teile, Breite, Vorlage, Umwandeln | **verweigert**: Das tut eine Person |
 | Kommentare | frei, wie überall |
 
 **Ein Vorschlag** liegt in seiner eigenen Tabelle (`proposals`), nie in `blocks`, `block_versions` oder `objects`. Er
@@ -266,6 +267,24 @@ Dateien frei zu lassen hätte einen Agenten über die Anhänge ändern lassen, w
 - **Weiter verweigert:** eine Datei umbenennen, ihre Tags, ihr Papierkorb und eine Verschiebung innerhalb des geprüften
   Orts: Das tut eine Person.
 
+### Vorschläge von Verschiebungen
+
+Seit T-124 wartet auch, was ein Agent über die Grenze eines geprüften Orts verschiebt, als Vorschlag (bis dahin wurde es
+verweigert):
+
+- **In den Ort hinein oder aus ihm heraus.** Eine Seite Doku für Menschen, die in einen geprüften Ort verschoben wird,
+  oder ein Ordner, der solche enthält, hinein oder heraus (`move`, ein Vorschlag dessen, was verschoben wird). Was
+  hineinkommt, liegt bis zur Annahme frei, der Agent könnte es also noch ändern: Der Vorschlag merkt sich, wo es lag, und
+  eine Prüfsumme davon und von allem darunter (Blöcke, Versionen, Anhänge, Dateiversionen und Notizen). Hat sich davon
+  etwas geändert, ist er `stale`, auch wenn die Prüfsumme in der Verschiebung selbst noch einmal geprüft wird, mit allem
+  gesperrt. Zur obersten Ebene des Arbeitsbereichs oder von dort bleibt es verweigert.
+- **Ein Block oder ein Abschnitt zwischen Seiten**, von denen eine Doku für Menschen eines geprüften Orts ist
+  (`blockmove`, `section`, ein Vorschlag der Seite, die er verlässt; über `move` von MCP und das Verschieben eines Blocks
+  im Browser). Er zeigt den Text, den er mitnimmt, und die Seite, auf die er geht, und ist `stale`, sobald einer der
+  Blöcke geändert wurde oder die Stelle, an die er soll, weg ist.
+- **Annehmen** verschiebt durch denselben Zugang, als die Person: Sie braucht die Rechte der Verschiebung selbst (Löschen,
+  wo es weggeht, Anlegen oder Schreiben, wo es ankommt), sonst wird es abgelehnt und wartet weiter.
+
 **Die Wache der Datenbank.** Jedes Schreiben der Anwendung prüft den Modus in Go (`mayDo`, die Zugänge von Blöcken und
 Seiten). Dahinter verweigern Constraint-Trigger auf `blocks`, `objects`, `attachments`, `file_versions`, `file_notes`,
 `page_secrets`, `page_secret_versions`, `page_secret_readers` und `space_files` beim Commit, mit SQLSTATE `UD035`, jede
@@ -282,7 +301,7 @@ entschieden wurde, nie nach dem Umschalten.
 - Vorschläge prüfen, dass das, was sie ändern, noch das ist, was der Agent gesehen hat (T-124): ein Block seine Version,
   eine Art den Text der Seite, Titel, Tags, Beschreibung, Felder und eine Verschiebung den Wert, wie er stand (`was`),
   eine neue Datei, dass ihr Name frei ist, eine Version die letzte Version, ein Anhang seine ID, Notizen ihre letzte
-  Änderung; sonst ist er `stale`, und Annehmen wird abgelehnt (409). Ein Papierkorb und eine neue Seite haben nichts zum
+  Änderung, eine Verschiebung in den Ort hinein, was sie enthält, ein verschobener Block seine Version; sonst ist er `stale`, und Annehmen wird abgelehnt (409). Ein Papierkorb und eine neue Seite haben nichts zum
   Vergleichen. Vorschläge von vor T-124 haben kein `was` und werden nicht geprüft.
 - Über die Samba-Freigabe gespeicherte Dateien (ADR-30, T-125) kommen als die Person herein, die sie gespeichert hat,
   denn die Freigabe benutzen Menschen: Ein geprüfter Ort nimmt sie sofort. Ein Dienstkonto ist überall ein Agent, wo es
@@ -291,8 +310,7 @@ entschieden wurde, nie nach dem Umschalten.
   dort, ohne ein Objekt zu werden ([samba.de.md](samba.de.md#die-arbeitskopie)).
 - Agenten erreichen überhaupt kein Passwort einer Seite; die Wache der Datenbank schützt auch `page_secrets` und deren
   Versionen und Leser.
-- Eine Verschiebung über die Grenze, das Verschieben eines Blocks zwischen Seiten und das Zurückholen aus dem Papierkorb
-  werden verweigert, nicht vorgeschlagen; Vorschläge dafür sind Folgeaufgaben (T-124).
+- Das Zurückholen aus dem Papierkorb wird einem Agenten dort verweigert, nicht vorgeschlagen.
 - UnderDocs eigene Sicherung trägt keinen Vorschlag einer Datei (ihre Bytes liegen in keiner Datei der Sicherung):
   `underdoc export` warnt vor jedem, den sie auslässt, je Seite oder je Objekt der Ansicht Dateien, und eine
   Wiederherstellung überspringt und nennt einen, den sie findet.

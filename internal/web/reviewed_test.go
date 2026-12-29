@@ -296,3 +296,41 @@ func TestEveryWriteToolOfMCPIsReviewed(t *testing.T) {
 		}
 	}
 }
+
+// TestMovesAcrossAReviewedPlaceWait (T-124): through MCP, an agent's move of a page into the reviewed folder and of a
+// block out of its guide answer "Proposed, not saved" and change nothing; anna accepts each in the browser.
+func TestMovesAcrossAReviewedPlaceWait(t *testing.T) {
+	s := withReviewed(t)
+	loose := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Loose","parent":"`+s.team+`","kind":"how-to"}`, sameSite)).ID
+	addBlocks(t, s.site, loose, "A loose step.")
+	session := mcpSession(t, s.http, annasAgent)
+	got, failed := call(t, session, "move", map[string]any{"object": "underdoc:" + loose, "to": "underdoc:" + s.folder})
+	if failed || !strings.Contains(got, "Proposed, not saved") {
+		t.Fatalf("the move into the reviewed folder waits:\n%s", got)
+	}
+	got, failed = call(t, session, "move", map[string]any{"object": "underdoc:" + s.guide + "#" + s.blocks[1], "to": "underdoc:" + loose})
+	if failed || !strings.Contains(got, "Proposed, not saved") {
+		t.Fatalf("the move of a block out of the guide waits:\n%s", got)
+	}
+	if r := s.review(nil, loose); len(r.Proposals) != 1 || r.Proposals[0].Op != "move" {
+		t.Fatalf("the proposal of the move on the loose page: %+v", r.Proposals)
+	}
+	if r := s.review(nil, s.folder); r.Here && len(r.Proposals) != 0 {
+		t.Errorf("the folder holds no proposal of its own: %+v", r.Proposals)
+	}
+	block := s.review(nil, s.guide).Proposals
+	if len(block) != 1 || block[0].Op != "blockmove" || block[0].Value != "Loose" || len(block[0].Blocks) != 1 || block[0].Blocks[0] != "1. Open the backup." {
+		t.Fatalf("the proposal of the block on the guide: %+v", block)
+	}
+	for _, id := range []int64{s.review(nil, loose).Proposals[0].ID, block[0].ID} {
+		if got := s.send(http.MethodPost, fmt.Sprintf("/api/proposals/%d/accept", id), `{}`, sameSite); got.Code != http.StatusOK {
+			t.Fatalf("anna accepts %d = %d %s", id, got.Code, got.Body.String())
+		}
+	}
+	if listed := s.get("/api/doc/" + loose).Body.String(); !strings.Contains(listed, "1. Open the backup.") {
+		t.Errorf("the block is not on the loose page: %s", listed)
+	}
+	if r := s.review(nil, loose); !r.Held {
+		t.Errorf("the loose page is not in the reviewed folder: %+v", r)
+	}
+}

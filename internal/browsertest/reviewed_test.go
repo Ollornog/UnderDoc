@@ -190,3 +190,49 @@ func TestAProposedFileThroughTheInbox(t *testing.T) {
 		t.Errorf("the page: %v", errors)
 	}
 }
+
+// A block an agent moves out of a reviewed page into another page waits as a proposal of the page it leaves (T-124): the
+// panel says where it goes and shows the text it takes as going; the person accepts it, and the block stands on the other
+// page.
+func TestAProposedBlockMove(t *testing.T) {
+	b, base := setupWithDatabase(t)
+	b.open(base + "/o/plan")
+	b.ready("Network plan")
+	_, page := reviewedPage(b, "Restore", "This guide brings files back.", "1. Open the backup.")
+	b.eval(`window.loose = null; (async () => {
+		const json = {'Content-Type': 'application/json'}, post = async (u, v) => (await fetch(u, {method: 'POST', headers: json, body: JSON.stringify(v)})).json();
+		const team = await post('/api/collections', {title: 'Free ' + Math.random().toString(36).slice(2, 6)});
+		window.loose = (await post('/api/pages', {title: 'Loose', parent: team.id})).id;
+	})()`)
+	if !b.waitFor(`!!window.loose`) {
+		t.Fatal("the free page was not made")
+	}
+	loose := b.eval(`window.loose`)
+	b.agentProposes("POST", "/api/pages/"+page+"/blocks/b2/move", `{"page":"`+loose+`"}`)
+	b.open(base + "/o/" + page)
+	b.ready("Restore")
+	if got := b.eval(`document.querySelector('[data-ud-proposals]')?.textContent || ''`); got != "✦ 1 proposal by an agent waits" {
+		t.Fatalf("the head says what waits: %q", got)
+	}
+	b.clickOn(`[data-ud-proposals]`, 1)
+	moved := `#udproposals[open] [data-proposal][data-op="blockmove"]`
+	if !b.waitFor(`!!document.querySelector('` + moved + ` [data-proposal-to]')`) {
+		t.Fatalf("the proposal of the move did not open: %s", b.eval(`document.getElementById('udproposals')?.innerText`))
+	}
+	if got := b.eval(`document.querySelector('` + moved + ` [data-proposal-to]').textContent`); got != "Moves it to Loose." {
+		t.Errorf("the proposal says where the block goes: %q", got)
+	}
+	if got := b.eval(`[...document.querySelectorAll('` + moved + ` [data-diff]')].map(x => x.dataset.diff + ' ' + x.textContent).join(' | ')`); got != "went − 1. Open the backup." {
+		t.Errorf("the proposal shows the text it takes: %q", got)
+	}
+	b.shot("proposed-block-move")
+	b.clickOn(moved+` [data-prop-act="accept"]`, 1)
+	if !b.waitFor(`!document.querySelector('[data-block="b2"]')`) {
+		t.Fatalf("accepted, the block left the page: %s", b.eval(`document.getElementById('udproposals')?.innerText`))
+	}
+	b.eval(`window.there = null; fetch('/api/doc/` + loose + `').then(r => r.text()).then(t => { window.there = t; })`)
+	if !b.waitFor(`!!window.there`) || !strings.Contains(b.eval(`window.there`), "1. Open the backup.") {
+		t.Errorf("the block is not on the other page: %s", b.eval(`String(window.there)`))
+	}
+	b.clean("proposed-block-move")
+}

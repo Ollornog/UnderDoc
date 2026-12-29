@@ -259,8 +259,8 @@ In einem [geprüften Ordner](page-kinds.de.md#geprüfte-ordner) (T-35) speichern
 `set_front_matter`, `create_page`, `move` und `trash` an Doku für Menschen nichts: Die Antwort beginnt mit „Proposed, not
 saved“ und nennt die Vorschläge, die warten, bis eine Person sie annimmt; Lesende sehen die Seite wie zuvor. Ein neuer
 Vorschlag desselben Teils ersetzt den älteren. `set_file_notes` wartet genauso, ebenso eine Datei, die über den Link von
-`upload_link` kommt: Der Link antwortet 202 mit `proposed` (T-124). Verschiebungen über die Grenze des Ordners und das
-Verschieben eines Blocks auf eine andere Seite oder von dort werden verweigert.
+`upload_link` kommt: Der Link antwortet 202 mit `proposed` (T-124), und ein `move` über die Grenze des Ordners oder eines
+Blocks oder Abschnitts auf eine andere Seite oder von dort.
 
 ## Struktur
 
