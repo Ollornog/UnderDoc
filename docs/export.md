@@ -353,8 +353,11 @@ underdoc export --wiki ./out                                      # every space 
   their text, their heading and an edit that kept at least half of a text; today's blocks keep their IDs, a block of the
   past that is not there today gets a number after the highest. A page follows its renames as git detects them (a file
   deleted and one added in the same commit that keep at least half of their text), and a move of `.umzuege` where git
-  saw none; a page deleted beside an unrelated one added is no rename, the new one brings nothing of it. A deleted page
-  brings nothing. At most the newest 500 states of a page come along; the warnings name how many older ones were left
+  saw none; a page deleted beside an unrelated one added is no rename, the new one brings nothing of it. **A move never
+  crosses a border of the rules of paths** (`paths:` in [the rights](#rights-of-a-wiki), `only` above all): a page that
+  came from under another rule, or from under one into none, brings its history only from that move on, and the
+  warnings name the commit and the old path. Its older versions would show its readers today what the rule where it lay
+  kept from them. A move within the same rule keeps the whole history. A deleted page brings nothing. At most the newest 500 states of a page come along; the warnings name how many older ones were left
   out, and where a commit misses its parent (a shallow clone) that the history ends there. What of a repository cannot
   be read never stops the import: a state whose content is missing (a partial clone) is left out, a head or commit that
   is broken ends the history there, and a block whose old text is no text in UTF-8 brings its history only up to

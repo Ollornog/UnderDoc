@@ -40,10 +40,12 @@ type gitHistory struct {
 // readGitHistory walks the history of the repository in dir, from its HEAD along the first parents, for the files
 // pages lie in today. It reads the repository itself, with no git installed: only `.git` in dir, never one above it. A
 // page follows its renames as git detects them (at least half of the text kept, as git's default), and else a move of
-// .umzuege (movedFrom: the older paths a path came from). A repository without `.git` has no history, and nil comes
-// back. What cannot be read ends the history there, named, and never the import: a commit whose parent is missing (a
+// .umzuege (movedFrom: the older paths a path came from), but never across a border of the rules of paths (sameRules
+// tells whether two paths lie under the same one, review of T-109): a page that came from under other rules, `only`
+// above all, would show its readers what lay there, so its history begins where it moved, and the warnings say so. A
+// repository without `.git` has no history, and nil comes back. What cannot be read ends the history there, named, and never the import: a commit whose parent is missing (a
 // shallow clone), a repository or a commit that is broken.
-func readGitHistory(ctx context.Context, dir string, pages []string, movedFrom func(string) []string) (*gitHistory, error) {
+func readGitHistory(ctx context.Context, dir string, pages []string, movedFrom func(string) []string, sameRules func(a, b string) bool) (*gitHistory, error) {
 	gitDir := filepath.Join(dir, ".git")
 	// A directory of its own, no link elsewhere and nothing read outside it.
 	if info, err := os.Lstat(gitDir); err != nil || !info.IsDir() {
@@ -111,14 +113,19 @@ func readGitHistory(ctx context.Context, dir string, pages []string, movedFrom f
 			}
 			h.add(today, gitVersion{hash: c.To.TreeEntry.Hash, author: commit.Author.Name, mail: commit.Author.Email, at: commit.Committer.When})
 			delete(older, to)
-			switch from := c.From.Name; {
-			case from != "":
-				came[from] = today
-			default:
+			from := c.From.Name
+			if from == "" {
 				// Made in this commit, unless .umzuege says from where it moved.
-				if from := movedFrom(to); len(from) == 1 {
-					came[from[0]] = today
+				if moved := movedFrom(to); len(moved) == 1 {
+					from = moved[0]
 				}
+			}
+			switch {
+			case from == "":
+			case !sameRules(from, to):
+				ends("%s: its history before commit %s was left out, it lay at %s under other rules of paths", today, commit.Hash, from)
+			default:
+				came[from] = today
 			}
 		}
 		for at, today := range came {
