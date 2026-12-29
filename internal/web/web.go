@@ -298,6 +298,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	mux.HandleFunc("GET /api/links", h.apiLinks)
 	mux.HandleFunc("DELETE /api/links/{id}", h.apiRevokeLink)
 	mux.HandleFunc("POST /api/links/{id}/renew", h.apiRenewLink)
+	mux.HandleFunc("PUT /api/links/{id}/history", h.apiLinkHistory)
 	mux.HandleFunc("GET /s/{token}", h.share)
 	mux.HandleFunc("GET /link/{token}", h.takeLink)
 	mux.HandleFunc("POST /s/{token}/password", h.sharePassword)

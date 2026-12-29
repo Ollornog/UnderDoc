@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Rights dialog: keep a no on the history for later readers'
-status: offen
+status: erledigt
 id: T-91
 milestone: M-30
 points: 3

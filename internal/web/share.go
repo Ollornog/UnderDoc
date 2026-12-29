@@ -71,11 +71,15 @@ type apiLink struct {
 	URL         string   `json:"url,omitempty"`
 	ObjectKind  string   `json:"kind"`
 	ObjectWhere string   `json:"area"`
+	// History is the choice kept for whoever takes it (T-67, T-91): true the old versions, false none; absent where
+	// none is kept and the setting of the tenant holds.
+	History *bool `json:"history,omitempty"`
 }
 
 func linkOut(l db.Link) apiLink {
 	out := apiLink{ID: l.ID, Object: l.Object, Title: l.ObjectTitle, Mode: l.Mode, Password: l.HasPassword, CreatedBy: l.CreatedBy,
-		Creator: l.Creator, Created: stamp(l.Created), Released: l.Released, Users: l.Users, ObjectKind: l.ObjectKind, ObjectWhere: l.Area}
+		Creator: l.Creator, Created: stamp(l.Created), Released: l.Released, Users: l.Users, ObjectKind: l.ObjectKind, ObjectWhere: l.Area,
+		History: l.History}
 	if !l.Expires.IsZero() {
 		out.Expires = stamp(l.Expires)
 	}
@@ -178,11 +182,11 @@ func (h *handler) releasedOf(r *http.Request, pageID string, wanted []string) ([
 // apiCreateLink makes a share link and answers it with its address, shown this once.
 func (h *handler) apiCreateLink(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Mode     string   `json:"mode"`
-		Expires  string   `json:"expires"`
-		Password string   `json:"password"`
-		Released []string `json:"released"`
-		History  *bool    `json:"history"`
+		Mode     string       `json:"mode"`
+		Expires  string       `json:"expires"`
+		Password string       `json:"password"`
+		Released []string     `json:"released"`
+		History  historyField `json:"history"`
 	}
 	user, ok := h.change(w, r, 16<<10, &in)
 	if !ok {
@@ -277,6 +281,31 @@ func (h *handler) apiRevokeLink(w http.ResponseWriter, r *http.Request) {
 }
 
 // apiRenewLink freezes the page of a link again, with the embeddings released now.
+// apiLinkHistory sets the choice a link keeps for whoever takes it from now on (T-91): {"history": true}, false, or
+// null to leave it to the setting of the tenant. Who may say what decides db.SetLinkHistory.
+func (h *handler) apiLinkHistory(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		History historyField `json:"history"`
+	}
+	if _, ok := h.change(w, r, 1<<10, &in); !ok {
+		return
+	}
+	if !in.History.set {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "history is true, false or null"})
+		return
+	}
+	l, err := h.options.DB.SetLinkHistory(r.Context(), r.PathValue("id"), h.actor(r), in.History.value)
+	if h.linkFailed(w, err) {
+		return
+	}
+	word := "as the tenant sets it"
+	if in.History.value != nil {
+		word = map[bool]string{true: "with the old versions", false: "without the old versions"}[*in.History.value]
+	}
+	h.note(r, db.LogLinkHistory, l.Object, l.ID+" "+word)
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *handler) apiRenewLink(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Released []string `json:"released"`

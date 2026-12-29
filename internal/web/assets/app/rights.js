@@ -302,13 +302,13 @@ window.UDRights = (() => {
     return `<div class="table-container"><table class="table" data-links><thead><tr>${withTitle ? "<th>Of</th>" : ""}<th>Mode</th><th>Made by</th><th>Ends</th><th></th></tr></thead><tbody>${links
       .map(
         (l) =>
-          `<tr data-link="${esc(l.id)}">${withTitle ? `<td>${esc(l.title)}</td>` : ""}<td>${MODEWORD[l.mode] || esc(l.mode)}${l.password ? " · 🔒 password" : ""}${l.users ? ` · ${l.users} opened` : ""}</td><td>${esc(l.creator)}<br><small>${when(l.created)}</small></td><td>${day(l.expires)}</td><td>${small(`data-ract="revoke" data-id="${esc(l.id)}"`, "Revoke", inDialog)}</td></tr>`,
+          `<tr data-link="${esc(l.id)}">${withTitle ? `<td>${esc(l.title)}</td>` : ""}<td>${MODEWORD[l.mode] || esc(l.mode)}${l.password ? " · 🔒 password" : ""}${l.users ? ` · ${l.users} opened` : ""}</td><td>${esc(l.creator)}<br><small>${when(l.created)}</small></td><td>${day(l.expires)}${inDialog ? `<div data-later-link>${laterSelect(`data-link-history data-id="${esc(l.id)}"`, l.history, "Old versions for whoever takes the link later")}</div>` : ""}</td><td>${small(`data-ract="revoke" data-id="${esc(l.id)}"`, "Revoke", inDialog)}</td></tr>`,
       )
       .join("")}</tbody></table></div>`;
   }
 
   const ACTION = { open: "opened", change: "changed", grant: "role", inherit: "inheritance", owner: "owner", group: "group", member: "member", admin: "administrator",
-    "link made": "link made", "link revoked": "link revoked", "link renewed": "link renewed", "link opened": "link opened", "link used": "link used",
+    "link made": "link made", "link revoked": "link revoked", "link renewed": "link renewed", "link history": "old versions of a link", "link opened": "link opened", "link used": "link used",
     "link wrong password": "✗ wrong password of a link", "link upload": "upload through a link", "log kept": "log kept", "log expired": "log expired" };
   // named turns the IDs of accounts and groups in a line of the log into their names, where they are known.
   function named(text) {
@@ -404,6 +404,20 @@ window.UDRights = (() => {
     `<label class="label"><input class="input" type="checkbox" data-history${dlg.history ? " checked" : ""}> Give the old versions along to whoever reads it newly</label>`;
   /* Unticked, no choice is sent: the entry or link keeps none, and later readers through it get what the tenant sets (T-67). */
   const withHist = (body) => (dlg.history ? { ...body, history: true } : body);
+  // laterSelect is the choice kept on an entry of the tenant or on a link for whoever begins to read through it later,
+  // with nobody asked then (T-67, T-91): as the tenant sets it (named, so one sees what that is), the old versions, or
+  // none. Yes only where the viewer sees all of the history (r.history); a no any manager keeps.
+  function laterSelect(attrs, kept, label) {
+    const r = dlg.rights;
+    const now = kept === true ? "yes" : kept === false ? "no" : "tenant";
+    const opts = [
+      ["tenant", `Old versions as the tenant sets it (${r.laterReaders ? "yes" : "no"})`],
+      ["yes", "Old versions for later readers", !r.history && now !== "yes"],
+      ["no", "No old versions for later readers"],
+    ];
+    return `<select class="select" data-size="sm" ${attrs} aria-label="${esc(label)}">${opts.map(([v, w, off]) => `<option value="${v}"${now === v ? " selected" : ""}${off ? " disabled" : ""}>${esc(w)}</option>`).join("")}</select>`;
+  }
+  const LATER = { tenant: null, yes: true, no: false };
   // nw is the dialog that makes a collection at the top: its name, and with whom it is shared from the start. It is its
   // maker's alone unless they add someone here (ADR-29, 2026-11-19).
   const nw = { title: "", url: "", onMade: null, shares: [], busy: false, done: null };
@@ -485,7 +499,7 @@ window.UDRights = (() => {
             .map((g) => {
               const key = `${g.kind}:${g.who}`;
               const open = !!dlg.actions[key];
-              const row = `<tr data-grant="${esc(key)}"><td>${kindName(g)}${g.role === "custom" ? `<p class="text-muted-foreground text-xs" data-summary>${summary(g.actions)}</p>` : ""}${g.kind === "group" && g.subgroups === false ? '<p class="text-muted-foreground text-xs">without subgroups</p>' : ""}</td><td class="w-40">${may ? `<form data-rform="role" data-kind="${esc(g.kind)}" data-who="${esc(g.who)}">${roleSelect("role", g.role)}</form>` : ROLEWORD[g.role] || esc(g.role)}</td><td class="w-28 text-end">${may ? small(`data-ract="actions" data-key="${esc(key)}" aria-expanded="${open}"`, "Actions", true) : ""}${may ? takeBack(`data-ract="ungrant" data-kind="${esc(g.kind)}" data-who="${esc(g.who)}"`, grantName(g)) : ""}</td></tr>`;
+              const row = `<tr data-grant="${esc(key)}"><td>${kindName(g)}${g.role === "custom" ? `<p class="text-muted-foreground text-xs" data-summary>${summary(g.actions)}</p>` : ""}${g.kind === "group" && g.subgroups === false ? '<p class="text-muted-foreground text-xs">without subgroups</p>' : ""}${may && g.kind === "tenant" && g.actions.read === "allow" ? `<div data-later-tenant>${laterSelect("data-tenant-history", g.history, "Old versions for whoever reads it later through everyone")}</div>` : ""}</td><td class="w-40">${may ? `<form data-rform="role" data-kind="${esc(g.kind)}" data-who="${esc(g.who)}">${roleSelect("role", g.role)}</form>` : ROLEWORD[g.role] || esc(g.role)}</td><td class="w-28 text-end">${may ? small(`data-ract="actions" data-key="${esc(key)}" aria-expanded="${open}"`, "Actions", true) : ""}${may ? takeBack(`data-ract="ungrant" data-kind="${esc(g.kind)}" data-who="${esc(g.who)}"`, grantName(g)) : ""}</td></tr>`;
               return row + (open && may ? `<tr data-actions-of="${esc(key)}"><td colspan="3">${actionsForm(g)}</td></tr>` : "");
             })
             .join("")}</tbody></table></div>`
@@ -871,6 +885,18 @@ window.UDRights = (() => {
     const hist = e.target.closest("input[data-history]");
     if (hist) {
       dlg.history = hist.checked;
+      return;
+    }
+    // A choice for later readers changes only what is kept for them (T-91): whoever reads already keeps what they got.
+    const tenantLater = e.target.closest("select[data-tenant-history]");
+    if (tenantLater) {
+      const g = dlg.rights.own.find((x) => x.kind === "tenant");
+      act(() => api("PUT", objectPath("/grants"), { kind: "tenant", who: "", actions: g.actions, history: LATER[tenantLater.value] }));
+      return;
+    }
+    const linkLater = e.target.closest("select[data-link-history]");
+    if (linkLater) {
+      act(() => api("PUT", `/api/links/${encodeURIComponent(linkLater.dataset.id)}/history`, { history: LATER[linkLater.value] }));
       return;
     }
     const mark = e.target.closest("select[data-agentmark]");

@@ -5,6 +5,7 @@ package web
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -31,6 +32,9 @@ type apiGrant struct {
 	Actions   map[string]string `json:"actions"`
 	Subgroups bool              `json:"subgroups"`
 	At        string            `json:"at,omitempty"`
+	// History is the choice kept on an entry of the tenant for whoever reads through it later (T-67, T-91): true the
+	// old versions, false none; absent where none is kept and the setting of the tenant holds.
+	History *bool `json:"history,omitempty"`
 }
 
 type apiRights struct {
@@ -50,6 +54,9 @@ type apiRights struct {
 	// owner and whoever manages it, who see the whole history of the object. From anyone else, an administrator who
 	// does not manage it included, UnderDoc ignores the wish, so the dialog does not offer it.
 	History bool `json:"history"`
+	// LaterReaders is the setting of the tenant for later readers (T-67): whether whoever begins to read through an entry
+	// of the tenant or a link with no choice kept gets the old versions. The dialog names it beside the choices (T-91).
+	LaterReaders bool `json:"laterReaders"`
 	// Samba says what the share makes of the object (ADR-30); nil where the tenant has no companion.
 	Samba *apiSambaRights `json:"samba,omitempty"`
 	// AgentMark is set for a space: whether a write of an agent after reading narrower content is marked there (T-38),
@@ -78,6 +85,9 @@ func grantsOut(grants []db.Grant) []apiGrant {
 	out := []apiGrant{}
 	for _, g := range grants {
 		a := apiGrant{Object: g.Object, Kind: g.Kind, Who: g.Who, Name: g.Name, Role: g.Role, Actions: g.Actions, Subgroups: g.Subgroups}
+		if g.Kind == db.ToTenant {
+			a.History = g.History
+		}
 		if a.Actions == nil {
 			a.Actions = map[string]string{}
 		}
@@ -123,6 +133,11 @@ func (h *handler) apiRights(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out.History = gives
+		setting, err := h.options.DB.HistorySettingOf(r.Context())
+		if h.failed(w, err, "rights") {
+			return
+		}
+		out.LaterReaders = setting.LaterReaders
 	}
 	if h.options.Share != nil && h.options.Share.On(r.Context()) {
 		out.Samba = h.sambaRights(r, r.PathValue("id"), actor.ID)
@@ -171,13 +186,39 @@ func withHistory(r *http.Request, on bool) context.Context {
 }
 
 // withHistoryChoice is withHistory for a change that keeps the choice for whoever reads through it later (T-67): an
-// entry or a link. "history": true gives the history along, false keeps that it is not given, none leaves it to the
-// setting of the tenant.
-func withHistoryChoice(r *http.Request, give *bool) context.Context {
-	if user, ok := account.From(r.Context()); ok && give != nil {
-		return db.WithHistoryChoice(r.Context(), user.ID, *give)
+// entry or a link. "history": true gives the history along, false keeps that it is not given, null takes a kept choice
+// back so the setting of the tenant holds (T-91), and none changes nothing kept.
+func withHistoryChoice(r *http.Request, give historyField) context.Context {
+	user, ok := account.From(r.Context())
+	switch {
+	case !ok || !give.set:
+		return r.Context()
+	case give.value == nil:
+		return db.WithHistoryCleared(r.Context(), user.ID)
+	default:
+		return db.WithHistoryChoice(r.Context(), user.ID, *give.value)
 	}
-	return r.Context()
+}
+
+// historyField is "history" of a request that keeps a choice (T-91): absent (set false), null (value nil), or a
+// boolean.
+type historyField struct {
+	set   bool
+	value *bool
+}
+
+func (f *historyField) UnmarshalJSON(b []byte) error {
+	f.set = true
+	if string(b) == "null" {
+		f.value = nil
+		return nil
+	}
+	var v bool
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	f.value = &v
+	return nil
 }
 
 // apiSetGrant sets what one holder is granted on an object: a preset ("role", empty takes every entry back), or the
@@ -189,7 +230,7 @@ func (h *handler) apiSetGrant(w http.ResponseWriter, r *http.Request) {
 		Role      string            `json:"role"`
 		Actions   map[string]string `json:"actions"`
 		Subgroups *bool             `json:"subgroups"`
-		History   *bool             `json:"history"`
+		History   historyField      `json:"history"`
 	}
 	if _, ok := h.change(w, r, 2<<10, &in); !ok {
 		return

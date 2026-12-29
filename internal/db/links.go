@@ -41,18 +41,21 @@ type Link struct {
 	Released            []string
 	Users               int
 	ObjectOwner, Parent string
+	// History is the choice its maker kept for whoever takes it (T-67, T-91): true the old versions, while the maker
+	// still manages the object; false none; nil none kept, so the setting of the tenant holds.
+	History *bool
 }
 
 const linkColumns = `l.id, l.object, o.title, o.kind, o.area, l.mode, coalesce(l.expires, 'epoch'::timestamptz), l.password <> '', l.password,
 	l.created_by, coalesce(a.name, l.created_by), l.created, coalesce(l.frozen, ''), coalesce(l.frozen_at, 'epoch'::timestamptz), l.released,
-	(SELECT count(*) FROM share_link_users u WHERE u.link = l.id), o.owner, coalesce(o.parent, '')`
+	(SELECT count(*) FROM share_link_users u WHERE u.link = l.id), o.owner, coalesce(o.parent, ''), l.history`
 
 const linkJoins = ` FROM share_links l JOIN objects o ON o.id = l.object LEFT JOIN accounts a ON a.id = l.created_by`
 
 func scanLink(row pgx.Row) (Link, error) {
 	var l Link
 	err := row.Scan(&l.ID, &l.Object, &l.ObjectTitle, &l.ObjectKind, &l.Area, &l.Mode, &l.Expires, &l.HasPassword, &l.PasswordHash,
-		&l.CreatedBy, &l.Creator, &l.Created, &l.Frozen, &l.FrozenAt, &l.Released, &l.Users, &l.ObjectOwner, &l.Parent)
+		&l.CreatedBy, &l.Creator, &l.Created, &l.Frozen, &l.FrozenAt, &l.Released, &l.Users, &l.ObjectOwner, &l.Parent, &l.History)
 	if l.Expires.Equal(time.Unix(0, 0)) {
 		l.Expires = time.Time{}
 	}
@@ -252,6 +255,29 @@ func (db *DB) RenewLink(ctx context.Context, linkID string, actor Actor, frozen 
 	}
 	_, err = db.pool.Exec(ctx, "UPDATE share_links SET frozen = $2, frozen_at = now(), released = $3 WHERE id = $1", linkID, frozen, nonNil(released))
 	return err
+}
+
+// SetLinkHistory changes the choice a link keeps for whoever takes it from now on (T-91): give the old versions (true),
+// give none (false), or nil to take the choice back, so the setting of the tenant holds. No narrows and comes from
+// whoever may change the link; yes only from who manages its object (the one that sees all of it), and taking the
+// choice back, which may widen to what the tenant sets, from who manages it or an administrator. Whoever took the link
+// already keeps what they were given. It returns the link, for the log.
+func (db *DB) SetLinkHistory(ctx context.Context, linkID string, actor Actor, history *bool) (Link, error) {
+	l, err := db.mayChangeLink(ctx, linkID, actor)
+	if err != nil {
+		return Link{}, err
+	}
+	if history == nil || *history {
+		manages, err := db.May(ctx, l.Object, actor.ID, ActManage)
+		if err != nil {
+			return Link{}, err
+		}
+		if !manages && (history != nil || !actor.Admin) {
+			return Link{}, ErrNotAllowed
+		}
+	}
+	_, err = db.pool.Exec(ctx, "UPDATE share_links SET history = $2 WHERE id = $1", linkID, history)
+	return l, err
 }
 
 // UseLink gives an account the role of a link to comment or edit, from now on and as long as the link lives. Taking it

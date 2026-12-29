@@ -370,10 +370,15 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   nobody was asked. **Later readers through an entry for the whole tenant or a link** (a new account, an account
   unlocked, a service account turned into a person, a link taken) get the history as the tenant sets it (decided by the
   maintainer, 2026-12-14): a choice kept on the entry or the link by whoever gave it holds instead, where there is one.
-  The rights dialog keeps the choice where it is made (`"history": true` or `false` on `PUT /api/objects/<id>/grants`
+  The choice is kept where it is made (`"history": true` or `false` on `PUT /api/objects/<id>/grants`
   and `POST /api/objects/<id>/links`; without it nothing is kept); only the owner or a manager of the object keeps yes,
   and on a link yes holds only while its maker still manages the object when the link is taken; a no holds always, as it
-  only narrows (review by the team server, N21). Both are resolved when
+  only narrows (review by the team server, N21). The rights dialog shows the kept choice beside the entry for everyone
+  that reads and beside each link, in three states (T-91, 2026-12-29): *as the tenant sets it*, with what the tenant
+  sets in brackets; *old versions for later readers*, offered only to who sees all of the history; *no old versions*.
+  `"history": null` takes a kept choice back, on the entry or on a link (`PUT /api/links/<id>/history`, from who
+  manages the object or an administrator, as it may widen to what the tenant sets; a no from anyone who may change the
+  link). A change of the choice goes into the log (`grant`, `link history`). Both are resolved when
   the account begins to read and written into `read_since`: changing the setting or the choice later gives nothing back
   to whoever reads already and takes nothing away. **The setting of the tenant is a deliberate exception:** an
   administrator decides there for objects they may not manage, against the rule that only who sees the whole history
@@ -594,7 +599,10 @@ PUT    /api/objects/<id>/grants              {"kind": "person|group|tenant", "wh
 PUT    /api/objects/<id>/grants              {"kind": "person|group|tenant|agents", "who": "<id>",
                                               "actions": {"read": "allow", "write": "deny"}, "subgroups": true}
                                              both: "history": true|false gives the history along now and keeps the choice
-                                             for whoever reads through the entry later (T-67); left out, nothing is kept
+                                             for whoever reads through the entry later (T-67); null takes a kept choice
+                                             back (T-91); left out, the kept choice stays. The entry of the tenant shows
+                                             it as "history" (absent: none kept), the rights as "laterReaders" what the
+                                             tenant sets, for who manages
 PUT    /api/objects/<id>/inherit             {"inherit": false}   break; true restores
 PUT    /api/objects/<id>/owner               {"to": "<account id>"}   owner or administrator, in a browser session
 PUT    /api/objects/<id>/archive             {"archived": true|false}   a space: owner or administrator, session (above)
@@ -656,6 +664,8 @@ POST   /api/objects/<id>/links               {"mode", "expires": "2026-12-31", "
                                              → the link with its address; "history" is kept for whoever takes it (T-67)
 GET    /api/links[?object=<id>]              the links the viewer may see
 POST   /api/links/<id>/renew                 {"released": [...]}   freeze the page again
+PUT    /api/links/<id>/history               {"history": true|false|null}   what the link keeps for whoever takes it
+                                             later (T-91); a link shows it as "history", absent for none
 DELETE /api/links/<id>                       revoke
 GET    /s/<token>                            the link; POST /s/<token>/password, GET /s/<token>/f/<file>, POST /s/<token>/upload
 GET    /s/<token>/p/<page>/attachments/<id>  an attachment the frozen page shows

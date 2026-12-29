@@ -169,8 +169,11 @@ type Grant struct {
 	Actions map[string]string
 	// Subgroups is whether a grant to a group holds for the groups inside it too (the default).
 	Subgroups bool
-	By        string
-	At        time.Time
+	// History is the choice kept on the entry for whoever reads through it later (T-67, T-91): true the old versions,
+	// false none, nil none kept, so the setting of the tenant holds. Only the entry of the tenant reads it.
+	History *bool
+	By      string
+	At      time.Time
 }
 
 // Rights are the entries that hold on an object: its owner, its own entries, and what it inherits from above.
@@ -192,6 +195,7 @@ type Rights struct {
 const grantsQuery = `SELECT g.object, g.kind, g.who,
 		CASE g.kind WHEN 'person' THEN coalesce(min(a.name), g.who) WHEN 'group' THEN coalesce(min(gr.name), g.who) WHEN 'agents' THEN 'Agents' ELSE '' END,
 		array_agg(g.action ORDER BY g.action), array_agg(g.value ORDER BY g.action), bool_and(g.subgroups),
+		(array_agg(g.history) FILTER (WHERE g.action = 'read'))[1],
 		(array_agg(g.granted_by ORDER BY g.granted_at DESC))[1], max(g.granted_at)
 	FROM grants g LEFT JOIN accounts a ON g.kind = 'person' AND a.id = g.who LEFT JOIN groups gr ON g.kind = 'group' AND gr.id = g.who
 	WHERE g.object = $1 AND ($2 OR g.kind = 'agents')
@@ -202,7 +206,7 @@ const grantsQuery = `SELECT g.object, g.kind, g.who,
 func scanGrant(row pgx.CollectableRow) (Grant, error) {
 	var g Grant
 	var actions, values []string
-	err := row.Scan(&g.Object, &g.Kind, &g.Who, &g.Name, &actions, &values, &g.Subgroups, &g.By, &g.At)
+	err := row.Scan(&g.Object, &g.Kind, &g.Who, &g.Name, &actions, &values, &g.Subgroups, &g.History, &g.By, &g.At)
 	g.Actions = map[string]string{}
 	for i, action := range actions {
 		if i < len(values) {

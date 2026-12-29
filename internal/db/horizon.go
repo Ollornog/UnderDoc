@@ -31,10 +31,12 @@ import (
 
 type historyKey struct{}
 
-// historyChoice is what a request says of the history: who says it, and whether it gives it along.
+// historyChoice is what a request says of the history: who says it, and whether it gives it along; clear takes a
+// choice kept on an entry or a link back, so the setting of the tenant holds for later readers again (T-91).
 type historyChoice struct {
-	who  string
-	give bool
+	who   string
+	give  bool
+	clear bool
 }
 
 // WithHistory marks the changes of a request as the wish of the account to give the history along to the new readers:
@@ -48,7 +50,13 @@ func WithHistory(ctx context.Context, accountID string) context.Context {
 // along or not. A choice made, also no, is kept on an entry and a link for whoever reads through it later; without one
 // the setting of the tenant holds for them.
 func WithHistoryChoice(ctx context.Context, accountID string, give bool) context.Context {
-	return context.WithValue(ctx, historyKey{}, historyChoice{accountID, give})
+	return context.WithValue(ctx, historyKey{}, historyChoice{who: accountID, give: give})
+}
+
+// WithHistoryCleared marks the changes of a request as taking back the choice kept on an entry or a link (T-91): later
+// readers through it get the history as the tenant sets it. It gives nothing along to the readers the change adds.
+func WithHistoryCleared(ctx context.Context, accountID string) context.Context {
+	return context.WithValue(ctx, historyKey{}, historyChoice{who: accountID, clear: true})
 }
 
 // historyOf returns the account that wishes to give the history along, empty for none.
@@ -61,11 +69,15 @@ func historyOf(ctx context.Context) string {
 
 // storedHistory returns the choice a change of the request keeps on an entry or a link of an object for whoever reads
 // through it later (T-67), and whether it keeps one at all: the whole history only from who manages the object (an
-// administrator who does not keeps none, and the setting of the tenant holds), no from anyone who says no.
+// administrator who does not keeps none, and the setting of the tenant holds), no from anyone who says no, none from
+// anyone who takes the choice back (T-91).
 func storedHistory(ctx context.Context, q pgx.Tx, objectID string) (*bool, bool, error) {
 	c, _ := ctx.Value(historyKey{}).(historyChoice)
 	if c.who == "" {
 		return nil, false, nil
+	}
+	if c.clear {
+		return nil, true, nil
 	}
 	if !c.give {
 		no := false
