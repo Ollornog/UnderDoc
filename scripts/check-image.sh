@@ -15,15 +15,25 @@ chmod 755 "$notes"
 printf -- '---\nid: first\n---\n# First version\n' >"$notes/page.md"
 chmod 644 "$notes/page.md"
 
-docker build --quiet -t "$image" . >/dev/null
+# The published image is built by image.yml: it has to name the commit as this build does (T-93).
+# shellcheck disable=SC2016 # the expression of the workflow, taken literally
+grep -qF 'REVISION=${{ github.sha }}' .github/workflows/image.yml || fail "image.yml does not pass the revision to the build"
+revision="$(git rev-parse HEAD)"
+docker build --quiet --build-arg REVISION="$revision" -t "$image" . >/dev/null
 docker run -d --name "$name" --read-only --cap-drop ALL --security-opt no-new-privileges \
-    -e UNDERDOC_SCAN_INTERVAL=200ms -p 127.0.0.1::8080 -v "$notes:/data:ro" "$image" >/dev/null
+    -e UNDERDOC_SCAN_INTERVAL=200ms -e UNDERDOC_HEALTH_ADDR=:8081 -p 127.0.0.1::8080 -p 127.0.0.1::8081 \
+    -v "$notes:/data:ro" "$image" >/dev/null
 
 for _ in $(seq 1 60); do
     [[ "$(docker inspect -f '{{.State.Health.Status}}' "$name")" == healthy ]] && break
     sleep 0.5
 done
 [[ "$(docker inspect -f '{{.State.Health.Status}}' "$name")" == healthy ]] || fail "the container does not get healthy"
+
+# The health endpoint names what runs: the commit the image was built from.
+health="$(docker port "$name" 8081/tcp | head -1 | sed 's/.*://')"
+healthz="$(curl -fsS "http://127.0.0.1:$health/healthz")" || fail "/healthz does not answer"
+[[ "$healthz" == *"revision $revision"* ]] || fail "/healthz does not name the revision the image was built from: $healthz"
 
 port="$(docker port "$name" 8080/tcp | head -1 | sed 's/.*://')"
 base="http://127.0.0.1:$port"
@@ -86,7 +96,7 @@ roots="$(docker cp "$name":/etc/ssl/certs/ca-certificates.crt - 2>/dev/null | he
 printf -- '---\nid: first\n---\n# Second, longer version\n' >"$notes/page.md"
 for _ in $(seq 1 40); do
     if doc="$(curl -fsS "${gate[@]}" "$base/api/doc/first")" && [[ "$doc" == *'Second, longer version'* ]]; then
-        echo "✓ image: healthy, read-only, closed without the gate, serves the workspace and pages and notices changes, process 65532, Berlin zone data, CA bundle, licences of the Go modules"
+        echo "✓ image: healthy, read-only, closed without the gate, serves the workspace and pages and notices changes, process 65532, Berlin zone data, CA bundle, licences of the Go modules, names its revision in /healthz"
         exit 0
     fi
     sleep 0.25

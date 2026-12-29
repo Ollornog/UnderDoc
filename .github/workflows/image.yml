@@ -56,6 +56,9 @@ jobs:
           platforms: linux/amd64,linux/arm64
           pull: true
           push: ${{ github.ref == 'refs/heads/main' }}
+          # Shown at start and in /healthz (scripts/check-image.sh holds this line).
+          build-args: |
+            REVISION=${{ github.sha }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
           tags: ghcr.io/ollornog/underdoc:${{ steps.tag.outputs.tag }}

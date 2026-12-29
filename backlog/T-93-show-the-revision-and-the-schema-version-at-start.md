@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Show the revision and the schema version at start and in /healthz
-status: offen
+status: erledigt
 id: T-93
 milestone: M-30
 points: 1

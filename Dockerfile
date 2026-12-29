@@ -32,7 +32,10 @@ ENV CGO_ENABLED=0 GOFLAGS=-trimpath GOTOOLCHAIN=local
 RUN go run ./cmd/golicenses
 ARG TARGETOS=linux
 ARG TARGETARCH
-RUN GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -ldflags "-s -w" -o /out/underdoc ./cmd/underdoc
+# The commit, shown at start and in /healthz (T-93): the context holds no repository to read it from. Without it the
+# binary calls its revision unknown.
+ARG REVISION=""
+RUN GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -ldflags "-s -w -X github.com/Ollornog/UnderDoc/internal/version.Revision=$REVISION" -o /out/underdoc ./cmd/underdoc
 
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 LABEL org.opencontainers.image.title="UnderDoc" \
