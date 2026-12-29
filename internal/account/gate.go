@@ -232,7 +232,7 @@ func NewGate(cfg GateConfig) (*Gate, error) {
 	if g.tenants && g.mode == GateToken {
 		// A gate token of many tenants is checked per host against an issuer and audience of each (the client's
 		// TokenHosts), which UnderDoc does not set up for the gate token.
-		return nil, errors.New("many tenants take the tenant from the Remote headers of the gate's proxy: set UNDERDOC_GATE_MODE=signed or header")
+		return nil, errors.New("many tenants take the tenant from the Remote headers of the gate's proxy: set UNDERDOC_GATE_MODE=header or UNDERDOC_GATE_MODE=signed")
 	}
 	if (cfg.TenantIssuer != "" || cfg.HosterIssuer != "") && (!g.tenants || g.mode != GateSigned) {
 		return nil, errors.New("the issuer of the tenants is for many tenants in signed mode only")
