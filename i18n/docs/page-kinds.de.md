@@ -1,0 +1,289 @@
+# Seitenarten und Schreibregeln
+
+<p><a href="../../docs/page-kinds.md">English</a> · <b>Deutsch</b></p>
+
+Jede Seite nennt ihre Art, und die Art entscheidet, für wen die Seite geschrieben ist (T-20,
+[ADR-33](../../backlog/ADR-33-ai-documentation-and-human-documentation.md)). Agenten dürfen jede Art schreiben; ihre
+Änderungen an Doku für Menschen bleiben sichtbar, bis eine Person sie prüft
+([Änderungen durch Agenten](#änderungen-durch-agenten)), und in einem [geprüften Ordner](#geprüfte-ordner) warten sie als
+Vorschläge. Die Regeln jeder Art werden bei jedem Schreiben geprüft, durch jeden Zugang: den Web-Editor, die API und
+später den MCP-Zugang (T-21) und den Import (T-28).
+Die Regeln stehen einmal, in `internal/pagekind`; die Datenbank führt sie beim Schreiben aus.
+
+## Arten
+
+| Zielgruppe | Arten | Regeln |
+|---|---|---|
+| **Struktur und Datensätze** | `overview`, `register`, `record`, `plan`, `source` | keine Art verlangt; die Prüfung sieht nur auf die Struktur |
+| **Doku für Agenten und Nachschlagewerk** | `reference`, `agent-notes` | kurz und dicht ist in Ordnung; eine Tatsache an einer Stelle; jeder Abschnitt hat eine stabile Überschrift oder Teil-ID |
+| **Doku für Menschen** | `how-to`, `explanation`, `tutorial` | Stil zuerst: ein Eingangssatz für Menschen, nummerierte Schritte, das Bild an seinem Schritt, eine Überschrift je Fehler; Werte werden eingebettet, nie kopiert |
+
+- Die Zielgruppe folgt aus der Art. Ein eigenes Feld dafür gibt es nicht.
+- **Eine Seite ohne Art zählt als Doku für Menschen**, die strengere Seite. Sie bekommt eine Warnung, nie eine
+  Ablehnung.
+- Ein Board mit schnellen Notizen hat keine Art und keine Regeln.
+- Arten werden auf Englisch geschrieben. Die Einstellungen einer Seite bieten sie in drei Gruppen an, und
+  `PUT /api/pages/<id>/kind` `{"kind": "how-to"}` setzt eine (leer für keine). Eine neue Seite nimmt `kind` in
+  `POST /api/pages`, oder die Art ihrer Vorlage: How-to und Runbook sind how-tos (Anleitungen), Decision eine
+  explanation (Erklärung), Meeting notes ein record (Datensatz).
+- Die Art steht als `kind:` im Front Matter eines Exports, so wie ein Board mit schnellen Notizen `kind: notes` sagt,
+  und ein Import liest sie zurück ([export.md](../../docs/export.md)).
+
+### Namen, die ein Import liest
+
+`pagekind.Parse` liest die englischen Namen in beliebiger Groß- und Kleinschreibung, mit Leerzeichen, Unterstrichen oder
+Bindestrichen (`How-to`, `agent notes`), und die deutschen Namen eines Team-Wikis:
+
+| Deutsch | Art |
+|---|---|
+| `anleitung` | `how-to` |
+| `erklärung`, `erklaerung` | `explanation` |
+| `tutorial` | `tutorial` |
+| `referenz` | `reference` |
+| `agentennotizen`, `agent-notizen` | `agent-notes` |
+| `übersicht`, `uebersicht` | `overview` |
+| `register` | `register` |
+| `datensatz` | `record` |
+| `plan` | `plan` |
+| `quelle` | `source` |
+
+Ein Team-Wiki, das zwei Achsen führt, `type:` und `art:`, kommt über `pagekind.FromTeamWiki` zu einer Art, für den
+Import (T-28):
+
+| `type:` | `art:` | Art |
+|---|---|---|
+| `Register` | beliebig | `register` |
+| `Plan` | beliebig | `plan` |
+| `Quelle` | beliebig | `source` |
+| `Regeln` oder `Thema` | `anleitung`, `referenz`, `erklärung`, `tutorial` | die Art, die art nennt |
+| `Regeln` | keine | `agent-notes`: Regeln sind dort Konventionen und Anweisungen, denen Agenten folgen, und genau das sind Agentennotizen; Menschen dürfen sie weiterhin bearbeiten |
+| `Thema` | keine | keine, also Doku für Menschen mit einer Warnung |
+
+Teiladressen eines solchen Wikis benennen einen Teil als `#tN`; UnderDoc adressiert ihn als `#bN.tN`. Der Import muss
+sie umschreiben.
+
+## Die Prüfung beim Schreiben
+
+Jedes Schreiben eines Blocks führt die Regeln aus. **Fehler blockieren das Schreiben**; **Warnungen kommen mit der
+Antwort zurück**, jede mit einem Code, dem Block, in dem sie liegt, was falsch ist und wie man es behebt:
+
+```json
+{"code": "COPY", "level": "warning", "block": "b3",
+ "message": "The value backup.example.com is copied from Network.",
+ "fix": "Embed instead of copying: mark the value as a part there and embed it with :embed{ref=…}.",
+ "source": "abcdefghjk#b1.t1"}
+```
+
+Ein abgelehntes Schreiben antwortet mit 400, mit `error` und `findings`. Die Antwort jedes geschriebenen Blocks
+(`POST /api/pages/<id>/blocks`, `PUT …/blocks/<block>`) trägt die Warnungen der ganzen Seite in `findings`. Die Seite
+zeigt sie eingeklappt über ihrem Text jedem, der sie ändern darf.
+
+| Code | Stufe | Arten | Was er findet |
+|---|---|---|---|
+| `KIND` | error | alle | eine Art, die keine ist, wenn sie gesetzt wird |
+| `FRONT-MATTER` | error | alle | einen Block, der mit Front Matter beginnt (`---`, ein Schlüssel wie `kind:` oder `title:`, `---`) |
+| `ID` | error | alle | eine Teil-ID, die in einem Block zweimal geöffnet wird |
+| `KIND-MISSING` | warning | keine | eine Seite mit Text und ohne Art |
+| `START` | warning | how-to, explanation, tutorial | das Erste ist kein Absatz aus mindestens drei Wörtern |
+| `STEPS` | warning | how-to | nirgends eine nummerierte Liste |
+| `COPY` | warning | how-to, explanation | eine Adresse, E-Mail, URL, einen Pfad oder Hostnamen, der auch in einem Nachschlagewerk oder Datensatz steht, den die schreibende Person liest, mit seiner Quelle |
+| `IMAGE-LINK` | warning | Doku für Menschen | einen Link auf ein Bild (`[plan](plan.png)`), statt es zu zeigen |
+| `ERROR-TABLE` | warning | Doku für Menschen | eine Tabelle, deren Kopf Fehler nennt, mit drei Zeilen oder mehr |
+| `STABLE-HEADINGS` | warning | reference | keine Überschriften oder Teile in einer Seite aus mehreren Blöcken, oder eine Überschrift doppelt |
+| `EMBED` | warning | alle | eine Einbettung, die für die schreibende Person nichts findet |
+| `DESCRIPTION` | warning | alle | eine Beschreibung mit mehr als 120 Zeichen |
+| `OVERVIEW` | warning | Ordner | einen Ordner mit zwei Seiten oder mehr und keiner Seite der Art overview (nur in der Liste der Probleme) |
+| `FOLDER-SIZE` | warning | Ordner | mehr als 25 Seiten direkt in einem Ordner (nur in der Liste der Probleme) |
+| `PAGE-SIZE` | warning | alle | eine Seite mit mehr als 25 KB Text (ADR-34) |
+| `LINK` | warning | alle | einen Link auf ein Objekt von UnderDoc (`/o/<id>`, `underdoc:<id>`), der für die schreibende Person nichts findet: „link to nowhere“ (ADR-34) |
+| `UNLINKED-FILE` | warning | alle | eine an die Seite angehängte Datei, die kein Block zeigt oder verlinkt: „file nobody links to“ (ADR-34) |
+
+**Warum so wenig blockiert:** Standardmäßig wartet nichts (ADR-33). Eine Seite wird Block für Block geschrieben, also
+kann eine Regel über die ganze Seite (ein Eingangssatz, nummerierte Schritte) nicht gelten, während der erste Block
+geschrieben wird. Die Heuristiken (kopierte Werte, Fehlertabellen) können falsch liegen, und eine Person darf nie durch
+eine Vermutung aufgehalten werden. Ein Fehler ist nur, was sicher kaputt ist und sich immer im selben Schreiben beheben
+lässt: eine Art, die es nicht gibt, Front Matter im Text, wo es nichts bedeutet, und eine Teil-ID, die nicht mehr
+eindeutig ist.
+
+**Kopierte Werte:** Werte sind, was sich ändert (Adressen, Ports mit ihrem Host, Pfade, Mail, URLs). Sie werden mit den
+Nachschlagewerken und Datensätzen verglichen, die die schreibende Person lesen darf, so scheint eine verborgene Seite nie
+durch eine Warnung durch. Steht der Wert in einem Teil, ist die Quelle der Teil, bereit zum Einbetten. Links auf andere
+Seiten von UnderDoc zählen nicht.
+
+### Codes des Team-Wikis
+
+| Team-Wiki | UnderDoc |
+|---|---|
+| `ART-FEHLT` | `KIND-MISSING` |
+| `ID` | `ID` (eine Teil-ID zweimal; Seiten-IDs vergibt UnderDoc) |
+| `ANFANG` | `START` |
+| `EINBETTUNG` | `EMBED` |
+| `ABSCHRIFT` | `COPY` |
+| `BILD-LINK` | `IMAGE-LINK` |
+| `UEBERSICHT` | `OVERVIEW` |
+| höchstens 25 Seiten in einem Ordner | `FOLDER-SIZE` |
+
+## Für Menschen und für Agenten
+
+- **Menschen** sehen oben die Beschreibung als Zusammenfassung, unter dem Titel die Art und die Zielgruppe, und den Text
+  ohne Front Matter oder IDs.
+- **Agenten** lesen die rohe Seite: `GET /api/pages/<id>/raw` liefert die Seite als ihre Markdown-Datei, mit ihrem Front
+  Matter (`id`, `kind`, `title`, `description`, `tags` …) und der Markierung `<!-- block bN -->` vor jedem Block, so wie
+  ein Export sie schreibt. Dafür braucht es das Recht, die Seite zu lesen.
+
+## Änderungen durch Agenten
+
+Jede Version eines Blocks hält fest, ob ein Agent sie schrieb (`block_versions.agent`, Migration 034). Das wird aus der
+Anmeldung der Anfrage genommen, wie der Client des Gates sie geprüft hat (`account.User.Agent`, ADR-32, ADR-36), durch
+einen Trigger in der Datenbank, nie aus etwas, das ein Client schickt. Die Liste der Versionen kennzeichnet eine solche
+Änderung mit `(AI)`.
+
+**Auf Doku für Menschen** (how-to, explanation, tutorial oder ohne Art):
+
+- Jeder Block, den ein Agent geändert und niemand geprüft hat, trägt unter seinem Text den Hinweis
+  **„Written by AI, not checked“**, für alle, die die Seite lesen, mit dem, für wen der Agent arbeitet, und wann. Ein
+  Block, den ein Agent angelegt hat, sagt „Added by AI“, und ein Block, den ein Agent herausgenommen oder auf eine andere
+  Seite verschoben hat, wird unter der Seite aufgeführt.
+- Weitere Änderungen eines Agenten erweitern den Hinweis: Was eine Person im Diff sieht, ist alles, seit zuletzt eine
+  Person den Block gesehen hat. Ein Block, den ein Agent angelegt und wieder herausgenommen hat, bevor jemand ihn geprüft
+  hat, lässt nichts zu prüfen.
+- Wer die Seite ändern darf, öffnet die Änderung als **Diff** (Review) und setzt entweder **Checked** oder **nimmt sie
+  zurück**: Der Text davor kommt zurück, ein Block, den ein Agent angelegt hat, verschwindet, ein gelöschter Block kommt
+  dort wieder, wo er stand, mit seiner ID. Ein Block, den ein Agent wegverschoben hat, wird von dort zurückverschoben,
+  wohin er ging, deshalb wird für ihn nur Checked angeboten.
+- Eine Prüfung nennt die Änderung, die sie gesehen hat (`{"version": n}`); eine ältere Änderung, die Änderung eines
+  anderen Blocks oder eine, der ein Agent inzwischen nachgelegt hat, wird abgelehnt (409), so ist ein Klick nie blind.
+  Änderungen werden einzeln geprüft: Ein „check all“ gibt es nicht.
+- Die Seite zeigt **„Checked by … on …“** für ihre letzte Prüfung, und das Protokoll hält jede Prüfung und jedes
+  Zurücknehmen fest.
+- **Wenn eine Person einen Block selbst bearbeitet, verschwindet sein Hinweis**, denn sie hat ihn gerade gelesen.
+- **Ein Agent prüft nie**, auch nicht im Namen seiner Person: Prüfen und Zurücknehmen lehnen jede Anfrage ab, die keine
+  Sitzung ist (die Obergrenze der Gruppe Agenten, ADR-36). Ein Agent darf auch nicht die Art einer Seite, die Menschen
+  geschrieben haben, auf eine Art der Agentenseite ändern, was ihre Hinweise verstecken würde; eine Seite, die nur
+  Agenten geschrieben haben, darf er frei einordnen.
+
+**Auf der Agentenseite** (reference, agent notes) sagt die Seite einmal **„Maintained by AI“** und trägt keinen Hinweis
+je Änderung, außer einem: eine Änderung, die nach dem Lesen von etwas geschrieben wurde, das weniger lesen dürfen als
+die Seite.
+
+**Nach dem Lesen von etwas, das weniger lesen dürfen** (T-38, [mcp.de.md](mcp.de.md#wer-liest-was-ein-agent-schreibt)): Eine
+Änderung eines Agenten, der kurz zuvor etwas gelesen hat, das weniger lesen dürfen als die Seite, trägt neben ihrem
+Hinweis eine zweite Markierung, auf jeder Seitenart, und die Seite steht bei den zu prüfenden Änderungen. Sie bleibt, bis
+eine Person den Block prüft, auch wenn eine spätere Änderung eines Agenten ohne sie kommt. Jeder Bereich schaltet die
+Markierung (standardmäßig an, wo mehr als eine Person die Instanz nutzt).
+Menschen dürfen die Seite weiterhin bearbeiten. Strukturseiten tragen keines von beiden.
+
+| Zugang | Was |
+|---|---|
+| `GET /api/doc/<id>` | `blocks[].ai` (`version`, `by`, `at`, `added`), `removed`, `checked`, `maintainedByAI` |
+| `GET /api/pages/<id>/blocks/<block>/change` | der Diff: `before`, `now`, `version`; für alle, die die Seite ändern dürfen |
+| `POST /api/pages/<id>/blocks/<block>/check` | `{"version": n}`: Checked |
+| `POST /api/pages/<id>/blocks/<block>/takeback` | `{"version": n}`: zurücknehmen; ein verwendeter Block braucht einen Weg, wie beim Löschen |
+| `GET /api/search?check=ai` | der Filter **AI changes to check**: Seiten mit offenen Hinweisen, die die lesende Person lesen darf, mit oder ohne Wörter |
+
+**Für den Import (T-28):** Ein Team-Wiki führt seine Prüfung als `geprüft: <KÜRZEL> <JJJJ-MM-TT>` im Front Matter einer
+Seite. `pagekind.ParseChecked` liest sie, und `db.MarkPageChecked` gibt die Markierung jedem Block der Seite und beendet
+ihre Hinweise. Sie hat keinen Zugang in der API, und Agenten dürfen sie nicht aufrufen.
+
+Noch nicht: die Eingangsliste (T-36, M-16), die auch die Vorschläge [geprüfter Ordner](#geprüfte-ordner) sammelt.
+
+## Geprüfte Ordner
+
+Eine Sammlung, ein Bereich (Space) oder ein Ordner kann **geprüft** sein (T-35, M-20, Migration 086). Dort wird eine
+Änderung eines Agenten an Doku für Menschen nicht gespeichert, sondern **wartet als Vorschlag**, bis eine Person sie
+annimmt oder zurücknimmt. Lesende sehen die Seite, wie sie war, ebenso Suche, Exporte, Einbettungen und die Versionen:
+Ein Vorschlag ist keine Version.
+
+**Der Modus.** `objects.reviewed` auf einer Sammlung, einem Bereich oder Ordner; er gilt für alles darunter, und nichts
+darunter schaltet ihn ab. Die Dateien, die ein Bereich benennt (die Wurzel der Ansicht Dateien, verlinkt als „files of
+this space“, `space_files`), haben den Modus des Bereichs ebenfalls, und ein Agent darf nicht ändern, welche Wurzel ein
+geprüfter Bereich benennt. Nur wer den Ort verwaltet, schaltet ihn, im Browser (`PUT /api/objects/<id>/reviewed`
+`{"reviewed": true|false}`): nie ein Agent, ein Schlüssel oder ein App-Passwort, auch nicht auf einer Seite oder in
+privaten Notizen. Ihn auszuschalten wendet nichts an: Was wartet, wartet weiter. Die Einstellungen des Bereichs oder
+Ordners zeigen den Schalter, und der Kopf jeder Seite darunter sagt **Reviewed** und, wenn es von oben gilt, woher.
+
+**Was wartet und was nicht.** Von einem Agenten (`account.User.Agent`: OAuth, Schlüssel, App-Passwörter, jede
+MCP-Anfrage):
+
+| Änderung | An einem geprüften Ort |
+|---|---|
+| Text von Doku für Menschen (how-to, explanation, tutorial, ohne Art): ein Block hinzugefügt, geändert, gelöscht oder innerhalb der Seite verschoben; `write` und `replace` | wartet als Vorschläge, einer je Block |
+| Titel, Tags, Art, Beschreibung, Felder einer solchen Seite; ihre Verschiebung an einen anderen Ort; ihr Papierkorb | wartet als Vorschlag der Seite |
+| Eine neue Seite der Doku für Menschen (`create_page`, `POST /api/pages`, aus einer Vorlage) | wartet als Vorschlag ihres Orts: Es wird kein Objekt angelegt, im Baum zeigt sich nichts |
+| Agentenseite (reference, agent notes) und Struktur (overview, register, record, plan, source), Ordner | ändert sich sofort (ADR-33) |
+| Eine Seite der Agentenseite zu Doku für Menschen machen | wartet (die Art ist der Vorschlag) |
+| Dateien: Upload, eine neue Version, Dateinotizen; Anhänge von Doku für Menschen | **verweigert** (siehe unten) |
+| Doku für Menschen an den Ort verschoben, oder ein Ordner, der welche enthält, hinein- oder herausverschoben, in den Papierkorb gelegt oder zurückgeholt; ein Block auf eine andere Seite oder von dort verschoben (`move` mit einem Block oder Abschnitt); Kopie an den Ort; Ausrichtung, Teile, Breite, Vorlage, Umwandeln | **verweigert**: Das tut eine Person |
+| Kommentare | frei, wie überall |
+
+**Ein Vorschlag** liegt in seiner eigenen Tabelle (`proposals`), nie in `blocks`, `block_versions` oder `objects`. Er
+nennt sein Objekt, was er ändert (`op`: block, title, tags, kind, description, fields, move, trash, page), bei einem
+Block die Version des Blocks, gegen die er gemacht wurde (`base`), und wessen Agent ihn gemacht hat. Ein Vorschlag je
+Objekt, Änderungsart, Block und Person: Ein neuerer der Agenten derselben Person tritt unter neuer ID an die Stelle des
+älteren, so nimmt eine Person nie an, was sie nicht gesehen hat. Neue Seiten sind die Ausnahme: Jedes `create_page` ist
+ein eigener Vorschlag. Ein neuer Block bekommt die ID, die er haben wird, und den Block, nach dem er kommt. Höchstens 500
+warten je Person und Objekt. Vorschläge zählen mit ihrem Text und Wert zum Speicher des Mandanten (`tenant_storage`,
+Migration 088): Jenseits der Grenze des Hosters wird ein Vorschlag abgelehnt (`ErrQuota`) und nichts behalten, und einen
+zurückzunehmen gibt seinen Platz wieder frei.
+
+**Annehmen („Checked“) und Zurücknehmen.** Wer die Seite ändern darf (bei einer neuen Seite: an dem Ort anlegen darf),
+sieht die Vorschläge im Kopf der Seite (**„n proposals by agents wait“**), öffnet sie als Diffs und nimmt jeden einzeln
+an oder zurück. Annehmen spielt die Änderung durch den normalen Zugang erneut ab, **als diese Person**, mit ihren Rechten
+und den Prüfungen der Art: Die Version ist ihre (Herkunft „proposal of … by an agent, accepted“), der Block ist von ihr
+geprüft, und eine neue Seite gehört ihr. Annehmen nennt die Version des Blocks wie angezeigt (`{"version": n}`); hat sich
+der Block inzwischen geändert, sagt der Vorschlag das (`stale`), und die ältere Ansicht anzunehmen wird abgelehnt (409).
+Zurücknehmen löscht den Vorschlag und ändert nichts. Nur eine Person im Browser nimmt an oder zurück: Agenten, Schlüssel
+und App-Passwörter nie, auch nicht den eigenen Vorschlag. Eine lesende Person, die die Seite nicht ändern darf, sieht
+keinen Vorschlag. Beides wird protokolliert (`proposal accepted`, `proposal dropped`), ebenso das Umschalten des Modus
+(`reviewed`).
+
+**Warum Dateien verweigert und nicht vorgeschlagen werden** (Entscheidung vom 2026-12-29, Sprint-Master): Ein Vorschlag
+einer Datei müsste ihre Bytes außerhalb der Datei aufbewahren, für niemanden außer der prüfenden Person lesbar, und zum
+Speicher zählen; bis das gebaut ist, lädt ein Agent keine Datei an einen geprüften Ort hoch, ersetzt dort keine, schreibt
+keine Dateinotizen und hängt nichts an Doku für Menschen dort an, und bekommt eine klare Ablehnung, die das sagt. Dateien
+frei zu lassen (Option B) wurde verworfen, weil es eine Hintertür gelassen hätte: Ein Agent könnte ändern, was eine
+geprüfte Seite über ihre Anhänge zeigt, oder die Dateien, die ein Team prüft.
+
+**Die Wache der Datenbank.** Jedes Schreiben der Anwendung prüft den Modus in Go (`mayDo`, die Zugänge von Blöcken und
+Seiten). Dahinter verweigern Constraint-Trigger auf `blocks`, `objects`, `attachments`, `file_versions`, `file_notes`,
+`page_secrets`, `page_secret_versions`, `page_secret_readers` und `space_files` beim Commit, mit SQLSTATE `UD035`, jede
+Änderung, die die Verbindung eines Agenten an Doku für Menschen eines geprüften Orts machen würde (`request_agent()`), so
+verweigert auch ein Zugang, der die Prüfung vergisst. Ein Versuch, der zurückgerollt wird (ein Probelauf, das simulierte
+Schreiben, aus dem ein Vorschlag entsteht), geht durch. Das Umschalten des Modus und die Entscheidung über die Änderung
+eines Agenten nehmen dieselbe Sperre (`pg_advisory_xact_lock`), so landet eine Änderung, die an einem freien Ort
+entschieden wurde, nie nach dem Umschalten.
+
+**Bekannte Grenzen:**
+
+- Eine geprüfte Seite, die einen Teil einer freien Seite einbettet, zeigt diesen Teil, wie er jetzt ist.
+- Boards mit Notizen werden nicht geprüft.
+- Nur Vorschläge von Blöcken prüfen, dass das, was sie ändern, noch das ist, was die Person gesehen hat. Das Annehmen von
+  Titel, Tags, einer Art, einer Beschreibung, Feldern oder einer Verschiebung setzt den vorgeschlagenen Wert über das,
+  was eine Person inzwischen gesetzt haben mag.
+- Über die Samba-Freigabe gespeicherte Dateien (ADR-30) kommen durch ihren eigenen Abgleich herein, nicht durch eine
+  Anfrage eines Agenten; ob ein geprüfter Ort sie zurückhalten soll, ist offen (Folgeaufgabe).
+- Agenten erreichen überhaupt kein Passwort einer Seite; die Wache der Datenbank schützt auch `page_secrets` und deren
+  Versionen und Leser.
+- Ein Anhang, eine Verschiebung über die Grenze, das Verschieben eines Blocks zwischen Seiten und das Zurückholen aus dem
+  Papierkorb werden verweigert, nicht vorgeschlagen; Vorschläge dafür sind Folgeaufgaben.
+
+| Zugang | Was |
+|---|---|
+| `GET /api/doc/<id>` | `review`: `here`, `held`, `from`, `fromTitle`, `maySet`, `proposals[]` (`id`, `op`, `block`, `body`, `deleted`, `new`, `after`, `now`, `version`, `stale`, `value`, `current`, `page`, `by`, `at`, `wider`) |
+| `GET /api/objects/<id>/reviewed` | dasselbe `review`, für jedes Objekt |
+| `PUT /api/objects/<id>/reviewed` | `{"reviewed": bool}`: wer den Ort verwaltet, im Browser |
+| `GET /api/objects/<id>/proposals` | die Vorschläge, über die die betrachtende Person entscheiden darf |
+| `POST /api/proposals/<id>/accept` | `{"version": n, "ways": {…}}`: als diese Person annehmen; `ways` regeln die Verwendungen dessen, was er wegnimmt, wie beim Löschen |
+| `POST /api/proposals/<id>/drop` | zurücknehmen |
+| jedes Schreiben eines Agenten | `202 {"proposed": [ids], "message"}` statt der Änderung; MCP antwortet „Proposed, not saved: …“ |
+
+Für die Eingangsliste (T-36): Eine Liste dessen, was wartet, ist `SELECT … FROM proposals`, mit `objects` verknüpft für
+die Orte, die die betrachtende Person ändern darf; `db.Proposals` entscheidet für ein Objekt, was sie sehen darf, und
+`AcceptProposal`/`DropProposal` sind neben dem Löschen seines Objekts die einzigen Wege, einen Vorschlag zu beenden.
+
+## Die Liste der Probleme
+
+**Problems** im Arbeitsbereich führt neben dem, was sich nicht auflösen lässt, jede Seite und jeden Ordner auf, die die
+betrachtende Person sieht und die eine Regel ihrer Art verletzen (`GET /api/problems`, `rules`). Sie prüft höchstens
+2000 Seiten und Ordner und liest höchstens 5000 Blöcke von Nachschlagewerken und Datensätzen nach kopierten Werten;
+`more` sagt, wenn es mehr gab.

@@ -238,7 +238,7 @@ Version als `base`:
   ändert eine Seite nichts, die gelesen und unverändert zurückgeschrieben wird, auch wenn ein Client CRLF schickt oder
   Leerzeilen ergänzt (B-5).
 
-Jede Antwort enthält den Diff der Blöcke und die Prüfung der Seite ([page-kinds.md](../../docs/page-kinds.md)): Fehler
+Jede Antwort enthält den Diff der Blöcke und die Prüfung der Seite ([page-kinds.de.md](page-kinds.de.md)): Fehler
 blockieren das Schreiben, Warnungen kommen mit ihrer Behebung. Für Agenten zählen diese am meisten: `LINK` (ein Link
 ins Leere), `UNLINKED-FILE` (eine Datei, auf die nichts verweist), `PAGE-SIZE` (eine Seite über 25 KB), `EMBED`, `COPY`
 und die Regeln der Art. Dieselbe Prüfung läuft im Browser.
@@ -248,7 +248,7 @@ hat, „written by AI, not checked“, bis eine Person sie prüft, und was er he
 Änderung wird als Änderung der Person protokolliert, einmal je Stunde und Objekt wie im Browser (ADR-11); die Versionen
 halten jede einzelne fest.
 
-In einem [geprüften Ordner](../../docs/page-kinds.md#reviewed-folders) (T-35) speichern `write`, `replace`,
+In einem [geprüften Ordner](page-kinds.de.md#geprüfte-ordner) (T-35) speichern `write`, `replace`,
 `set_front_matter`, `create_page`, `move` und `trash` an Doku für Menschen nichts: Die Antwort beginnt mit „Proposed, not
 saved“ und nennt die Vorschläge, die warten, bis eine Person sie annimmt; Lesende sehen die Seite wie zuvor. Ein neuer
 Vorschlag desselben Teils ersetzt den älteren. Dort werden `upload_link` und `set_file_notes` verweigert, ebenso

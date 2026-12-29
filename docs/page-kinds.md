@@ -1,5 +1,7 @@
 # Page kinds and writing rules
 
+<p><b>English</b> · <a href="../i18n/docs/page-kinds.de.md">Deutsch</a></p>
+
 Every page names its kind, and the kind decides who the page is written for (T-20,
 [ADR-33](../backlog/ADR-33-ai-documentation-and-human-documentation.md)). Agents may write every kind; their changes to
 human documentation stay visible until a person checks them ([Changes by agents](#changes-by-agents)), and in a
