@@ -89,11 +89,12 @@ func (s source) post(ctx context.Context, c connector.Call, path string, in, out
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
+		// A refusal is a refusal, also where the time of the call ran out meanwhile.
 		if errors.Is(err, connector.ErrTarget) {
 			return &connector.RemoteError{Says: "the address of the service is not one the operator lets sources reach"}
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
 		return &connector.RemoteError{Says: "the service cannot be reached"}
 	}

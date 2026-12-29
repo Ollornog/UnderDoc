@@ -259,6 +259,20 @@ func TestARemoteOutsideTheTargetsIsRefused(t *testing.T) {
 		s := &connector.Service{Sources: sources{src}, Secrets: secrets{connector.SharedSecret("crm"): "shared-token"}}
 		return s.Search(context.Background(), anna, "customer", nil, 20)
 	}
+	// reach calls the connector itself, without the time limit of a source: what is refused at the connection needs the
+	// name resolved first, which takes as long as the machine takes, and the outcome must not hang on that.
+	reach := func(url string) ([]connector.Hit, error) {
+		t.Helper()
+		kind, ok := connector.FindKind("remote")
+		if !ok {
+			t.Fatal("no kind remote")
+		}
+		c, err := kind.New(map[string]string{"url": url + "/bridge"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Search(context.Background(), connector.Call{Person: anna, Credential: vault.Secret("shared-token")}, "customer", 20)
+	}
 
 	allowTargets("")
 	for _, url := range []string{server.URL, "http://localhost:" + port, "https://crm.example.com"} {
@@ -275,20 +289,17 @@ func TestARemoteOutsideTheTargetsIsRefused(t *testing.T) {
 
 	// The name is allowed, the loopback address it resolves to is not.
 	allowTargets("localhost:" + port)
-	src := source("http://localhost:" + port)
-	if err := src.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	found, err = ask(src)
-	if err != nil || len(found.Hits) != 0 || len(found.Problems) != 1 || !strings.Contains(found.Problems[0], "not one the operator lets") {
-		t.Errorf("a name that resolves to loopback: %+v %v", found, err)
+	hits, err := reach("http://localhost:" + port)
+	var remote *connector.RemoteError
+	if len(hits) != 0 || !errors.As(err, &remote) || !strings.Contains(remote.Says, "not one the operator lets") {
+		t.Errorf("a name that resolves to loopback: %+v %v", hits, err)
 	}
 	if len(b.asked) != 0 {
 		t.Errorf("the service was reached: %q", b.asked)
 	}
 	allowTargets("127.0.0.0/8:" + port + ", [::1]:" + port)
-	if found, err = ask(src); err != nil || len(found.Hits) != 2 {
-		t.Errorf("with its network allowed: %+v %v", found, err)
+	if hits, err = reach("http://localhost:" + port); err != nil || len(hits) != 2 {
+		t.Errorf("with its network allowed: %+v %v", hits, err)
 	}
 }
 
