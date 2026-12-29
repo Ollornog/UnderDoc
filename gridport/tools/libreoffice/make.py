@@ -5,9 +5,13 @@
     make.py make <out>       build the workbook and save it as budget.xlsx, budget.ods and budget.csv in <out>
     make.py show <out> <tag> load budget.xlsx and budget.ods and write what LibreOffice displays in each visible cell to
                              <out>/display-<tag>.json, in the locale of the process (LC_ALL)
+    make.py accept <dir> <tag>
+                             load the files gridport wrote (written-<tag>.ods and written.xlsx, see accept_test.go) and
+                             write to <dir>/display-<tag>.json, for each cell, the text LibreOffice displays, whether it
+                             holds a VALUE or a TEXT, and its value
 
 Run in a container with LibreOffice and python3-uno, never by hand on a host (in UnderDoc:
-scripts/sheets-libreoffice.sh, see README.md, "Fixtures").
+tools/libreoffice/run.sh, see README.md, "Fixtures").
 """
 import json
 import os
@@ -161,6 +165,31 @@ def show(desktop, out, tag):
         f.write("\n")
 
 
+def accept(desktop, out, tag):
+    shown = {}
+    for name in ("written-" + tag + ".ods", "written.xlsx"):
+        doc = desktop.loadComponentFromURL(uno.systemPathToFileUrl(os.path.join(out, name)), "_blank", 0,
+                                           (prop("Hidden", True),))
+        sheets = {}
+        for i in range(doc.Sheets.Count):
+            sh = doc.Sheets.getByIndex(i)
+            cursor = sh.createCursor()
+            cursor.gotoEndOfUsedArea(False)
+            cells = {}
+            for r in range(cursor.RangeAddress.EndRow + 1):
+                for c in range(cursor.RangeAddress.EndColumn + 1):
+                    cell = sh.getCellByPosition(c, r)
+                    if cell.getString() != "" or cell.Type.value != "EMPTY":
+                        cells[col_name(c + 1) + str(r + 1)] = {"text": cell.getString(), "type": cell.Type.value,
+                                                               "value": cell.getValue()}
+            sheets[sh.Name] = cells
+        shown[name] = sheets
+        doc.close(True)
+    with open(os.path.join(out, "display-" + tag + ".json"), "w", encoding="utf-8") as f:
+        json.dump(shown, f, ensure_ascii=False, indent=1, sort_keys=True)
+        f.write("\n")
+
+
 def col_name(c):
     s = ""
     while c > 0:
@@ -174,6 +203,8 @@ def main():
     try:
         if sys.argv[1] == "make":
             build(desktop, sys.argv[2])
+        elif sys.argv[1] == "accept":
+            accept(desktop, sys.argv[2], sys.argv[3])
         else:
             show(desktop, sys.argv[2], sys.argv[3])
     finally:

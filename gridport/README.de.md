@@ -54,8 +54,18 @@ das Blatt, eine einzelne Zelle in `XFD1048576`, jede Zeile ausgeblendet, eine Sp
 `testdata/libreoffice` hält eine von LibreOffice erzeugte Arbeitsmappe (Zahlenformate, Daten, Formeln mit Ergebnis, ein
 Fehler, verbundene Zellen, eine ausgeblendete Zeile, Spalte und ein ausgeblendetes Blatt, Namen und ein Datenbankbereich)
 als `.xlsx`, `.ods` und `.csv` sowie die Anzeige von LibreOffice je Zelle, englisch und deutsch.
-`tools/libreoffice/make.py` erzeugt sie in einem Container mit LibreOffice und `python3-uno`; `VERSION` nennt die
-LibreOffice-Version. In UnderDoc ist der Container `scripts/sheets-libreoffice.sh`.
+`tools/libreoffice/run.sh fixtures` erzeugt sie mit `tools/libreoffice/make.py` in einem Container mit LibreOffice und
+`python3-uno` (`tools/libreoffice/Dockerfile`); `VERSION` nennt die LibreOffice-Version.
+
+`testdata/libreoffice/written` hält die Dateien, die gridport aus den sichtbaren Zellen der Testdatei und aus rund fünfzig
+Zahlenformaten schreibt (`accept_test.go`), als `.xlsx` und als `.ods` englisch und deutsch, und was LibreOffice zeigt,
+wenn es sie öffnet: den Text jeder Zelle, ob sie einen Wert oder einen Text hält, und den Wert.
+`tools/libreoffice/run.sh accept` schreibt die Dateien neu und lässt LibreOffice sie öffnen; nötig, wenn sich das
+Schreiben ändert, denn `TestWrittenFilesAcceptedByLibreOffice` schlägt fehl, sobald gridport andere Dateien schreibt als
+die abgenommenen. Der Test führt auf, wo LibreOffice eine Zelle anders zeigt als gridport und warum (`knownDifference`):
+ein Ziffernleerzeichen für `?`, die Seriennummern vor dem 1. März 1900, abgeschnittene statt gerundete Sekunden, ein
+halber Nenner zur geraden Zahl gerundet und die deutschen Formen von LibreOffice für `/` in Daten, `AM/PM` und `%`;
+gridport hält sich dort an Excel.
 
 ## Schreiben
 
@@ -65,9 +75,14 @@ kein Ziel.
 - `WriteXLSX` schreibt die sichtbaren Blätter als SpreadsheetML: Texte als Inline-Texte, Zahlen mit ihrem Zahlenformat,
   Wahrheitswerte; ein Fehler oder ein von OpenDocument angezeigter Text als Text, eine Formel ohne Ergebnis als nichts.
   Blattnamen werden so angepasst, wie Excel sie nimmt (31 Zeichen, keines von `[]:*?/\`, jeder einmal).
-- `WriteODS` schreibt sie als OpenDocument: Texte mit ihren Leerzeichen, Tabulatoren und Zeilen, Wahrheitswerte, Zahlen
-  ohne Format als Zahlen; eine Zahl mit Format als der Text, den sie in der angegebenen Sprache zeigt (noch keine
-  Zahlenstile von OpenDocument).
+- `WriteODS` schreibt sie als OpenDocument: Texte mit ihren Leerzeichen, Tabulatoren und Zeilen, Wahrheitswerte und
+  Zahlen als Zahlen mit dem Zahlenstil ihres Formats in der angegebenen Sprache (ODF 1.3, 16.29: Zahlen, Prozente,
+  wissenschaftliche Zahlen, Brüche, Daten und Zeiten, die Abschnitte eines Formats so verbunden, wie LibreOffice sie
+  verbindet), daneben der Text, den sie zeigen. Was OpenDocument nicht so halten kann, wie gridport es zeigt, wird als
+  der Text geschrieben, den es zeigt: ein Format mit Bedingung (`[<100]`), `?` zwischen den Ziffern, Zeichen zwischen
+  ihnen (`000-000`), `General` zwischen Zeichen, ein Bruch ohne ganzen Teil, `mmmmm`, `a/p`, `AM/PM` mit
+  Sekundenbruchteil in einer anderen Sprache als Englisch und ein Datum vor dem 1. März 1900, das das System von 1900
+  mit seinem 29. Februar zählt.
 - Ein Text wird immer als Text geschrieben: Ein Text, der mit `=` beginnt, wird in XLSX und ODS nie zur Formel. Nur CSV
   braucht `Defuse`, das `WriteCSV` anwendet.
 - `Workbook.Extract` nimmt die sichtbaren Zellen eines Rechtecks als neue Arbeitsmappe, wie `WriteCSV` sie schreibt
@@ -76,7 +91,8 @@ kein Ziel.
   die Grenzen des Lesens ein.
 
 Die Tests lesen die geschriebenen Dateien zurück; jede Zelle der LibreOffice-Testdatei erscheint so, wie LibreOffice sie
-zeigte (`write_test.go`).
+zeigte (`write_test.go`), und LibreOffice öffnet sie als Zahlen mit ihren Werten und zeigt sie wie gridport (Testdateien,
+oben).
 
 ## Umzug in ein eigenes Repository
 
@@ -97,8 +113,8 @@ wann es umzieht, entscheidet der Maintainer. Die Schritte:
    `scripts/check.sh`; dann
    `go get github.com/Ollornog/gridport@v0.1.0` und `go mod tidy`. Kein Import ändert sich. `cmd/golicenses` führt
    gridport dann mit seiner Version auf wie jedes andere Modul.
-5. `scripts/sheets-libreoffice.sh` von UnderDoc zeigt auf `tools/libreoffice` eines Klons von gridport oder zieht mit
-   einem eigenen, gepinnten LibreOffice-Abbild dorthin um.
+5. LibreOffice zieht mit: `tools/libreoffice/run.sh` baut sein eigenes Abbild (`tools/libreoffice/Dockerfile`, die
+   Basis für den `docker`-Eintrag von Dependabot); UnderDoc behält nur das Abbild seiner T-1-Messung.
 
 ## Lizenz
 

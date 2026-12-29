@@ -68,6 +68,10 @@ becomes a password of the new page in the same transaction as the page, so no ve
 
 - gridport gets `FromRows`, `Workbook.Extract`, `WriteXLSX` and `WriteODS` before it is published. ODS has no number
   styles yet: a number with a format is written as the text it shows. That is noted in its README.
+  Addendum 2026-12-29 (T-82): ODS writes the number styles of OpenDocument, so a number with a format stays a number;
+  only a format OpenDocument cannot hold as gridport shows it is still written as its text (gridport README, Writing).
+  LibreOffice opens the written files (T-83, `TestWrittenFilesAcceptedByLibreOffice`); before that it refused every ODS
+  of gridport, whose mimetype entry carried a data descriptor.
 - The PDF needs the Office module; without it, `GET /api/pages/{id}/pdf` answers 404 and the browser prints.
 - Built in steps (T-14): first gridport's writers and the API (export, PDF, import), then the workspace (downloads
   under each table, the menu entries for import and PDF) with its browser tests.

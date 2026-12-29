@@ -635,7 +635,11 @@ func formatPlain(v float64, s section, l Lang) string {
 		})
 	}
 	if slash >= 0 && !afterExp {
-		return sign + formatFraction(v, s, slash, l)
+		text := formatFraction(v, s, slash, l)
+		if sign != "" && text == formatFraction(0, s, slash, l) {
+			sign = "" // what shows as zero shows no minus
+		}
+		return sign + text
 	}
 	if afterExp {
 		return sign + formatScientific(v, s, intPH, fracPH, expPH, l)
@@ -919,8 +923,8 @@ func formatFraction(v float64, s section, slash int, l Lang) string {
 			}
 			i = whole[1] - 1
 		case i == num[0]:
-			if whole != nil && n == 0 && w != 0 {
-				// A whole number shows no fraction, only the space it would take.
+			if whole != nil && n == 0 {
+				// A whole number, zero too, shows no fraction, only the space it would take.
 				width := (num[1] - num[0]) + 1 + max(len(denPH), len(strconv.Itoa(fixedDen)))
 				out.WriteString(strings.Repeat(" ", width))
 				i = denEnd - 1

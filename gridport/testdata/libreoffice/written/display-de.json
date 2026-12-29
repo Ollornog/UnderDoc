@@ -1,0 +1,3944 @@
+{
+ "written-de.ods": {
+  "Budget": {
+   "A1": {
+    "text": "Item",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A2": {
+    "text": "Rent",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A3": {
+    "text": "Power",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A4": {
+    "text": "Coffee & <tea>",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A5": {
+    "text": "Ümlaut ✓",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A6": {
+    "text": "Total",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A8": {
+    "text": "Merged over three",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "B1": {
+    "text": "Amount",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "B2": {
+    "text": "1.234,50 €",
+    "type": "VALUE",
+    "value": 1234.5
+   },
+   "B3": {
+    "text": "-89,90",
+    "type": "VALUE",
+    "value": -89.9
+   },
+   "B4": {
+    "text": "1,5M",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "B5": {
+    "text": " 1/8",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "B6": {
+    "text": "1501144 5/7",
+    "type": "VALUE",
+    "value": 1501144.725
+   },
+   "C1": {
+    "text": "Share",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "C2": {
+    "text": "25,6%",
+    "type": "VALUE",
+    "value": 0.256
+   },
+   "C3": {
+    "text": "3,1%",
+    "type": "VALUE",
+    "value": 0.031
+   },
+   "C4": {
+    "text": "50,0%",
+    "type": "VALUE",
+    "value": 0.5
+   },
+   "C5": {
+    "text": "150,0%",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "C6": {
+    "text": "#DIV/0!",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "D1": {
+    "text": "Date",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "D2": {
+    "text": "15.03.2023",
+    "type": "VALUE",
+    "value": 45000.0
+   },
+   "D3": {
+    "text": "2023-04-15 18:00",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "D4": {
+    "text": "01.01.2024",
+    "type": "VALUE",
+    "value": 45292.0
+   },
+   "D5": {
+    "text": "01.03.1900",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "D6": {
+    "text": "36:00",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E1": {
+    "text": "Done",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "E2": {
+    "text": "WAHR",
+    "type": "VALUE",
+    "value": 1.0
+   },
+   "E3": {
+    "text": "FALSCH",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "E4": {
+    "text": "WAHR",
+    "type": "VALUE",
+    "value": 1.0
+   },
+   "E5": {
+    "text": "FALSCH",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "E6": {
+    "text": "1,23E+04",
+    "type": "VALUE",
+    "value": 12345.678
+   },
+   "F10": {
+    "text": "-2+3",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "F11": {
+    "text": "<script>alert(1)</script>",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "F8": {
+    "text": "=cmd|' /C calc'!A0",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "F9": {
+    "text": "@SUM(1+1)",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "G1": {
+    "text": "19%",
+    "type": "VALUE",
+    "value": 0.19
+   }
+  },
+  "Formats": {
+   "A1": {
+    "text": "\"0\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A10": {
+    "text": "\"\\\"Total: \\\"0.00\\\" units\\\"\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A11": {
+    "text": "\"0.00\\\\ \\\"kg\\\"\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A12": {
+    "text": "\"0%\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A13": {
+    "text": "\"0.00%\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A14": {
+    "text": "\"0.00E+00\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A15": {
+    "text": "\"##0.0E+0\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A16": {
+    "text": "\"0.0E-00\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A17": {
+    "text": "\"# ?/?\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A18": {
+    "text": "\"# ??/??\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A19": {
+    "text": "\"# ?/8\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A2": {
+    "text": "\"0.00\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A20": {
+    "text": "\"0 ?/4\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A21": {
+    "text": "\"#,##0.0,,\\\"M\\\"\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A22": {
+    "text": "\"#,##0,\\\"k\\\"\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A23": {
+    "text": "\"0.00;[Red]-0.00\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A24": {
+    "text": "\"0.00;(0.00)\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A25": {
+    "text": "\"0.00;[Red]0.00\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A26": {
+    "text": "\"0;-0;\\\"zero\\\"\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A27": {
+    "text": "\"0;-0;\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A28": {
+    "text": "\"#,##0.00_);\\\\(#,##0.00\\\\)\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A29": {
+    "text": "\"\\x007\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A3": {
+    "text": "\"#,##0\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A30": {
+    "text": "\"\\x005\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A31": {
+    "text": "\"dd.mm.yyyy\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A32": {
+    "text": "\"yyyy-mm-dd hh:mm:ss\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A33": {
+    "text": "\"d/m/yy\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A34": {
+    "text": "\"ddd, d mmm yyyy\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A35": {
+    "text": "\"dddd d mmmm yyyy\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A36": {
+    "text": "\"hh:mm\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A37": {
+    "text": "\"h:mm AM/PM\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A38": {
+    "text": "\"hh:mm:ss.000\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A39": {
+    "text": "\"[h]:mm\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A4": {
+    "text": "\"#,##0.00\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A40": {
+    "text": "\"[hh]:mm:ss\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A41": {
+    "text": "\"[mm]:ss\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A42": {
+    "text": "\"mm:ss.0\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A43": {
+    "text": "\"\\x0014\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A44": {
+    "text": "\"\\x0022\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A45": {
+    "text": "\"0.0?\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A46": {
+    "text": "\"[<100]0;0.0\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A47": {
+    "text": "\"000-000\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A48": {
+    "text": "\"General\\\" kg\\\"\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A49": {
+    "text": "\"?/?\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A5": {
+    "text": "\"0.0#\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A50": {
+    "text": "\"mmmmm yyyy\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A51": {
+    "text": "\"h:mm a/p\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A6": {
+    "text": "\"#.00\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A7": {
+    "text": "\"00000\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A8": {
+    "text": "\"#,##0.00 [$€-407]\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A9": {
+    "text": "\"\\\"$\\\"#,##0.00\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "B1": {
+    "text": "1235",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B10": {
+    "text": "Total: 1234,57 units",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B11": {
+    "text": "1234,57 kg",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B12": {
+    "text": "123457%",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B13": {
+    "text": "123456,78%",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B14": {
+    "text": "1,23E+03",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B15": {
+    "text": "1,2E+3",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B16": {
+    "text": "1,2E03",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B17": {
+    "text": "1234 4/7",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B18": {
+    "text": "1234 46/81",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B19": {
+    "text": "1234 5/8",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B2": {
+    "text": "1234,57",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B20": {
+    "text": "1234 2/4",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B21": {
+    "text": "0,0M",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B22": {
+    "text": "1k",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B23": {
+    "text": "1234,57",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B24": {
+    "text": "1234,57",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B25": {
+    "text": "1234,57",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B26": {
+    "text": "1235",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B27": {
+    "text": "1235",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B28": {
+    "text": "1.234,57 ",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B29": {
+    "text": "1.234,57 €",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B3": {
+    "text": "1.235",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B30": {
+    "text": "1.235 €",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B31": {
+    "text": "15.04.2023",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B32": {
+    "text": "2023-04-15 18:00:00",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B33": {
+    "text": "15/4/23",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B34": {
+    "text": "Sa, 15 Apr 2023",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B35": {
+    "text": "Samstag 15 April 2023",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B36": {
+    "text": "18:00",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B37": {
+    "text": "6:00 PM",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B38": {
+    "text": "18:00:00,000",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B39": {
+    "text": "1080762:00",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B4": {
+    "text": "1.234,57",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B40": {
+    "text": "1080762:00:00",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B41": {
+    "text": "64845720:00",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B42": {
+    "text": "00:00,0",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B43": {
+    "text": "15.04.2023",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B44": {
+    "text": "15.04.2023 18:00",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B45": {
+    "text": "1234,57",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "B46": {
+    "text": "1234,6",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "B47": {
+    "text": "001-235",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "B48": {
+    "text": "1234,5678 kg",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "B49": {
+    "text": "8642/7",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "B5": {
+    "text": "1234,57",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B50": {
+    "text": "A 2023",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "B51": {
+    "text": "6:00 p",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "B6": {
+    "text": "1234,57",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B7": {
+    "text": "01235",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B8": {
+    "text": "1.234,57 €",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B9": {
+    "text": "$1.234,57",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "C1": {
+    "text": "-1235",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C10": {
+    "text": "-Total: 1234,57 units",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C11": {
+    "text": "-1234,57 kg",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C12": {
+    "text": "-123457%",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C13": {
+    "text": "-123456,78%",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C14": {
+    "text": "-1,23E+03",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C15": {
+    "text": "-1,2E+3",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C16": {
+    "text": "-1,2E03",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C17": {
+    "text": "-1234 4/7",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C18": {
+    "text": "-1234 46/81",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C19": {
+    "text": "-1234 5/8",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C2": {
+    "text": "-1234,57",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C20": {
+    "text": "-1234 2/4",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C21": {
+    "text": "0,0M",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C22": {
+    "text": "-1k",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C23": {
+    "text": "-1234,57",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C24": {
+    "text": "(1234,57)",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C25": {
+    "text": "-1234,57",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C26": {
+    "text": "-1235",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C27": {
+    "text": "-1235",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C28": {
+    "text": "(1.234,57)",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C29": {
+    "text": "-1.234,57 €",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C3": {
+    "text": "-1.235",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C30": {
+    "text": "-1.235 €",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C31": {
+    "text": "01.03.1900",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C32": {
+    "text": "1900-03-01 12:00:00",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C33": {
+    "text": "1/3/00",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C34": {
+    "text": "Do, 1 Mär 1900",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C35": {
+    "text": "Donnerstag 1 März 1900",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C36": {
+    "text": "12:00",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C37": {
+    "text": "12:00 PM",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C38": {
+    "text": "12:00:00,000",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C39": {
+    "text": "1476:00",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C4": {
+    "text": "-1.234,57",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C40": {
+    "text": "1476:00:00",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C41": {
+    "text": "88560:00",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C42": {
+    "text": "00:00,0",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C43": {
+    "text": "01.03.1900",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C44": {
+    "text": "01.03.1900 12:00",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C45": {
+    "text": "-1234,57",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "C46": {
+    "text": "-1235",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "C47": {
+    "text": "-001-235",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "C48": {
+    "text": "-1234,5678 kg",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "C49": {
+    "text": "-8642/7",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "C5": {
+    "text": "-1234,57",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C50": {
+    "text": "M 1900",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "C51": {
+    "text": "12:00 p",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "C6": {
+    "text": "-1234,57",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C7": {
+    "text": "-01235",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C8": {
+    "text": "-1.234,57 €",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C9": {
+    "text": "-$1.234,57",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "D1": {
+    "text": "0",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D10": {
+    "text": "Total: 0,00 units",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D11": {
+    "text": "0,00 kg",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D12": {
+    "text": "0%",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D13": {
+    "text": "0,00%",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D14": {
+    "text": "0,00E+00",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D15": {
+    "text": "0,0E+0",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D16": {
+    "text": "0,0E00",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D17": {
+    "text": "0    ",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D18": {
+    "text": "0      ",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D19": {
+    "text": "0   ",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D2": {
+    "text": "0,00",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D20": {
+    "text": "0   ",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D21": {
+    "text": "0,0M",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D22": {
+    "text": "0k",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D23": {
+    "text": "0,00",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D24": {
+    "text": "0,00",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D25": {
+    "text": "0,00",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D26": {
+    "text": "zero",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D27": {
+    "text": "",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D28": {
+    "text": "0,00 ",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D29": {
+    "text": "0,00 €",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D3": {
+    "text": "0",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D30": {
+    "text": "0 €",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D31": {
+    "text": "00.01.1900",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "D32": {
+    "text": "1900-01-00 06:00:00",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "D33": {
+    "text": "0/1/00",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "D34": {
+    "text": "Sa, 0 Jan 1900",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "D35": {
+    "text": "Samstag 0 Januar 1900",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "D36": {
+    "text": "06:00",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D37": {
+    "text": "6:00 AM",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D38": {
+    "text": "06:00:00,000",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D39": {
+    "text": "6:00",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D4": {
+    "text": "0,00",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D40": {
+    "text": "06:00:00",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D41": {
+    "text": "360:00",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D42": {
+    "text": "00:00,0",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D43": {
+    "text": "00.01.1900",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "D44": {
+    "text": "00.01.1900 06:00",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "D45": {
+    "text": "0,0 ",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "D46": {
+    "text": "0",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "D47": {
+    "text": "000-000",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "D48": {
+    "text": "0 kg",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "D49": {
+    "text": "0/1",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "D5": {
+    "text": "0,0",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D50": {
+    "text": "J 1900",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "D51": {
+    "text": "6:00 a",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "D6": {
+    "text": ",00",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D7": {
+    "text": "00000",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D8": {
+    "text": "0,00 €",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D9": {
+    "text": "$0,00",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "E1": {
+    "text": "0",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E10": {
+    "text": "Total: 0,13 units",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E11": {
+    "text": "0,13 kg",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E12": {
+    "text": "13%",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E13": {
+    "text": "12,50%",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E14": {
+    "text": "1,25E-01",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E15": {
+    "text": "125,0E-3",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E16": {
+    "text": "1,3E-01",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E17": {
+    "text": " 1/8",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E18": {
+    "text": "  1/8 ",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E19": {
+    "text": " 1/8",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E2": {
+    "text": "0,13",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E20": {
+    "text": "0   ",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E21": {
+    "text": "0,0M",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E22": {
+    "text": "0k",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E23": {
+    "text": "0,13",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E24": {
+    "text": "0,13",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E25": {
+    "text": "0,13",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E26": {
+    "text": "0",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E27": {
+    "text": "0",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E28": {
+    "text": "0,13 ",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E29": {
+    "text": "0,13 €",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E3": {
+    "text": "0",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E30": {
+    "text": "0 €",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E31": {
+    "text": "01.01.1900",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "E32": {
+    "text": "1900-01-01 12:00:00",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "E33": {
+    "text": "1/1/00",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "E34": {
+    "text": "So, 1 Jan 1900",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "E35": {
+    "text": "Sonntag 1 Januar 1900",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "E36": {
+    "text": "12:00",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E37": {
+    "text": "12:00 PM",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E38": {
+    "text": "12:00:00,000",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E39": {
+    "text": "36:00",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E4": {
+    "text": "0,13",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E40": {
+    "text": "36:00:00",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E41": {
+    "text": "2160:00",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E42": {
+    "text": "00:00,0",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E43": {
+    "text": "01.01.1900",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "E44": {
+    "text": "01.01.1900 12:00",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "E45": {
+    "text": "0,13",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "E46": {
+    "text": "0",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "E47": {
+    "text": "000-000",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "E48": {
+    "text": "0,125 kg",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "E49": {
+    "text": "1/8",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "E5": {
+    "text": "0,13",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E50": {
+    "text": "J 1900",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "E51": {
+    "text": "12:00 p",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "E6": {
+    "text": ",13",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E7": {
+    "text": "00000",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E8": {
+    "text": "0,13 €",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E9": {
+    "text": "$0,13",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "F1": {
+    "text": "1500000",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F10": {
+    "text": "Total: 1500000,00 units",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F11": {
+    "text": "1500000,00 kg",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F12": {
+    "text": "150000000%",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F13": {
+    "text": "150000000,00%",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F14": {
+    "text": "1,50E+06",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F15": {
+    "text": "1,5E+6",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F16": {
+    "text": "1,5E06",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F17": {
+    "text": "1500000    ",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F18": {
+    "text": "1500000      ",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F19": {
+    "text": "1500000   ",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F2": {
+    "text": "1500000,00",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F20": {
+    "text": "1500000   ",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F21": {
+    "text": "1,5M",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F22": {
+    "text": "1.500k",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F23": {
+    "text": "1500000,00",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F24": {
+    "text": "1500000,00",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F25": {
+    "text": "1500000,00",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F26": {
+    "text": "1500000",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F27": {
+    "text": "1500000",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F28": {
+    "text": "1.500.000,00 ",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F29": {
+    "text": "1.500.000,00 €",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F3": {
+    "text": "1.500.000",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F30": {
+    "text": "1.500.000 €",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F31": {
+    "text": "15.04.2023",
+    "type": "VALUE",
+    "value": 45031.123455995374
+   },
+   "F32": {
+    "text": "2023-04-15 02:57:46",
+    "type": "VALUE",
+    "value": 45031.123455995374
+   },
+   "F33": {
+    "text": "15/4/23",
+    "type": "VALUE",
+    "value": 45031.123455995374
+   },
+   "F34": {
+    "text": "Sa, 15 Apr 2023",
+    "type": "VALUE",
+    "value": 45031.123455995374
+   },
+   "F35": {
+    "text": "Samstag 15 April 2023",
+    "type": "VALUE",
+    "value": 45031.123455995374
+   },
+   "F36": {
+    "text": "02:57",
+    "type": "VALUE",
+    "value": 45031.123455995374
+   },
+   "F37": {
+    "text": "2:57 AM",
+    "type": "VALUE",
+    "value": 45031.123455995374
+   },
+   "F38": {
+    "text": "02:57:46,598",
+    "type": "VALUE",
+    "value": 45031.123455995374
+   },
+   "F39": {
+    "text": "1080746:57",
+    "type": "VALUE",
+    "value": 45031.123455995374
+   },
+   "F4": {
+    "text": "1.500.000,00",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F40": {
+    "text": "1080746:57:47",
+    "type": "VALUE",
+    "value": 45031.123455995374
+   },
+   "F41": {
+    "text": "64844817:47",
+    "type": "VALUE",
+    "value": 45031.123455995374
+   },
+   "F42": {
+    "text": "57:46,6",
+    "type": "VALUE",
+    "value": 45031.123455995374
+   },
+   "F43": {
+    "text": "15.04.2023",
+    "type": "VALUE",
+    "value": 45031.123455995374
+   },
+   "F44": {
+    "text": "15.04.2023 02:57",
+    "type": "VALUE",
+    "value": 45031.123455995374
+   },
+   "F45": {
+    "text": "1500000,0 ",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "F46": {
+    "text": "1500000,0",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "F47": {
+    "text": "1500-000",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "F48": {
+    "text": "1500000 kg",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "F49": {
+    "text": "1500000/1",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "F5": {
+    "text": "1500000,0",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F50": {
+    "text": "A 2023",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "F51": {
+    "text": "2:57 a",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "F6": {
+    "text": "1500000,00",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F7": {
+    "text": "1500000",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F8": {
+    "text": "1.500.000,00 €",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F9": {
+    "text": "$1.500.000,00",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "G1": {
+    "text": "0",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G10": {
+    "text": "Total: 0,00 units",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G11": {
+    "text": "0,00 kg",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G12": {
+    "text": "0%",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G13": {
+    "text": "-0,40%",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G14": {
+    "text": "-4,00E-03",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G15": {
+    "text": "-4,0E-3",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G16": {
+    "text": "-4,0E-03",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G17": {
+    "text": "0    ",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G18": {
+    "text": "0      ",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G19": {
+    "text": "0   ",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G2": {
+    "text": "0,00",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G20": {
+    "text": "0   ",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G21": {
+    "text": "0,0M",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G22": {
+    "text": "0k",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G23": {
+    "text": "-0,00",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G24": {
+    "text": "(0,00)",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G25": {
+    "text": "0,00",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G26": {
+    "text": "-0",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G27": {
+    "text": "-0",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G28": {
+    "text": "(0,00)",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G29": {
+    "text": "-0,00 €",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G3": {
+    "text": "0",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G30": {
+    "text": "-0 €",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G31": {
+    "text": "01.03.1900",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G32": {
+    "text": "1900-03-01 00:00:00",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G33": {
+    "text": "1/3/00",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G34": {
+    "text": "Do, 1 Mär 1900",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G35": {
+    "text": "Donnerstag 1 März 1900",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G36": {
+    "text": "00:00",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G37": {
+    "text": "12:00 AM",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G38": {
+    "text": "00:00:00,000",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G39": {
+    "text": "1464:00",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G4": {
+    "text": "0,00",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G40": {
+    "text": "1464:00:00",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G41": {
+    "text": "87840:00",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G42": {
+    "text": "00:00,0",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G43": {
+    "text": "01.03.1900",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G44": {
+    "text": "01.03.1900 00:00",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G45": {
+    "text": "0,0 ",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "G46": {
+    "text": "0",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "G47": {
+    "text": "000-000",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "G48": {
+    "text": "-0,004 kg",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "G49": {
+    "text": "0/1",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "G5": {
+    "text": "0,0",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G50": {
+    "text": "M 1900",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "G51": {
+    "text": "12:00 a",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "G6": {
+    "text": ",00",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G7": {
+    "text": "00000",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G8": {
+    "text": "0,00 €",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G9": {
+    "text": "$0,00",
+    "type": "VALUE",
+    "value": -0.004
+   }
+  }
+ },
+ "written.xlsx": {
+  "Budget": {
+   "A1": {
+    "text": "Item",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A2": {
+    "text": "Rent",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A3": {
+    "text": "Power",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A4": {
+    "text": "Coffee & <tea>",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A5": {
+    "text": "Ümlaut ✓",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A6": {
+    "text": "Total",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A8": {
+    "text": "Merged over three",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "B1": {
+    "text": "Amount",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "B2": {
+    "text": "1.234,50 €",
+    "type": "VALUE",
+    "value": 1234.5
+   },
+   "B3": {
+    "text": "-89.90",
+    "type": "VALUE",
+    "value": -89.9
+   },
+   "B4": {
+    "text": "1.5M",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "B5": {
+    "text": " 1/8",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "B6": {
+    "text": "1501144 5/7",
+    "type": "VALUE",
+    "value": 1501144.725
+   },
+   "C1": {
+    "text": "Share",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "C2": {
+    "text": "25.6%",
+    "type": "VALUE",
+    "value": 0.256
+   },
+   "C3": {
+    "text": "3.1%",
+    "type": "VALUE",
+    "value": 0.031
+   },
+   "C4": {
+    "text": "50.0%",
+    "type": "VALUE",
+    "value": 0.5
+   },
+   "C5": {
+    "text": "150.0%",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "C6": {
+    "text": "#DIV/0!",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "D1": {
+    "text": "Date",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "D2": {
+    "text": "15.03.2023",
+    "type": "VALUE",
+    "value": 45000.0
+   },
+   "D3": {
+    "text": "2023-04-15 18:00",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "D4": {
+    "text": "01.01.2024",
+    "type": "VALUE",
+    "value": 45292.0
+   },
+   "D5": {
+    "text": "01.03.1900",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "D6": {
+    "text": "36:00",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E1": {
+    "text": "Done",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "E2": {
+    "text": "WAHR",
+    "type": "FORMULA",
+    "value": 1.0
+   },
+   "E3": {
+    "text": "FALSCH",
+    "type": "FORMULA",
+    "value": 0.0
+   },
+   "E4": {
+    "text": "WAHR",
+    "type": "FORMULA",
+    "value": 1.0
+   },
+   "E5": {
+    "text": "FALSCH",
+    "type": "FORMULA",
+    "value": 0.0
+   },
+   "E6": {
+    "text": "1.23E+04",
+    "type": "VALUE",
+    "value": 12345.678
+   },
+   "F10": {
+    "text": "-2+3",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "F11": {
+    "text": "<script>alert(1)</script>",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "F8": {
+    "text": "=cmd|' /C calc'!A0",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "F9": {
+    "text": "@SUM(1+1)",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "G1": {
+    "text": "19%",
+    "type": "VALUE",
+    "value": 0.19
+   }
+  },
+  "Formats": {
+   "A1": {
+    "text": "\"0\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A10": {
+    "text": "\"\\\"Total: \\\"0.00\\\" units\\\"\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A11": {
+    "text": "\"0.00\\\\ \\\"kg\\\"\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A12": {
+    "text": "\"0%\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A13": {
+    "text": "\"0.00%\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A14": {
+    "text": "\"0.00E+00\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A15": {
+    "text": "\"##0.0E+0\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A16": {
+    "text": "\"0.0E-00\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A17": {
+    "text": "\"# ?/?\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A18": {
+    "text": "\"# ??/??\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A19": {
+    "text": "\"# ?/8\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A2": {
+    "text": "\"0.00\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A20": {
+    "text": "\"0 ?/4\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A21": {
+    "text": "\"#,##0.0,,\\\"M\\\"\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A22": {
+    "text": "\"#,##0,\\\"k\\\"\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A23": {
+    "text": "\"0.00;[Red]-0.00\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A24": {
+    "text": "\"0.00;(0.00)\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A25": {
+    "text": "\"0.00;[Red]0.00\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A26": {
+    "text": "\"0;-0;\\\"zero\\\"\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A27": {
+    "text": "\"0;-0;\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A28": {
+    "text": "\"#,##0.00_);\\\\(#,##0.00\\\\)\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A29": {
+    "text": "\"\\x007\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A3": {
+    "text": "\"#,##0\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A30": {
+    "text": "\"\\x005\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A31": {
+    "text": "\"dd.mm.yyyy\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A32": {
+    "text": "\"yyyy-mm-dd hh:mm:ss\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A33": {
+    "text": "\"d/m/yy\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A34": {
+    "text": "\"ddd, d mmm yyyy\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A35": {
+    "text": "\"dddd d mmmm yyyy\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A36": {
+    "text": "\"hh:mm\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A37": {
+    "text": "\"h:mm AM/PM\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A38": {
+    "text": "\"hh:mm:ss.000\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A39": {
+    "text": "\"[h]:mm\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A4": {
+    "text": "\"#,##0.00\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A40": {
+    "text": "\"[hh]:mm:ss\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A41": {
+    "text": "\"[mm]:ss\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A42": {
+    "text": "\"mm:ss.0\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A43": {
+    "text": "\"\\x0014\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A44": {
+    "text": "\"\\x0022\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A45": {
+    "text": "\"0.0?\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A46": {
+    "text": "\"[<100]0;0.0\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A47": {
+    "text": "\"000-000\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A48": {
+    "text": "\"General\\\" kg\\\"\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A49": {
+    "text": "\"?/?\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A5": {
+    "text": "\"0.0#\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A50": {
+    "text": "\"mmmmm yyyy\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A51": {
+    "text": "\"h:mm a/p\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A6": {
+    "text": "\"#.00\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A7": {
+    "text": "\"00000\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A8": {
+    "text": "\"#,##0.00 [$€-407]\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "A9": {
+    "text": "\"\\\"$\\\"#,##0.00\"",
+    "type": "TEXT",
+    "value": 0.0
+   },
+   "B1": {
+    "text": "1235",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B10": {
+    "text": "Total: 1234,57 units",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B11": {
+    "text": "1234,57 kg",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B12": {
+    "text": "123457 %",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B13": {
+    "text": "123456,78 %",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B14": {
+    "text": "1,23E+03",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B15": {
+    "text": "1,2E+3",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B16": {
+    "text": "1,2E03",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B17": {
+    "text": "1234 4/7",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B18": {
+    "text": "1234 46/81",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B19": {
+    "text": "1234 5/8",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B2": {
+    "text": "1234,57",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B20": {
+    "text": "1234 2/4",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B21": {
+    "text": "0,0M",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B22": {
+    "text": "1k",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B23": {
+    "text": "1234,57",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B24": {
+    "text": "1234,57",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B25": {
+    "text": "1234,57",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B26": {
+    "text": "1235",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B27": {
+    "text": "1235",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B28": {
+    "text": "1.234,57 ",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B29": {
+    "text": "1.234,57 €",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B3": {
+    "text": "1.235",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B30": {
+    "text": "1.235 €",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B31": {
+    "text": "15.04.2023",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B32": {
+    "text": "2023-04-15 18:00:00",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B33": {
+    "text": "15.4.23",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B34": {
+    "text": "Sa, 15 Apr 2023",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B35": {
+    "text": "Samstag 15 April 2023",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B36": {
+    "text": "18:00",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B37": {
+    "text": "6:00 nachm.",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B38": {
+    "text": "18:00:00,000",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B39": {
+    "text": "1080762:00",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B4": {
+    "text": "1.234,57",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B40": {
+    "text": "1080762:00:00",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B41": {
+    "text": "64845720:00",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B42": {
+    "text": "00:00,0",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B43": {
+    "text": "15.04.2023",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B44": {
+    "text": "15.04.2023 18:00",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B45": {
+    "text": "1234,57",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B46": {
+    "text": "1234,6",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B47": {
+    "text": "001-235",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B48": {
+    "text": "1234,5678 kg",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B49": {
+    "text": "8642/7",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B5": {
+    "text": "1234,57",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B50": {
+    "text": "A 2023",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B51": {
+    "text": "6:00 p",
+    "type": "VALUE",
+    "value": 45031.75
+   },
+   "B6": {
+    "text": "1234,57",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B7": {
+    "text": "01235",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B8": {
+    "text": "1.234,57 €",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "B9": {
+    "text": "$1.234,57",
+    "type": "VALUE",
+    "value": 1234.5678
+   },
+   "C1": {
+    "text": "-1235",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C10": {
+    "text": "-Total: 1234,57 units",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C11": {
+    "text": "-1234,57 kg",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C12": {
+    "text": "-123457 %",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C13": {
+    "text": "-123456,78 %",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C14": {
+    "text": "-1,23E+03",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C15": {
+    "text": "-1,2E+3",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C16": {
+    "text": "-1,2E03",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C17": {
+    "text": "-1234 4/7",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C18": {
+    "text": "-1234 46/81",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C19": {
+    "text": "-1234 5/8",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C2": {
+    "text": "-1234,57",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C20": {
+    "text": "-1234 2/4",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C21": {
+    "text": "0,0M",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C22": {
+    "text": "-1k",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C23": {
+    "text": "-1234,57",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C24": {
+    "text": "(1234,57)",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C25": {
+    "text": "1234,57",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C26": {
+    "text": "-1235",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C27": {
+    "text": "-1235",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C28": {
+    "text": "(1.234,57)",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C29": {
+    "text": "-1.234,57 €",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C3": {
+    "text": "-1.235",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C30": {
+    "text": "-1.235 €",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C31": {
+    "text": "01.03.1900",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C32": {
+    "text": "1900-03-01 12:00:00",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C33": {
+    "text": "1.3.00",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C34": {
+    "text": "Do, 1 Mär 1900",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C35": {
+    "text": "Donnerstag 1 März 1900",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C36": {
+    "text": "12:00",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C37": {
+    "text": "12:00 nachm.",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C38": {
+    "text": "12:00:00,000",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C39": {
+    "text": "1476:00",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C4": {
+    "text": "-1.234,57",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C40": {
+    "text": "1476:00:00",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C41": {
+    "text": "88560:00",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C42": {
+    "text": "00:00,0",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C43": {
+    "text": "01.03.1900",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C44": {
+    "text": "01.03.1900 12:00",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C45": {
+    "text": "-1234,57",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C46": {
+    "text": "-1235",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C47": {
+    "text": "-001-235",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C48": {
+    "text": "-1234,5678 kg",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C49": {
+    "text": "-8642/7",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C5": {
+    "text": "-1234,57",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C50": {
+    "text": "M 1900",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C51": {
+    "text": "12:00 p",
+    "type": "VALUE",
+    "value": 61.5
+   },
+   "C6": {
+    "text": "-1234,57",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C7": {
+    "text": "-01235",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C8": {
+    "text": "-1.234,57 €",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "C9": {
+    "text": "-$1.234,57",
+    "type": "VALUE",
+    "value": -1234.5678
+   },
+   "D1": {
+    "text": "0",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D10": {
+    "text": "Total: 0,00 units",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D11": {
+    "text": "0,00 kg",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D12": {
+    "text": "0 %",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D13": {
+    "text": "0,00 %",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D14": {
+    "text": "0,00E+00",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D15": {
+    "text": "0,0E+0",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D16": {
+    "text": "0,0E00",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D17": {
+    "text": "0    ",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D18": {
+    "text": "0      ",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D19": {
+    "text": "0   ",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D2": {
+    "text": "0,00",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D20": {
+    "text": "0   ",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D21": {
+    "text": "0,0M",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D22": {
+    "text": "0k",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D23": {
+    "text": "0,00",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D24": {
+    "text": "0,00",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D25": {
+    "text": "0,00",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D26": {
+    "text": "zero",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D27": {
+    "text": "",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D28": {
+    "text": "0,00 ",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D29": {
+    "text": "0,00 €",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D3": {
+    "text": "0",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D30": {
+    "text": "0 €",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D31": {
+    "text": "30.12.1899",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D32": {
+    "text": "1899-12-30 06:00:00",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D33": {
+    "text": "30.12.99",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D34": {
+    "text": "Sa, 30 Dez 1899",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D35": {
+    "text": "Samstag 30 Dezember 1899",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D36": {
+    "text": "06:00",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D37": {
+    "text": "6:00 vorm.",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D38": {
+    "text": "06:00:00,000",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D39": {
+    "text": "6:00",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D4": {
+    "text": "0,00",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D40": {
+    "text": "06:00:00",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D41": {
+    "text": "360:00",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D42": {
+    "text": "00:00,0",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D43": {
+    "text": "30.12.1899",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D44": {
+    "text": "30.12.1899 06:00",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D45": {
+    "text": "0,0 ",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D46": {
+    "text": "0",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D47": {
+    "text": "000-000",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D48": {
+    "text": "0 kg",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D49": {
+    "text": "0/1",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D5": {
+    "text": "0,0",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D50": {
+    "text": "D 1899",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D51": {
+    "text": "6:00 a",
+    "type": "VALUE",
+    "value": 0.25
+   },
+   "D6": {
+    "text": ",00",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D7": {
+    "text": "00000",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D8": {
+    "text": "0,00 €",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "D9": {
+    "text": "$0,00",
+    "type": "VALUE",
+    "value": 0.0
+   },
+   "E1": {
+    "text": "0",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E10": {
+    "text": "Total: 0,13 units",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E11": {
+    "text": "0,13 kg",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E12": {
+    "text": "13 %",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E13": {
+    "text": "12,50 %",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E14": {
+    "text": "1,25E-01",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E15": {
+    "text": "125,0E-3",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E16": {
+    "text": "1,3E-01",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E17": {
+    "text": " 1/8",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E18": {
+    "text": "  1/8 ",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E19": {
+    "text": " 1/8",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E2": {
+    "text": "0,13",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E20": {
+    "text": "0   ",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E21": {
+    "text": "0,0M",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E22": {
+    "text": "0k",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E23": {
+    "text": "0,13",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E24": {
+    "text": "0,13",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E25": {
+    "text": "0,13",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E26": {
+    "text": "0",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E27": {
+    "text": "0",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E28": {
+    "text": "0,13 ",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E29": {
+    "text": "0,13 €",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E3": {
+    "text": "0",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E30": {
+    "text": "0 €",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E31": {
+    "text": "31.12.1899",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E32": {
+    "text": "1899-12-31 12:00:00",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E33": {
+    "text": "31.12.99",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E34": {
+    "text": "So, 31 Dez 1899",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E35": {
+    "text": "Sonntag 31 Dezember 1899",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E36": {
+    "text": "12:00",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E37": {
+    "text": "12:00 nachm.",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E38": {
+    "text": "12:00:00,000",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E39": {
+    "text": "36:00",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E4": {
+    "text": "0,13",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E40": {
+    "text": "36:00:00",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E41": {
+    "text": "2160:00",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E42": {
+    "text": "00:00,0",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E43": {
+    "text": "31.12.1899",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E44": {
+    "text": "31.12.1899 12:00",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E45": {
+    "text": "0,13",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E46": {
+    "text": "0",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E47": {
+    "text": "000-000",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E48": {
+    "text": "0,125 kg",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E49": {
+    "text": "1/8",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E5": {
+    "text": "0,13",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E50": {
+    "text": "D 1899",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E51": {
+    "text": "12:00 p",
+    "type": "VALUE",
+    "value": 1.5
+   },
+   "E6": {
+    "text": ",13",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E7": {
+    "text": "00000",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E8": {
+    "text": "0,13 €",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "E9": {
+    "text": "$0,13",
+    "type": "VALUE",
+    "value": 0.125
+   },
+   "F1": {
+    "text": "1500000",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F10": {
+    "text": "Total: 1500000,00 units",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F11": {
+    "text": "1500000,00 kg",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F12": {
+    "text": "150000000 %",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F13": {
+    "text": "150000000,00 %",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F14": {
+    "text": "1,50E+06",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F15": {
+    "text": "1,5E+6",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F16": {
+    "text": "1,5E06",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F17": {
+    "text": "1500000    ",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F18": {
+    "text": "1500000      ",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F19": {
+    "text": "1500000   ",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F2": {
+    "text": "1500000,00",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F20": {
+    "text": "1500000   ",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F21": {
+    "text": "1,5M",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F22": {
+    "text": "1.500k",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F23": {
+    "text": "1500000,00",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F24": {
+    "text": "1500000,00",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F25": {
+    "text": "1500000,00",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F26": {
+    "text": "1500000",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F27": {
+    "text": "1500000",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F28": {
+    "text": "1.500.000,00 ",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F29": {
+    "text": "1.500.000,00 €",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F3": {
+    "text": "1.500.000",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F30": {
+    "text": "1.500.000 €",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F31": {
+    "text": "15.04.2023",
+    "type": "VALUE",
+    "value": 45031.123456
+   },
+   "F32": {
+    "text": "2023-04-15 02:57:46",
+    "type": "VALUE",
+    "value": 45031.123456
+   },
+   "F33": {
+    "text": "15.4.23",
+    "type": "VALUE",
+    "value": 45031.123456
+   },
+   "F34": {
+    "text": "Sa, 15 Apr 2023",
+    "type": "VALUE",
+    "value": 45031.123456
+   },
+   "F35": {
+    "text": "Samstag 15 April 2023",
+    "type": "VALUE",
+    "value": 45031.123456
+   },
+   "F36": {
+    "text": "02:57",
+    "type": "VALUE",
+    "value": 45031.123456
+   },
+   "F37": {
+    "text": "2:57 vorm.",
+    "type": "VALUE",
+    "value": 45031.123456
+   },
+   "F38": {
+    "text": "02:57:46,598",
+    "type": "VALUE",
+    "value": 45031.123456
+   },
+   "F39": {
+    "text": "1080746:57",
+    "type": "VALUE",
+    "value": 45031.123456
+   },
+   "F4": {
+    "text": "1.500.000,00",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F40": {
+    "text": "1080746:57:47",
+    "type": "VALUE",
+    "value": 45031.123456
+   },
+   "F41": {
+    "text": "64844817:47",
+    "type": "VALUE",
+    "value": 45031.123456
+   },
+   "F42": {
+    "text": "57:46,6",
+    "type": "VALUE",
+    "value": 45031.123456
+   },
+   "F43": {
+    "text": "15.04.2023",
+    "type": "VALUE",
+    "value": 45031.123456
+   },
+   "F44": {
+    "text": "15.04.2023 02:57",
+    "type": "VALUE",
+    "value": 45031.123456
+   },
+   "F45": {
+    "text": "1500000,0 ",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F46": {
+    "text": "1500000,0",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F47": {
+    "text": "1500-000",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F48": {
+    "text": "1500000 kg",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F49": {
+    "text": "1500000/1",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F5": {
+    "text": "1500000,0",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F50": {
+    "text": "A 2023",
+    "type": "VALUE",
+    "value": 45031.123456
+   },
+   "F51": {
+    "text": "2:57 a",
+    "type": "VALUE",
+    "value": 45031.123456
+   },
+   "F6": {
+    "text": "1500000,00",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F7": {
+    "text": "1500000",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F8": {
+    "text": "1.500.000,00 €",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "F9": {
+    "text": "$1.500.000,00",
+    "type": "VALUE",
+    "value": 1500000.0
+   },
+   "G1": {
+    "text": "0",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G10": {
+    "text": "Total: 0,00 units",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G11": {
+    "text": "0,00 kg",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G12": {
+    "text": "0 %",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G13": {
+    "text": "-0,40 %",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G14": {
+    "text": "-4,00E-03",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G15": {
+    "text": "-4,0E-3",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G16": {
+    "text": "-4,0E-03",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G17": {
+    "text": "0    ",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G18": {
+    "text": "0      ",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G19": {
+    "text": "0   ",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G2": {
+    "text": "0,00",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G20": {
+    "text": "0   ",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G21": {
+    "text": "0,0M",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G22": {
+    "text": "0k",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G23": {
+    "text": "-0,00",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G24": {
+    "text": "(0,00)",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G25": {
+    "text": "0,00",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G26": {
+    "text": "-0",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G27": {
+    "text": "-0",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G28": {
+    "text": "(0,00)",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G29": {
+    "text": "-0,00 €",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G3": {
+    "text": "0",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G30": {
+    "text": "-0 €",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G31": {
+    "text": "01.03.1900",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G32": {
+    "text": "1900-03-01 00:00:00",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G33": {
+    "text": "1.3.00",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G34": {
+    "text": "Do, 1 Mär 1900",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G35": {
+    "text": "Donnerstag 1 März 1900",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G36": {
+    "text": "00:00",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G37": {
+    "text": "12:00 vorm.",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G38": {
+    "text": "00:00:00,000",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G39": {
+    "text": "1464:00",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G4": {
+    "text": "0,00",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G40": {
+    "text": "1464:00:00",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G41": {
+    "text": "87840:00",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G42": {
+    "text": "00:00,0",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G43": {
+    "text": "01.03.1900",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G44": {
+    "text": "01.03.1900 00:00",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G45": {
+    "text": "0,0 ",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G46": {
+    "text": "0",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G47": {
+    "text": "000-000",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G48": {
+    "text": "-0,004 kg",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G49": {
+    "text": "0/1",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G5": {
+    "text": "0,0",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G50": {
+    "text": "M 1900",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G51": {
+    "text": "12:00 a",
+    "type": "VALUE",
+    "value": 61.0
+   },
+   "G6": {
+    "text": ",00",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G7": {
+    "text": "00000",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G8": {
+    "text": "0,00 €",
+    "type": "VALUE",
+    "value": -0.004
+   },
+   "G9": {
+    "text": "$0,00",
+    "type": "VALUE",
+    "value": -0.004
+   }
+  }
+ }
+}

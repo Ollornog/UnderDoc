@@ -7,7 +7,11 @@ import (
 	"bufio"
 	"encoding/xml"
 	"fmt"
+	"hash/crc32"
 	"io"
+	"maps"
+	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -277,14 +281,18 @@ func writeInline(w *bufio.Writer, ref, text string) {
 
 // --- OpenDocument
 
-// WriteODS writes the visible sheets of a workbook as an OpenDocument spreadsheet: texts as strings, booleans, numbers
-// without a format as numbers. A number with a format, an error and what OpenDocument displayed are written as the text
-// they show in the language: gridport writes no number styles of OpenDocument yet. A formula without its result is
-// written as nothing.
+// WriteODS writes the visible sheets of a workbook as an OpenDocument spreadsheet: texts as strings, booleans, and
+// numbers as numbers, a number with a format with the number style of its format code in the language (odsDataStyle),
+// the text it shows beside it. A number whose format OpenDocument cannot hold as gridport shows it (a condition, ? among
+// the digits, literals between them, a/p, the first letter of a month, a date before 1 March 1900), an error and what
+// OpenDocument displayed are written as the text they show. A formula without its result is written as nothing.
 func WriteODS(out io.Writer, wb *Workbook, l Lang) error {
 	z := zip.NewWriter(out)
-	// The mimetype comes first and stored, so a program knows the file by its first bytes.
-	f, err := z.CreateHeader(&zip.FileHeader{Name: "mimetype", Method: zip.Store, Modified: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)})
+	// The mimetype comes first and stored, so a program knows the file by its first bytes: written raw, with its sizes
+	// in the local header, no data descriptor and no extra field (ODF 1.3, part 2, 3.3). LibreOffice refuses a package
+	// whose mimetype has a data descriptor, as zip.Writer.CreateHeader writes it.
+	f, err := z.CreateRaw(&zip.FileHeader{Name: "mimetype", Method: zip.Store, CRC32: crc32.ChecksumIEEE([]byte(TypeODS)),
+		CompressedSize64: uint64(len(TypeODS)), UncompressedSize64: uint64(len(TypeODS))})
 	if err != nil {
 		return err
 	}
@@ -299,12 +307,36 @@ func WriteODS(out io.Writer, wb *Workbook, l Lang) error {
 	}
 	sheets := visibleSheets(wb)
 	names := sheetNames(sheets)
+	styles := odsStyles(wb, sheets, l)
+	booleans := odsHasBooleans(sheets)
 	err = writePart(z, "content.xml", func(w *bufio.Writer) error {
 		_, _ = w.WriteString(xmlHead + `<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"` +
 			` xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"` +
-			` office:version="1.3"><office:body><office:spreadsheet>`)
+			` xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"` +
+			` xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" office:version="1.3">`)
+		if len(styles) > 0 || booleans {
+			// The data styles first, then the cell styles that name them, as LibreOffice writes them.
+			_, _ = w.WriteString(`<office:automatic-styles>`)
+			order := slices.Sorted(maps.Keys(styles))
+			for _, i := range order {
+				_, _ = w.WriteString(styles[i].xml)
+			}
+			if booleans {
+				// Without a boolean style LibreOffice shows a boolean as 1 or 0.
+				_, _ = w.WriteString(`<number:boolean-style style:name="NB"` + odsLanguage(l) + `><number:boolean/></number:boolean-style>`)
+			}
+			for _, i := range order {
+				n := strconv.Itoa(i)
+				_, _ = w.WriteString(`<style:style style:name="ce` + n + `" style:family="table-cell" style:data-style-name="N` + n + `"/>`)
+			}
+			if booleans {
+				_, _ = w.WriteString(`<style:style style:name="ceB" style:family="table-cell" style:data-style-name="NB"/>`)
+			}
+			_, _ = w.WriteString(`</office:automatic-styles>`)
+		}
+		_, _ = w.WriteString(`<office:body><office:spreadsheet>`)
 		for i, s := range sheets {
-			odsTable(w, wb, s, names[i], l)
+			odsTable(w, wb, s, names[i], l, styles)
 		}
 		_, err := w.WriteString(`</office:spreadsheet></office:body></office:document-content>`)
 		return err
@@ -315,7 +347,43 @@ func WriteODS(out io.Writer, wb *Workbook, l Lang) error {
 	return z.Close()
 }
 
-func odsTable(w *bufio.Writer, wb *Workbook, s *Sheet, name string, l Lang) {
+func odsHasBooleans(sheets []*Sheet) bool {
+	for _, s := range sheets {
+		for _, r := range s.Rows {
+			for _, c := range r.Cells {
+				if c.Kind == Bool {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// odsStyles are the data styles of the formats the numbers of the sheets use, by the index of the format; a format
+// OpenDocument cannot hold is not among them.
+func odsStyles(wb *Workbook, sheets []*Sheet, l Lang) map[int]odsStyle {
+	out := map[int]odsStyle{}
+	tried := map[int]bool{}
+	for _, s := range sheets {
+		for _, r := range s.Rows {
+			for _, c := range r.Cells {
+				if c.Kind != Number || c.Format <= 0 || tried[c.Format] {
+					continue
+				}
+				tried[c.Format] = true
+				if code := wb.Format(c.Format, l); code != "General" {
+					if st, ok := odsDataStyle(code, "N"+strconv.Itoa(c.Format), l); ok {
+						out[c.Format] = st
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+func odsTable(w *bufio.Writer, wb *Workbook, s *Sheet, name string, l Lang, styles map[int]odsStyle) {
 	_, _ = w.WriteString(`<table:table table:name="` + attrEscape(name) + `">`)
 	next := 1
 	for _, r := range s.Rows {
@@ -330,7 +398,7 @@ func odsTable(w *bufio.Writer, wb *Workbook, s *Sheet, name string, l Lang) {
 				_, _ = w.WriteString(`<table:table-cell table:number-columns-repeated="` + strconv.Itoa(c.Col-col) + `"/>`)
 			}
 			col = c.Col + 1
-			odsCellXML(w, wb, c, l)
+			odsCellXML(w, wb, c, l, styles)
 		}
 		_, _ = w.WriteString(`</table:table-row>`)
 	}
@@ -340,14 +408,14 @@ func odsTable(w *bufio.Writer, wb *Workbook, s *Sheet, name string, l Lang) {
 	_, _ = w.WriteString(`</table:table>`)
 }
 
-func odsCellXML(w *bufio.Writer, wb *Workbook, c Cell, l Lang) {
+func odsCellXML(w *bufio.Writer, wb *Workbook, c Cell, l Lang, styles map[int]odsStyle) {
 	switch {
 	case c.Kind == Uncomputed:
 		_, _ = w.WriteString(`<table:table-cell/>`)
 		return
-	case c.Kind == Number && wb.Format(c.Format, l) == "General":
-		if _, err := strconv.ParseFloat(c.Value, 64); err == nil {
-			_, _ = w.WriteString(`<table:table-cell office:value-type="float" office:value="` + c.Value + `">`)
+	case c.Kind == Number:
+		if value, ok := odsValue(wb, c, l, styles); ok {
+			_, _ = w.WriteString(`<table:table-cell` + value + `>`)
 			odsText(w, wb.Display(c, l))
 			_, _ = w.WriteString(`</table:table-cell>`)
 			return
@@ -357,7 +425,7 @@ func odsCellXML(w *bufio.Writer, wb *Workbook, c Cell, l Lang) {
 		if c.Value == "1" || strings.EqualFold(c.Value, "true") {
 			v = "true"
 		}
-		_, _ = w.WriteString(`<table:table-cell office:value-type="boolean" office:boolean-value="` + v + `">`)
+		_, _ = w.WriteString(`<table:table-cell table:style-name="ceB" office:value-type="boolean" office:boolean-value="` + v + `">`)
 		odsText(w, wb.Display(c, l))
 		_, _ = w.WriteString(`</table:table-cell>`)
 		return
@@ -369,6 +437,39 @@ func odsCellXML(w *bufio.Writer, wb *Workbook, c Cell, l Lang) {
 	_, _ = w.WriteString(`<table:table-cell office:value-type="string">`)
 	odsText(w, text)
 	_, _ = w.WriteString(`</table:table-cell>`)
+}
+
+// odsValue is the style and the value of a number as attributes of its cell, by the family of its style; ok is false
+// for a number that is written as its text.
+func odsValue(wb *Workbook, c Cell, l Lang, styles map[int]odsStyle) (string, bool) {
+	v, err := strconv.ParseFloat(c.Value, 64)
+	if err != nil || math.IsInf(v, 0) || math.IsNaN(v) {
+		return "", false
+	}
+	value := strconv.FormatFloat(v, 'g', -1, 64)
+	st, styled := styles[c.Format]
+	if !styled {
+		if wb.Format(c.Format, l) != "General" {
+			return "", false
+		}
+		return ` office:value-type="float" office:value="` + value + `"`, true
+	}
+	style := ` table:style-name="ce` + strconv.Itoa(c.Format) + `"`
+	switch st.family {
+	case "percentage":
+		return style + ` office:value-type="percentage" office:value="` + value + `"`, true
+	case "date":
+		if d, ok := odsDateValue(v, wb.Date1904); ok {
+			return style + ` office:value-type="date" office:date-value="` + d + `"`, true
+		}
+		return "", false
+	case "time":
+		if d, ok := odsTimeValue(v); ok {
+			return style + ` office:value-type="time" office:time-value="` + d + `"`, true
+		}
+		return "", false
+	}
+	return style + ` office:value-type="float" office:value="` + value + `"`, true
 }
 
 // odsText writes a text as paragraphs, a line each, with its spaces and tabs kept: OpenDocument collapses white space in

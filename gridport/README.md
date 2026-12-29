@@ -80,9 +80,18 @@ count, entities, a shared string in every cell, a format of 255 `@`, a merge as 
 
 `testdata/libreoffice` holds a workbook made by LibreOffice (number formats, dates, formulas with their results, an
 error, merged cells, a hidden row, column and sheet, names and a database range) as `.xlsx`, `.ods` and `.csv`, and what
-LibreOffice displays in each cell, in English and German. `tools/libreoffice/make.py` makes them in a container with
-LibreOffice and `python3-uno`; `VERSION` names the LibreOffice that did. In UnderDoc the container is
-`scripts/sheets-libreoffice.sh`.
+LibreOffice displays in each cell, in English and German. `tools/libreoffice/run.sh fixtures` makes them with
+`tools/libreoffice/make.py` in a container with LibreOffice and `python3-uno` (`tools/libreoffice/Dockerfile`);
+`VERSION` names the LibreOffice that did.
+
+`testdata/libreoffice/written` holds the files gridport writes of the fixture's visible cells and of some fifty number
+formats (`accept_test.go`), as `.xlsx` and as `.ods` in English and German, and what LibreOffice shows when it opens
+them: the text of each cell, whether it holds a value or a text, and the value. `tools/libreoffice/run.sh accept` writes
+the files again and has LibreOffice open them; run it when the writer changes, since `TestWrittenFilesAcceptedByLibreOffice`
+fails when the files gridport writes are no longer the accepted ones. The test lists where LibreOffice shows a cell
+otherwise than gridport and why (`knownDifference`): a figure space for `?`, the serial numbers before 1 March 1900,
+seconds cut off instead of rounded, a half of a denominator rounded to even, and the German forms of LibreOffice for
+`/` in dates, `AM/PM` and `%`; gridport keeps to Excel there.
 
 ## Writing
 
@@ -91,9 +100,13 @@ gridport writes new files of values, for data that leaves a program; editing exi
 - `WriteXLSX` writes the visible sheets of a workbook as SpreadsheetML: texts as inline strings, numbers with their
   number format, booleans; an error or a text OpenDocument displayed as its text, a formula without its result as
   nothing. Sheet names are mended to what Excel takes (31 characters, none of `[]:*?/\`, each once).
-- `WriteODS` writes them as OpenDocument: texts with their spaces, tabs and lines kept, booleans, numbers without a
-  format as numbers; a number with a format as the text it shows in the language given (no number styles of
-  OpenDocument yet).
+- `WriteODS` writes them as OpenDocument: texts with their spaces, tabs and lines kept, booleans, and numbers as
+  numbers with the number style of their format in the language given (ODF 1.3, 16.29: numbers, percentages,
+  scientific numbers, fractions, dates and times, with the sections of a format joined as LibreOffice joins them), the
+  text they show beside. What OpenDocument cannot hold as gridport shows it is written as the text it shows: a format
+  with a condition (`[<100]`), `?` among the digits, literals between them (`000-000`), `General` among literals, a
+  fraction without a whole part, `mmmmm`, `a/p`, `AM/PM` with a fraction of a second in another language than English,
+  and a date before 1 March 1900, which the system of 1900 counts with its 29 February.
 - A text is always written as text: a text that starts with `=` never becomes a formula in XLSX or ODS. Only CSV needs
   `Defuse`, which `WriteCSV` applies.
 - `Workbook.Extract` takes the visible cells of a rectangle as a new workbook, as `WriteCSV` writes them (hidden rows
@@ -101,7 +114,8 @@ gridport writes new files of values, for data that leaves a program; editing exi
   a text that is a plain number becoming a number. Both keep to the limits of reading.
 
 The written files are read back by the tests and show every cell of the LibreOffice fixture as LibreOffice showed it
-(`write_test.go`).
+(`write_test.go`), and LibreOffice opens them as numbers with their values and shows them as gridport does (Fixtures,
+above).
 
 ## Moving to its own repository
 
@@ -122,8 +136,8 @@ decision. The steps:
    `scripts/check.sh`; then
    `go get github.com/Ollornog/gridport@v0.1.0` and `go mod tidy`. No import changes. `cmd/golicenses` then lists
    gridport with its version, as any other module.
-5. `scripts/sheets-libreoffice.sh` of UnderDoc points at `tools/libreoffice` of a checkout of gridport, or moves there
-   with a pinned LibreOffice image of its own.
+5. LibreOffice comes along: `tools/libreoffice/run.sh` builds its own image (`tools/libreoffice/Dockerfile`, the base
+   for Dependabot's `docker` entry); UnderDoc keeps only the image of its T-1 measurement.
 
 ## Licence
 

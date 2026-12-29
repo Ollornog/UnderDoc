@@ -48,11 +48,13 @@ answers why it cannot be read.
   saves over Samba (T-1).
 - Fonts, fills, borders, widths, charts, pictures, comments and conditional formats are not taken over.
 
-The number formats are held against LibreOffice: `scripts/sheets-libreoffice.sh` makes a workbook in LibreOffice in a
-container (formats, dates, formulas, an error, merges, a hidden row, column and sheet, names, a database range), saves
-it as `.xlsx`, `.ods` and `.csv` into `gridport/testdata/libreoffice` (with `gridport/tools/libreoffice/make.py`), and writes what LibreOffice displays in each
-cell; `TestFixturesShowAsLibreOfficeShows` compares every cell. Run it by hand when LibreOffice moves (it uses the image
-of T-1).
+The number formats are held against LibreOffice: `gridport/tools/libreoffice/run.sh fixtures` makes a workbook in
+LibreOffice in a container (formats, dates, formulas, an error, merges, a hidden row, column and sheet, names, a database
+range), saves it as `.xlsx`, `.ods` and `.csv` into `gridport/testdata/libreoffice`, and writes what LibreOffice
+displays in each cell; `TestFixturesShowAsLibreOfficeShows` compares every cell. `gridport/tools/libreoffice/run.sh
+accept` has LibreOffice open the `.xlsx` and `.ods` gridport writes, and `TestWrittenFilesAcceptedByLibreOffice` holds
+each cell to what it showed (T-83). Run them by hand when LibreOffice moves or the writer changes (the image is
+gridport's own, `gridport/tools/libreoffice/Dockerfile`).
 
 ## In the workspace
 

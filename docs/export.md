@@ -229,8 +229,10 @@ In the workspace:
   same badge as the page, never the value. An embedded part shows as the text its reader may read of it, or the words
   that say why not.
 - **CSV** is defused as every CSV of UnderDoc ([tables.md](tables.md#csv-without-formulas)). XLSX and ODS write every
-  text as text, so a text that starts with `=` is never a formula there. ODS writes a number that has a format as the
-  text it shows (gridport writes no number styles of OpenDocument yet).
+  text as text, so a text that starts with `=` is never a formula there. ODS writes a number with the number style of
+  its format (T-82), so it stays a number in LibreOffice; a format OpenDocument cannot hold as UnderDoc shows it (a
+  condition, `?` or literals among the digits, a date before 1 March 1900) is written as the text it shows
+  ([gridport/README.md](../gridport/README.md#writing)).
 - **The PDF** is one HTML document of the rendered blocks that names nothing outside itself: scripts, frames, styles,
   links to stylesheets and pictures are taken out (a picture shows as its alternative text), and a Content Security
   Policy forbids loading anything. Gotenberg runs with JavaScript off and Chromium allowed local files only

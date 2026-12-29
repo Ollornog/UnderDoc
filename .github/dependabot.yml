@@ -146,6 +146,16 @@ updates:
       interval: weekly
     commit-message:
       prefix: "deps"
+  # LibreOffice of gridport (gridport/tools/libreoffice, run by hand for its fixtures and acceptance). It goes with the
+  # folder when gridport gets its repository.
+  - package-ecosystem: docker
+    directory: /gridport/tools/libreoffice
+    cooldown:
+      default-days: 3
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "deps"
   # The services next to UnderDoc (deploy/compose.yml). scripts/check-services.sh accepts Meilisearch (the upgrade of a
   # filled database), Gotenberg (a conversion) and Mailpit (a mail in over SMTP, out of the API), so a green check is the
   # acceptance and the auto-merge takes the update. This file is also the single pin of the search engines the tests run
