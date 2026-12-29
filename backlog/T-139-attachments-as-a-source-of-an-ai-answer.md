@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Attachments as a source of an AI answer
-status: offen
+status: erledigt
 id: T-139
 milestone: M-13
 points: 3

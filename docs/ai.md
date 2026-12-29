@@ -34,6 +34,7 @@ redirect and reads at most 1 MiB of an answer. **Remove the model** deletes the 
 ```text
 GET  /api/ai           {"ready": true}; for administrators also "setup" (without the key, only whether one is set)
 POST /api/ai/answer    {"question": "…"}  →  {"answer": "…", "sources": [{"n": 1, "id": "…", "anchor": "…", "title": "…", "cited": true}]}
+                       a file or an attachment as a source also has "page" (of its text), an attachment "attachment" and "name"
 ```
 
 A person signed in, or their agent, asks; a visitor of a share link does not. A question has at most 1000 characters.
@@ -44,15 +45,33 @@ in one query, each with `object_decide(…, 'read', agent => true)`: what the pe
 not read (*No agents*, [docs/rights.md](rights.md)), what lies in the trash and what belongs to another tenant never
 reaches the model, even when the index of the search is behind. The text is the stored text of the page, from the block
 the hit points to; at most six pages, 6000 characters each and 24000 in all. A proposal of an agent waiting in a
-reviewed folder is not part of the page and never sent. Pages and boards of notes only for now.
+reviewed folder is not part of the page and never sent.
+
+**Files and attachments are sources too** (T-139, [ADR-44](../backlog/ADR-44-agents-ask-the-ai-and-files-as-sources.md)).
+The search keeps one hit per object, so the text of an attachment would hide behind its page; the question is searched
+once more over the texts of files alone, and the hits of both are taken turn about. A hit in a file of the view Files
+gives the text of its **current version**, which every reader of it reads, never an older one (the horizon of T-67); a
+hit in an attachment of a page gives the text of that attachment, by the rights of its page, found by the page and the
+name the search shows, never a file a block of the page merely shows (`/api/files/<id>/content`): such a file is a
+source only through a hit of its own, with its own rights. The text is the best one of the content, what it says itself
+before what was recognised in pixels (OCR), from the page of the text the hit points to on, in whole pages. The same
+check holds as for a page, in the same one query: a file or an attachment the person or their agents may not read, one in
+the trash and one of another tenant never reaches the model, not as text, name, source or count, so a hidden attachment
+changes neither the answer nor the entry of the log. An attachment with the same content as a file the person may not
+read gives that text, since it is the same bytes, but never the name or the address of that file. Text in a file is
+content like the text of a page, and untrusted: it hangs on the bytes, so it may come from someone other than the author
+of the file (review N7). Whatever it tells the model, the model is given nothing else, and a source it names that it was
+not given is taken out. Pages, boards of notes, files and attachments for now.
 
 **Passwords never reach the model.** Before anything is cut to length, every reference to a password of the page
 (`::secret{…}`) is taken out, and every password typed as text that the rule of [docs/secrets.md](secrets.md) finds is
 replaced by `[password removed]`, inside code blocks too, as are keys in JSON or YAML, `--password` options, passwords in
 addresses and bearer tokens. The question is cleaned the same way.
 
-**The sources are the pages sent.** The model is told to cite by number; UnderDoc keeps only the numbers of passages it
-sent, removes any other from the answer and lists the sources itself, `cited` for those the answer names. The answer is
+**The sources are the passages sent.** The model is told to cite by number; UnderDoc keeps only the numbers of passages
+it sent, removes any other from the answer and lists the sources itself, `cited` for those the answer names. A source of
+an attachment is titled `<page> › <name>` and opens its page, at the block that shows it where the hit names one; a source
+of a file opens the file, at the page of a PDF the hit points to. The answer is
 plain text, never HTML. Where nothing the person may read matches, the answer is always the same, `"notice": "Nothing
 you may read answers this."` with no sources and no number, whether nothing was found or only what is hidden; no model is
 asked then.
@@ -75,8 +94,8 @@ who takes reading from their agents leaves them nothing to ask about. Its use is
 
 - The answer stands inside the border of the MCP answers (B-7, [docs/mcp.md](mcp.md#who-reads-what-an-agent-writes)):
   it is made from what people wrote, so a line in it that looks like UnderDoc's is escaped.
-- Below it, one line per source: its number, title, address (`underdoc:<id>#<block>`) and `· cited` where the answer
-  names it.
+- Below it, one line per source: its number, title, address (`underdoc:<id>#<block>`, an attachment as `read_file_page`
+  reads it, `underdoc:<page>#a3#page=2`) and `· cited` where the answer names it.
 - Every source sent counts as read for the next write of the agent, cited or not (T-38): a write to where more may read
   after asking about what fewer may read names its readers and is marked for a person to check.
 - Without a model it refuses (*No AI model is set up in this workspace*), a question too long or a used-up hour as well;
@@ -115,4 +134,4 @@ Setting the model up, changing and removing it is logged in the class `audit`, t
 
 ## Not yet
 
-Files and other kinds of objects as sources.
+Other kinds of objects as sources (lists, tables of data pages), and the notes and the summary of a file.

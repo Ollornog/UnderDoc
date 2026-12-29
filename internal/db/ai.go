@@ -173,3 +173,66 @@ func (db *DB) AIPages(ctx context.Context, objectIDs []string, viewer string) ([
 		return p, nil
 	})
 }
+
+// AIFileWant names the text of a file a hit of the search points to (T-139): a file of the view Files by its ID, or an
+// attachment of a page by the page and the name the search shows for it.
+type AIFileWant struct {
+	Object string
+	// Name is the name of an attachment of the page Object; it is not looked at for a file.
+	Name string
+}
+
+// AIFile is the text of a file, or of an attachment of a page, as the model may read it.
+type AIFile struct {
+	// Object is the file, or the page the attachment belongs to.
+	Object string
+	// Attachment is the ID of the attachment, empty for a file.
+	Attachment string
+	// Title is the title of the file, or of the page of the attachment; Name is the name of the attachment.
+	Title, Name string
+	// Text is the best text of the current content: what it says itself before what was recognised in pixels.
+	Text string
+}
+
+// AIFiles returns of the files and attachments named those that the model may read for the viewer, in the order named,
+// each with the best text of its content (T-139, ADR-44): the current version of a file, which every reader of it reads
+// (T-67), and an attachment by the rights of its page. As for AIPages, the viewer reads them as their agent would, in one
+// query for the whole set (B-14); nothing of the trash, nothing of another tenant, and an attachment only where its page
+// holds one by that name, never a file a block of the page merely shows. Two attachments of one name are both returned.
+// Without a text, nothing is returned for it.
+func (db *DB) AIFiles(ctx context.Context, wants []AIFileWant, viewer string) ([]AIFile, error) {
+	var ids, names []string
+	seen := map[AIFileWant]bool{}
+	for _, w := range wants {
+		if !seen[w] {
+			seen[w] = true
+			ids, names = append(ids, w.Object), append(names, w.Name)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := db.pool.Query(ctx, `WITH want AS (SELECT * FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS x(id, name, n)),
+		found AS (
+			SELECT x.n, o.id, ''::text AS attachment, o.title, ''::text AS name, v.blob
+			FROM want x JOIN objects o ON o.id = x.id
+			CROSS JOIN LATERAL (SELECT blob FROM file_versions WHERE file = o.id ORDER BY number DESC LIMIT 1) v
+			WHERE o.kind = 'file' AND `+alive+` AND (object_decide(o.id, $3, 'read', true, true)).allowed
+			UNION ALL
+			SELECT x.n, o.id, a.id, o.title, a.name, a.blob
+			FROM want x JOIN objects o ON o.id = x.id JOIN attachments a ON a.page = o.id AND a.name = x.name
+			WHERE o.kind = 'page' AND `+alive+` AND (object_decide(o.id, $3, 'read', true, true)).allowed)
+		SELECT f.id, f.attachment, f.title, f.name, t.text
+		FROM found f
+		CROSS JOIN LATERAL (SELECT text FROM file_texts WHERE blob = f.blob AND btrim(text) <> ''
+			ORDER BY CASE source WHEN 'server' THEN 0 WHEN 'browser' THEN 1 WHEN 'ai' THEN 2 ELSE 3 END LIMIT 1) t
+		ORDER BY f.n, length(f.attachment), f.attachment`, ids, names, viewer)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (AIFile, error) {
+		var f AIFile
+		err := row.Scan(&f.Object, &f.Attachment, &f.Title, &f.Name, &f.Text)
+		return f, err
+	})
+}

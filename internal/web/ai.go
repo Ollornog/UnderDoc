@@ -14,6 +14,8 @@ import (
 
 	"github.com/Ollornog/UnderDoc/internal/ai"
 	"github.com/Ollornog/UnderDoc/internal/db"
+	"github.com/Ollornog/UnderDoc/internal/files"
+	"github.com/Ollornog/UnderDoc/internal/library"
 	"github.com/Ollornog/UnderDoc/internal/search"
 	"github.com/Ollornog/UnderDoc/internal/vault"
 )
@@ -100,9 +102,15 @@ func (h *handler) apiAI(w http.ResponseWriter, r *http.Request) {
 
 // apiAISource is a passage an answer was given: the page and the place in it to open, and whether the answer cites it.
 type apiAISource struct {
-	N      int    `json:"n"`
-	ID     string `json:"id"`
+	N int `json:"n"`
+	// ID is the page or the file; Attachment the attachment of the page, with its Name (T-139).
+	ID         string `json:"id"`
+	Attachment string `json:"attachment,omitempty"`
+	Name       string `json:"name,omitempty"`
+	// Anchor is the block of a page to open, or page=<n> of a file; Page the page of the text of a file or an
+	// attachment the passage starts at.
 	Anchor string `json:"anchor,omitempty"`
+	Page   int    `json:"page,omitempty"`
 	Title  string `json:"title"`
 	Cited  bool   `json:"cited"`
 }
@@ -238,45 +246,158 @@ func (h *handler) aiRefused(w http.ResponseWriter, err error) bool {
 	return true
 }
 
-// aiPassages finds the passages for a question: the hits of the person's own search, one per page, and of them only
-// the pages the model may read for the person, from their stored blocks, from the block a hit points to on.
+// aiCandidate is a hit an answer may take a passage from: a page from the block it points to, or the text of a file or
+// an attachment of a page from the page of the text it points to (T-139).
+type aiCandidate struct {
+	hit search.Hit
+	// file is set for a hit in the text of a file or an attachment; name is the name of the attachment the hit shows.
+	file bool
+	name string
+	page int
+}
+
+// aiCandidates merges the hits of the search with those of a second search over the texts of files alone, turn about,
+// one per page or text: the search keeps one hit per object, so the text of an attachment is hidden behind its page
+// when the page ranks first (T-139). Pages of the folder source are not of the database and give none.
+func aiCandidates(hits, fileHits []search.Hit) []aiCandidate {
+	var out []aiCandidate
+	seen := map[string]bool{}
+	add := func(hit search.Hit) {
+		if hit.Object == "" || hit.Collection == library.FolderCollection {
+			return
+		}
+		c := aiCandidate{hit: hit, file: hit.Type == search.TypeFile}
+		key := "page " + hit.Object
+		if c.file {
+			c.name, c.page = aiTextPlace(hit)
+			key = "file " + hit.Object + " " + c.name
+		}
+		if !seen[key] {
+			seen[key] = true
+			out = append(out, c)
+		}
+	}
+	for i := range max(len(hits), len(fileHits)) {
+		if i < len(hits) {
+			add(hits[i])
+		}
+		if i < len(fileHits) {
+			add(fileHits[i])
+		}
+	}
+	return out
+}
+
+// aiTextPlace reads where a hit in the text of a file stands: the name of the attachment its heading shows ("name" or
+// "name · page 3", search.FileSections) and the page of the text, from the heading or the anchor (page=3); 1 without.
+func aiTextPlace(hit search.Hit) (string, int) {
+	name, page := hit.Heading, 0
+	if at := strings.LastIndex(name, " · page "); at > 0 {
+		page, _ = strconv.Atoi(name[at+len(" · page "):])
+		name = name[:at]
+	}
+	if n, ok := strings.CutPrefix(hit.Anchor, "page="); ok && page == 0 {
+		page, _ = strconv.Atoi(n)
+	}
+	return name, max(page, 1)
+}
+
+// aiFileText is the text of a file the model is given, from the page of the text a hit points to on, in whole pages,
+// so the cleaning of passwords sees each page whole before the gateway cuts it to the limit.
+func aiFileText(text string, page int) string {
+	pages := files.Pages(text)
+	from := min(page, len(pages)) - 1
+	var b strings.Builder
+	for _, p := range pages[from:] {
+		if b.Len() >= ai.MaxPassage {
+			break
+		}
+		if b.Len() > 0 {
+			b.WriteString("\n\n")
+		}
+		b.WriteString(strings.TrimSpace(p))
+	}
+	return b.String()
+}
+
+// aiPassages finds the passages for a question: the hits of the person's own search, merged with those of the search
+// over the texts of files (aiCandidates), and of them only what the model may read for the person, as their agent:
+// pages from their stored blocks, from the block a hit points to on (db.AIPages); files and attachments of pages from
+// the best text of their current content, from the page of the text a hit points to on (db.AIFiles, T-139).
 func (h *handler) aiPassages(r *http.Request, question string) ([]ai.Passage, []apiAISource, error) {
 	if h.options.Search == nil {
 		return nil, nil, nil
 	}
-	result, err := h.searchAs(r.Context(), search.Request{Text: question, Limit: aiSearchHits}, false)
+	ctx, viewer := r.Context(), h.me(r).ID
+	result, err := h.searchAs(ctx, search.Request{Text: question, Limit: aiSearchHits}, false)
 	if err != nil {
 		return nil, nil, err
 	}
-	var ids []string
-	anchors := map[string]string{}
-	for _, hit := range result.Hits {
-		if hit.Object == "" || slices.Contains(ids, hit.Object) {
-			continue
-		}
-		ids = append(ids, hit.Object)
-		anchors[hit.Object] = hit.Anchor
+	inFiles, err := h.searchAs(ctx, search.Request{Text: question, Limit: aiSearchHits, Filters: search.Filters{Types: []string{search.TypeFile}}}, false)
+	if err != nil {
+		return nil, nil, err
 	}
-	pages, err := h.options.DB.AIPages(r.Context(), ids, h.me(r).ID)
+	candidates := aiCandidates(result.Hits, inFiles.Hits)
+	var ids []string
+	var wants []db.AIFileWant
+	for _, c := range candidates {
+		if c.file {
+			wants = append(wants, db.AIFileWant{Object: c.hit.Object, Name: c.name})
+		} else {
+			ids = append(ids, c.hit.Object)
+		}
+	}
+	pages, err := h.options.DB.AIPages(ctx, ids, viewer)
+	if err != nil {
+		return nil, nil, err
+	}
+	texts, err := h.options.DB.AIFiles(ctx, wants, viewer)
 	if err != nil {
 		return nil, nil, err
 	}
 	var passages []ai.Passage
 	var sources []apiAISource
-	for _, p := range pages {
-		from := 0
-		anchor := anchors[p.ID]
-		if i := slices.IndexFunc(p.Blocks, func(b db.AIBlock) bool { return b.ID == anchor }); i >= 0 {
-			from = i
-		} else {
-			anchor = ""
+	// A file is one passage, whichever of its sections the hits found.
+	sent := map[[2]string]bool{}
+	for _, c := range candidates {
+		if !c.file {
+			i := slices.IndexFunc(pages, func(p db.AIPage) bool { return p.ID == c.hit.Object })
+			if i < 0 {
+				continue
+			}
+			p := pages[i]
+			from, anchor := 0, c.hit.Anchor
+			if i := slices.IndexFunc(p.Blocks, func(b db.AIBlock) bool { return b.ID == anchor }); i >= 0 {
+				from = i
+			} else {
+				anchor = ""
+			}
+			bodies := make([]string, 0, len(p.Blocks)-from)
+			for _, b := range p.Blocks[from:] {
+				bodies = append(bodies, b.Body)
+			}
+			passages = append(passages, ai.Passage{Title: p.Title, Text: strings.Join(bodies, "\n\n")})
+			sources = append(sources, apiAISource{ID: p.ID, Anchor: anchor, Title: p.Title})
+			continue
 		}
-		bodies := make([]string, 0, len(p.Blocks)-from)
-		for _, b := range p.Blocks[from:] {
-			bodies = append(bodies, b.Body)
+		for _, f := range texts {
+			if f.Object != c.hit.Object || (f.Attachment != "" && f.Name != c.name) || sent[[2]string{f.Object, f.Attachment}] {
+				continue
+			}
+			sent[[2]string{f.Object, f.Attachment}] = true
+			source := apiAISource{ID: f.Object, Title: f.Title, Page: c.page}
+			if f.Attachment != "" {
+				// An attachment opens its page at the block that shows it, where the hit names one.
+				source.Attachment, source.Name, source.Title = f.Attachment, f.Name, f.Title+" › "+f.Name
+				if !strings.HasPrefix(c.hit.Anchor, "page=") {
+					source.Anchor = c.hit.Anchor
+				}
+			} else if c.page > 1 {
+				source.Anchor = search.PageAnchor(c.page)
+			}
+			passages = append(passages, ai.Passage{Title: source.Title, Text: aiFileText(f.Text, c.page)})
+			sources = append(sources, source)
 		}
-		passages = append(passages, ai.Passage{Title: p.Title, Text: strings.Join(bodies, "\n\n")})
-		sources = append(sources, apiAISource{ID: p.ID, Anchor: anchor, Title: p.Title})
 	}
 	return passages, sources, nil
 }

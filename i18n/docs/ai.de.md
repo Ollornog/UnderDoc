@@ -34,6 +34,7 @@ Modell samt Schlüssel.
 ```text
 GET  /api/ai           {"ready": true}; für Administratoren auch "setup" (ohne den Schlüssel, nur ob einer gesetzt ist)
 POST /api/ai/answer    {"question": "…"}  →  {"answer": "…", "sources": [{"n": 1, "id": "…", "anchor": "…", "title": "…", "cited": true}]}
+                       eine Datei oder ein Anhang als Quelle hat auch "page" (ihres Textes), ein Anhang "attachment" und "name"
 ```
 
 Fragen darf eine angemeldete Person oder ihr Agent, nicht der Besucher eines Freigabelinks. Eine Frage hat höchstens
@@ -46,16 +47,33 @@ Agenten nicht lesen dürfen (*No agents*, [docs/rights.md](../../docs/rights.md)
 anderen Mandanten gehört, erreicht das Modell nie, auch wenn der Index der Suche hinterherhinkt. Der Text ist der
 gespeicherte Text der Seite, ab dem Block, auf den der Treffer zeigt; höchstens sechs Seiten, je 6000 Zeichen und
 insgesamt 24000. Ein Vorschlag eines Agenten, der in einem geprüften Ordner wartet, gehört nicht zur Seite und wird nie gesendet.
-Vorerst nur Seiten und Notiz-Boards.
+
+**Dateien und Anhänge sind ebenfalls Quellen** (T-139, [ADR-44](../../backlog/ADR-44-agents-ask-the-ai-and-files-as-sources.md)).
+Die Suche behält einen Treffer je Objekt, der Text eines Anhangs verschwände also hinter seiner Seite; die Frage wird
+deshalb ein zweites Mal nur über die Texte von Dateien gesucht, und die Treffer beider Suchen werden abwechselnd genommen.
+Ein Treffer in einer Datei der Ansicht Dateien gibt den Text ihrer **aktuellen Version**, die jeder ihrer Leser liest,
+nie eine ältere (der Horizont aus T-67); ein Treffer in einem Anhang einer Seite gibt den Text dieses Anhangs, nach den
+Rechten seiner Seite, gefunden über die Seite und den Namen, den die Suche zeigt, nie eine Datei, die ein Block der Seite
+nur anzeigt (`/api/files/<id>/content`): Eine solche Datei ist nur über einen eigenen Treffer Quelle, mit ihren eigenen
+Rechten. Der Text ist der beste des Inhalts, was er selbst sagt vor dem, was in Pixeln erkannt wurde (OCR), ab der Seite
+des Textes, auf die der Treffer zeigt, in ganzen Seiten. Es gilt dieselbe Prüfung wie für eine Seite, in derselben einen
+Abfrage: Eine Datei oder ein Anhang, den die Person oder ihre Agenten nicht lesen dürfen, einer im Papierkorb und einer
+eines anderen Mandanten erreicht das Modell nie, weder als Text noch als Name, Quelle oder Anzahl; ein verborgener Anhang
+ändert also weder die Antwort noch den Eintrag im Log. Ein Anhang mit demselben Inhalt wie eine Datei, die die Person nicht
+lesen darf, gibt diesen Text, denn es sind dieselben Bytes, aber nie den Namen oder die Adresse dieser Datei. Text in
+einer Datei ist Inhalt wie der Text einer Seite und nicht vertrauenswürdig: Er hängt an den Bytes und kann daher von
+jemand anderem stammen als vom Autor der Datei (Prüfung N7). Was immer er dem Modell sagt, es bekommt nichts anderes, und eine Quelle,
+die es nennt, ohne sie bekommen zu haben, wird gestrichen. Vorerst Seiten, Notiz-Boards, Dateien und Anhänge.
 
 **Passwörter erreichen das Modell nie.** Bevor etwas gekürzt wird, fällt jeder Verweis auf ein Passwort der Seite
 (`::secret{…}`) heraus, und jedes als Text getippte Passwort, das die Regel aus [docs/secrets.md](../../docs/secrets.md)
 findet, wird durch `[password removed]` ersetzt, auch in Code-Blöcken; ebenso Schlüssel in JSON oder YAML,
 `--password`-Optionen, Passwörter in Adressen und Bearer-Token. Die Frage wird genauso gesäubert.
 
-**Die Quellen sind die gesendeten Seiten.** Das Modell soll mit Nummern zitieren; UnderDoc behält nur Nummern der
+**Die Quellen sind die gesendeten Passagen.** Das Modell soll mit Nummern zitieren; UnderDoc behält nur Nummern der
 gesendeten Passagen, streicht jede andere aus der Antwort und listet die Quellen selbst, mit `cited` für die, die die
-Antwort nennt. Die Antwort ist reiner Text, nie HTML. Passt nichts, was die Person lesen darf, lautet die Antwort immer
+Antwort nennt. Die Quelle eines Anhangs heißt `<Seite> › <Name>` und öffnet ihre Seite, am Block, der ihn zeigt, wo der
+Treffer einen nennt; die Quelle einer Datei öffnet die Datei, bei einem PDF an der Seite, auf die der Treffer zeigt. Die Antwort ist reiner Text, nie HTML. Passt nichts, was die Person lesen darf, lautet die Antwort immer
 gleich: `"notice": "Nothing you may read answers this."`, ohne Quellen und ohne Anzahl, ob nichts gefunden wurde oder
 nur Verborgenes. Dann wird kein Modell gefragt.
 
@@ -78,7 +96,8 @@ Die Nutzung zählt für die Person und wird als die eines Agenten protokolliert.
 
 - Die Antwort steht innerhalb der Grenze der MCP-Antworten (B-7, [docs/mcp.md](../../docs/mcp.md#who-reads-what-an-agent-writes)):
   Sie entsteht aus dem, was Menschen schrieben, daher wird eine Zeile darin, die wie eine von UnderDoc aussieht, maskiert.
-- Darunter eine Zeile je Quelle: Nummer, Titel, Adresse (`underdoc:<id>#<block>`) und `· cited`, wo die Antwort sie nennt.
+- Darunter eine Zeile je Quelle: Nummer, Titel, Adresse (`underdoc:<id>#<block>`, ein Anhang so, wie `read_file_page` ihn
+  liest, `underdoc:<page>#a3#page=2`) und `· cited`, wo die Antwort sie nennt.
 - Jede gesendete Quelle zählt für den nächsten Schreibvorgang des Agenten als gelesen, zitiert oder nicht (T-38): Wer
   nach einer Frage über Engeres dorthin schreibt, wo mehr lesen, bekommt die Leser genannt, und die Änderung wird zur
   Prüfung durch eine Person markiert.
@@ -121,4 +140,4 @@ Das Einrichten, Ändern und Entfernen des Modells wird in der Klasse `audit` pro
 
 ## Noch nicht
 
-Dateien und andere Objektarten als Quellen.
+Andere Objektarten als Quellen (Listen, Tabellen von Datenseiten) sowie Notizen und Zusammenfassung einer Datei.

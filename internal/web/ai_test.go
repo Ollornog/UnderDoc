@@ -20,6 +20,7 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/module"
 	"github.com/Ollornog/UnderDoc/internal/search"
+	"github.com/Ollornog/UnderDoc/internal/store"
 	"github.com/Ollornog/UnderDoc/internal/tenant"
 )
 
@@ -32,6 +33,15 @@ type staleEngine struct {
 	objects []string
 	// byText, where set, finds per text of the query instead: what a text finds, or nothing.
 	byText map[string][]string
+	// docs, where set, are found instead of objects: records of any type, such as the text of an attachment of a page,
+	// narrowed to the types a query asks for (T-139).
+	docs []search.Doc
+}
+
+func (e *staleEngine) setDocs(docs ...search.Doc) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.docs = docs
 }
 
 func (e *staleEngine) set(ids ...string) {
@@ -54,6 +64,14 @@ func (e *staleEngine) Search(_ context.Context, _ string, q search.Query) (searc
 		return search.Answer{}, nil
 	}
 	var found []search.Found
+	if e.docs != nil {
+		for _, d := range e.docs {
+			if len(q.Filters.Types) == 0 || slices.Contains(q.Filters.Types, d.Type) {
+				found = append(found, search.Found{Doc: d})
+			}
+		}
+		return search.Answer{Found: found, Total: len(found)}, nil
+	}
 	ids := e.objects
 	if e.byText != nil {
 		ids = e.byText[q.Text]
@@ -75,7 +93,22 @@ type aiSite struct {
 // allowlist of the operator lets the gateway reach for this test only.
 func withAI(t *testing.T, modules string) *aiSite {
 	t.Helper()
+	return withAIStore(t, modules, nil)
+}
+
+// withAIStore is withAI with the content store of files given, nil for none.
+func withAIStore(t *testing.T, modules string, content *store.Store) *aiSite {
+	t.Helper()
+	return withAIEngine(t, modules, content, nil)
+}
+
+// withAIEngine is withAIStore with a search engine of its own, nil for the stale index.
+func withAIEngine(t *testing.T, modules string, content *store.Store, engine search.Engine) *aiSite {
+	t.Helper()
 	s := &aiSite{model: aitest.New(t), engine: &staleEngine{}}
+	if engine == nil {
+		engine = s.engine
+	}
 	at, err := url.Parse(s.model.URL())
 	if err != nil {
 		t.Fatal(err)
@@ -91,8 +124,8 @@ func withAI(t *testing.T, modules string) *aiSite {
 		t.Fatal(err)
 	}
 	s.site, s.db = dbSite(t, Options{Modules: policy})
-	options := Options{DB: s.db, Vault: testVault(t), Modules: policy}
-	options.Search = search.NewService(s.engine, TitleFallback(s.db, s.store), tenant.Main, slog.New(slog.DiscardHandler))
+	options := Options{DB: s.db, Vault: testVault(t), Modules: policy, Store: content}
+	options.Search = search.NewService(engine, TitleFallback(s.db, s.store), tenant.Main, slog.New(slog.DiscardHandler))
 	handler, err := New(s.store, slog.New(slog.DiscardHandler), options)
 	if err != nil {
 		t.Fatal(err)

@@ -173,7 +173,7 @@ Host). Eine Adresse wird immer nur über ihre ID nachgeschlagen: Nichts davon er
 | `source_search` | Eine Suche über die als Quellen angebundenen Fremdsysteme, die die Person nutzen darf: „Search for: …“, eine Zeile je Treffer mit seiner Adresse `<quelle>:<ref>`, höchstens 20, und eine Zeile für eine Quelle, die nicht geantwortet hat (Modul Quellen, [connectors.md](../../docs/connectors.md)) |
 | `source_read` | Einen Datensatz einer Quelle über seine Adresse, sein Text zwischen der Grenze (Modul Quellen) |
 | `act_<quelle>_<aktion>` | Eine Aktion, die eine Konnektor-Art mitbringt und die in ihrem System etwas ändert; je ein Werkzeug, für wen die Quelle nutzen darf (Modul Quellen) |
-| `ask_ai` | Eine Frage an die KI des Arbeitsbereichs über das, was die Person lesen darf, beantwortet innerhalb der Grenze mit ihren Quellen nach Nummer und Adresse; jede Quelle zählt für den nächsten Schreibvorgang als gelesen (Modul KI, [ai.md](../../docs/ai.md#for-agents-over-mcp), T-138) |
+| `ask_ai` | Eine Frage an die KI des Arbeitsbereichs über das, was die Person lesen darf, Seiten, Dateien und Anhänge, beantwortet innerhalb der Grenze mit ihren Quellen nach Nummer und Adresse; jede Quelle zählt für den nächsten Schreibvorgang als gelesen (Modul KI, [ai.md](../../docs/ai.md#for-agents-over-mcp), T-138) |
 
 **Argumente werden genommen, wie Agenten sie schicken** (T-37): eine Liste als JSON-Liste, als ein String mit den
 Elementen durch Leerzeichen oder Kommas getrennt, oder als JSON-Liste in einem String, leere Elemente fallen weg (`pages`,

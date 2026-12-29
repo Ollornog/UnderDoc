@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -67,8 +68,15 @@ func (t *mcpTools) askAI(_ context.Context, _ *mcp.CallToolRequest, in askAIIn) 
 	return text(clip(b.String())), nil, nil
 }
 
-// aiSourceURI is the address of a source as the tools read it.
+// aiSourceURI is the address of a source as the tools read it: an attachment as read_file_page reads it, with the page
+// of its text the passage starts at (T-139), a page of a file by its page, a page of the documents by its block.
 func aiSourceURI(s apiAISource) string {
+	if s.Attachment != "" {
+		if s.Page > 1 {
+			return attachmentURI(s.ID, s.Attachment) + "#page=" + strconv.Itoa(s.Page)
+		}
+		return attachmentURI(s.ID, s.Attachment)
+	}
 	if s.Anchor != "" {
 		return uri(db.Address{Object: s.ID}) + "#" + s.Anchor
 	}

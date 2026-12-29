@@ -33,6 +33,20 @@ the passages sent, never from what the model names.
 cited or not. So each source counts as a read of the agent for its next write (T-38): a write to where more may read
 after asking about what fewer may read names its readers and is marked for a person to check, as after a `read`.
 
+**Files and attachments are sources** (T-139). A hit in the text of a file of the view Files or of an attachment of a
+page is a passage of its own: the search keeps one hit per object, so the question is searched a second time over the
+texts of files alone and the hits are taken turn about, which costs one more query to the index and keeps to what the
+search of the person finds (modules off, archive, filters). The database reads them again in one query beside the pages
+(`db.AIFiles`), as the agent of the person: a file by its own rights and only its current version, which every reader
+reads (T-67); an attachment by the rights of its page, found by the page and its name, never a file a block merely shows.
+The text is the best text of the content (ADR-24), from the page the hit points to on, in whole pages, so the cleaning of
+passwords sees each page whole before the gateway cuts. Chosen over sending every attachment of every page found (that
+would pass by the search's own filters and its ranking) and over a new field in the index for the ID of an attachment
+(the name the index shows is enough, and two attachments of one name are both sent). An attachment kept after the block
+that showed it is gone stays a source, as it stays in the attachments of its page for every reader. The text is
+untrusted: it hangs on the bytes, so whoever uploads the same bytes elsewhere may set it (review N7, fixed apart); that
+can only steer the model, never widen what it is given, since every passage is read for the asking person.
+
 **The tool is there only with the module.** `ask_ai` is offered only while the module AI is on for the tenant; without
 a model it refuses and sends nothing, as the web does.
 
@@ -40,6 +54,10 @@ a model it refuses and sends nothing, as the web does.
 
 - An agent's question costs the person's hour and the tenant's day, like the person's own.
 - The MCP client's own model still reads what the agent reads; `ask_ai` is a shortcut over the search, not a new right.
+- **Files and attachments, 2026-12-29** (T-139, [docs/ai.md](../docs/ai.md#asking)): `db.AIFiles`, the second search in
+  `aiPassages`, sources with `attachment`, `name` and `page`; tests `TestAnAnswerFromAnAttachmentLinksIt`,
+  `TestAHiddenAttachmentNeverShows`, `TestAnAttachmentWithTheContentOfALockedFile`, `TestPromptInjectionInAnAttachment`,
+  `TestAnAnswerFromAnAttachmentThroughTheSearchService`, `TestAPlantedTextOfAnAttachmentLeaksNothing`.
 - **Built on 2026-12-29** (T-138, [docs/ai.md](../docs/ai.md#for-agents-over-mcp), [docs/mcp.md](../docs/mcp.md#tools)):
   `internal/web/mcp_ai.go`, tests `TestAskAIIsAToolOfTheModuleOnly`, `TestAnAgentAsksTheAIOnlyOverWhatItMayRead`,
   `TestAnAIAnswerCountsAsReadForTheNextWrite`, `TestAnAIAnswerOverMCPStaysInsideTheBorder`.
