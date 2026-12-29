@@ -323,12 +323,20 @@ func (db *DB) ExpireLog(ctx context.Context, now time.Time) (int64, error) {
 		class string
 		days  int
 	}{{LogClassVersions, s.VersionsDays}, {LogClassAudit, s.AuditDays}, {LogClassAccess, s.AccessDays}, {LogClassAI, s.AIDays}, {LogClassFeeds, s.FeedsDays}} {
-		tag, err := db.pool.Exec(ctx, "DELETE FROM audit_log WHERE class = $1 AND at < $2 AND action <> $3",
-			c.class, now.AddDate(0, 0, -c.days), LogExpired)
+		var n int64
+		if c.class == LogClassAudit {
+			// The class audit is a chain (T-134): what goes leaves its place behind.
+			n, err = db.deleteAudit(ctx, "at < $1 AND action <> $2", now.AddDate(0, 0, -c.days), LogExpired)
+		} else {
+			var tag pgconn.CommandTag
+			tag, err = db.pool.Exec(ctx, "DELETE FROM audit_log WHERE class = $1 AND at < $2 AND action <> $3",
+				c.class, now.AddDate(0, 0, -c.days), LogExpired)
+			n = tag.RowsAffected()
+		}
 		if err != nil {
 			return total, err
 		}
-		if n := tag.RowsAffected(); n > 0 {
+		if n > 0 {
 			total += n
 			detail := fmt.Sprintf("%s: %d entries older than %d days", c.class, n, c.days)
 			if err := writeLog(ctx, db.pool, "", "", LogExpired, "", detail); err != nil {
@@ -337,8 +345,8 @@ func (db *DB) ExpireLog(ctx context.Context, now time.Time) (int64, error) {
 		}
 	}
 	// The entries of the expiry itself go with the audit class, but never the last one: it says what went before.
-	_, err = db.pool.Exec(ctx, `DELETE FROM audit_log WHERE action = $1 AND at < $2
-		AND id < (SELECT max(id) FROM audit_log WHERE action = $1)`, LogExpired, now.AddDate(0, 0, -s.AuditDays))
+	_, err = db.deleteAudit(ctx, `action = $1 AND at < $2 AND id < (SELECT max(id) FROM audit_log WHERE action = $1)`,
+		LogExpired, now.AddDate(0, 0, -s.AuditDays))
 	return total, err
 }
 

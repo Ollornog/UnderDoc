@@ -607,6 +607,31 @@ before and after). The job that empties the trash deletes older entries of every
 class by class, and logs what it deleted (`log expired`: the class, how many, older than how many days; these entries
 go with the class `audit`, the last one stays). Table `log_settings`, migrations 026, 058, 106 and 115.
 
+### The chain of the audit
+
+The class `audit` is a hash chain per tenant (T-134, [ADR-41](../backlog/ADR-41-the-audit-class-is-a-hash-chain-the-retention-leaves-places-in.md),
+migration 120). The database links each entry of the class when its transaction commits, whoever writes it: the next
+place (`chain_seq`) and a SHA-256 over the hash before, the place, the time and the hash of the tenant, ID, actor, via,
+action, object and detail (`chain_hash`); the row of the tenant in `audit_chain` holds the head and is the last lock
+of the commit. The retention deletes through the chain: an entry that goes leaves its place, its time and the hash of
+its fields in `audit_chain_gone`, nothing of what it said, and the places from the start fold into the anchor.
+`underdoc log [--tenant <id>] check` walks the chain at one moment from the anchor and names each break, exit 1:
+
+```text
+broken: the entry at place 3 was deleted outside the retention
+broken: the entry at place 5 (id 812) was changed
+broken: the entry at place 7 was deleted outside the retention, younger than any retention
+broken: the entry at place 9 was deleted at the end of the chain
+broken: 1 entries of the class audit are not in the chain
+41 entries of the class audit, 2 places left by the retention, head 43 9f2c…
+```
+
+It shows what the application's own rights can do, a trigger switched off included, and a place left as the
+retention would leave it while the entry is younger than 30 days, the shortest retention of the class; it prevents
+nothing. What stays unseen: an entry older than 30 days but within the retention set, deleted with its place left as
+the retention would, or the start moved over it. Whoever can write every table can write a whole new chain: only the
+head kept outside, and compared at the next check, shows that.
+
 ```text
 GET  /api/log/settings   {"classes": [{"name": "versions", "days": 365, "default": 365, "min": 30, "max": 3650}, …],
                           "accessOn": false}

@@ -1,7 +1,7 @@
 ---
 type: Task
 title: A hash chain for the class audit
-status: offen
+status: erledigt
 id: T-134
 milestone: M-31
 points: 5

@@ -26,6 +26,9 @@ var noBlobKept = map[string]string{
 	"samba_accounts.nt_hash":   "a password",
 	"uploads.link_hash":        "a one-time link",
 	"time_access_log.hash":     "a chain of the log of time tracking",
+	"audit_log.chain_hash":     "the chain of the class audit (T-134)",
+	"audit_chain.last_hash":    "the head of the chain of the class audit",
+	"audit_chain.anchor_hash":  "where the chain of the class audit begins after the retention",
 	// JSON without files.
 	"accounts.settings":        "settings of a person",
 	"connectors.settings":      "settings of a connection",
