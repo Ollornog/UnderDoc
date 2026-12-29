@@ -17,6 +17,8 @@ var noBlobKept = map[string]string{
 	// Derived from a blob, and gone with it.
 	"file_texts.blob": "the text of a blob, removed with its row in blobs",
 	"text_jobs.blob":  "a text still to read, removed with its row in blobs",
+	// The text a browser read of a file (M14): derived as well, and gone with its file or its blob.
+	"file_browser_texts.blob": "the text of a file read in the browser, removed with its file or its row in blobs",
 	// A hash that only remembers: nothing is read back from the store by it.
 	"file_tables.found_blob": "the version a table was last found in",
 	"share_files.sha256":     "the file of the working copy on disk",

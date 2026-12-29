@@ -190,7 +190,8 @@ type AIFile struct {
 	Attachment string
 	// Title is the title of the file, or of the page of the attachment; Name is the name of the attachment.
 	Title, Name string
-	// Text is the best text of the current content: what it says itself before what was recognised in pixels.
+	// Text is the best text of the current content: what it says itself before what was recognised in pixels
+	// (file_text_best). A browser's text is the file's own, an attachment has the server's alone (M14).
 	Text string
 }
 
@@ -214,18 +215,18 @@ func (db *DB) AIFiles(ctx context.Context, wants []AIFileWant, viewer string) ([
 	}
 	rows, err := db.pool.Query(ctx, `WITH want AS (SELECT * FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS x(id, name, n)),
 		found AS (
-			SELECT x.n, o.id, ''::text AS attachment, o.title, ''::text AS name, v.blob
+			SELECT x.n, o.id, ''::text AS attachment, o.title, ''::text AS name, v.blob, o.id AS file
 			FROM want x JOIN objects o ON o.id = x.id
 			CROSS JOIN LATERAL (SELECT blob FROM file_versions WHERE file = o.id ORDER BY number DESC LIMIT 1) v
 			WHERE o.kind = 'file' AND `+alive+` AND (object_decide(o.id, $3, 'read', true, true)).allowed
 			UNION ALL
-			SELECT x.n, o.id, a.id, o.title, a.name, a.blob
+			SELECT x.n, o.id, a.id, o.title, a.name, a.blob, NULL::text
 			FROM want x JOIN objects o ON o.id = x.id JOIN attachments a ON a.page = o.id AND a.name = x.name
 			WHERE o.kind = 'page' AND `+alive+` AND (object_decide(o.id, $3, 'read', true, true)).allowed)
 		SELECT f.id, f.attachment, f.title, f.name, t.text
 		FROM found f
-		CROSS JOIN LATERAL (SELECT text FROM file_texts WHERE blob = f.blob AND btrim(text) <> ''
-			ORDER BY CASE source WHEN 'server' THEN 0 WHEN 'browser' THEN 1 WHEN 'ai' THEN 2 ELSE 3 END LIMIT 1) t
+		CROSS JOIN LATERAL (SELECT file_text_best(f.blob, f.file) AS text) t
+		WHERE t.text IS NOT NULL
 		ORDER BY f.n, length(f.attachment), f.attachment`, ids, names, viewer)
 	if err != nil {
 		return nil, err

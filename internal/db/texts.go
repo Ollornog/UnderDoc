@@ -10,10 +10,16 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Ollornog/UnderDoc/internal/files"
 )
 
 // The text of files for the search (ADR-24): three ways, each switched on by the hoster, the tenant and the user in turn.
-// The text belongs to the content of a version, a blob, and each way keeps its own, so the search knows where it came from.
+// What the server reads (server, ocr, ai) belongs to the content of a version, a blob: it comes from the bytes alone, so
+// equal content is read once. What a browser sends belongs to the file it was sent for and the bytes of its version
+// (file_browser_texts, migration 134, M14 of review round 8): it is a person's claim, checked against the right to change
+// that one file, and so holds for no other file and no attachment with the same bytes. Each way keeps its own, so the
+// search knows where it came from.
 
 // Ways says which ways of reading the text of files are on.
 type Ways struct {
@@ -25,8 +31,9 @@ type WaySettings struct {
 	Browser, Server, AI *bool
 }
 
-// Sources of a text (files.TextBrowser and the others).
-var textSources = map[string]bool{"browser": true, "server": true, "ocr": true, "ai": true}
+// Sources of a text the server reads from the bytes of a blob (files.TextServer and the others); the browser's is kept
+// by its file (SaveFileText).
+var textSources = map[string]bool{"server": true, "ocr": true, "ai": true}
 
 // MaxFileText is the most text kept of one file, in bytes.
 const MaxFileText = 1 << 20
@@ -125,19 +132,26 @@ func (db *DB) FinishTextJob(ctx context.Context, j TextJob, source, text string,
 	})
 }
 
-// saveText keeps a text of a blob from one source, replacing what that source said before.
+// saveText keeps a text the server read of a blob from one source, replacing what that source said before. The same
+// bytes give the same text, whoever uploaded them, so it holds for every file and attachment with them.
 func saveText(ctx context.Context, tx pgx.Tx, sha, source, text, author string) error {
 	if !textSources[source] {
 		return ErrText
 	}
+	text = cutText(text)
+	_, err := tx.Exec(ctx, `INSERT INTO file_texts (blob, source, text, author) VALUES ($1, $2, $3, nullif($4, ''))
+		ON CONFLICT (tenant, blob, source) DO UPDATE SET text = EXCLUDED.text, author = EXCLUDED.author, at = now()`, sha, source, text, author)
+	return err
+}
+
+// cutText cleans a text and cuts it to MaxFileText.
+func cutText(text string) string {
 	text = cleanText(text)
 	if len(text) > MaxFileText {
 		// A rune cut in half at the end is dropped.
 		text = strings.ToValidUTF8(text[:MaxFileText], "")
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO file_texts (blob, source, text, author) VALUES ($1, $2, $3, nullif($4, ''))
-		ON CONFLICT (tenant, blob, source) DO UPDATE SET text = EXCLUDED.text, author = EXCLUDED.author, at = now()`, sha, source, text, author)
-	return err
+	return text
 }
 
 // FileText is a text of a file and where it came from.
@@ -147,10 +161,13 @@ type FileText struct {
 	At     time.Time
 }
 
-// SaveFileText keeps a text of the current version of a file that the browser of a user read (ADR-24, the way of the
-// browser). Who may change the file may give its text.
+// SaveFileText keeps the text the browser of a user read from the current version of a file (ADR-24, the way of the
+// browser; source is files.TextBrowser, the one source a person gives). Who may change the file may give its text, and
+// it is kept for this file and the bytes of this version alone (M14): a copy of the same bytes elsewhere gives that copy
+// its text, never this one. In a reviewed place an agent is refused (ErrReviewed through mayDo), as for a rename: the
+// text is no proposal, a person's browser reads it again.
 func (db *DB) SaveFileText(ctx context.Context, fileID, viewer, source, text string) error {
-	if !textSources[source] || !utf8.ValidString(text) {
+	if source != files.TextBrowser || !utf8.ValidString(text) {
 		return ErrText
 	}
 	f, err := db.File(ctx, fileID, viewer)
@@ -160,7 +177,25 @@ func (db *DB) SaveFileText(ctx context.Context, fileID, viewer, source, text str
 	if err := db.mayDo(ctx, f.Object, viewer, ActWrite); err != nil {
 		return err
 	}
-	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error { return saveText(ctx, tx, f.Blob, source, text, viewer) })
+	// The version may change meanwhile: then the text stands for the bytes it was read from and shows only where they are
+	// the current version of this file again.
+	_, err = db.pool.Exec(ctx, `INSERT INTO file_browser_texts (file, blob, text, author) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (tenant, file, blob) DO UPDATE SET text = EXCLUDED.text, author = EXCLUDED.author, at = now()`,
+		f.ID, f.Blob, cutText(text), viewer)
+	return err
+}
+
+// textsOf reads the texts of a blob, of the file f (empty for an attachment), the best first (file_texts_of).
+func (db *DB) textsOf(ctx context.Context, blob, file string) ([]FileText, error) {
+	rows, err := db.pool.Query(ctx, `SELECT source, text, at FROM file_texts_of($1, $2) ORDER BY rank`, blob, file)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (FileText, error) {
+		var t FileText
+		err := row.Scan(&t.Source, &t.Text, &t.At)
+		return t, err
+	})
 }
 
 // FileTexts returns the texts of the current version of a file the viewer sees, the best first: what the content says
@@ -170,16 +205,7 @@ func (db *DB) FileTexts(ctx context.Context, fileID, viewer string) ([]FileText,
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.pool.Query(ctx, `SELECT source, text, at FROM file_texts WHERE blob = $1
-		ORDER BY CASE source WHEN 'server' THEN 0 WHEN 'browser' THEN 1 WHEN 'ai' THEN 2 ELSE 3 END`, f.Blob)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (FileText, error) {
-		var t FileText
-		err := row.Scan(&t.Source, &t.Text, &t.At)
-		return t, err
-	})
+	return db.textsOf(ctx, f.Blob, f.ID)
 }
 
 // UseAIPages counts pages a model for OCR read for an account this month, refused with ErrQuota if that passes the

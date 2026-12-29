@@ -46,7 +46,8 @@ type rowsQueryer interface {
 }
 
 // treeDigest is a digest of an object and everything below it: each row of the object, its blocks, its latest version,
-// its attachments, its file versions and notes, the fields and rows of a list. Any change of any of them changes it. Of
+// its attachments, its file versions, notes and the texts browsers read of it (M14; the server's come from the bytes of
+// its versions), the fields and rows of a list. Any change of any of them changes it. Of
 // the tables the guard of reviewed places holds (UD035), the passwords of a page are left out (no agent reaches them)
 // and the files a space names (a space lies at the top, where no proposed move leads).
 func treeDigest(ctx context.Context, q execer, objectID string) (string, error) {
@@ -60,6 +61,7 @@ func treeDigest(ctx context.Context, q execer, objectID string) (string, error) 
 				(SELECT string_agg(md5(to_jsonb(a)::text), ',' ORDER BY a.id) FROM attachments a WHERE a.page = o.id),
 				(SELECT max(f.number)::text FROM file_versions f WHERE f.file = o.id),
 				(SELECT md5(to_jsonb(n)::text) FROM file_notes n WHERE n.file = o.id),
+				(SELECT string_agg(md5(to_jsonb(x)::text), ',' ORDER BY x.blob) FROM file_browser_texts x WHERE x.file = o.id),
 				(SELECT string_agg(md5(to_jsonb(f)::text), ',' ORDER BY f.id) FROM list_fields f WHERE f.list = o.id),
 				(SELECT string_agg(md5(to_jsonb(r)::text), ',' ORDER BY r.id) FROM list_rows r WHERE r.list = o.id)), ',' ORDER BY o.id), ''))
 		FROM objects o JOIN down ON down.id = o.id`, objectID).Scan(&digest)

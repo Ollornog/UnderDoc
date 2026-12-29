@@ -209,6 +209,14 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 				made.ID, n.o.ID, title, viewer); err != nil {
 				return Object{}, err
 			}
+			// The text the browser read of that content goes with it (M14): it was given by someone who may change the
+			// original, as its notes were.
+			if _, err := tx.Exec(ctx, `INSERT INTO file_browser_texts (file, blob, text, author, at)
+				SELECT $1, t.blob, t.text, t.author, t.at FROM file_browser_texts t
+				WHERE t.file = $2 AND t.blob = (SELECT blob FROM file_versions WHERE file = $2 ORDER BY number DESC LIMIT 1)`,
+				made.ID, n.o.ID); err != nil {
+				return Object{}, err
+			}
 			// The notes and the summary of a file go with it (T-86); the summary stays for the version it was written for.
 			// What an import kept in its record for a field that looked like a password is not copied: the copy has no record.
 			// Copying is no check: the marks of agents' writes go with them (T-88).

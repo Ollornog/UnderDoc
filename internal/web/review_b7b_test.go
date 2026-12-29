@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/files"
 )
 
@@ -28,7 +29,11 @@ func TestFilesCountAndFrontMatterNamesReaders(t *testing.T) {
 	file := decode[struct {
 		ID string `json:"id"`
 	}](t, done).ID
-	if err := s.db.SaveFileText(inMain(), file, "1007", files.TextServer, "Gehaltsliste: Anna 5000\f"); err != nil {
+	info, err := s.db.File(inMain(), file, "1007")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.FinishTextJob(inMain(), db.TextJob{Blob: info.Blob, Way: files.TextServer, Account: "1007"}, files.TextServer, "Gehaltsliste: Anna 5000\f", nil); err != nil {
 		t.Fatal(err)
 	}
 	team := s.sharedCollection(`{"title":"Team"}`, sameSite).ID

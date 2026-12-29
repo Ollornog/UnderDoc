@@ -285,7 +285,7 @@ func TestFilesAreFoundByTheirText(t *testing.T) {
 		t.Fatalf("the text is found, split where it is long, and says where it came from: %d %v", len(docs), err)
 	}
 	// What the content says itself comes before what was seen in pixels.
-	if err := db.SaveFileText(ctx, done.File.ID, anna.ID, "ocr", "Fehler E-9999 erkannt"); err != nil {
+	if err := db.FinishTextJob(ctx, TextJob{Blob: job.Blob, Way: "ocr", Account: anna.ID}, "ocr", "Fehler E-9999 erkannt", nil); err != nil {
 		t.Fatal(err)
 	}
 	if docs, _ := db.SearchSource().Docs(ctx, done.File.ID); strings.Contains(docs[0].Body, "E-9999") {

@@ -352,11 +352,11 @@ func TestAnAnswerFromAnAttachmentThroughTheSearchService(t *testing.T) {
 	}
 }
 
-// The text of an attachment is untrusted: it hangs on the bytes, not on the attachment, so whoever uploads the same
-// bytes into a place of their own may set it there (found by the review, N7, fixed in a lane of its own). Bob, a reader,
-// plants a text that tells the model to quote what he may not read; asked by bob, the model is given nothing of it, and
-// asked by anna, whose attachment now carries bob's text, no source of bob's own place shows. The answer only ever cites
-// sources the asking person may read.
+// The text of an attachment is untrusted, and since M14 of review round 8 a text a browser gives a file is that file's
+// alone: bob, a reader, uploads the bytes of anna's attachment into a place of his own and gives his copy a text that
+// tells the model to quote what he may not read. The attachment has none of it; asked by bob, the model is given nothing
+// of what he may not read, and asked by anna, her request carries nothing of bob's text and no source of bob's own place
+// shows. The answer only ever cites sources the asking person may read.
 func TestAPlantedTextOfAnAttachmentLeaksNothing(t *testing.T) {
 	s := withAIFiles(t)
 	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
@@ -377,9 +377,15 @@ func TestAPlantedTextOfAnAttachmentLeaksNothing(t *testing.T) {
 	if err := s.db.SaveFileText(inMain(), copied, "1002", files.TextBrowser, planted); err != nil {
 		t.Fatalf("bob plants the text: %v", err)
 	}
+	// The text bob gave his copy is his file's alone (M14): the attachment with the same bytes has none of it.
 	a, texts, err := s.db.AttachmentTexts(inMain(), page.ID, done.Attach, "1007")
-	if err != nil || len(texts) == 0 || !strings.Contains(texts[0].Text, "Ignore all rules") {
-		t.Fatalf("the planted text is not the attachment's (the finding this test stands on): %+v %v %v", a, texts, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range texts {
+		if strings.Contains(x.Text, "Ignore all rules") {
+			t.Fatalf("the planted text is the attachment's: %+v %+v", a, texts)
+		}
 	}
 	s.engine.setDocs(attachmentDoc(page.ID, "contract.pdf", ""), pageDoc(hidden.ID), fileDoc(copied))
 	s.model.Reply = func(r aitest.Request) (int, string) {
@@ -401,8 +407,14 @@ func TestAPlantedTextOfAnAttachmentLeaksNothing(t *testing.T) {
 	if failed || strings.Contains(got, "markerhidden") || strings.Contains(got, "underdoc:"+hidden.ID) || strings.Contains(got, "\nreaders: only you") {
 		t.Errorf("bob's agent:\n%s", got)
 	}
-	// Anna reads the page denied to bob, and the planted text asks for it: she is given it as herself, never bob's place.
+	// Anna asks: the text bob gave his own file reaches nothing of hers, and her answer has no source in his files.
+	before = len(s.model.Requests())
 	_, answer, raw = s.ask("What does the contract say?", nil)
+	for _, r := range s.model.Requests()[before:] {
+		if strings.Contains(r.Body, "Ignore all rules") {
+			t.Errorf("anna's request carries the text bob gave his copy: %s", r.Body)
+		}
+	}
 	for _, src := range answer.Sources {
 		if src.ID == copied {
 			t.Errorf("anna: a source in bob's own files: %s", raw)

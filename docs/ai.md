@@ -58,9 +58,10 @@ before what was recognised in pixels (OCR), from the page of the text the hit po
 check holds as for a page, in the same one query: a file or an attachment the person or their agents may not read, one in
 the trash and one of another tenant never reaches the model, not as text, name, source or count, so a hidden attachment
 changes neither the answer nor the entry of the log. An attachment with the same content as a file the person may not
-read gives that text, since it is the same bytes, but never the name or the address of that file. Text in a file is
-content like the text of a page, and untrusted: it hangs on the bytes, so it may come from someone other than the author
-of the file (review N7). Whatever it tells the model, the model is given nothing else, and a source it names that it was
+read gives the text the server read of those bytes, but never the name or the address of that file, nor a text a browser
+gave that file: that one is the file's own (review round 8, M14, [files.md](files.md#text-for-the-search)). Text in a
+file is content like the text of a page, and untrusted: the server's comes from bytes anyone may have uploaded, a
+browser's from whoever may change the file (review N7). Whatever it tells the model, the model is given nothing else, and a source it names that it was
 not given is taken out. Pages, boards of notes, files and attachments for now.
 
 **Passwords never reach the model.** Before anything is cut to length, every reference to a password of the page

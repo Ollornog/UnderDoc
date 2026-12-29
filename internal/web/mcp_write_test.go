@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/files"
 )
 
@@ -259,7 +260,11 @@ func TestMCPFiles(t *testing.T) {
 		ID string `json:"id"`
 	}](t, done).ID
 	// The text as the reader of PDF on the server keeps it: the pages apart by a form feed.
-	if err := s.db.SaveFileText(inMain(), file, "1007", files.TextServer, "Seite eins\fSeite zwei mit E-1042\f"); err != nil {
+	info, err := s.db.File(inMain(), file, "1007")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.FinishTextJob(inMain(), db.TextJob{Blob: info.Blob, Way: files.TextServer, Account: "1007"}, files.TextServer, "Seite eins\fSeite zwei mit E-1042\f", nil); err != nil {
 		t.Fatal(err)
 	}
 	session := mcpSession(t, s.http, annasAgent)

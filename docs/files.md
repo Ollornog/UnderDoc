@@ -136,6 +136,18 @@ The text of files reaches the search three ways (ADR-24), each switched on in la
 - **AI:** a model for OCR of difficult scans comes with M-13; the interface is there. A scanned PDF goes to it when the
   uploader has this way on, and the pages it reads count against a quota per user and per tenant and month.
 
+**Whose text it is.** What the server reads (server, OCR, AI) comes from the bytes alone and is kept by them
+(`file_texts`), so equal content is read once and holds for every file and attachment with it. What a browser sends
+is a claim of a person, taken from who may change the file (`PUT /api/files/<id>/text`), and is kept for that file and
+the bytes of its version alone (`file_browser_texts`, migration 134): it shows again when a version with those bytes is
+brought back, a copy of the file takes it along, and it goes with the file or with its last version with those bytes.
+Until then it was kept by the bytes, so whoever only read a file, or an agent kept out of a reviewed place, uploaded the
+same bytes where they may write and set the text of the other file through their copy, in its texts, the search and
+what the AI reads (review round 8, M14). An attachment has the texts of the server alone. An agent in a reviewed place
+is refused the text, as a rename is: the text is no proposal, a person's browser reads it again. The migration keeps a
+browser text where exactly one file holds its bytes and its author uploaded that version, and drops the rest; the texts
+of the server stay. Exports and backups carry no texts of either kind, as before.
+
 | Setting | Meaning | Default |
 |---|---|---|
 | `UNDERDOC_TEXT_WAYS` | The ways the hoster allows: `browser`, `server`, `ai`, or `none` | `browser,server` |

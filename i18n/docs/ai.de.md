@@ -60,9 +60,10 @@ des Textes, auf die der Treffer zeigt, in ganzen Seiten. Es gilt dieselbe Prüfu
 Abfrage: Eine Datei oder ein Anhang, den die Person oder ihre Agenten nicht lesen dürfen, einer im Papierkorb und einer
 eines anderen Mandanten erreicht das Modell nie, weder als Text noch als Name, Quelle oder Anzahl; ein verborgener Anhang
 ändert also weder die Antwort noch den Eintrag im Log. Ein Anhang mit demselben Inhalt wie eine Datei, die die Person nicht
-lesen darf, gibt diesen Text, denn es sind dieselben Bytes, aber nie den Namen oder die Adresse dieser Datei. Text in
-einer Datei ist Inhalt wie der Text einer Seite und nicht vertrauenswürdig: Er hängt an den Bytes und kann daher von
-jemand anderem stammen als vom Autor der Datei (Prüfung N7). Was immer er dem Modell sagt, es bekommt nichts anderes, und eine Quelle,
+lesen darf, gibt den Text, den der Server aus diesen Bytes gelesen hat, aber nie den Namen oder die Adresse dieser Datei
+und nie einen Text, den ein Browser dieser Datei gegeben hat: Der gehört der Datei allein (Prüfung Runde 8, M14). Text in
+einer Datei ist Inhalt wie der Text einer Seite und nicht vertrauenswürdig: Der des Servers kommt aus Bytes, die jeder
+hochgeladen haben kann, der eines Browsers von dem, der die Datei ändern darf (Prüfung N7). Was immer er dem Modell sagt, es bekommt nichts anderes, und eine Quelle,
 die es nennt, ohne sie bekommen zu haben, wird gestrichen. Vorerst Seiten, Notiz-Boards, Dateien und Anhänge.
 
 **Passwörter erreichen das Modell nie.** Bevor etwas gekürzt wird, fällt jeder Verweis auf ein Passwort der Seite

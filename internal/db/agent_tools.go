@@ -175,21 +175,14 @@ func (db *DB) PagesOfKind(ctx context.Context, viewer, kind string) ([]string, b
 }
 
 // AttachmentTexts returns an attachment of a page the viewer sees and the texts of its content, the best first, as
-// FileTexts does for a file: what the content says itself before what was recognised in pixels (T-37).
+// FileTexts does for a file: what the content says itself before what was recognised in pixels (T-37). An attachment
+// has the texts the server read of its bytes alone: a text a browser gave a file with the same bytes is that file's
+// (M14).
 func (db *DB) AttachmentTexts(ctx context.Context, pageID, attachmentID, viewer string) (Attachment, []FileText, error) {
 	a, err := db.GetAttachment(ctx, pageID, attachmentID, viewer)
 	if err != nil {
 		return Attachment{}, nil, err
 	}
-	rows, err := db.pool.Query(ctx, `SELECT source, text, at FROM file_texts WHERE blob = $1
-		ORDER BY CASE source WHEN 'server' THEN 0 WHEN 'browser' THEN 1 WHEN 'ai' THEN 2 ELSE 3 END`, a.Blob)
-	if err != nil {
-		return Attachment{}, nil, err
-	}
-	texts, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (FileText, error) {
-		var t FileText
-		err := row.Scan(&t.Source, &t.Text, &t.At)
-		return t, err
-	})
+	texts, err := db.textsOf(ctx, a.Blob, "")
 	return a, texts, err
 }

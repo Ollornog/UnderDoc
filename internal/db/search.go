@@ -247,7 +247,7 @@ func (s objectSource) Docs(ctx context.Context, objectID string) ([]search.Doc, 
 		return nil, err
 	}
 	for _, a := range list {
-		text, origin, err := s.bestText(ctx, a.blob)
+		text, origin, err := s.bestText(ctx, a.blob, "")
 		if err != nil {
 			return nil, err
 		}
@@ -285,7 +285,7 @@ func (s objectSource) fileDocs(ctx context.Context, base search.Doc, objectID st
 	if docs, ok := s.sheetDocs(ctx, base, blob, contentType, name); ok {
 		return docs, nil
 	}
-	text, origin, err := s.bestText(ctx, blob)
+	text, origin, err := s.bestText(ctx, blob, objectID)
 	if err != nil {
 		return nil, err
 	}
@@ -342,11 +342,12 @@ func (s objectSource) sheetDocs(ctx context.Context, base search.Doc, blob, cont
 }
 
 // bestText returns the text of a blob the search takes, and where it came from: what the content says itself (server,
-// browser) before what was recognised in pixels (ai, ocr), as FileTexts orders them. None is "".
-func (s objectSource) bestText(ctx context.Context, blob string) (string, string, error) {
+// browser) before what was recognised in pixels (ai, ocr), as FileTexts orders them. file is the file whose version the
+// blob is, empty for an attachment: the text a browser read belongs to its file alone (M14). None is "".
+func (s objectSource) bestText(ctx context.Context, blob, file string) (string, string, error) {
 	var text, origin string
-	err := s.db.pool.QueryRow(ctx, `SELECT text, source FROM file_texts WHERE blob = $1 AND text <> ''
-		ORDER BY CASE source WHEN 'server' THEN 0 WHEN 'browser' THEN 1 WHEN 'ai' THEN 2 ELSE 3 END LIMIT 1`, blob).Scan(&text, &origin)
+	err := s.db.pool.QueryRow(ctx, `SELECT text, source FROM file_texts_of($1, $2) WHERE text <> '' ORDER BY rank LIMIT 1`,
+		blob, file).Scan(&text, &origin)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", nil
 	}
