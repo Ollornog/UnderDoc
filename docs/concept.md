@@ -132,7 +132,7 @@ Three views on one set of objects ([ADR-15](../backlog/ADR-15-workspace-of-typed
 - **One rule for clicks:** as a rule nav1 opens nav2, nav2 opens nav3, nav3 opens into the active window. Everything has its own
   right-click menu.
 - **Collections:** favorites sit in nav2, and Collections lists all of them in nav3 with stars and gears. A click opens only that one, a double
-  click keeps one open, and Ctrl with a click selects several, to move them or open them together. Open ones stack in nav3. Documents open by themselves up to a set number of children. A plus adds a
+  click keeps one open, and Ctrl with a click selects several, to move them or open them together. Open ones stack in nav3. Documents open by themselves up to a set number of children; a closed one shows how many wait inside, and a hint below the stack names the rule. A plus adds a
   document, which is then dragged to its place.
 - **Tabs:** every window has a general tab, always its first, and a list opens into the one of the active window. The next document
   replaces it, the older ones show as a stack with an arrow to list the last 15, and dragging it keeps the document as a tab of its
@@ -143,8 +143,9 @@ Three views on one set of objects ([ADR-15](../backlog/ADR-15-workspace-of-typed
 - **Head:** the heading is not part of the content. Title, description, dates and tags sit above it with the breadcrumbs.
 - **Document tools:** all on one level below the tabs: contents, find on the page, source view, split, gear and more, with a word count below.
 - **Gear at the document:** contents, width, tags and metadata stay behind it, and are stored per document. Contents are a marker,
-  a side panel or hidden. Width is slim, wide or full, where full uses all the room in its window. Content starts at the left, next
-  to the navigation.
+  a side panel or hidden. Width is slim, wide or full, where full uses all the room in its window; whoever may not change a document
+  tries another width there, which stores nothing and ends with the next load. Content starts at the left, next to the
+  navigation.
 - **Modules:** an administrator switches them on and off in the administration, such as mail or a document type. Off means gone, with no
   data touched.
 - **New:** always lands in a chosen collection or in Quick notes, and typing is enough.

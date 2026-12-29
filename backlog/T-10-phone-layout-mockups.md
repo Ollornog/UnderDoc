@@ -2,7 +2,7 @@
 id: T-10
 type: Task
 title: Mock up the phone layout
-status: offen
+status: erledigt
 sprint: S6
 points: 3
 milestone: M-14
@@ -33,3 +33,6 @@ covered by the handler of the app, not tested on a real device.
 
 **Moved on 2026-11-09 from M-28 to M-14:** M-28 closed with the phone kept in mind (nothing cut off, everything in reach);
 the layout of its own belongs to the workspace.
+
+**Chosen on 2026-12-29:** variant A, screens and a bottom bar. Recorded in ADR-16 and M-14 (M-28 is closed); T-105 builds
+it.

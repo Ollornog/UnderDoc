@@ -2,7 +2,7 @@
 id: T-5
 type: Task
 title: Build workspace mockups in several variants and choose
-status: offen
+status: erledigt
 sprint: S3
 points: 5
 milestone: M-14
@@ -27,3 +27,6 @@ The choice is recorded in ADR-16, from a first round with variants and seven mer
 head and the clicks, and led to the principles of ADR-17. The ninth added new collections, private lists that open like
 collections, access levels, comments and tables embedded by their ID. What is left is the maintainer's look at the ninth round.
 The phone layout has a task of its own (T-10).
+
+**Chosen on 2026-12-29:** variant A, stacked collections, without the filter field of variant B. Recorded in ADR-16,
+M-14 and M-15; T-104 builds what was missing of it.

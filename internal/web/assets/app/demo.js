@@ -247,7 +247,7 @@ const phone=()=>matchMedia('(width < 48rem)').matches;
 const W3=300;
 const newTab=(d,general=false)=>({d,general,top:0,fly:false,gear:false,cmt:false,find:false,q:'',cur:0,src:false});
 const S={help:false,user:{name:'',login:'',email:'',groups:[],initials:'?',admin:false},view:'workspace',prev:'workspace',sec:{files:'share',resources:'values',rights:'groups',mail:'inbox',bookmarks:'bar',news:'all',profile:'acct',todo:'mine',cal:'all',time:'week',vac:'y26',notes:'quick'},landing:false,cq:'',addIn:null,just:null,prof:false,filters:false,newN:0,
-  focus:0,rail:!phone(),limit:8,tog:{},treeTop:0,s1:0,s2:3,w3:W3,theme:'system',scale:100,first:false,clock:false,
+  focus:0,rail:!phone(),limit:8,tog:{},tryW:{},treeTop:0,s1:0,s2:3,w3:W3,theme:'system',scale:100,first:false,clock:false,
   ctx:null,newAt:null,tmenu:null,hist:null,tlist:null,toast:'',aid:false,chat:[],into:'qn',tpls:[],
   fav:{ops:true,pro:true,me:true,arc:false},open:{ops:true,pro:true},pin:{ops:true},so:{todo:{mine:true},cal:{all:true},time:{week:true},vac:{y26:true},notes:{quick:true}},spin:{},mods:{mail:true,private:true,bookmarks:true,news:true,ai:true,network:true,lists:true,video:true,slides:true,notes:true},menu:null,
   sq:'',strat:'full',ai:false,ftype:'',ftags:[],
@@ -277,13 +277,17 @@ const toggleHtml=(id,label,kids,open)=>kids?`<button type="button" data-toggle d
 /* A line or a space is C22's row holding only an hr (a space: hr[data-variant=space]); data-deco names its kind for the
    script and the tests, without a look of its own. */
 const decoInner=t=>t==='line'?'<hr>':'<hr data-variant="space">';
+/* A closed entry with children says how many wait inside (variant A of T-5): closed by the rule, its title names the
+   rule; closed by the reader, only the number. */
+const waitsInside=(id,open)=>{const n=D[id].kids.filter(shown).length;if(open||!n)return '';
+  const rule=S.tog[id]===undefined;return `<small data-inside title="${n} inside${rule?`; more than ${S.limit} stay closed until you open them`:''}">${n}</small>`;};
 function rowHtml(id){
   if(!shown(id))return '';
   const sl=isSel('n3',id)||S.just===id?' aria-selected="true"':'';
   if(isDeco(id))return `<li><div data-deco="${D[id].t}" data-row="${id}"${sl} title="${D[id].n}: drag it, or right click to remove it">${decoInner(D[id].t)}</div></li>`;
   const d=D[id],open=kidsOpen(id),t=at(S.focus),cur=t&&t.d===id;
   return `<li><div data-row="${id}"${sl}>${toggleHtml(id,d.n,d.kids.length>0,open)}${S.ren===id?`${icon(d.i||TYPE[d.t][0])}<input class="input" data-size="sm" data-ren="${id}" value="${d.n}" aria-label="Name">`
-    :`<button type="button" data-act="open" data-id="${id}" title="${d.n}"${cur?' aria-current="page"':''}>${icon(d.i||TYPE[d.t][0])}<span>${d.n}</span></button>${cur?'<small>open</small>':''}`}</div>
+    :`<button type="button" data-act="open" data-id="${id}" title="${d.n}"${cur?' aria-current="page"':''}>${icon(d.i||TYPE[d.t][0])}<span>${d.n}</span></button>${waitsInside(id,open)||(cur?'<small>open</small>':'')}`}</div>
     ${d.kids.length&&open?`<ul>${d.kids.map(rowHtml).join('')}</ul>`:''}</li>`;
 }
 const ADDTYPES=['page','folder','bookmark','search','table','todo','kanban','notes','excel','slides','video','images','view','db','ipnet','devices'];
@@ -311,8 +315,10 @@ function treeHtml(){
   if(!open.length) return '<p class="text-muted-foreground text-xs">No collection is open. Pick one in nav2.</p>';
   /* One section per open collection: its head on the pack's band, the lock when others may not edit, New at the end. */
   return open.map(c=>`<section><header data-cdrop="${c.id}" data-ctx="coll" data-ctxid="${c.id}"><a href="#" data-act="open" data-id="${c.id}" title="Open ${c.n}"><span>${c.n}</span>${othersOf(c.id)!=='edit'?`${icon('lock').replace('<svg ',`<svg data-lock aria-label="${ACC[othersOf(c.id)]}" `).replace(' aria-hidden="true"','')}`:''}</a>${canPlace(c.id)?newBtn(`data-act="addmenu" data-id="${c.id}" aria-expanded="${S.addIn===c.id}" aria-label="New in ${c.n}" title="New in ${c.n}"`):''}</header>
-    <ul class="workspace-tree">${c.top.map(rowHtml).join('')}</ul></section>`).join('');
+    <ul class="workspace-tree">${c.top.map(rowHtml).join('')}</ul></section>`).join('')+autoHint();
 }
+/* Under the stacked collections: the rule of opening by itself, which the reader sets under Settings. */
+const autoHint=()=>`<p class="text-muted-foreground text-xs" data-auto-hint>${icon('info')} Lists open by themselves up to ${S.limit} children (Settings). A number tells how many wait inside.</p>`;
 /* New at the head of nav2 or of a collection: C22's small outline button with the word and the plus. */
 const newBtn=attrs=>`<button type="button" class="btn" data-variant="outline" data-size="xs" ${attrs}><span>New</span>${icon('plus')}</button>`;
 /* New, in nav2 and in the head of a collection: one menu in groups, and typing filters it (the command menu of C22).
@@ -562,11 +568,15 @@ function cmtHtml(t,i){
 }
 /* An element of the page with comments, to go to them: C22's entry with the count at its end. */
 const cmtGo=(i,id,label,side)=>`<a href="#" class="item" data-size="sm" role="listitem" data-act="cblk" data-w="${i}" data-id="${esc(id)}" data-l="${esc(label)}"><figure>${icon('quote')}</figure><section><h4>${esc(label)}</h4></section><aside><small>${side}</small></aside></a>`;
+/* The width a reader tries (variant A of T-5): whoever may not change a page tries another width here, until the page
+   is loaded anew, and the drawer says what is stored; whoever may change it stores it for everyone. */
+const widthOf=id=>S.tryW[id]||D[id].w;
+const tried=id=>S.tryW[id]&&S.tryW[id]!==D[id].w?`<p><span class="badge" data-variant="secondary" data-tried>Trying ${S.tryW[id]}, stored: ${D[id].w}</span></p>`:'';
 function gearHtml(t,i,hasSecs){
   const d=D[t.d],no=d.db&&!mayTag(t.d)?` disabled title="Only who may change this sets it"`:'',seg=(act,opts,cur,label)=>segs(act,opts,cur,`data-w="${i}"`+(act==='setacc'?(isOwner(t.d)?'':' disabled title="Only the owner sets this"'):no),label);
   return drawer('Document settings','Document settings',`<h3>View</h3>
     ${hasSecs?prow('Contents',seg('settoc',['marker','side','hidden'],d.toc,'Contents')):''}
-    ${prow('Width',seg('setw',['slim','wide','full'],d.w,'Width'))}
+    ${prow('Width',segs('setw',['slim','wide','full'],widthOf(t.d),`data-w="${i}"`,'Width'))}${tried(t.d)}
     ${prow('Page view',pbtn('disabled title="Comes later"','DIN A4, later'))}
     ${d.db&&d.blocks?prow('Template',seg('settpl',['off','offered'],d.tpl?'offered':'off','Template')):''}
     <h3>Others can</h3>${prow(d.acc?'Set here':'Inherited: '+ACC[othersOf(t.d)].toLowerCase(),seg('setacc',['inherit','edit','comment','read'],d.acc||'inherit','Others can'))}
@@ -701,7 +711,7 @@ function winHtml(w,i){
      and C22 keeps room for their handles beside it. A view (a list of to-dos, the month, a board, a saved search) stands
      straight in the window's section, as C22's views do. */
   const whead=`<header>${status}<div>${place}${marks}<span data-fill></span>${tools}</div><h1>${d.n}</h1>${d.desc?`<p>${d.desc}</p>`:''}${window.UDKinds?UDKinds.head(d):''}${window.UDFields?UDFields.head(d):''}</header>`;
-  const inner=t.src?`<pre class="code-block" data-line-numbers data-art="${i}"><code>${sourceOf(d).map(l=>`<span>${esc(l)}</span>`).join('')}</code></pre>`:d.view?h:`<article class="typeset" data-width="${d.w}" data-art="${i}">${window.UDKinds&&!ed?UDKinds.findingsHtml(d):''}${h}</article>`;
+  const inner=t.src?`<pre class="code-block" data-line-numbers data-art="${i}"><code>${sourceOf(d).map(l=>`<span>${esc(l)}</span>`).join('')}</code></pre>`:d.view?h:`<article class="typeset" data-width="${widthOf(t.d)}" data-art="${i}">${window.UDKinds&&!ed?UDKinds.findingsHtml(d):''}${h}</article>`;
   return `${open}${head}${pop}<main class="workspace-main">${whead}<div data-drop-zone="start" hidden></div><div data-drop-zone="end" hidden></div><div data-drop-zone="here" hidden></div>${ed&&!t.src?edBarHtml(t.d,i):''}
     <section data-sc="${i}">${toc}${inner}</section>${t.gear?gearHtml(t,i,hs.length>0):''}${t.cmt&&cmtShown(t.d)?cmtHtml(t,i):''}${ai}${statusHtml(d)}</main></section>`;
 }
@@ -1374,7 +1384,7 @@ document.addEventListener('click',e=>{
     case 'fly':t.fly=!t.fly;break;
     case 'jump':t.fly=false;t.at=a.id;render();{const x=document.getElementById(a.id);if(x)x.scrollIntoView({block:'start'});}return;
     case 'settoc':saveView(t.d,'toc','contents',a.id);break;
-    case 'setw':saveView(t.d,'w','width',a.id);break;
+    case 'setw':if(D[t.d].db&&!mayTag(t.d)){if(a.id===D[t.d].w)delete S.tryW[t.d];else S.tryW[t.d]=a.id;}else{delete S.tryW[t.d];saveView(t.d,'w','width',a.id);}break;
     case 'slide':D[t.d].cur=+a.id;break;
     case 'clock':S.clock=!S.clock;break;
   }

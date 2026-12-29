@@ -211,6 +211,21 @@ examples of the principles in [ADR-17](ADR-17-guiding-principles.md).
   dragging.
 - The settings of a collection and the gear of a document set the level: edit, comment or read, or inherited from above.
 
+**Chosen on 2026-12-29 (T-5, T-10)**
+
+- The workspace is variant A of the last mockups of T-5, "stacked collections": the rules above as they stand, without
+  the filter field of variant B and without the details column beside the page. Favourites with a star at the top of nav2,
+  open collections stacked in nav3, a click opens one and a double click keeps it open. An entry with up to the set number
+  of children (8 by default, under Settings) is open by itself; one with more stays closed and shows how many wait inside,
+  and a hint below the stack names the rule. The gear opens the drawer with width, contents, metadata, front matter and
+  tags. Whoever may not change a document tries another width there: the page shows it, the drawer says "Trying full,
+  stored: slim", nothing is stored, and the next load shows the stored width (T-104).
+- The phone is variant A of T-10, "screens and a bottom bar": nav1 becomes a bar at the bottom, nav2 and each collection a
+  screen of its own, Back goes one level up, a long press is the right click, Move to and Sort this list replace dragging,
+  and a round plus at the bottom right opens New with a note field (T-105).
+- Only the behaviour of the variants is built. Their look stays with the pack (C22), and the made-up content of the
+  mockups stays under /dev/ui (T-106).
+
 ## Consequences
 
 - M-14 builds the shell, the lists and the settings, M-15 the tabs and windows. M-12 and M-13 fill in the search strategies.
@@ -219,7 +234,7 @@ examples of the principles in [ADR-17](ADR-17-guiding-principles.md).
   database stores all three; ~~until then, they are read from the front matter, and a change in the view is not stored~~.
 - New needs somewhere to store what it makes, so it comes with M-28 or M-8. Until then, the plus is greyed out (ADR-17).
 - The first build (M-28) builds a part of this, and the rest stays in sight, greyed out.
-- The phone gets its own layout, settled in T-10.
+- The phone gets its own layout, settled in T-10 (variant A, 2026-12-29) and built in T-105.
 - Tags for what has no front matter, such as an Excel file or a database, need a place to live. That arrives with the database (M-2).
 - Switching modules needs a module interface that can leave one out, and an administrator role. M-14 reads the switches from the
   configuration, and M-5 adds the administration.

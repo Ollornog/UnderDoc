@@ -38,4 +38,7 @@ Documents open in tabs, and tabs split off into windows, so documents can be rea
 - **Acceptance: a browser test with real pointer input opens four windows, one document twice, sorts tabs by dragging, drags a general tab
   into another window, and each window scrolls and navigates on its own.**
 
+**Chosen on 2026-12-29 (T-5, ADR-16):** variant A keeps the windows and tabs as this milestone describes them; on the
+phone, variant A of T-10 shows one window and lists the open documents behind a button of the bottom bar (T-105).
+
 **Settled on 2026-11-16 (talk with the maintainer, sprint of that day):** Rests during the sprint of 2026-11-16 (the maintainer chose orientation at page level only).

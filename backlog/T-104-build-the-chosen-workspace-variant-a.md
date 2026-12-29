@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Build the chosen workspace variant A
-status: offen
+status: erledigt
 id: T-104
 milestone: M-14
 points: 5
