@@ -143,6 +143,19 @@ func (b *browser) stored(page string) string {
 	return b.eval(`window.got`)
 }
 
+// storedAs reads the blocks of a page from the server until they are want, or the patience of waitFor is over, and
+// returns what it read last. The editor saves a second after a change (AUTOSAVE_MS), and on a loaded host its timer and
+// request come later than that: a fixed pause of 1.5 s read the page before the save reached it
+// (TestTheHandleInTheEditor, Register 2026-12-29).
+func (b *browser) storedAs(page, want string) string {
+	b.t.Helper()
+	got := b.stored(page)
+	for deadline := time.Now().Add(evalPatience); got != want && time.Now().Before(deadline); got = b.stored(page) {
+		time.Sleep(100 * time.Millisecond)
+	}
+	return got
+}
+
 // Opening a page in the editor and leaving it without typing changes nothing: no write, no new version.
 func TestTheEditorRoundTripChangesNothing(t *testing.T) {
 	b, base := setupWithDatabase(t)
@@ -423,8 +436,7 @@ func TestTheHandleInTheEditor(t *testing.T) {
 	if !b.waitFor(`!document.querySelector('[data-ask]') && !document.querySelector('[data-ways]')`) {
 		t.Errorf("the question goes")
 	}
-	time.Sleep(1200 * time.Millisecond)
-	if got := b.stored(other); got != "b1:Two" {
+	if got := b.storedAs(other, "b1:Two"); got != "b1:Two" {
 		t.Errorf("the page that used it has a copy now: %q", got)
 	}
 	b.lineWith("One")
@@ -436,8 +448,7 @@ func TestTheHandleInTheEditor(t *testing.T) {
 	if !b.edWait(`t === '<!-- block b1 -->\nOne\n\nThree'`) {
 		t.Errorf("Backspace at the start of a block joins it to the one before: %q", b.eval(edText))
 	}
-	time.Sleep(1500 * time.Millisecond)
-	if got := b.stored(page); got != "b1:One\n\nThree" {
+	if got := b.storedAs(page, "b1:One\n\nThree"); got != "b1:One\n\nThree" {
 		t.Errorf("the server: %q", got)
 	}
 	b.clean("handle")
