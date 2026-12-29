@@ -60,7 +60,14 @@ func TestTheInboxWithTheMouse(t *testing.T) {
 	if !b.waitFor(`(document.querySelector('[data-ud-proposals]')?.textContent || '') === '✦ 1 proposal by an agent waits'`) {
 		t.Fatalf("the entry opens the page with its proposal: %s", b.eval(`document.querySelector('.workspace-main')?.innerText.slice(0, 300)`))
 	}
-	// Checked on the page: the count follows at once, not after the next minute.
+	// Checked on the page: the count follows at once, not after the next minute. The entry opened the page by its
+	// address; the inbox has read its list there before the click.
+	b.ready("Restore")
+	b.watch()
+	if !b.waitFor(`document.querySelector('` + inbox + ` [data-count]')?.textContent === '2'`) {
+		t.Fatalf("the inbox on the page: %s", b.eval(`document.querySelector('[aria-label=Nav1]')?.innerText`))
+	}
+	b.settled()
 	b.clickOn(`[data-ud-proposals]`, 1)
 	if !b.waitFor(`document.querySelectorAll('#udproposals[open] [data-proposal]').length === 1`) {
 		t.Fatalf("the proposal did not open: %s", b.eval(`document.getElementById('udproposals')?.innerText`))
@@ -71,7 +78,8 @@ func TestTheInboxWithTheMouse(t *testing.T) {
 		b.eval(`String(Date.now() - window.acceptedAt < 30000)`) != "true" {
 		t.Fatalf("the count after Checked: %s", b.eval(`document.querySelector('`+inbox+`')?.textContent`))
 	}
-	b.eval(`document.getElementById('udproposals')?.close(); 1`)
+	clean(t, "the workspace again", b.open(base+"/"))
+	b.ready("")
 	b.clickOn(inbox, 1)
 	b.clickOn(probe(b, `[aria-label=Nav2] [data-act="sec"]`, "To check (1)"), 1)
 	if !b.waitFor(`(document.querySelector('[aria-label=Nav3]')?.textContent || '').includes('Runbook: changed by an agent for Anna Berg')`) {
