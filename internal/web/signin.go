@@ -53,8 +53,10 @@ func (h *handler) who(r *http.Request) (account.User, error) {
 func (h *handler) whoAny(r *http.Request) (account.User, error) {
 	ctx := r.Context()
 	// Who someone is, how they signed in and what kind of account they have come only from what the gate's client
-	// checked, never raw from a header. The role of the app makes an administrator (ADR-35).
-	user, err := h.options.GateClient.Identify(r)
+	// checked, never raw from a header. The role of the app makes an administrator (ADR-35). With many tenants the
+	// client also checks that the gate names the tenant UnderDoc found for the host (T-45).
+	t, _ := tenant.From(ctx)
+	user, err := h.options.GateClient.IdentifyTenant(r, t)
 	if err == nil {
 		user.AdminRole = user.Admin
 		return h.bindGate(ctx, user)
@@ -64,7 +66,7 @@ func (h *handler) whoAny(r *http.Request) (account.User, error) {
 	if errors.Is(err, account.ErrService) {
 		return account.User{}, account.ErrService
 	}
-	if errors.Is(err, tinysesam.ErrHeader) || errors.Is(err, tinysesam.ErrClaims) {
+	if errors.Is(err, tinysesam.ErrHeader) || errors.Is(err, tinysesam.ErrClaims) || errors.Is(err, tinysesam.ErrTenant) {
 		return account.User{}, errRefused
 	}
 	if h.options.DevUser != nil {

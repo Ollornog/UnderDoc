@@ -455,3 +455,53 @@ func TestTheAuditor(t *testing.T) {
 		t.Error("a role of its own")
 	}
 }
+
+// Many tenants (T-45): the gate names the tenant of the host (Remote-Tenant), and the client takes a request only where
+// it names exactly the tenant UnderDoc found for that host. Attack: no tenant, another tenant, a tenant for another host,
+// and the one-tenant mode that never reads the header.
+func TestGateTenants(t *testing.T) {
+	g := newGate(t, GateConfig{Tenants: true})
+	at := func(host string, extra map[string]string) *http.Request {
+		r := request(person(extra))
+		r.Host = host
+		return r
+	}
+	if _, err := g.Identify(at("acme.docs.example", map[string]string{"Remote-Tenant": "acme"})); !errors.Is(err, ErrTenantNeeded) {
+		t.Errorf("Identify without the tenant of the host: %v", err)
+	}
+	if user, err := g.IdentifyTenant(at("acme.docs.example", map[string]string{"Remote-Tenant": "acme"}), "acme"); err != nil || user.RemoteID != "7" {
+		t.Errorf("the tenant of the host: %+v %v", user, err)
+	}
+	if _, err := g.IdentifyTenant(at("acme.docs.example:443", map[string]string{"Remote-Tenant": "acme"}), "acme"); err != nil {
+		t.Errorf("the host with a port: %v", err)
+	}
+	for name, c := range map[string]struct {
+		host, header, tenant string
+	}{
+		"no tenant":              {"acme.docs.example", "", "acme"},
+		"another tenant":         {"acme.docs.example", "main", "acme"},
+		"a tenant in other case": {"acme.docs.example", "Acme", "acme"},
+		"no tenant found":        {"acme.docs.example", "acme", ""},
+		"no host":                {"", "acme", "acme"},
+	} {
+		if _, err := g.IdentifyTenant(at(c.host, map[string]string{"Remote-Tenant": c.header}), c.tenant); !errors.Is(err, tinysesam.ErrTenant) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// The same person of another tenant's host with that tenant: their own, the client made for that host alone.
+	if _, err := g.IdentifyTenant(at("main.docs.example", map[string]string{"Remote-Tenant": "main"}), "main"); err != nil {
+		t.Errorf("main: %v", err)
+	}
+	if _, err := g.IdentifyTenant(at("main.docs.example", map[string]string{"Remote-Tenant": "acme"}), "main"); !errors.Is(err, tinysesam.ErrTenant) {
+		t.Errorf("acme's tenant on main's host: %v", err)
+	}
+	// One tenant never reads it.
+	one := newGate(t, GateConfig{})
+	if _, err := one.IdentifyTenant(at("acme.docs.example", map[string]string{"Remote-Tenant": "elsewhere"}), "main"); err != nil {
+		t.Errorf("one tenant reads Remote-Tenant: %v", err)
+	}
+	if _, err := NewGate(GateConfig{Tenants: true, Mode: GateToken, Issuer: gatetest.Issuer, Audience: gatetest.Audience,
+		Keys: []string{gatetest.PublicKey()}}); err == nil {
+		t.Error("many tenants in token mode")
+	}
+}

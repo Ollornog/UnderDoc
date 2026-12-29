@@ -23,7 +23,7 @@ const (
 
 // hosterAdmin is an administrator of the hoster: on the hoster host, the gate gives them the role of the app.
 var hosterAdmin = map[string]string{"Remote-Auth": "session", "Remote-Kind": "user", "Remote-User": "host", "Remote-Id": "9001", "Remote-Name": "Hoster Admin",
-	"Remote-Groups": "underdoc-admin"}
+	"Remote-Groups": "underdoc-admin", "Remote-Tenant": tenant.Hoster}
 
 // hosterSite is an instance with many tenants, Main and acme, and the hoster administration at its own host. Everyone
 // comes through the gate (ADR-32). An instance does not start with many tenants yet; the code stays for when the gate
@@ -70,8 +70,7 @@ func TestTheHosterManagesTenants(t *testing.T) {
 	if made.Code != http.StatusOK || !strings.Contains(made.Body.String(), "Beta GmbH is there") || strings.Contains(made.Body.String(), "/invite/") {
 		t.Fatalf("a new tenant, without an invitation: %d", made.Code)
 	}
-	beta := newClient(t, s, betaHost)
-	beta.headers = gateHeaders
+	beta := newClientOn(t, s, betaHost)
 	if got := beta.get("/api/state"); got.Code != http.StatusOK || !decode[apiState](t, got).User.Admin {
 		t.Errorf("the gate's administrator on the tenant's host: %d", got.Code)
 	}
@@ -188,8 +187,7 @@ func TestTheHosterManagesTenants(t *testing.T) {
 // administrator gets nowhere on the hoster's pages, nor does someone without the role of the app on the hoster host.
 func TestTheHosterSeesNoContent(t *testing.T) {
 	s, _, h := hosterSite(t)
-	acme := newClient(t, s, acmeHost)
-	acme.headers = gateHeaders
+	acme := newClientOn(t, s, acmeHost)
 	team := acme.sharedCollection(`{"title":"Secret plans of acme"}`)
 	plan := decode[apiNode](t, acme.post("/api/pages", `{"title":"Merger","parent":"`+team.ID+`"}`))
 	acme.post("/api/pages/"+plan.ID+"/blocks", `{"md":"We buy the competitor."}`)
@@ -213,9 +211,15 @@ func TestTheHosterSeesNoContent(t *testing.T) {
 		t.Errorf("a tenant's administrator on the hoster pages: %d", got.Code)
 	}
 	someone := newClient(t, s, hosterHost)
-	someone.headers = bob
+	someone.headers = merged2(bob, map[string]string{"Remote-Tenant": tenant.Hoster})
 	if got := someone.get("/hoster"); got.Code != http.StatusNotFound {
 		t.Errorf("someone without the role on the hoster host: %d", got.Code)
+	}
+	// The hoster's administrator as the gate names them for a tenant's host is none on the hoster's (T-45).
+	other := newClient(t, s, hosterHost)
+	other.headers = merged2(hosterAdmin, map[string]string{"Remote-Tenant": "acme"})
+	if got := other.get("/hoster"); got.Code != http.StatusForbidden {
+		t.Errorf("the hoster's administrator with acme's tenant on the hoster host: %d", got.Code)
 	}
 }
 
@@ -248,7 +252,7 @@ func TestLimitsShowInTheWeb(t *testing.T) {
 // newClientOn is a client with anna's headers of the gate on a host.
 func newClientOn(t *testing.T, s *site, host string) *client {
 	c := newClient(t, s, host)
-	c.headers = gateHeaders
+	c.headers = merged2(gateHeaders, map[string]string{"Remote-Tenant": tenantOf(host)})
 	return c
 }
 

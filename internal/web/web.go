@@ -153,7 +153,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 		h.options.Sheets = sheet.NewCache(h.options.Store, log)
 	}
 	if h.options.GateClient == nil {
-		gate, err := account.NewGate(account.GateConfig{})
+		gate, err := account.NewGate(account.GateConfig{Tenants: options.Tenants == tenant.ModeMany})
 		if err != nil {
 			return nil, err
 		}
@@ -169,6 +169,9 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 		}
 	default:
 		return nil, fmt.Errorf("unknown mode of tenants %q: %s or %s", options.Tenants, tenant.ModeOne, tenant.ModeMany)
+	}
+	if err := h.tenantsOfTheGate(); err != nil {
+		return nil, err
 	}
 	if h.approvalsOn() {
 		approver, err := newApprover(h.options.Gate, h.options.DB)

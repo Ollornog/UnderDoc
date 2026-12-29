@@ -41,7 +41,8 @@ The state of the gate on 2026-11-23:
   check that name: it only records it as claimed in its log. Only an approval confirms who acted. The gate enforces the
   service account, its scopes, the allowlist, that only accounts managed by the app are visible, and its limits.
 - Approvals with a step-up exist for the gate's own actions. Signed one-time approvals for actions of an app come next.
-- Tenants (T-73 of the gate) are not built yet.
+- Tenants (T-73 of the gate) are not built yet. *(Since its ADR-20 they are: one database of accounts per tenant, chosen
+  by the host, and `Remote-Tenant`; see the addendum.)*
 
 ## Options
 
@@ -129,3 +130,21 @@ The line of the maintainer. Proposed by UnderDoc, the gate and the team wiki on 
     door and in the one check.
   - The signed one-time approval for deleting for good is wired (`UNDERDOC_APPROVALS=on`), with the browser entry of the
     gate and the order of B-6. Contract test against a real TinySesam in `scripts/check-services.sh`.
+
+## Addendum: the tenant from the gate (T-45, 2026-12-29)
+
+The gate decided its T-73 with its ADR-20: a tenant has a database of accounts of its own, found by the host, and the
+gate names it with every request (`Remote-Tenant`, the claim `ts_tenant`). UnderDoc takes it ([docs/tenants.md](../docs/tenants.md#the-tenant-comes-from-the-gate)):
+
+- UnderDoc still finds the tenant by the host (ADR-23), and the gate's Go client checks that the gate names exactly that
+  tenant for exactly that host, with one client per host and tenant made from the same configuration. Missing, another
+  or unknown: refused (403). A tenant is never made because a request names it.
+- A lasting ID binds a person within its tenant only: the same ID in two tenants is two accounts.
+- The hoster administrators of ADR-23 are the gate's: accounts of its tenant `hoster` on the hoster host, with the role
+  of the app.
+- The tenants of both are the same by ID, made in both; nothing keeps them in step yet (a follow-up: UnderDoc's hoster
+  makes the tenant in the gate through its hoster API).
+- Left out for now, and refused at the start with many tenants: the account API and the approvals (one key, one tenant
+  of the gate), service accounts allowed by lasting ID, and the gate token (it needs an issuer and an audience per
+  host, the client's `TokenHosts`).
+

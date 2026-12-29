@@ -8,13 +8,35 @@ UnderDoc runs for one person, for a small company, or for a hoster that offers i
 | `UNDERDOC_TENANTS` | What it means |
 |---|---|
 | `one` (default) | One tenant, called Main. Nothing about tenants shows, every host name leads to it. |
-| `many` | Each tenant is found by the host name of the request. Needs the database. **Waits for the gate** (below): an instance set so does not start. |
+| `many` | Each tenant is found by the host name of the request, and the gate names it (below). Needs the database and the gate's header mode. |
 
-**Many tenants wait for the gate** ([ADR-32](../backlog/ADR-32-sign-in-only-through-the-gate.md), 2026-11-23). Everyone
-signs in through the gate, and the gate does not name a tenant yet (TinySesam's T-73): every person of the gate would
-come into every tenant whose host it reaches. Until the gate decides, UnderDoc runs one tenant. Everything below stays in
-the data model and in the code, and its tests keep proving the separation; `UNDERDOC_TENANT_DOMAIN` and
-`UNDERDOC_HOSTER_HOST` are read again once many tenants come back.
+## The tenant comes from the gate
+
+Everyone signs in through the gate ([ADR-32](../backlog/ADR-32-sign-in-only-through-the-gate.md)), and the gate has
+tenants of its own (TinySesam's ADR-20): one database of accounts per tenant, chosen by the host name, so a person of one
+tenant is no person of another, and the same lasting ID (`Remote-Id`) names two different people in two tenants. Its
+proxy passes the tenant of the request on as `Remote-Tenant` (T-45).
+
+- UnderDoc finds the tenant by the host name, as below, and the gate's Go client lets the request in only where
+  `Remote-Tenant` names exactly that tenant for exactly that host (compared exactly, one value). A request without it,
+  with another tenant, or with a tenant for another host is refused (403), through every door: the web, its API, search,
+  the export, MCP. A tenant the gate names for a host UnderDoc does not know is no tenant: nothing answers (404), and none
+  is made.
+- A person is bound by the lasting ID within the tenant only (ADR-35): the accounts, their groups and what they read are
+  the tenant's, so the same ID in another tenant is another account, with nothing of the first.
+- The tenants of UnderDoc and of the gate are the same ones by ID: `acme` here is `acme` in the gate, and the tenant
+  `hoster` here is the gate's tenant for its hoster host (`tenants.hoster_host`). Make a tenant in both; one the gate
+  does not know lets nobody in, and one UnderDoc does not know answers nothing.
+- The proxy passes the original `Host` on and strips `Remote-Tenant` on every path (the templates of the gate and
+  [`deploy/gate/Caddyfile`](../deploy/gate/Caddyfile) do).
+- What the gate does in one of its tenants alone stays out of many tenants for now, and the start refuses it: the
+  account API and the approvals (one key acts in one tenant of the gate), service accounts allowed by their lasting IDs
+  (`UNDERDOC_SERVICE_ACCOUNTS`: an ID names an account of one tenant only), and the gate token (the client checks it per
+  host against an issuer and an audience of each).
+- Share links carry no tenant of the gate: they are open and belong to the tenant of their host.
+- Samba does not pass the gate: each tenant has a companion of its own (`UNDERDOC_SAMBA=tenant=socket`,
+  [samba.md](samba.md)), which reaches the directory of that tenant alone, and its app passwords are made on the web of
+  that tenant, through the gate as above.
 
 With many tenants, `acme.<UNDERDOC_TENANT_DOMAIN>` leads to the tenant `acme`, and a tenant may have domains of its own
 next to that. TLS for all of them is the job of the proxy in front, which passes the `Host` header on unchanged. Paths
@@ -34,7 +56,8 @@ underdoc import --tenant acme --owner anna ./dir "Team"    # into one tenant; wi
 ## The hoster administration
 
 With many tenants, `UNDERDOC_HOSTER_HOST` names a host of its own for the hoster. Its administrators come through the gate
-as accounts of the reserved tenant `hoster` with the role of the app on that host. On that host `/hoster` lists the
+as accounts of the reserved tenant `hoster` with the role of the app on that host: the gate's hoster administrators,
+whom the gate names for its hoster host with `Remote-Tenant: hoster`. On that host `/hoster` lists the
 tenants with what they use, and nothing of a workspace answers there.
 
 - **Make a tenant**: its ID (the subdomain) and its name. Its administrators are those the gate gives the role of the app

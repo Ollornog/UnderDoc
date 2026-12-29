@@ -35,9 +35,10 @@ func withTenants(t *testing.T) (*site, *db.DB) {
 	return newSite(t, Options{DB: database, Tenants: tenant.ModeMany, TenantDomain: tenantDomain}, sample), database
 }
 
-// at is a set of headers for a request to a host, as Anna through the gate, from a page of the same origin.
+// at is a set of headers for a request to a host, as Anna through the gate, from a page of the same origin. The gate
+// names the tenant of the host (Remote-Tenant, T-45), as its proxy does.
 func at(host string, more ...map[string]string) map[string]string {
-	headers := map[string]string{"Host": host, "Sec-Fetch-Site": "same-origin"}
+	headers := map[string]string{"Host": host, "Sec-Fetch-Site": "same-origin", "Remote-Tenant": tenantOf(host)}
 	for k, v := range gateHeaders {
 		headers[k] = v
 	}
@@ -47,6 +48,20 @@ func at(host string, more ...map[string]string) map[string]string {
 		}
 	}
 	return headers
+}
+
+// tenantOf is the tenant the gate names for a host of these tests: the hoster's host, or the subdomain of the domain.
+func tenantOf(host string) string {
+	switch tenant.Host(host) {
+	case hosterHost:
+		return tenant.Hoster
+	case "wiki.acme.example":
+		return "acme"
+	case "wiki.beta.example":
+		return "beta"
+	}
+	sub, _ := tenant.Subdomain(tenant.Host(host), tenantDomain)
+	return sub
 }
 
 var (

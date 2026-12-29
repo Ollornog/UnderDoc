@@ -225,9 +225,10 @@ again once bound.
 
 ## Tenants
 
-UnderDoc runs one tenant (ADR-32): the gate does not name a tenant yet (its T-73), so every person of the gate would
-come into every tenant. An instance with `UNDERDOC_TENANTS=many` does not start; the tenants stay in the data model
-([tenants.md](tenants.md)).
+With `UNDERDOC_TENANTS=many` the gate names the tenant of every request (`Remote-Tenant`, TinySesam's ADR-20, T-45), and
+the gate's client takes a request only where that is the tenant of its host; without it, with another one, or with a
+tenant for another host it is refused (403) ([tenants.md](tenants.md#the-tenant-comes-from-the-gate)). With one tenant
+`Remote-Tenant` is not read.
 
 ## Secrets of other systems
 

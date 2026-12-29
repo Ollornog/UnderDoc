@@ -11,7 +11,7 @@
 //	UNDERDOC_DEV_UI         "1" turns on the component gallery at /dev/ui
 //	UNDERDOC_DEV_USER       a login that stands in for the gate, for development on one machine only
 //	UNDERDOC_DATABASE_URL   PostgreSQL for accounts and what is made in the web (none: the folder is all there is)
-//	UNDERDOC_TENANTS        "one" tenant; "many" waits for the gate to name the tenant (ADR-32)
+//	UNDERDOC_TENANTS        "one" tenant, or "many", found by their host name and named by the gate (T-45, tenants.go)
 //	UNDERDOC_STORE_DIR      the content store of the files, with the database (none: no files; docs/files.md)
 //	UNDERDOC_FILES_MAX_SIZE, _QUOTA, _USER_QUOTA, _COLLECTION_QUOTA, _KEEP_ALL_DAYS, _KEEP_DAILY_DAYS, _KEEP_WEEKLY_DAYS
 //	                        limits and how long versions are kept (docs/files.md)
@@ -252,10 +252,7 @@ func serve(ctx context.Context, dir string, stdout io.Writer) error {
 		DevUI:   os.Getenv("UNDERDOC_DEV_UI") == "1",
 		Tenants: env("UNDERDOC_TENANTS", tenant.ModeOne),
 	}
-	if options.Tenants == tenant.ModeMany {
-		// The gate does not name the tenant yet (its T-73): every person of the gate would come into every tenant.
-		return fmt.Errorf("UNDERDOC_TENANTS=many waits for the sign-in gate to name the tenant (ADR-32); run one tenant")
-	}
+	readTenants(&options, log)
 	if gate := os.Getenv("UNDERDOC_GATE"); gate == "off" {
 		return fmt.Errorf("UNDERDOC_GATE=off: the gate is the only way in since ADR-32, so nobody could sign in; remove the setting")
 	} else if gate != "" {
@@ -274,6 +271,7 @@ func serve(ctx context.Context, dir string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	gateConfig.Tenants = options.Tenants == tenant.ModeMany
 	if options.GateClient, err = account.NewGate(gateConfig); err != nil {
 		return fmt.Errorf("gate: %w", err)
 	}

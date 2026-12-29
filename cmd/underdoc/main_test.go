@@ -150,14 +150,14 @@ func TestDefaultAddressesAreLoopback(t *testing.T) {
 	}
 }
 
-// Many tenants wait for the gate to name the tenant, and a gate switched off would let nobody in (ADR-32): an instance
-// set so does not start.
+// Many tenants need the database and the gate's header mode (T-45), and a gate switched off would let nobody in (ADR-32):
+// an instance set so does not start.
 func TestStartRefusesWhatTheGateCannotCarry(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("UNDERDOC_ADDR", freeAddr(t))
 	t.Setenv("UNDERDOC_HEALTH_ADDR", freeAddr(t))
 	for name, value := range map[string][3]string{
-		"many tenants": {"UNDERDOC_TENANTS", "many", "waits for the sign-in gate to name the tenant"},
+		"many tenants": {"UNDERDOC_TENANTS", "many", "need the database"},
 		"gate off":     {"UNDERDOC_GATE", "off", "nobody could sign in"},
 		"bad kind":     {"UNDERDOC_GATE_KIND", "sometimes", "UNDERDOC_GATE_KIND"},
 		"bad perms":    {"UNDERDOC_GATE_PERMISSIONS", "yes", "neither on nor off"},
@@ -173,6 +173,15 @@ func TestStartRefusesWhatTheGateCannotCarry(t *testing.T) {
 			}
 		})
 	}
+	t.Run("many tenants with gate tokens", func(t *testing.T) {
+		t.Setenv("UNDERDOC_TENANTS", "many")
+		t.Setenv("UNDERDOC_GATE_MODE", "token")
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := serve(ctx, dir, io.Discard); err == nil || !strings.Contains(err.Error(), "UNDERDOC_GATE_MODE=header") {
+			t.Errorf("many tenants in token mode: %v", err)
+		}
+	})
 }
 
 // The targets sources may reach are read at the start (T-99): a list that does not read stops it, and without one

@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 
 	tinysesam "github.com/Ollornog/TinySesam/clients/go"
 )
@@ -85,6 +86,10 @@ type GateConfig struct {
 	// permissions passes a Remote-Permissions a client sends on, so it is turned on only behind one that strips it.
 	// SpacesRole stays a role either way.
 	Permissions bool
+	// Tenants is the mode many tenants (T-45, TinySesam's ADR-20): every request must carry the tenant the gate names
+	// for its host (Remote-Tenant), and Identify refuses it; IdentifyTenant checks it against the tenant UnderDoc found
+	// for the host. Header mode only.
+	Tenants bool
 	// ServiceAccounts are the lasting IDs (Remote-Id) of the service accounts an administrator allowed (B-3). A request
 	// the gate names a service account is refused unless its ID is here; an ID here is a service account whatever the
 	// request says of its kind.
@@ -110,7 +115,16 @@ type Gate struct {
 	permissions  bool
 	services     []string
 	kindRequired bool
+	// With many tenants: the configuration of the client, and a client for each host and tenant made from it, which
+	// checks Remote-Tenant against exactly that tenant (T-45).
+	tenants   bool
+	base      tinysesam.Config
+	byTenant  map[string]*tinysesam.Gate
+	byTenantM sync.Mutex
 }
+
+// maxTenantClients bounds the clients kept for hosts and tenants; past it they are made again.
+const maxTenantClients = 4096
 
 // ErrNoID is a request whose sign-in names no lasting ID. A person is bound by that ID alone (ADR-35), never by a name.
 var ErrNoID = errors.New("the gate passed on no Remote-Id")
@@ -121,7 +135,7 @@ var ErrService = errors.New("a service account that is not allowed")
 // NewGate checks the configuration. Anything contradictory or incomplete stops the start.
 func NewGate(cfg GateConfig) (*Gate, error) {
 	g := &Gate{mode: cfg.Mode, adminRole: strings.TrimSpace(cfg.AdminRole), kindRequired: !cfg.KindLegacy,
-		permissions: cfg.Permissions}
+		permissions: cfg.Permissions, tenants: cfg.Tenants}
 	if g.mode == "" {
 		g.mode = GateHeader
 	}
@@ -183,11 +197,66 @@ func NewGate(cfg GateConfig) (*Gate, error) {
 	default:
 		return nil, fmt.Errorf("unknown mode of the gate %q: %s or %s", cfg.Mode, GateHeader, GateToken)
 	}
+	if g.tenants && g.mode != GateHeader {
+		// A gate token of many tenants is checked per host against an issuer and audience of each (the client's
+		// TokenHosts), which UnderDoc does not set up yet.
+		return nil, errors.New("many tenants take the tenant from the Remote headers of the gate's proxy: set UNDERDOC_GATE_MODE=header")
+	}
 	var err error
 	if g.client, err = tinysesam.New(client); err != nil {
 		return nil, err
 	}
+	g.base, g.byTenant = client, map[string]*tinysesam.Gate{}
 	return g, nil
+}
+
+// HasServiceAccounts tells that an administrator allowed service accounts by their lasting IDs (B-3).
+func (g *Gate) HasServiceAccounts() bool { return len(g.services) > 0 }
+
+// Tenants tells that the mode is many tenants, whose requests carry the tenant the gate names (T-45).
+func (g *Gate) Tenants() bool { return g.tenants }
+
+// ErrTenantNeeded is a request identified without the tenant of its host in the mode many tenants.
+var ErrTenantNeeded = errors.New("with many tenants a request is identified within the tenant of its host")
+
+// IdentifyTenant is Identify for a request UnderDoc found the tenant tenantID for, by its host (T-45). With many tenants,
+// the gate's client checks that Remote-Tenant names exactly that tenant for exactly that host, and refuses a request
+// without it or with any other (tinysesam.ErrTenant): a tenant the gate names is never taken on its own. With one tenant
+// it is Identify, and Remote-Tenant is not read.
+func (g *Gate) IdentifyTenant(r *http.Request, tenantID string) (User, error) {
+	if !g.tenants {
+		return g.identify(g.client, r)
+	}
+	client, err := g.clientFor(tinysesam.RequestHost(r.Host), tenantID)
+	if err != nil {
+		return User{}, err
+	}
+	return g.identify(client, r)
+}
+
+// clientFor returns the client that knows the one host with its tenant, made once.
+func (g *Gate) clientFor(host, tenantID string) (*tinysesam.Gate, error) {
+	if host == "" || tenantID == "" {
+		return nil, tinysesam.ErrTenant
+	}
+	key := host + "\x00" + tenantID
+	g.byTenantM.Lock()
+	defer g.byTenantM.Unlock()
+	if c, ok := g.byTenant[key]; ok {
+		return c, nil
+	}
+	cfg := g.base
+	cfg.Tenants = map[string]string{host: tenantID}
+	c, err := tinysesam.New(cfg)
+	if err != nil {
+		// A host or tenant the client's rules refuse is no tenant of the gate either.
+		return nil, fmt.Errorf("%w: %v", tinysesam.ErrTenant, err)
+	}
+	if len(g.byTenant) >= maxTenantClients {
+		clear(g.byTenant)
+	}
+	g.byTenant[key] = c
+	return c, nil
 }
 
 // Mode is GateHeader or GateToken.
@@ -233,6 +302,13 @@ func (g *Gate) HasAdminRole(groups []string) bool { return slices.Contains(group
 // Identify returns the person behind a request as the gate's client checked it, or an error that means "not signed
 // in". ID and RemoteID are the lasting ID of the account in the gate; the web binds the account of UnderDoc to it.
 func (g *Gate) Identify(r *http.Request) (User, error) {
+	if g.tenants {
+		return User{}, ErrTenantNeeded
+	}
+	return g.identify(g.client, r)
+}
+
+func (g *Gate) identify(client *tinysesam.Gate, r *http.Request) (User, error) {
 	checked := r
 	kindSent := true
 	if g.mode == GateHeader && !g.kindRequired && !sent(r.Header, g.kindHeader) {
@@ -248,7 +324,7 @@ func (g *Gate) Identify(r *http.Request) (User, error) {
 		}
 		checked.Header.Set(g.kindHeader, string(tinysesam.AccountUser))
 	}
-	id, err := g.client.Identify(checked)
+	id, err := client.Identify(checked)
 	if err != nil {
 		return User{}, err
 	}

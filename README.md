@@ -80,7 +80,7 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 | `UNDERDOC_GATE_MODE`, `UNDERDOC_GATE_PROXIES`, `UNDERDOC_GATE_*` | How the sign-in gate reaches UnderDoc: its headers from the addresses of its proxy, or its token; the gate's Go client checks either ([docs/sign-in.md](docs/sign-in.md#the-gate)) | header mode, any address |
 | `UNDERDOC_DEV_USER` | A login that stands in for the gate. Never behind a real gate | off |
 | `UNDERDOC_DATABASE_URL` | PostgreSQL for accounts and what is made in the web, for example `postgres://underdoc@db/underdoc` | none: the folder is all there is |
-| `UNDERDOC_TENANTS` | `one` tenant; `many` waits for the gate to name the tenant and does not start yet ([docs/tenants.md](docs/tenants.md)) | `one` |
+| `UNDERDOC_TENANTS` | `one` tenant; `many`, each found by its host and named by the gate (`Remote-Tenant`), with `UNDERDOC_TENANT_DOMAIN` and `UNDERDOC_HOSTER_HOST` ([docs/tenants.md](docs/tenants.md)) | `one` |
 | `UNDERDOC_SECRET_KEY` | 32 random bytes in base64 that seal secrets (passwords in the text, app passwords of Samba, secrets of other systems); without it, these are not offered | none |
 | `UNDERDOC_SECRET_KEY_OLD` | The key before a rotation, until `underdoc rekey` sealed everything again ([docs/secrets.md](docs/secrets.md)) | none |
 | `UNDERDOC_MODULES` | Modules allowed, each on by default or with `:off` off by default ([docs/modules.md](docs/modules.md)) | every module |
