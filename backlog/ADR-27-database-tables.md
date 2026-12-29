@@ -43,3 +43,14 @@ JSONB with field definitions, confirmed by the maintainer on 2026-11-16.
 - **Writing back** (M-9) is switched per source, per view and per column. Native tables follow the rights of the table, not of
   the page they are embedded in. External databases need a write account of their own, a known primary key, typed checks, a
   check that the old value is still there before writing, and a log of every change. Nothing changes their structure.
+
+## Addendum 2026-12-29: no index per field
+
+Replaces the sentence about `CREATE INDEX CONCURRENTLY` above. UnderDoc creates no index at runtime.
+
+- The role the application runs as has no right to change the schema (`must be owner of table list_rows`, SQLSTATE 42501).
+  Building an index would need a connection of the owner of the tables at runtime, past row-level security.
+- Measured with one list at the limit of 200,000 rows: a page of rows takes about 80 ms without an index and 22 to 37 ms with
+  indexes made by hand. An index is used for the order; the filter on a number ignores it and scans in parallel.
+
+About 80 ms at the limit is fast enough, so filtering and sorting scan the rows of the list (T-108).
