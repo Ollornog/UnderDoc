@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Native lists: grid view in the web'
-status: offen
+status: erledigt
 id: T-108
 milestone: M-6
 points: 8
