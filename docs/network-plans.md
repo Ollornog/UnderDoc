@@ -21,7 +21,8 @@ Whoever may change a page sets its fields in its settings (the gear), all at onc
 and status show under the title. Agents set them with `set_front_matter` and `fields` ([mcp.md](mcp.md)); the API is
 `PUT /api/pages/<id>/fields` with the fields as a JSON object. A file is named as people write it (`underdoc:<id>`,
 `/o/<id>` or the ID); `file:<name>` is a file an import has not found. The export writes them as `fields:` in the front
-matter of the page ([export.md](export.md)); a team wiki keeps them in its own keys (below).
+matter of the page ([export.md](export.md)); a team wiki keeps them in its own keys (below). A copy of the page keeps
+its fields, those of the pages below it too; the files of its network plan are the same ones, read by their own rights.
 
 ## Tables of ideas and projects
 

@@ -4,6 +4,7 @@ package db
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -102,5 +103,37 @@ func TestCopyFollowsAccessAndLimits(t *testing.T) {
 	defer func() { copyLimit = MaxCopy }()
 	if _, err := db.Copy(ctx, a.ID, anna.ID, team.ID, ""); !errors.Is(err, ErrTooMany) {
 		t.Errorf("more than the limit: %v", err)
+	}
+}
+
+// TestCopyCarriesThePageFields: a copy keeps the fields of a page (T-79), of the pages below it too; the network plan
+// files stay the same files, by their address.
+func TestCopyCarriesThePageFields(t *testing.T) {
+	db := open(t)
+	ctx := inMain()
+	team, _ := db.createShared(ctx, anna, "Team")
+	a, _ := db.CreatePage(ctx, anna, "A", team.ID)
+	kid, _ := db.CreatePage(ctx, anna, "Kid", a.ID)
+	plus := 7
+	full := Fields{Category: "network", By: "Anna", Plus: &plus, Status: "open", NetPlan: "underdoc:abc123", NetPlanTarget: "file:target.yaml"}
+	if _, err := db.SetPageFields(ctx, a.ID, anna.ID, full); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SetPageFields(ctx, kid.ID, anna.ID, Fields{Status: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	made, err := db.Copy(ctx, a.ID, bob.ID, team.ID, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := db.PageFields(ctx, made.ID, bob.ID); err != nil || !reflect.DeepEqual(got, full) {
+		t.Errorf("the fields of the copy: %+v %v", got, err)
+	}
+	kids, _ := db.Children(ctx, made.ID, bob.ID)
+	if len(kids) != 1 {
+		t.Fatalf("the child is copied: %+v", kids)
+	}
+	if got, err := db.PageFields(ctx, kids[0].ID, bob.ID); err != nil || got.Status != "done" {
+		t.Errorf("the fields of the child: %+v %v", got, err)
 	}
 }

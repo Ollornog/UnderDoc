@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Copying a page carries the page fields
-status: offen
+status: erledigt
 sprint: S2
 id: T-79
 milestone: M-31

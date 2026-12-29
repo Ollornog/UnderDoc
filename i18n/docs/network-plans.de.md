@@ -22,7 +22,9 @@ Kategorie, von, Plus und Status stehen unter dem Titel. Agenten setzen sie mit `
 ([mcp.de.md](mcp.de.md)), die API ist `PUT /api/pages/<id>/fields` mit den Feldern als JSON-Objekt. Eine Datei wird so
 genannt, wie Menschen sie schreiben (`underdoc:<id>`, `/o/<id>` oder die ID); `file:<name>` ist eine Datei, die ein Import
 nicht gefunden hat. Der Export schreibt die Felder als `fields:` ins Front Matter der Seite
-([export.md](../../docs/export.md)); ein Teamwiki hält sie in eigenen Schlüsseln (unten).
+([export.md](../../docs/export.md)); ein Teamwiki hält sie in eigenen Schlüsseln (unten). Eine Kopie der Seite behält
+ihre Felder, auch die der Seiten darunter; die Dateien ihres Netzplans sind dieselben und werden nach ihren eigenen Rechten
+gelesen.
 
 ## Tabellen der Ideen und Projekte
 

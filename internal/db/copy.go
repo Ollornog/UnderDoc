@@ -159,8 +159,10 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 				return Object{}, err
 			}
 			originals, copies = append(originals, n.o.ID), append(copies, made.ID)
-			if _, err := tx.Exec(ctx, `UPDATE objects SET (next_block, next_attachment) = (SELECT next_block, next_attachment FROM objects WHERE id = $2)
-				WHERE id = $1`, made.ID, n.o.ID); err != nil {
+			// The counters of blocks and attachments and the fields of a page (T-65, T-79) go with the copy; a network plan
+			// names its files by address, so the copy shows the same files to whoever may read them.
+			if _, err := tx.Exec(ctx, `UPDATE objects SET (next_block, next_attachment, fields) =
+				(SELECT next_block, next_attachment, fields FROM objects WHERE id = $2) WHERE id = $1`, made.ID, n.o.ID); err != nil {
 				return Object{}, err
 			}
 			// Attachments go with their page, and its blocks show the copies (ADR-28).
