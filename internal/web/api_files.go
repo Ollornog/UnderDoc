@@ -646,6 +646,17 @@ func (h *handler) completeUpload(r *http.Request, u db.Upload, user account.User
 	done, err := h.options.DB.FinishUpload(r.Context(), u.ID, user.ID, sha, size, contentType, func() error {
 		return h.options.Store.Adopt(tenant, u.ID, sha)
 	})
+	if db.IsProposed(err) {
+		// In a reviewed place the upload of an agent waits as a proposal (T-124): its data lies in the store, named by the
+		// proposal, and the upload is over.
+		if rerr := h.options.Store.RemoveUpload(tenant, u.ID); rerr != nil {
+			h.log.Error("upload not removed", slog.String("error", rerr.Error()))
+		}
+		if done.Unmarked != nil {
+			h.log.Warn("a proposed upload of an agent was not compared with what it read", slog.String("error", done.Unmarked.Error()))
+		}
+		return db.Finished{}, "", err
+	}
 	if err != nil {
 		return db.Finished{}, "", err
 	}

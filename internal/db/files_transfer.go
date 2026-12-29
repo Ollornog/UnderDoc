@@ -45,6 +45,9 @@ type FileNode struct {
 	Notes *FileNotes
 	// Reviewed marks a reviewed folder of files (T-35): an import makes it reviewed again once its files are in (T-122).
 	Reviewed bool
+	// Waiting is how many proposals of agents wait on it (T-124: a new file, a version, notes): no backup carries them,
+	// so an export names them.
+	Waiting int
 }
 
 // AttachmentRecord is an attachment of a page with the login of its author.
@@ -111,6 +114,22 @@ func (db *DB) AllFiles(ctx context.Context) ([]*FileNode, []AttachmentRecord, er
 		err := row.Scan(&object)
 		if n := byID[object]; n != nil && n.Kind != KindFile {
 			n.Reviewed = true
+		}
+		return err
+	}); err != nil {
+		return nil, nil, err
+	}
+	// What waits on them (T-124), for the export to name.
+	waiting, err := db.pool.Query(ctx, "SELECT p.object, count(*)::int FROM proposals p JOIN objects o ON o.id = p.object WHERE o.area = 'files' GROUP BY p.object")
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := forEach(waiting, func(row pgx.CollectableRow) error {
+		var object string
+		var n int
+		err := row.Scan(&object, &n)
+		if node := byID[object]; node != nil {
+			node.Waiting = n
 		}
 		return err
 	}); err != nil {

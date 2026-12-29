@@ -196,14 +196,16 @@ page below says **Reviewed** and, if it holds from above, from where.
 | A new page of human documentation (`create_page`, `POST /api/pages`, from a template) | waits as a proposal of its place: no object is made, nothing shows in the tree |
 | Agent side (reference, agent notes) and structure (overview, register, record, plan, source), folders | changes at once (ADR-33) |
 | Making a page of the agent side human documentation | waits (the kind is the proposal) |
-| Files: upload, a new version, file notes; attachments of human documentation | **refused** (see below) |
+| Files: a new file, a new version (also one through the one-time link of MCP `upload_link`), file notes; an attachment of human documentation | waits as a proposal with its bytes (see [proposals of files](#proposals-of-files)) |
+| Files: rename, tags, trash, a move within the place | **refused**: a person does it |
 | Lists: a field or a row added or changed (T-129) | **refused**; also a list copied in with fields or rows |
 | Human documentation moved into the place, or a folder holding some moved in or out, put into the trash or brought back; a block moved to or from another page (`move` with a block or section); copy into the place; align, parts, width, template, converting | **refused**: a person does it |
 | Comments | free, as everywhere |
 
 **A proposal** lies in its own table (`proposals`), never in `blocks`, `block_versions` or `objects`. It names its
-object, what it changes (`op`: block, title, tags, kind, description, fields, move, trash, page), for a block the version
-of the block it was made against (`base`), and whose agent made it. One proposal per object, kind of change, block and
+object, what it changes (`op`: block, title, tags, kind, description, fields, move, trash, page; since T-124 also file,
+version, attach, notes), for a block the version of the block it was made against (`base`), for the rest what it changes
+as it stood then (`was`, migration 123), and whose agent made it. One proposal per object, kind of change, block and
 person: a newer one of the same person's agents takes the place of the older under a new ID, so a person never accepts
 what they did not see. New pages are the exception: each `create_page` is a proposal of its own. A new block gets the ID it will have and the block it comes after. At most 500 wait per person and
 object. Proposals count in the storage of the tenant with their text and value (`tenant_storage`, migration 088): past the limit of the hoster a proposal is refused (`ErrQuota`) and nothing is kept, and taking one back gives its room back.
@@ -220,11 +222,27 @@ before the horizon of the viewer (T-67) shows them no text (`older`) and only it
 accepts it. Both are logged (`proposal accepted`,
 `proposal dropped`), as is switching the mode (`reviewed`).
 
-**Why files are refused, not proposed** (decision of 2026-12-29, sprint master): a proposal of a file would have to keep
-its bytes outside the file, readable to nobody but the reviewer, and count against storage; until that is built, an agent
-uploads no file into a reviewed place, replaces none, writes no file notes and attaches nothing to human documentation
-there, and gets a clear refusal that says so. Leaving files free (option B) was rejected because it would leave a back
-door: an agent could change what a reviewed page shows through its attachments, or the files a team reviews.
+### Proposals of files
+
+Since T-124 (migration 123) an agent's file waits as a proposal, as text does (until then it was refused: leaving files
+free would have let an agent change what a reviewed page shows through its attachments).
+
+- **Where the bytes are.** In the content store the files use, under their hash, as the bytes of any version: the
+  proposal names them (`proposals.blob`, with `size`, `name`, `content_type`) and holds them in `blobs`, so the cleaning
+  of the store (B-18, `blobRefs`) keeps them while it waits and frees them once it is taken back. They count in the
+  storage of the tenant (`tenant_storage`, the trigger of migration 088 extended by 123), and the limit of the root of
+  the files is checked again on accept. No second store, no copy.
+- **What waits.** A new file in a folder (`file`, a proposal of the folder; one of the same name becomes a proposal of a
+  new `version` of that file), a new version of a file (`version`), an attachment of a page of human documentation
+  (`attach`, with the ID it will have, `a<n>`), the notes and summary of a file (`notes`). The upload through MCP's
+  one-time link waits the same way: the link answers 202 with `proposed`.
+- **Who sees the bytes.** `GET /api/proposals/<id>/content` serves them to whoever may decide the proposal, in the
+  browser, never to an agent, and only within their horizon (T-67), sandboxed as any file (`?download=1` as a download).
+- **Accepting** makes the file, the version or the attachment as the person, in one transaction with the bytes: a new
+  file belongs to them. It is stale (409) where the name was taken meanwhile, the file has a newer version than the one
+  the agent saw, the ID of the attachment is taken, or the notes changed since. Their text goes to the search after the
+  accept, not before.
+- **Still refused:** renaming a file, its tags, its trash and a move within the reviewed place: a person does it.
 
 **The guard of the database.** Every write of the application checks the mode in Go (`mayDo`, the doors of blocks and
 pages). Behind it, constraint triggers on `blocks`, `objects`, `attachments`, `file_versions`, `file_notes`,
@@ -242,26 +260,31 @@ export names those it leaves out ([export.md](export.md#import)).
 
 - A reviewed page that embeds a part of a free page shows that part as it is now.
 - Boards of notes are not reviewed.
-- Only proposals of blocks and of a kind check that what they change is still what the person saw (a kind: that the text
-  of the page did not change since; else `stale`, refused). Accepting a title, tags, a description, fields or a move
-  sets the proposed value over what a person may have set meanwhile.
+- Proposals check that what they change is still what the agent saw (T-124): a block its version, a kind the text of
+  the page, a title, tags, a description, fields and a move the value as it stood (`was`), a new file that its name is
+  free, a version the latest version, an attachment its ID, notes their last change; else it is `stale` and accepting
+  is refused (409). A trash and a new page have nothing to compare. Proposals made before T-124 have no `was` and are
+  not checked.
 - Files saved over the Samba share (ADR-30, T-125) come in as the person who saved them, since people use the share:
   a reviewed place takes them at once. A service account is an agent wherever it writes, so in a reviewed place its
   changes over SMB are refused, not proposed: a save, a rename, a move and a deletion go back on disk, a new file or
   folder stays there without becoming an object ([samba.md](samba.md#the-working-copy)).
 - Agents reach no password of a page at all; the guard of the database also holds `page_secrets` and their versions and
   readers.
-- An attachment, a move across the border, the move of a block between pages and bringing something back from the trash
-  are refused, not proposed; proposals of them are follow-ups.
+- A move across the border, the move of a block between pages and bringing something back from the trash are refused,
+  not proposed; proposals of them are follow-ups (T-124).
+- UnderDoc's own backup carries no proposal of a file (its bytes are in no file of the backup): `underdoc export` warns
+  of each one it leaves out, per page or per object of the view Files, and a restore skips and names one it finds.
 
 | Door | What |
 |---|---|
-| `GET /api/doc/<id>` | `review`: `here`, `held`, `from`, `fromTitle`, `maySet`, `proposals[]` (`id`, `op`, `block`, `body`, `deleted`, `new`, `after`, `now`, `version`, `stale`, `value`, `current`, `page`, `by`, `at`, `wider`, `older`) |
+| `GET /api/doc/<id>` | `review`: `here`, `held`, `from`, `fromTitle`, `maySet`, `proposals[]` (`id`, `op`, `block`, `body`, `deleted`, `new`, `after`, `now`, `version`, `stale`, `value`, `current`, `page`, `file` (`name`, `type`, `size`, `attachment`, `url`), `by`, `at`, `wider`, `older`) |
 | `GET /api/objects/<id>/reviewed` | the same `review`, for any object |
 | `PUT /api/objects/<id>/reviewed` | `{"reviewed": bool}`: who manages the place, in the browser |
 | `GET /api/objects/<id>/proposals` | the proposals the viewer may decide |
 | `POST /api/proposals/<id>/accept` | `{"version": n, "ways": {…}}`: accept as the person; `ways` settle the uses of what it takes away, as a deletion does |
 | `POST /api/proposals/<id>/drop` | take it back |
+| `GET /api/proposals/<id>/content` | the bytes of a proposed file, for whoever may decide it, in the browser (T-124) |
 | any write of an agent | `202 {"proposed": [ids], "message"}` instead of the change; MCP answers "Proposed, not saved: …" |
 
 The [inbox](#the-inbox) lists them for every place the person may decide; `db.Proposals` decides for one object what the
@@ -275,7 +298,9 @@ the changes of agents to check and the unread notices. It has three sections, ne
 
 - **Proposals**: the proposals in [reviewed folders](#reviewed-folders) of the objects the person may change (a new
   page: of the places they may create in), with the place, whom the agent works for, and whether it is `older` than
-  the [horizon](rights.md) of the person or `stale`. Its text shows only on its page, with Checked and Take back.
+  the [horizon](rights.md) of the person or `stale`. Its text shows only on its page, with Checked and Take back; a
+  proposal of a file (a new file, a version, notes; T-124) opens the proposals of its file or folder at once, as those
+  have no page.
 - **To check**: the open [hints of AI changes](#changes-by-agents) on pages the person may change, one entry per
   block: human documentation, or a page of agents marked as written after reading narrower content (T-38).
 - **Notices**: what was told to the person about pages of theirs (a page moved into theirs, an embedded block gone),

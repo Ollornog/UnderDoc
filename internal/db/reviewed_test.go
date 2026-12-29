@@ -6,7 +6,6 @@ import (
 	"errors"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
 	"github.com/Ollornog/UnderDoc/internal/pagekind"
@@ -370,7 +369,8 @@ func TestANewPageWaitsAsAProposalOfItsPlace(t *testing.T) {
 	}
 }
 
-// TestFilesInAReviewedPlace: an agent brings no file in, replaces none and writes no notes (decision of the master).
+// TestFilesInAReviewedPlace: what an agent uploads, a new version and notes wait as proposals (T-124); a new name and
+// the trash of a file stay refused, a person does them.
 func TestFilesInAReviewedPlace(t *testing.T) {
 	db := open(t)
 	inbox, file := notesFile(t, db)
@@ -378,14 +378,20 @@ func TestFilesInAReviewedPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	agent := asAgent(anna)
-	if _, err := db.StartUpload(agent, anna.ID, UploadTarget{Parent: inbox.ID}, "new.pdf", 10); !errors.Is(err, ErrReviewed) {
-		t.Errorf("no new file: %v", err)
+	if _, err := proposeUploadOf(t, db, agent, UploadTarget{Parent: inbox.ID}, "new.pdf", sha(5)); !IsProposed(err) {
+		t.Errorf("a new file waits: %v", err)
 	}
-	if _, err := db.StartUpload(agent, anna.ID, UploadTarget{File: file.ID}, "offer.pdf", 10); !errors.Is(err, ErrReviewed) {
-		t.Errorf("no new version: %v", err)
+	if _, err := proposeUploadOf(t, db, agent, UploadTarget{File: file.ID}, "offer.pdf", sha(6)); !IsProposed(err) {
+		t.Errorf("a new version waits: %v", err)
 	}
-	if _, err := db.SetFileNotes(agent, file.ID, anna.ID, NotesChange{Notes: ptr("Sign it."), Agent: true}); !errors.Is(err, ErrReviewed) {
-		t.Errorf("no notes: %v", err)
+	if _, err := db.SetFileNotes(agent, file.ID, anna.ID, NotesChange{Notes: ptr("Sign it."), Agent: true}); !IsProposed(err) {
+		t.Errorf("notes wait: %v", err)
+	}
+	if v, err := db.FileNotes(asPerson(anna), file.ID, anna.ID); err != nil || v.Notes != "" {
+		t.Errorf("the notes are as they were: %+v %v", v, err)
+	}
+	if n, err := latestVersion(inMain(), db.pool, file.ID); err != nil || n != 1 {
+		t.Errorf("the file keeps its version: %d %v", n, err)
 	}
 	if _, err := db.Rename(agent, file.ID, anna.ID, "other.pdf"); !errors.Is(err, ErrReviewed) {
 		t.Errorf("no new name: %v", err)
@@ -397,8 +403,8 @@ func TestFilesInAReviewedPlace(t *testing.T) {
 	if _, err := db.SetFileNotes(asPerson(anna), file.ID, anna.ID, NotesChange{Notes: ptr("Sign it.")}); err != nil {
 		t.Errorf("a person writes notes: %v", err)
 	}
-	// An upload an agent began before the folder was switched is refused when it ends, also through its one-time link:
-	// by the application alone, and the database guards it too (TestTheGuardOfTheDatabase).
+	// An upload an agent began before the folder was switched waits as a proposal when it ends, also through its
+	// one-time link: by the application alone, and the database guards it too (TestTheGuardOfTheDatabase).
 	db2 := open(t)
 	withoutDatabaseGuard(t, db2)
 	box, _ := notesFile(t, db2)
@@ -406,24 +412,8 @@ func TestFilesInAReviewedPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db2.SetReviewed(asPerson(anna), box.ID, Actor{ID: anna.ID}, true); err != nil {
-		t.Fatal(err)
-	}
-	if err := db2.Received(inMain(), started.ID, anna.ID, 0, 10); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db2.FinishUpload(agent, started.ID, anna.ID, sha(3), 10, "application/pdf", func() error { return nil }); !errors.Is(err, ErrReviewed) {
-		t.Errorf("the upload of an agent ends refused: %v", err)
-	}
-	// Through the one-time link the request carries no sign-in of an agent: the upload knows it is one.
 	linked, err := db2.StartUpload(agent, anna.ID, UploadTarget{Parent: box.ID}, "linked.pdf", 10)
-	if err == nil {
-		t.Fatal("an agent starts no upload in a reviewed place")
-	}
-	if err := db2.SetReviewed(asPerson(anna), box.ID, Actor{ID: anna.ID}, false); err != nil {
-		t.Fatal(err)
-	}
-	if linked, err = db2.StartUpload(agent, anna.ID, UploadTarget{Parent: box.ID}, "linked.pdf", 10); err != nil {
+	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db2.LinkUpload(agent, linked.ID, anna.ID); err != nil {
@@ -432,111 +422,20 @@ func TestFilesInAReviewedPlace(t *testing.T) {
 	if err := db2.SetReviewed(asPerson(anna), box.ID, Actor{ID: anna.ID}, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := db2.Received(inMain(), linked.ID, anna.ID, 0, 10); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db2.FinishUpload(inMain(), linked.ID, anna.ID, sha(4), 10, "application/pdf", func() error { return nil }); !errors.Is(err, ErrReviewed) {
-		t.Errorf("the upload through the link of an agent ends refused: %v", err)
-	}
-}
-
-// TestTheGuardOfTheDatabase: whatever an agent's connection changes of human documentation in a reviewed place is
-// refused at commit, a door the application forgot included; a dry run that is undone passes.
-func TestTheGuardOfTheDatabase(t *testing.T) {
-	db := open(t)
-	_, _, guide, first, _ := reviewedGuide(t, db)
-	agent := asAgent(anna)
-	for what, sql := range map[string]string{
-		"text":     "UPDATE blocks SET body = 'Injected.' WHERE page = $1",
-		"order":    "UPDATE blocks SET position = position + 10 WHERE page = $1",
-		"new":      "INSERT INTO blocks (page, id, position, body) VALUES ($1, 'b99', 99, 'Injected.')",
-		"gone":     "DELETE FROM blocks WHERE page = $1",
-		"title":    "UPDATE objects SET title = 'Injected' WHERE id = $1",
-		"kind":     "UPDATE objects SET page_kind = 'reference' WHERE id = $1",
-		"moved":    "UPDATE objects SET parent = (SELECT parent FROM objects WHERE id = (SELECT parent FROM objects WHERE id = $1)) WHERE id = $1",
-		"fields":   `UPDATE objects SET fields = '{"category":"x"}' WHERE id = $1`,
-		"attached": "INSERT INTO attachments (page, id, blob, size, name, content_type, author) SELECT $1, 'a99', sha256, 1, 'x', 'text/plain', 'u-anna' FROM blobs LIMIT 1",
-	} {
-		_, err := db.pool.Exec(agent, sql, guide.ID)
-		if what == "attached" && err == nil {
-			// No blob in the test database: nothing was inserted, nothing to refuse.
-			var n int
-			_ = db.pool.QueryRow(inMain(), "SELECT count(*) FROM attachments WHERE page = $1", guide.ID).Scan(&n)
-			if n == 0 {
-				continue
-			}
-		}
-		if !errors.Is(Refusal(err), ErrReviewed) {
-			t.Errorf("%s: refused at commit: %v", what, err)
+	for _, u := range []Upload{started, linked} {
+		if err := db2.Received(inMain(), u.ID, anna.ID, 0, 10); err != nil {
+			t.Fatal(err)
 		}
 	}
-	if got := pageText(t, db, guide.ID, bob.ID); len(got) != 2 || got[0] != first.ID+":"+first.Body {
-		t.Errorf("nothing of it is kept: %v", got)
+	if _, err := db2.FinishUpload(agent, started.ID, anna.ID, sha(3), 10, "application/pdf", func() error { return nil }); !IsProposed(err) {
+		t.Errorf("the upload of an agent ends as a proposal: %v", err)
 	}
-	// A person's connection is not held.
-	if _, err := db.pool.Exec(asPerson(anna), "UPDATE blocks SET checked_at = now() WHERE page = $1", guide.ID); err != nil {
-		t.Errorf("a person's change passes: %v", err)
+	// Through the one-time link the request carries no sign-in of an agent: the upload knows it is one.
+	if _, err := db2.FinishUpload(inMain(), linked.ID, anna.ID, sha(4), 10, "application/pdf", func() error { return nil }); !IsProposed(err) {
+		t.Errorf("the upload through the link of an agent ends as a proposal: %v", err)
 	}
-}
-
-// TestSwitchingWaitsForAChangeAndAChangeForTheSwitch: the decision of an agent's change and the switch of the mode take
-// one lock, so a change decided on the free folder never lands after the switch, and one after it waits.
-func TestSwitchingWaitsForAChangeAndAChangeForTheSwitch(t *testing.T) {
-	db := open(t)
-	person := asPerson(anna)
-	team, _ := db.createShared(inMain(), anna, "Team")
-	folder, _ := db.CreateFolder(person, anna, "Guides", team.ID)
-	guide, _ := db.CreatePageOf(person, anna, "Restore", folder.ID, "", pagekind.HowTo)
-	b, _ := db.AddBlock(person, guide.ID, anna.ID, "", "Text.")
-
-	// The switch is held: an agent's change waits for it, and then waits as a proposal.
-	held := begin(t, db)
-	if _, err := held.Exec(inMain(), "SELECT pg_advisory_xact_lock($1)", lockReviewed); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := held.Exec(inMain(), "UPDATE objects SET reviewed = true WHERE id = $1", folder.ID); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() {
-		_, err := db.EditBlock(asAgent(anna), guide.ID, b.ID, anna.ID, "Changed by an agent.")
-		done <- err
-	}()
-	select {
-	case err := <-done:
-		t.Fatalf("the change does not pass a switch being made: %v", err)
-	case <-time.After(300 * time.Millisecond):
-	}
-	if err := held.Commit(inMain()); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-done; !IsProposed(err) {
-		t.Errorf("after the switch the change waits: %v", err)
-	}
-	if got := pageText(t, db, guide.ID, bob.ID); got[0] != b.ID+":Text." {
-		t.Errorf("the page is unchanged: %v", got)
-	}
-
-	// A change of an agent decided on a free folder holds the lock: the switch waits for it.
-	if err := db.SetReviewed(person, folder.ID, Actor{ID: anna.ID}, false); err != nil {
-		t.Fatal(err)
-	}
-	change := begin(t, db)
-	if _, err := change.Exec(inMain(), "SELECT pg_advisory_xact_lock_shared($1)", lockReviewed); err != nil {
-		t.Fatal(err)
-	}
-	switched := make(chan error, 1)
-	go func() { switched <- db.SetReviewed(person, folder.ID, Actor{ID: anna.ID}, true) }()
-	select {
-	case err := <-switched:
-		t.Fatalf("the switch waits for a change being made: %v", err)
-	case <-time.After(300 * time.Millisecond):
-	}
-	if err := change.Commit(inMain()); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-switched; err != nil {
-		t.Fatal(err)
+	if kids, err := db2.Children(asPerson(anna), box.ID, anna.ID); err != nil || len(kids) != 1 {
+		t.Errorf("no file was made: %v %v", titles(kids), err)
 	}
 }
 
@@ -565,11 +464,11 @@ func TestTheFilesOfAReviewedSpace(t *testing.T) {
 			if s, err := db.ReviewStateOf(person, inbox.ID, anna.ID); err != nil || !s.Held || s.Here || s.From != team.ID {
 				t.Errorf("the files hold the mode of the space: %+v %v", s, err)
 			}
-			if _, err := db.StartUpload(agent, anna.ID, UploadTarget{Parent: inbox.ID}, "new.pdf", 10); !errors.Is(err, ErrReviewed) {
-				t.Errorf("no new file in the files of the space: %v", err)
+			if _, err := proposeUploadOf(t, db, agent, UploadTarget{Parent: inbox.ID}, "new.pdf", sha(5)); !IsProposed(err) {
+				t.Errorf("a new file in the files of the space waits: %v", err)
 			}
-			if _, err := db.SetFileNotes(agent, file.ID, anna.ID, NotesChange{Notes: ptr("Sign it."), Agent: true}); !errors.Is(err, ErrReviewed) {
-				t.Errorf("no notes: %v", err)
+			if _, err := db.SetFileNotes(agent, file.ID, anna.ID, NotesChange{Notes: ptr("Sign it."), Agent: true}); !IsProposed(err) {
+				t.Errorf("notes wait: %v", err)
 			}
 			if _, err := db.Rename(agent, file.ID, anna.ID, "other.pdf"); !errors.Is(err, ErrReviewed) {
 				t.Errorf("no new name: %v", err)

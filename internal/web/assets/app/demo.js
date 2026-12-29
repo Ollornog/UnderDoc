@@ -2748,6 +2748,8 @@ async function uploadFiles(files,target,dir){
   for(const f of files){
     const up={name:f.name,size:f.size,done:0,state:'uploading',dir};FS.ups.push(up);render();
     try{const done=await uploadOne(f,target,up);up.state='done';up.result=done;
+      /* In a reviewed place the upload of an agent waits as a proposal (T-124): no file yet, the answer says so. */
+      if(done.proposed)toast(done.message||'Proposed, not saved: a person accepts it in the browser.');
       if(done.id&&FS.text.browser){if(done.type==='application/pdf')browserText(done.id);else if(OCR_TYPES.includes(done.type))browserOCR(done.id);}}catch(e){up.err=e.message;}
     render();
   }

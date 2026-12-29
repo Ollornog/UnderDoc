@@ -131,6 +131,9 @@ type OpenBlob func(sha string) (io.ReadCloser, error)
 // WrittenFiles says what WriteFiles wrote.
 type WrittenFiles struct {
 	Roots, Files, Blobs, Tools int
+	// Warnings name what the backup leaves out: the proposals of agents on files and folders (T-124), whose bytes no
+	// file of it carries.
+	Warnings []string
 }
 
 // WriteFiles writes the files into dir, below which nothing may be yet: each root as a directory, each file in its
@@ -158,6 +161,9 @@ func WriteFiles(dir *os.Root, roots []*db.FileNode, attachments []db.AttachmentR
 		}
 		name := names.take(n.Title)
 		here := path.Join(at, name)
+		if n.Waiting > 0 {
+			done.Warnings = append(done.Warnings, fmt.Sprintf("%s: %d proposals of agents wait on it; the backup does not carry them", here, n.Waiting))
+		}
 		if n.Kind == db.KindFile {
 			out.Path = here
 			if x := n.Notes; x != nil && !x.Empty() {

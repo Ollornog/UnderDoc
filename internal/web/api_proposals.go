@@ -24,6 +24,7 @@ func (h *handler) reviewRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/objects/{id}/proposals", h.apiProposals)
 	mux.HandleFunc("POST /api/proposals/{proposal}/accept", h.apiAcceptProposal)
 	mux.HandleFunc("POST /api/proposals/{proposal}/drop", h.apiDropProposal)
+	mux.HandleFunc("GET /api/proposals/{proposal}/content", h.apiProposalContent)
 }
 
 // apiReview is the mode of an object and what waits on it, for its page.
@@ -36,6 +37,15 @@ type apiReview struct {
 	Proposals []apiProposal `json:"proposals,omitempty"`
 }
 
+// apiProposedFile is the file a proposal brings (T-124); its bytes are at /api/proposals/<id>/content.
+type apiProposedFile struct {
+	Name       string `json:"name"`
+	Type       string `json:"type"`
+	Size       int64  `json:"size"`
+	Attachment string `json:"attachment,omitempty"`
+	URL        string `json:"url"`
+}
+
 type apiNewPage struct {
 	Title  string   `json:"title"`
 	Kind   string   `json:"kind"`
@@ -44,29 +54,38 @@ type apiNewPage struct {
 
 // apiProposal is one proposal of agents with what stands there now.
 type apiProposal struct {
-	ID      int64       `json:"id"`
-	Op      string      `json:"op"`
-	Block   string      `json:"block,omitempty"`
-	Body    string      `json:"body,omitempty"`
-	Deleted bool        `json:"deleted,omitempty"`
-	New     bool        `json:"new,omitempty"`
-	Align   *string     `json:"align,omitempty"`
-	After   *string     `json:"after,omitempty"`
-	Now     string      `json:"now,omitempty"`
-	Version int64       `json:"version"`
-	Stale   bool        `json:"stale,omitempty"`
-	Value   string      `json:"value,omitempty"`
-	Current string      `json:"current,omitempty"`
-	Page    *apiNewPage `json:"page,omitempty"`
-	By      string      `json:"by"`
-	At      string      `json:"at"`
-	Wider   bool        `json:"wider,omitempty"`
-	Older   bool        `json:"older,omitempty"`
+	ID      int64            `json:"id"`
+	Op      string           `json:"op"`
+	Block   string           `json:"block,omitempty"`
+	Body    string           `json:"body,omitempty"`
+	Deleted bool             `json:"deleted,omitempty"`
+	New     bool             `json:"new,omitempty"`
+	Align   *string          `json:"align,omitempty"`
+	After   *string          `json:"after,omitempty"`
+	Now     string           `json:"now,omitempty"`
+	Version int64            `json:"version"`
+	Stale   bool             `json:"stale,omitempty"`
+	Value   string           `json:"value,omitempty"`
+	Current string           `json:"current,omitempty"`
+	Page    *apiNewPage      `json:"page,omitempty"`
+	By      string           `json:"by"`
+	At      string           `json:"at"`
+	Wider   bool             `json:"wider,omitempty"`
+	Older   bool             `json:"older,omitempty"`
+	File    *apiProposedFile `json:"file,omitempty"`
+	Blocks  []string         `json:"blocks,omitempty"`
 }
 
 func proposalJSON(p db.Proposal) apiProposal {
 	out := apiProposal{ID: p.ID, Op: p.Op, Block: p.Block, Body: p.Body, Deleted: p.Deleted, New: p.New, Align: p.Align, After: p.After,
 		Now: p.Now, Version: p.Version, Stale: p.Stale, Value: p.Value, Current: p.Current, By: p.By, At: stamp(p.At), Wider: p.Wider, Older: p.Older}
+	if p.File != nil {
+		out.File = &apiProposedFile{Name: p.File.Name, Type: p.File.ContentType, Size: p.File.Size, Attachment: p.File.Attachment,
+			URL: "/api/proposals/" + strconv.FormatInt(p.ID, 10) + "/content"}
+	}
+	for _, b := range p.Blocks {
+		out.Blocks = append(out.Blocks, b.Body)
+	}
 	if p.Page != nil {
 		out.Page = &apiNewPage{Title: p.Page.Title, Kind: p.Page.Kind, Blocks: []string{}}
 		for _, b := range p.Page.Blocks {
@@ -175,13 +194,37 @@ func (h *handler) apiAcceptProposal(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}
-	object, err := h.options.DB.AcceptProposal(r.Context(), id, user.ID, in.Version, in.Ways)
+	done, err := h.options.DB.Accept(r.Context(), id, user.ID, in.Version, in.Ways)
 	if h.failed(w, err, "accept") {
 		return
+	}
+	object := done.Object
+	if done.File != nil {
+		// A file, a version or an attachment is read for the search as after an upload, once it is made.
+		h.queueText(r.Context(), user, *done.File, done.Blob, done.ContentType)
 	}
 	h.noteProposal(r, db.LogProposalAccepted, object, id)
 	h.noteChange(r, object, "proposal accepted")
 	writeJSON(w, http.StatusOK, map[string]string{"object": object})
+}
+
+// apiProposalContent sends the file a proposal brings (T-124), to a person in the browser who may decide it: nobody
+// else reads what waits.
+func (h *handler) apiProposalContent(w http.ResponseWriter, r *http.Request) {
+	if !h.filesReady(w) {
+		return
+	}
+	user, _ := account.From(r.Context())
+	id, ok := proposalID(r)
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	c, err := h.options.DB.ProposalContent(r.Context(), id, user.ID)
+	if h.failed(w, err, "proposal content") {
+		return
+	}
+	h.serveBlob(w, r, c.Blob, c.Name, c.ContentType)
 }
 
 // apiDropProposal drops a proposal: nothing of it reaches the page.
@@ -213,6 +256,10 @@ func (h *handler) noteProposal(r *http.Request, action, object string, id int64)
 
 // proposedText is the answer of a tool whose change waits as a proposal in a reviewed place (T-35).
 func proposedText(p *db.Proposed) string {
+	if p.Attachment != "" {
+		return fmt.Sprintf("Proposed, not saved: the attachment waits for a person who may change %s (proposal %s); once accepted it is %s. "+
+			"Readers see the page as it was.\n", uri(db.Address{Object: p.Object}), joinIDs(p.IDs), attachmentURI(p.Object, p.Attachment))
+	}
 	return fmt.Sprintf("Proposed, not saved: %s lies in a reviewed place, so the change waits for a person who may change it (proposal %s). "+
 		"Readers see it as it was. Proposing the same change of a page again takes the place of what you proposed before; a new page is proposed anew each time.\n",
 		uri(db.Address{Object: p.Object}), joinIDs(p.IDs))

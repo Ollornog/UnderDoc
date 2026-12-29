@@ -79,6 +79,19 @@ type ProposalOut struct {
 	For                string
 	Wider              bool
 	At                 time.Time
+	// Was is what it changes as it stood when it was proposed (T-124), for the check that it still is when accepted.
+	Was []byte
+}
+
+// ProposalCarried tells whether UnderDoc's own backup carries a proposal of op (T-124): not one that brings the bytes
+// of a file or names blocks, removals or objects of the trash by IDs a restore gives anew. A backup names those it leaves
+// out, and a restore skips them.
+func ProposalCarried(op string) bool {
+	switch op {
+	case ProposeFile, ProposeVersion, ProposeAttach, ProposeNotes, ProposeBlockMove, ProposeSection, ProposeRestore, ProposeRemoved:
+		return false
+	}
+	return true
 }
 
 // MaxSource is the largest record of a source an object keeps (T-28).
@@ -1176,6 +1189,10 @@ func importHistory(ctx context.Context, tx pgx.Tx, pageID, by string, n *Node, b
 // proposal with their own rights, so nothing in it gives one.
 func importProposals(ctx context.Context, tx pgx.Tx, objectID string, n *Node, numbers []int64, byLogin, ids map[string]string, result *Imported) error {
 	for _, p := range n.Proposals {
+		if !ProposalCarried(p.Op) {
+			result.Skipped = append(result.Skipped, fmt.Sprintf("%s: a proposal of an agent (%s) a backup does not carry is left out", n.Title, p.Op))
+			continue
+		}
 		forWhom := ""
 		if p.For != "" {
 			if id, ok := byLogin[p.For]; ok {
@@ -1203,12 +1220,21 @@ func importProposals(ctx context.Context, tx pgx.Tx, objectID string, n *Node, n
 		if len(payload) == 0 {
 			payload = []byte("{}")
 		}
+		was := p.Was
+		if len(was) == 0 {
+			was = nil
+		}
 		switch p.Op {
 		case ProposeMove:
 			var v movePayload
 			if err := json.Unmarshal(payload, &v); err == nil {
 				v.Parent, v.After = cmp.Or(ids[v.Parent], v.Parent), cmp.Or(ids[v.After], v.After)
 				payload, _ = json.Marshal(v)
+			}
+			// Where it lay, by its ID here.
+			var from string
+			if err := json.Unmarshal(was, &from); err == nil {
+				was, _ = json.Marshal(cmp.Or(ids[from], from))
 			}
 		case ProposePage:
 			var v pagePayload
@@ -1223,9 +1249,9 @@ func importProposals(ctx context.Context, tx pgx.Tx, objectID string, n *Node, n
 		if at.IsZero() || at.After(time.Now()) {
 			at = time.Now()
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO proposals (object, op, block, base, body, align, after, payload, author, wider, at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-			objectID, p.Op, p.Block, base, body, p.Align, p.After, payload, forWhom, p.Wider, at); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO proposals (object, op, block, base, body, align, after, payload, author, wider, at, was)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+			objectID, p.Op, p.Block, base, body, p.Align, p.After, payload, forWhom, p.Wider, at, was); err != nil {
 			return fmt.Errorf("%s: a proposal of an agent: %w", n.Title, err)
 		}
 	}

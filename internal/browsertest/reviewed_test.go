@@ -117,3 +117,76 @@ func TestProposalsInAReviewedSpace(t *testing.T) {
 	}
 	b.clean("reviewed-proposals")
 }
+
+// A file an agent uploads into a reviewed folder of the view Files waits as a proposal (T-124): the inbox lists it as a
+// new file, its entry opens the proposals of the folder, the person downloads the proposed bytes and accepts it, and the
+// file is there, theirs.
+func TestAProposedFileThroughTheInbox(t *testing.T) {
+	b, base, _, _ := setupWithFiles(t)
+	b.open(base + "/")
+	b.ready("")
+	b.eval(`window.made = null; (async () => {
+		const json = {'Content-Type': 'application/json'};
+		const roots = (await (await fetch('/api/files')).json()).roots;
+		const root = roots.find(r => r.role === 'tenant') || roots[0];
+		const r = await fetch('/api/objects/' + root.id + '/reviewed', {method: 'PUT', headers: json, body: JSON.stringify({reviewed: true})});
+		window.made = r.status === 204 ? root.id : 'failed ' + r.status;
+	})()`)
+	if !b.waitFor(`!!window.made`) || strings.HasPrefix(b.eval(`window.made`), "failed") {
+		t.Fatalf("the reviewed folder: %s", b.eval(`String(window.made)`))
+	}
+	root := b.eval(`window.made`)
+	b.asAgent()
+	b.eval(`window.agentDone = null; (async () => {
+		const json = {'Content-Type': 'application/json'}, body = 'the minutes\n';
+		const u = await (await fetch('/api/uploads', {method: 'POST', headers: json, body: JSON.stringify({parent: ` + jsQuote(root) + `, name: 'minutes.txt', size: body.length})})).json();
+		await fetch('/api/uploads/' + u.id, {method: 'PATCH', headers: {'Upload-Offset': '0'}, body});
+		const r = await fetch('/api/uploads/' + u.id + '/finish', {method: 'POST'});
+		window.agentDone = r.status + ' ' + JSON.stringify(await r.json());
+	})()`)
+	if !b.waitFor(`!!window.agentDone`) || !strings.HasPrefix(b.eval(`window.agentDone`), "202 ") {
+		t.Fatalf("the agent's upload did not wait: %s", b.eval(`String(window.agentDone)`))
+	}
+	b.signIn(true)
+	clean(t, "the workspace of anna", b.open(base+"/"))
+	b.ready("")
+	inbox := `[aria-label=Nav1] [data-act="view"][data-id="inbox"]`
+	if !b.waitFor(`document.querySelector('` + inbox + ` [data-count]')?.textContent === '1'`) {
+		t.Fatalf("the inbox counts the proposed file: %s", b.eval(`document.querySelector('[aria-label=Nav1]')?.innerText`))
+	}
+	b.clickOn(inbox, 1)
+	nav3 := `[aria-label=Nav3] button[data-act="modact"]`
+	if !b.waitFor(`(document.querySelector('[aria-label=Nav3]')?.textContent || '').includes('New file in')`) {
+		t.Fatalf("the proposal in nav3: %s", b.eval(`document.querySelector('[aria-label=Nav3]')?.textContent`))
+	}
+	b.clickOn(probe(b, nav3, "New file in Company, by Anna Berg"), 1)
+	if !b.waitFor(`document.querySelectorAll('#udproposals[open] [data-proposal][data-op="file"] [data-proposal-file]').length === 1`) {
+		t.Fatalf("the entry opens the proposal of the file: %s", b.eval(`document.getElementById('udproposals')?.innerText`))
+	}
+	if got := b.eval(`document.querySelector('#udproposals [data-proposal-file]').textContent`); !strings.HasPrefix(got, "minutes.txt · 12 B") {
+		t.Errorf("the proposal names the file: %q", got)
+	}
+	// The link gives the proposed bytes to whoever decides.
+	b.eval(`window.bytes = null; fetch(document.querySelector('#udproposals [data-proposal] a[href*="/content"]').getAttribute('href')).then(async r => { window.bytes = r.status + ' ' + await r.text(); })`)
+	if !b.waitFor(`!!window.bytes`) || b.eval(`window.bytes`) != "200 the minutes\n" {
+		t.Errorf("the proposed bytes: %q", b.eval(`String(window.bytes)`))
+	}
+	b.shot("proposed-file")
+	// Accepting reloads the workspace: the mark is gone once the new one stands.
+	b.eval(`window.beforeAccept = 1`)
+	b.clickOn(`#udproposals [data-prop-act="accept"]`, 1)
+	if !b.waitFor(`window.beforeAccept === undefined`) {
+		t.Fatalf("accepting did not reload: %s", b.eval(`document.getElementById('udproposals')?.innerText`))
+	}
+	b.ready("")
+	b.eval(`window.listed = null; fetch('/api/files/` + root + `/list').then(r => r.text()).then(t => { window.listed = t; })`)
+	if !b.waitFor(`!!window.listed && window.listed.includes('minutes.txt')`) {
+		t.Fatalf("the file is not made: %s", b.eval(`String(window.listed)`))
+	}
+	if !b.waitFor(`!document.querySelector('` + inbox + ` [data-count]') || document.querySelector('` + inbox + ` [data-count]').textContent === '0'`) {
+		t.Errorf("the inbox after the accept: %s", b.eval(`document.querySelector('`+inbox+`')?.textContent`))
+	}
+	if _, errors := b.drain(); len(errors) != 0 {
+		t.Errorf("the page: %v", errors)
+	}
+}

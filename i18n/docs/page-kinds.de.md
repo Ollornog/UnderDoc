@@ -212,14 +212,16 @@ MCP-Anfrage):
 | Eine neue Seite der Doku für Menschen (`create_page`, `POST /api/pages`, aus einer Vorlage) | wartet als Vorschlag ihres Orts: Es wird kein Objekt angelegt, im Baum zeigt sich nichts |
 | Agentenseite (reference, agent notes) und Struktur (overview, register, record, plan, source), Ordner | ändert sich sofort (ADR-33) |
 | Eine Seite der Agentenseite zu Doku für Menschen machen | wartet (die Art ist der Vorschlag) |
-| Dateien: Upload, eine neue Version, Dateinotizen; Anhänge von Doku für Menschen | **verweigert** (siehe unten) |
+| Dateien: eine neue Datei, eine neue Version (auch über den Einmal-Link von MCP `upload_link`), Dateinotizen; ein Anhang von Doku für Menschen | wartet als Vorschlag mit seinen Bytes (siehe [Vorschläge von Dateien](#vorschläge-von-dateien)) |
+| Dateien: umbenennen, Tags, Papierkorb, eine Verschiebung innerhalb des Orts | **verweigert**: Das tut eine Person |
 | Listen: ein Feld oder eine Zeile hinzugefügt oder geändert (T-129) | **verweigert**; auch eine hineinkopierte Liste mit Feldern oder Zeilen |
 | Doku für Menschen an den Ort verschoben, oder ein Ordner, der welche enthält, hinein- oder herausverschoben, in den Papierkorb gelegt oder zurückgeholt; ein Block auf eine andere Seite oder von dort verschoben (`move` mit einem Block oder Abschnitt); Kopie an den Ort; Ausrichtung, Teile, Breite, Vorlage, Umwandeln | **verweigert**: Das tut eine Person |
 | Kommentare | frei, wie überall |
 
 **Ein Vorschlag** liegt in seiner eigenen Tabelle (`proposals`), nie in `blocks`, `block_versions` oder `objects`. Er
-nennt sein Objekt, was er ändert (`op`: block, title, tags, kind, description, fields, move, trash, page), bei einem
-Block die Version des Blocks, gegen die er gemacht wurde (`base`), und wessen Agent ihn gemacht hat. Ein Vorschlag je
+nennt sein Objekt, was er ändert (`op`: block, title, tags, kind, description, fields, move, trash, page; seit T-124 auch
+file, version, attach, notes), bei einem Block die Version des Blocks, gegen die er gemacht wurde (`base`), beim Rest,
+wie das Geänderte damals stand (`was`, Migration 123), und wessen Agent ihn gemacht hat. Ein Vorschlag je
 Objekt, Änderungsart, Block und Person: Ein neuerer der Agenten derselben Person tritt unter neuer ID an die Stelle des
 älteren, so nimmt eine Person nie an, was sie nicht gesehen hat. Neue Seiten sind die Ausnahme: Jedes `create_page` ist
 ein eigener Vorschlag. Ein neuer Block bekommt die ID, die er haben wird, und den Block, nach dem er kommt. Höchstens 500
@@ -240,12 +242,29 @@ gegen eine Version von davor, zeigt ihm keinen Text (`older`), und annehmen kann
 verwaltet. Beides wird protokolliert (`proposal accepted`, `proposal dropped`), ebenso das Umschalten des Modus
 (`reviewed`).
 
-**Warum Dateien verweigert und nicht vorgeschlagen werden** (Entscheidung vom 2026-12-29, Sprint-Master): Ein Vorschlag
-einer Datei müsste ihre Bytes außerhalb der Datei aufbewahren, für niemanden außer der prüfenden Person lesbar, und zum
-Speicher zählen; bis das gebaut ist, lädt ein Agent keine Datei an einen geprüften Ort hoch, ersetzt dort keine, schreibt
-keine Dateinotizen und hängt nichts an Doku für Menschen dort an, und bekommt eine klare Ablehnung, die das sagt. Dateien
-frei zu lassen (Option B) wurde verworfen, weil es eine Hintertür gelassen hätte: Ein Agent könnte ändern, was eine
-geprüfte Seite über ihre Anhänge zeigt, oder die Dateien, die ein Team prüft.
+### Vorschläge von Dateien
+
+Seit T-124 (Migration 123) wartet die Datei eines Agenten als Vorschlag, wie Text (bis dahin wurde sie verweigert:
+Dateien frei zu lassen hätte einen Agenten über die Anhänge ändern lassen, was eine geprüfte Seite zeigt).
+
+- **Wo die Bytes liegen.** In der Inhaltsablage der Dateien, unter ihrem Hash, wie die Bytes jeder Version: Der Vorschlag
+  nennt sie (`proposals.blob`, mit `size`, `name`, `content_type`) und hält sie in `blobs`, so behält das Aufräumen der
+  Ablage (B-18, `blobRefs`) sie, solange er wartet, und gibt sie frei, sobald er zurückgenommen ist. Sie zählen zum
+  Speicher des Mandanten (`tenant_storage`, der Trigger aus Migration 088, erweitert durch 123), und die Grenze der
+  Wurzel der Dateien wird beim Annehmen erneut geprüft. Keine zweite Ablage, keine Kopie.
+- **Was wartet.** Eine neue Datei in einem Ordner (`file`, ein Vorschlag des Ordners; eine mit gleichem Namen wird ein
+  Vorschlag einer neuen `version` dieser Datei), eine neue Version einer Datei (`version`), ein Anhang einer Seite der
+  Doku für Menschen (`attach`, mit der ID, die er haben wird, `a<n>`), Notizen und Zusammenfassung einer Datei (`notes`).
+  Der Upload über den Einmal-Link von MCP wartet genauso: Der Link antwortet 202 mit `proposed`.
+- **Wer die Bytes sieht.** `GET /api/proposals/<id>/content` liefert sie, wer über den Vorschlag entscheiden darf, im
+  Browser, nie einem Agenten, und nur innerhalb seines Horizonts (T-67), abgeschottet wie jede Datei (`?download=1` als
+  Download).
+- **Annehmen** legt die Datei, die Version oder den Anhang als die Person an, in einer Transaktion mit den Bytes: Eine
+  neue Datei gehört ihr. Er ist `stale` (409), wenn der Name inzwischen vergeben ist, die Datei eine neuere Version hat
+  als die, die der Agent sah, die ID des Anhangs vergeben ist oder sich die Notizen seither geändert haben. Ihr Text geht
+  nach dem Annehmen in die Suche, nicht vorher.
+- **Weiter verweigert:** eine Datei umbenennen, ihre Tags, ihr Papierkorb und eine Verschiebung innerhalb des geprüften
+  Orts: Das tut eine Person.
 
 **Die Wache der Datenbank.** Jedes Schreiben der Anwendung prüft den Modus in Go (`mayDo`, die Zugänge von Blöcken und
 Seiten). Dahinter verweigern Constraint-Trigger auf `blocks`, `objects`, `attachments`, `file_versions`, `file_notes`,
@@ -260,10 +279,11 @@ entschieden wurde, nie nach dem Umschalten.
 
 - Eine geprüfte Seite, die einen Teil einer freien Seite einbettet, zeigt diesen Teil, wie er jetzt ist.
 - Boards mit Notizen werden nicht geprüft.
-- Nur Vorschläge von Blöcken und einer Art prüfen, dass das, was sie ändern, noch das ist, was die Person gesehen hat (eine
-  Art: dass sich der Text der Seite seither nicht geändert hat; sonst `stale`, abgelehnt). Das Annehmen von Titel, Tags,
-  einer Beschreibung, Feldern oder einer Verschiebung setzt den vorgeschlagenen Wert über das, was eine Person
-  inzwischen gesetzt haben mag.
+- Vorschläge prüfen, dass das, was sie ändern, noch das ist, was der Agent gesehen hat (T-124): ein Block seine Version,
+  eine Art den Text der Seite, Titel, Tags, Beschreibung, Felder und eine Verschiebung den Wert, wie er stand (`was`),
+  eine neue Datei, dass ihr Name frei ist, eine Version die letzte Version, ein Anhang seine ID, Notizen ihre letzte
+  Änderung; sonst ist er `stale`, und Annehmen wird abgelehnt (409). Ein Papierkorb und eine neue Seite haben nichts zum
+  Vergleichen. Vorschläge von vor T-124 haben kein `was` und werden nicht geprüft.
 - Über die Samba-Freigabe gespeicherte Dateien (ADR-30, T-125) kommen als die Person herein, die sie gespeichert hat,
   denn die Freigabe benutzen Menschen: Ein geprüfter Ort nimmt sie sofort. Ein Dienstkonto ist überall ein Agent, wo es
   schreibt; an einem geprüften Ort werden seine Änderungen über SMB abgelehnt, nicht vorgeschlagen: Speichern,
@@ -271,17 +291,21 @@ entschieden wurde, nie nach dem Umschalten.
   dort, ohne ein Objekt zu werden ([samba.de.md](samba.de.md#die-arbeitskopie)).
 - Agenten erreichen überhaupt kein Passwort einer Seite; die Wache der Datenbank schützt auch `page_secrets` und deren
   Versionen und Leser.
-- Ein Anhang, eine Verschiebung über die Grenze, das Verschieben eines Blocks zwischen Seiten und das Zurückholen aus dem
-  Papierkorb werden verweigert, nicht vorgeschlagen; Vorschläge dafür sind Folgeaufgaben.
+- Eine Verschiebung über die Grenze, das Verschieben eines Blocks zwischen Seiten und das Zurückholen aus dem Papierkorb
+  werden verweigert, nicht vorgeschlagen; Vorschläge dafür sind Folgeaufgaben (T-124).
+- UnderDocs eigene Sicherung trägt keinen Vorschlag einer Datei (ihre Bytes liegen in keiner Datei der Sicherung):
+  `underdoc export` warnt vor jedem, den sie auslässt, je Seite oder je Objekt der Ansicht Dateien, und eine
+  Wiederherstellung überspringt und nennt einen, den sie findet.
 
 | Zugang | Was |
 |---|---|
-| `GET /api/doc/<id>` | `review`: `here`, `held`, `from`, `fromTitle`, `maySet`, `proposals[]` (`id`, `op`, `block`, `body`, `deleted`, `new`, `after`, `now`, `version`, `stale`, `value`, `current`, `page`, `by`, `at`, `wider`, `older`) |
+| `GET /api/doc/<id>` | `review`: `here`, `held`, `from`, `fromTitle`, `maySet`, `proposals[]` (`id`, `op`, `block`, `body`, `deleted`, `new`, `after`, `now`, `version`, `stale`, `value`, `current`, `page`, `file` (`name`, `type`, `size`, `attachment`, `url`), `by`, `at`, `wider`, `older`) |
 | `GET /api/objects/<id>/reviewed` | dasselbe `review`, für jedes Objekt |
 | `PUT /api/objects/<id>/reviewed` | `{"reviewed": bool}`: wer den Ort verwaltet, im Browser |
 | `GET /api/objects/<id>/proposals` | die Vorschläge, über die die betrachtende Person entscheiden darf |
 | `POST /api/proposals/<id>/accept` | `{"version": n, "ways": {…}}`: als diese Person annehmen; `ways` regeln die Verwendungen dessen, was er wegnimmt, wie beim Löschen |
 | `POST /api/proposals/<id>/drop` | zurücknehmen |
+| `GET /api/proposals/<id>/content` | die Bytes einer vorgeschlagenen Datei, für wer über sie entscheiden darf, im Browser (T-124) |
 | jedes Schreiben eines Agenten | `202 {"proposed": [ids], "message"}` statt der Änderung; MCP antwortet „Proposed, not saved: …“ |
 
 Die [Inbox](#die-inbox) listet sie für jeden Ort, über den die Person entscheiden darf; `db.Proposals` entscheidet für ein
@@ -297,7 +321,8 @@ zuerst:
 - **Proposals** (Vorschläge): die Vorschläge in [geprüften Ordnern](#geprüfte-ordner) zu den Objekten, die die Person
   ändern darf (bei einer neuen Seite: an den Orten, an denen sie anlegen darf), mit dem Ort, für wen der Agent arbeitet,
   und ob er `older` (älter als der [Horizont](../../docs/rights.md) der Person) oder `stale` ist. Sein Text steht nur
-  auf seiner Seite, mit Checked und Take back.
+  auf seiner Seite, mit Checked und Take back; ein Vorschlag einer Datei (eine neue Datei, eine Version, Notizen; T-124)
+  öffnet gleich die Vorschläge seiner Datei oder seines Ordners, denn die haben keine Seite.
 - **To check** (zu prüfen): die offenen [Hinweise auf KI-Änderungen](#änderungen-durch-agenten) auf Seiten, die die
   Person ändern darf, ein Eintrag je Block: menschliche Dokumentation oder eine Seite für Agenten, die als nach dem
   Lesen engeren Inhalts geschrieben markiert ist (T-38).

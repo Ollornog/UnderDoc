@@ -12,6 +12,8 @@ var blobRefs = []struct{ column, query string }{
 	{"file_versions.blob", `SELECT blob FROM file_versions`},
 	{"attachments.blob", `SELECT blob FROM attachments`},
 	{"web_tool_versions.files", `SELECT f->>'blob' FROM web_tool_versions CROSS JOIN LATERAL jsonb_array_elements(files) f`},
+	// A file an agent proposed in a reviewed place, while it waits (T-124).
+	{"proposals.blob", `SELECT blob FROM proposals`},
 }
 
 // keptBlobs is the query of the hashes the database names, as the column sha256.

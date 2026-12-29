@@ -583,8 +583,13 @@ func newUploadID() string {
 }
 
 // StartUpload begins an upload of size bytes under name. The viewer must be allowed to change where it goes, and the
-// declared size must fit the limits now: it counts against them until the upload ends.
+// declared size must fit the limits now: it counts against them until the upload ends. An agent's upload into a reviewed
+// place begins as any other and ends as a proposal (FinishUpload, T-124).
 func (db *DB) StartUpload(ctx context.Context, viewer string, target UploadTarget, name string, size int64) (Upload, error) {
+	may := db.mayDo
+	if requestAgent(ctx) {
+		may = db.mayDecide
+	}
 	name, err := CleanFileName(name)
 	if err != nil {
 		return Upload{}, err
@@ -611,7 +616,7 @@ func (db *DB) StartUpload(ctx context.Context, viewer string, target UploadTarge
 		if p.Area != AreaFiles || (p.Kind != KindCollection && p.Kind != KindFolder) {
 			return Upload{}, ErrPlace
 		}
-		if err := db.mayDo(ctx, p, viewer, ActCreate); err != nil {
+		if err := may(ctx, p, viewer, ActCreate); err != nil {
 			return Upload{}, err
 		}
 	case target.File != "":
@@ -622,7 +627,7 @@ func (db *DB) StartUpload(ctx context.Context, viewer string, target UploadTarge
 		if f.Kind != KindFile {
 			return Upload{}, ErrNotFile
 		}
-		if err := db.mayDo(ctx, f, viewer, ActWrite); err != nil {
+		if err := may(ctx, f, viewer, ActWrite); err != nil {
 			return Upload{}, err
 		}
 	default:
@@ -630,7 +635,7 @@ func (db *DB) StartUpload(ctx context.Context, viewer string, target UploadTarge
 		if err != nil {
 			return Upload{}, err
 		}
-		if err := db.mayDo(ctx, p, viewer, ActWrite); err != nil {
+		if err := may(ctx, p, viewer, ActWrite); err != nil {
 			return Upload{}, err
 		}
 	}
@@ -740,45 +745,49 @@ func (db *DB) finishUpload(ctx context.Context, uploadID, viewer, sha string, si
 	}
 	// An upload by an agent: through its request, or through a one-time link it asked for (ADR-34).
 	byAgent := requestAgent(ctx) || u.ViaLink
-	// Rights are checked again: they may have changed while the data came.
+	// Rights are checked again: they may have changed while the data came. For an agent only its rights: whether the
+	// upload waits as a proposal in a reviewed place is decided below (T-124).
+	may := db.mayDo
+	if byAgent {
+		may = db.mayDecide
+	}
 	var target Object
 	switch {
 	case u.Parent != "":
 		if target, err = db.Object(ctx, u.Parent, viewer); err == nil {
-			err = db.mayDo(ctx, target, viewer, ActCreate)
+			err = may(ctx, target, viewer, ActCreate)
 		}
 	case u.File != "":
 		if target, err = db.Object(ctx, u.File, viewer); err == nil {
-			err = db.mayDo(ctx, target, viewer, ActWrite)
+			err = may(ctx, target, viewer, ActWrite)
 		}
 		if err == nil {
 			err = db.guardFile(ctx, target)
 		}
 	default:
 		if target, err = db.page(ctx, u.Page, viewer); err == nil {
-			err = db.mayDo(ctx, target, viewer, ActWrite)
+			err = may(ctx, target, viewer, ActWrite)
 		}
 	}
 	if err != nil {
 		return Finished{}, err
 	}
 	var done Finished
+	var proposed *Proposed
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1)", lockBlobs); err != nil {
 			return err
 		}
-		// The one-time link of an agent carries no sign-in, so neither the guard of reviewed places in mayDo nor the one
-		// of the database sees the agent (T-35): asked here, in the transaction and under the lock of the mode, so a place
-		// switched to reviewed since the upload began, or while it ends, refuses it.
+		// An upload of an agent into a reviewed place waits as a proposal (T-124). The one-time link of an agent carries
+		// no sign-in, so neither mayDo nor the guard of the database sees the agent (T-35): it is decided here, in the
+		// transaction and under the lock of the mode, so a place switched to reviewed since the upload began, or while it
+		// ends, takes it as a proposal.
 		if byAgent {
 			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1)", lockReviewed); err != nil {
 				return err
 			}
-			action := ActWrite
-			if u.Parent != "" {
-				action = ActCreate
-			}
-			if err := reviewedRefuse(ctx, tx, target, action); err != nil {
+			var err error
+			if proposed, err = db.proposeUpload(ctx, tx, u, target, viewer, sha, size, contentType, asNew, adopt); err != nil || proposed != nil {
 				return err
 			}
 		}
@@ -847,6 +856,11 @@ func (db *DB) finishUpload(ctx context.Context, uploadID, viewer, sha string, si
 		done.Version, err = addVersion(ctx, tx, done.File.ID, viewer, sha, size, u.Name, contentType)
 		return err
 	})
+	if err == nil && proposed != nil {
+		// The mark is a hint, not a guard (T-38): what cannot be told leaves the proposal unmarked, and says why.
+		done.Unmarked = db.markProposedUpload(ctx, viewer, sha, proposed)
+		return done, proposed
+	}
 	if err == nil && byAgent {
 		// The mark is a hint, not a guard (T-38): what cannot be told leaves the upload unmarked, and says why.
 		done.Unmarked = db.markReupload(ctx, viewer, sha, done)

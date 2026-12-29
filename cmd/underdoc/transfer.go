@@ -93,7 +93,7 @@ func export(ctx context.Context, dir string, stdout, stderr io.Writer) error {
 		fmt.Fprintln(stderr, "warning:", w)
 	}
 	fmt.Fprintf(stdout, "exported %d collections and the private notes of %d accounts as %d files to %s\n", len(shared), accounts(private), files, dir)
-	return exportFiles(ctx, database, root, stdout)
+	return exportFiles(ctx, database, root, stdout, stderr)
 }
 
 // backupOf reads what only the backup of the command line carries (transfer.BackupOf). Whoever runs the command line
@@ -148,7 +148,7 @@ func importBackup(ctx context.Context, owner, dir string, stdout, stderr io.Writ
 
 // exportFiles writes the view Files and the attachments of pages below files/, with their content from the store: a
 // backup of the database and the store together (ADR-28). Without a store there is nothing to write.
-func exportFiles(ctx context.Context, database *db.DB, root *os.Root, stdout io.Writer) error {
+func exportFiles(ctx context.Context, database *db.DB, root *os.Root, stdout, stderr io.Writer) error {
 	config, err := readFilesConfig()
 	if err != nil || config.Dir == "" {
 		return err
@@ -177,6 +177,9 @@ func exportFiles(ctx context.Context, database *db.DB, root *os.Root, stdout io.
 	done, err := transfer.WriteFiles(dir, roots, attachments, tools, func(sha string) (io.ReadCloser, error) { return s.Open(t, sha) })
 	if err != nil {
 		return err
+	}
+	for _, w := range done.Warnings {
+		fmt.Fprintln(stderr, "warning:", w)
 	}
 	fmt.Fprintf(stdout, "exported %d roots of the files with %d files and %d further versions and attachments to %s/\n", done.Roots, done.Files, done.Blobs, transfer.FilesDir)
 	if done.Tools > 0 {

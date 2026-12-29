@@ -99,6 +99,7 @@ type backupProposal struct {
 	For     string          `json:"for,omitempty"`
 	Wider   bool            `json:"wider,omitempty"`
 	At      time.Time       `json:"at"`
+	Was     json.RawMessage `json:"was,omitempty"`
 }
 
 // writeProposals writes the ProposalsFile of a collection, where it has a proposal.
@@ -107,8 +108,13 @@ func (w *writer) writeProposals(dir string, top *db.Node) error {
 	var walk func(n *db.Node)
 	walk = func(n *db.Node) {
 		for _, p := range w.backup.Proposals[n.ID] {
+			// A proposal of a file, or one that names blocks or objects by IDs a restore gives anew, stays out, named (T-124).
+			if !db.ProposalCarried(p.Op) {
+				w.warnings = append(w.warnings, fmt.Sprintf("%s: a proposal of an agent (%s) stays out of the backup", n.Title, p.Op))
+				continue
+			}
 			out := backupProposal{Op: p.Op, Block: p.Block, Base: p.Base, Body: p.Body, Align: p.Align, After: p.After,
-				Payload: p.Payload, Wider: p.Wider, At: p.At.UTC()}
+				Payload: p.Payload, Wider: p.Wider, At: p.At.UTC(), Was: p.Was}
 			if p.For != "" {
 				out.For = cmp.Or(w.backup.Logins[p.For], p.For)
 			}
@@ -144,7 +150,7 @@ func readProposals(fsys fs.FS, top *db.Node) error {
 	walk = func(n *db.Node) {
 		for _, p := range file[n.ID] {
 			n.Proposals = append(n.Proposals, db.ProposalOut{Op: p.Op, Block: p.Block, Base: p.Base, Body: p.Body, Align: p.Align,
-				After: p.After, Payload: p.Payload, For: p.For, Wider: p.Wider, At: p.At})
+				After: p.After, Payload: p.Payload, For: p.For, Wider: p.Wider, At: p.At, Was: p.Was})
 		}
 		for _, k := range n.Kids {
 			walk(k)

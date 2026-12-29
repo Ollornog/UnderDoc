@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -46,7 +47,33 @@ const (
 	ProposeMove        = "move"
 	ProposeTrash       = "trash"
 	ProposePage        = "page"
+	// Since T-124 (migration 123): what was refused before.
+	ProposeFile      = "file"
+	ProposeVersion   = "version"
+	ProposeAttach    = "attach"
+	ProposeNotes     = "notes"
+	ProposeTerms     = "terms"
+	ProposeBlockMove = "blockmove"
+	ProposeSection   = "section"
+	ProposeRestore   = "restore"
+	ProposeRemoved   = "removed"
 )
+
+// placeOp tells whether a proposal names the place something goes into rather than what it changes: a new page, a new
+// file, something brought back from the trash. Who may create in the place decides it; anything else is decided by who
+// may change its object (proposalNeed). The SQL of placeOps says the same.
+func placeOp(op string) bool { return op == ProposePage || op == ProposeFile || op == ProposeRestore }
+
+// placeOps is placeOp in SQL, for a proposal p.
+const placeOps = `p.op IN ('page', 'file', 'restore')`
+
+// proposalNeed is the right a person needs on the object of a proposal to see it and decide it.
+func proposalNeed(op string) string {
+	if placeOp(op) {
+		return ActCreate
+	}
+	return ActWrite
+}
 
 // Actions of the log of reviewed places, each kept.
 const (
@@ -58,9 +85,10 @@ const (
 // maxProposals is how many proposals one person's agents keep waiting on one object at most.
 const maxProposals = 500
 
-// ErrReviewed is a change an agent may not make in a reviewed place, and that has no proposal: a file, its versions or
-// notes, an attachment, a block moved across pages, a restore. A person makes it in the browser.
-var ErrReviewed = fmt.Errorf("%w: this place is reviewed: agents propose changes to its human documentation with write, replace, create_page, set_front_matter, move or trash, and change nothing else of it; a person does that in the browser", ErrNotAllowed)
+// ErrReviewed is a change an agent may not make in a reviewed place, and that has no proposal: renaming, tagging or
+// trashing a file, the trash of a folder that holds human documentation, a copy into the place, the layout of a page. A
+// person makes it in the browser. Everything else an agent changes there waits as a proposal (T-35, T-124).
+var ErrReviewed = fmt.Errorf("%w: this place is reviewed: agents propose changes to its human documentation and files (write, replace, create_page, set_front_matter, move, trash, uploads, file notes); this change has no proposal, a person makes it in the browser", ErrNotAllowed)
 
 // ErrProposalStale is accepting a proposal that is not what the person saw: the agent proposed anew, or the block
 // changed since it was shown.
@@ -71,6 +99,8 @@ var ErrProposalStale = fmt.Errorf("%w: the proposal or its block changed since y
 type Proposed struct {
 	Object string
 	IDs    []int64
+	// Attachment is the ID a proposed attachment will have, for the text that names it (T-124).
+	Attachment string
 }
 
 func (p *Proposed) Error() string {
@@ -230,7 +260,17 @@ func (db *DB) proposeOr(ctx context.Context, o Object, viewer, op string, value 
 	if err := db.mayDecide(ctx, o, viewer, need); err != nil {
 		return err
 	}
+	return db.keepProposal(ctx, o, viewer, op, value)
+}
+
+// keepProposal keeps a proposal of an agent of op on o with its value, in place of what the same person's agents
+// proposed of it before, with what it changes as it stands now (wasOf), and answers *Proposed.
+func (db *DB) keepProposal(ctx context.Context, o Object, viewer, op string, value any) error {
 	payload, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	was, err := db.wasOf(ctx, o, viewer, op)
 	if err != nil {
 		return err
 	}
@@ -242,8 +282,8 @@ func (db *DB) proposeOr(ctx context.Context, o Object, viewer, op string, value 
 		if _, err := tx.Exec(ctx, "DELETE FROM proposals WHERE object = $1 AND op = $2 AND block = '' AND author = $3", o.ID, op, viewer); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(ctx, "INSERT INTO proposals (object, op, payload, author, wider) VALUES ($1, $2, $3, $4, $5) RETURNING id",
-			o.ID, op, payload, viewer, requestWider(ctx)).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, "INSERT INTO proposals (object, op, payload, author, wider, was) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+			o.ID, op, payload, viewer, requestWider(ctx), was).Scan(&id); err != nil {
 			return err
 		}
 		return withinStorage(ctx, tx)
@@ -252,6 +292,57 @@ func (db *DB) proposeOr(ctx context.Context, o Object, viewer, op string, value 
 		return err
 	}
 	return &Proposed{Object: o.ID, IDs: []int64{id}}
+}
+
+// wasOf is what a proposal of op changes on o as it stands now, as JSON, for the check that it is still so when a person
+// accepts it (T-124): nil where the op has its own check (a block, a kind) or changes nothing that could change meanwhile.
+func (db *DB) wasOf(ctx context.Context, o Object, viewer, op string) ([]byte, error) {
+	var v any
+	switch op {
+	case ProposeTitle:
+		v = o.Title
+	case ProposeTags:
+		v = nonNil(o.Tags)
+	case ProposeDescription:
+		v = o.Description
+	case ProposeMove:
+		v = o.Parent
+	case ProposeFields, ProposeTerms:
+		f, err := db.PageFields(ctx, o.ID, viewer)
+		if err != nil {
+			return nil, err
+		}
+		if op == ProposeTerms {
+			v = nonNil(f.SearchTerms)
+		} else {
+			v = f
+		}
+	default:
+		return nil, nil
+	}
+	return json.Marshal(v)
+}
+
+// sameJSON tells whether two JSON values are the same value, whatever their spacing and the order of their keys.
+func sameJSON(a, b []byte) bool {
+	var x, y any
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return false
+	}
+	return reflect.DeepEqual(x, y)
+}
+
+// wasChanged tells whether what a proposal remembers of its object (was) is no longer so: then accepting it would set a
+// value over one somebody set since without seeing it, and it is stale. A proposal that remembers nothing is not.
+func (db *DB) wasChanged(ctx context.Context, o Object, viewer, op string, was []byte) (bool, error) {
+	if len(was) == 0 {
+		return false, nil
+	}
+	now, err := db.wasOf(ctx, o, viewer, op)
+	if err != nil || now == nil {
+		return false, err
+	}
+	return !sameJSON(was, now), nil
 }
 
 // roomForProposals refuses a proposal beyond maxProposals of one person on one object.
@@ -697,6 +788,19 @@ type Proposal struct {
 	// Older tells that the proposal, or the version of the block it was made against, is older than the horizon of the
 	// viewer (T-67): it shows no text and cannot be accepted by them, as the change of an agent older than it (T-40).
 	Older bool
+	// File is the file a proposal of a file, a version or an attachment brings (T-124); its bytes are read with
+	// ProposalContent.
+	File *ProposedFile
+	// Blocks are the blocks a move of a section or a restore of what was deleted everywhere takes along, as they stand
+	// (T-124).
+	Blocks []Block
+}
+
+// ProposedFile is the file a proposal brings: its name, size and type, and for an attachment the ID it will have.
+type ProposedFile struct {
+	Name, ContentType string
+	Size              int64
+	Attachment        string
 }
 
 // changedSince tells whether the text of a page changed after at, for a proposal of its kind (review of T-35).
@@ -749,25 +853,29 @@ func (db *DB) Proposals(ctx context.Context, objectID, viewer string) ([]Proposa
 	}
 	rows, err := db.pool.Query(ctx, `SELECT p.id, p.op, p.block, p.base IS NULL, p.body, p.body IS NULL, p.align, p.after, p.payload,
 			coalesce(b.body, ''), (SELECT coalesce(max(version), 0) FROM block_versions v WHERE v.page = p.object AND v.block = p.block),
-			p.author, coalesce(a.name, p.author), p.at, p.wider, coalesce(p.base, 0)
-		FROM proposals p LEFT JOIN blocks b ON b.page = p.object AND b.id = p.block AND p.op = 'block'
+			p.author, coalesce(a.name, p.author), p.at, p.wider, coalesce(p.base, 0), p.was, p.size, coalesce(p.name, ''),
+			coalesce(p.content_type, '')
+		FROM proposals p LEFT JOIN blocks b ON b.page = p.object AND b.id = p.block AND p.op IN ('block', 'blockmove', 'section')
 		LEFT JOIN accounts a ON a.id = p.author
 		LEFT JOIN blocks after ON after.page = p.object AND after.id = p.after
-		WHERE p.object = $1 AND (p.op = 'page' AND $3 OR p.op <> 'page' AND $2)
+		WHERE p.object = $1 AND (`+placeOps+` AND $3 OR NOT `+placeOps+` AND $2)
 		ORDER BY p.op <> 'block', coalesce(b.position, after.position, 1000000), p.id`, o.ID, write, create)
 	if err != nil {
 		return nil, err
 	}
 	type row struct {
-		p       Proposal
-		body    *string
-		payload []byte
-		base    int64
+		p          Proposal
+		body       *string
+		payload    []byte
+		base       int64
+		was        []byte
+		size       int64
+		name, kind string
 	}
 	found, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var x row
 		err := r.Scan(&x.p.ID, &x.p.Op, &x.p.Block, &x.p.New, &x.body, &x.p.Deleted, &x.p.Align, &x.p.After, &x.payload,
-			&x.p.Now, &x.p.Version, &x.p.Author, &x.p.By, &x.p.At, &x.p.Wider, &x.base)
+			&x.p.Now, &x.p.Version, &x.p.Author, &x.p.By, &x.p.At, &x.p.Wider, &x.base, &x.was, &x.size, &x.name, &x.kind)
 		return x, err
 	})
 	if err != nil {
@@ -780,25 +888,71 @@ func (db *DB) Proposals(ctx context.Context, objectID, viewer string) ([]Proposa
 		if x.body != nil {
 			p.Body = *x.body
 		}
-		if p.Op == ProposeBlock {
+		at := p.At
+		switch p.Op {
+		case ProposeBlock:
 			p.Stale = !p.New && x.base != p.Version
-		} else {
+		case ProposeKind:
 			p.Value, p.Current, p.Page = db.describe(ctx, o, viewer, p.Op, x.payload)
-		}
-		if p.Op == ProposeKind {
 			if p.Stale, err = changedSince(ctx, db.pool, o.ID, p.At); err != nil {
 				return nil, err
 			}
+		default:
+			show, err := db.describeMore(ctx, o, viewer, x.p.Op, x.p.Block, x.name, x.payload, x.was)
+			if err != nil {
+				return nil, err
+			}
+			if show.hidden {
+				continue
+			}
+			p.Value, p.Current, p.Page, p.Blocks, p.Stale = show.value, show.current, show.page, show.blocks, show.stale
+			if !show.at.IsZero() && show.at.Before(at) {
+				at = show.at
+			}
 		}
-		if p.Older, err = db.proposalOlder(ctx, o.ID, viewer, p.At, x.base); err != nil {
+		if p.Op == ProposeFile || p.Op == ProposeVersion || p.Op == ProposeAttach {
+			var v filePayload
+			_ = json.Unmarshal(x.payload, &v)
+			p.File = &ProposedFile{Name: x.name, ContentType: x.kind, Size: x.size, Attachment: v.Attachment}
+		}
+		if p.Older, err = db.proposalOlder(ctx, o.ID, viewer, at, x.base); err != nil {
 			return nil, err
 		}
 		if p.Older {
-			p.Body, p.Value, p.Page = "", "", nil
+			// Nothing from before the horizon: no text, and of a file not even its name or size (T-124).
+			// Nothing from before the horizon: no text, and of a file not even its name or size (T-124).
+			p.Body, p.Value, p.Page, p.Blocks, p.Now, p.File = "", "", nil, nil, "", nil
 		}
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+// shown is what a proposal of the page says in words (describeMore): hidden where the viewer may not learn of it at all,
+// at the time of the oldest text it brings back, where that is older than the proposal.
+type shown struct {
+	value, current string
+	page           *NewPage
+	blocks         []Block
+	stale, hidden  bool
+	at             time.Time
+}
+
+// describeMore is describe for every op that is not a block or a kind, with whether it is stale: what it remembers of
+// its object changed since (T-124), or for an op with a check of its own, that.
+func (db *DB) describeMore(ctx context.Context, o Object, viewer, op, item, name string, payload, was []byte) (shown, error) {
+	var s shown
+	s.value, s.current, s.page = db.describe(ctx, o, viewer, op, payload)
+	var err error
+	switch op {
+	case ProposeFile, ProposeVersion, ProposeAttach, ProposeNotes:
+		s, err = db.describeFile(ctx, o, op, name, payload, was, s)
+	case ProposeBlockMove, ProposeSection, ProposeRestore, ProposeRemoved:
+		s, err = db.describeMoved(ctx, o, viewer, op, item, payload, was, s)
+	default:
+		s.stale, err = db.wasChanged(ctx, o, viewer, op, was)
+	}
+	return s, err
 }
 
 // describe says in words what a proposal of the page proposes and what it is now.
@@ -811,6 +965,13 @@ func (db *DB) describe(ctx context.Context, o Object, viewer, op string, payload
 		var tags []string
 		_ = json.Unmarshal(payload, &tags)
 		value, current = strings.Join(tags, ", "), strings.Join(o.Tags, ", ")
+	case ProposeTerms:
+		var terms []string
+		_ = json.Unmarshal(payload, &terms)
+		value = strings.Join(terms, ", ")
+		if f, err := db.PageFields(ctx, o.ID, viewer); err == nil {
+			current = strings.Join(f.SearchTerms, ", ")
+		}
 	case ProposeFields:
 		value = string(payload)
 		if f, err := db.PageFields(ctx, o.ID, viewer); err == nil {
@@ -854,16 +1015,22 @@ type proposalRow struct {
 	author, authorName string
 	wider              bool
 	at                 time.Time
+	// was, blob, size, name and contentType: what it remembers of its object, and the file it brings (T-124).
+	was                     []byte
+	blob, name, contentType string
+	size                    int64
 }
 
 func (db *DB) proposal(ctx context.Context, q execer, id int64, lock bool) (proposalRow, error) {
 	var p proposalRow
-	sql := `SELECT p.id, p.object, p.op, p.block, p.base, p.body, p.align, p.after, p.payload, p.author, coalesce(a.name, p.author), p.wider, p.at
+	sql := `SELECT p.id, p.object, p.op, p.block, p.base, p.body, p.align, p.after, p.payload, p.author, coalesce(a.name, p.author), p.wider, p.at,
+			p.was, coalesce(p.blob, ''), coalesce(p.name, ''), coalesce(p.content_type, ''), p.size
 		FROM proposals p LEFT JOIN accounts a ON a.id = p.author WHERE p.id = $1`
 	if lock {
 		sql += " FOR UPDATE OF p"
 	}
-	err := q.QueryRow(ctx, sql, id).Scan(&p.id, &p.object, &p.op, &p.block, &p.base, &p.body, &p.align, &p.after, &p.payload, &p.author, &p.authorName, &p.wider, &p.at)
+	err := q.QueryRow(ctx, sql, id).Scan(&p.id, &p.object, &p.op, &p.block, &p.base, &p.body, &p.align, &p.after, &p.payload, &p.author, &p.authorName, &p.wider, &p.at,
+		&p.was, &p.blob, &p.name, &p.contentType, &p.size)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrProposalStale
 	}
@@ -884,11 +1051,7 @@ func (db *DB) mayReview(ctx context.Context, id int64, viewer string) (proposalR
 	if err != nil {
 		return p, Object{}, err
 	}
-	need := ActWrite
-	if p.op == ProposePage {
-		need = ActCreate
-	}
-	return p, o, db.mayDo(ctx, o, viewer, need)
+	return p, o, db.mayDo(ctx, o, viewer, proposalNeed(p.op))
 }
 
 // DropProposal drops a proposal ("Take back"): nothing of it reaches the page.
@@ -909,9 +1072,23 @@ func (db *DB) DropProposal(ctx context.Context, id int64, viewer string) (string
 // block changed since is never accepted blind; ways settle the uses of what it takes away (ADR-22). The block is marked
 // checked by the viewer. It answers the object it changed, or the page it made.
 func (db *DB) AcceptProposal(ctx context.Context, id int64, viewer string, version int64, ways map[string]Way) (string, error) {
+	a, err := db.Accept(ctx, id, viewer, version, ways)
+	return a.Object, err
+}
+
+// Accepted is what accepting a proposal made: the object it changed or made, and for a file, a version or an attachment
+// what came of it, so the caller reads its text for the search as it does after an upload (T-124).
+type Accepted struct {
+	Object            string
+	File              *Finished
+	Blob, ContentType string
+}
+
+// Accept is AcceptProposal, with what it made.
+func (db *DB) Accept(ctx context.Context, id int64, viewer string, version int64, ways map[string]Way) (Accepted, error) {
 	p, o, err := db.mayReview(ctx, id, viewer)
 	if err != nil {
-		return "", err
+		return Accepted{}, err
 	}
 	// What the viewer may not read they may not accept either: it would bring in a text from before their horizon.
 	base := int64(0)
@@ -922,46 +1099,68 @@ func (db *DB) AcceptProposal(ctx context.Context, id int64, viewer string, versi
 		if err == nil {
 			err = ErrProposalOlder
 		}
-		return "", err
+		return Accepted{}, err
 	}
-	if p.op == ProposeBlock {
-		return o.ID, db.acceptBlock(ctx, p, o, viewer, version, ways)
-	}
-	// A kind makes the whole text human documentation (or takes it out): only the text as it stood when it was proposed.
-	if p.op == ProposeKind {
+	switch p.op {
+	case ProposeBlock:
+		return Accepted{Object: o.ID}, db.acceptBlock(ctx, p, o, viewer, version, ways)
+	case ProposeKind:
+		// A kind makes the whole text human documentation (or takes it out): only the text as it stood when it was
+		// proposed.
 		if stale, err := changedSince(ctx, db.pool, o.ID, p.at); err != nil || stale {
 			if err == nil {
 				err = ErrProposalStale
 			}
-			return "", err
+			return Accepted{}, err
+		}
+	default:
+		// What it changes must still be what the agent saw (T-124), and what it brings back no older than the horizon.
+		show, err := db.describeMore(ctx, o, viewer, p.op, p.block, p.name, p.payload, p.was)
+		switch {
+		case err != nil:
+			return Accepted{}, err
+		case show.hidden || show.stale:
+			return Accepted{}, ErrProposalStale
+		case !show.at.IsZero():
+			if older, err := db.proposalOlder(ctx, o.ID, viewer, show.at, 0); err != nil || older {
+				if err == nil {
+					err = ErrProposalOlder
+				}
+				return Accepted{}, err
+			}
 		}
 	}
+	// A file, a version or an attachment is made in one transaction with the end of its proposal, so its bytes are never
+	// without a reference the cleaning of the store keeps.
+	if p.op == ProposeFile || p.op == ProposeVersion || p.op == ProposeAttach {
+		return db.acceptFile(ctx, p, o, viewer)
+	}
 	// The change runs through the normal doors, each in a transaction of its own, so the proposal is taken first: once,
-	// and never left standing after its change was made (review of T-35). If the change fails it is put back as it was.
+	// and never left standing after its change was made (review of T-35). If the change fails it is put back as it was,
+	// every column of it.
+	var kept []byte
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if _, err := db.proposal(ctx, tx, id, true); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, "DELETE FROM proposals WHERE id = $1", id)
-		return err
+		return tx.QueryRow(ctx, "DELETE FROM proposals p WHERE id = $1 RETURNING to_jsonb(p)", id).Scan(&kept)
 	})
 	if err != nil {
-		return "", err
+		return Accepted{}, err
 	}
 	made := o.ID
-	if err := db.applyProposal(ctx, p, o, viewer, &made); err != nil {
-		if _, back := db.pool.Exec(ctx, `INSERT INTO proposals (id, object, op, block, base, body, align, after, payload, author, wider, at)
-			OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-			p.id, p.object, p.op, p.block, p.base, p.body, p.align, p.after, p.payload, p.author, p.wider, p.at); back != nil {
-			return "", errors.Join(err, back)
+	if err := db.applyProposal(ctx, p, o, viewer, ways, &made); err != nil {
+		if _, back := db.pool.Exec(ctx, `INSERT INTO proposals OVERRIDING SYSTEM VALUE
+			SELECT * FROM jsonb_populate_record(NULL::proposals, $1)`, kept); back != nil {
+			return Accepted{}, errors.Join(err, back)
 		}
-		return "", err
+		return Accepted{}, err
 	}
-	return made, pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error { return endWindow(ctx, tx, p, viewer) })
+	return Accepted{Object: made}, pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error { return endWindow(ctx, tx, p, viewer) })
 }
 
 // applyProposal makes a change of the page that a proposal holds, as the viewer.
-func (db *DB) applyProposal(ctx context.Context, p proposalRow, o Object, viewer string, made *string) error {
+func (db *DB) applyProposal(ctx context.Context, p proposalRow, o Object, viewer string, ways map[string]Way, made *string) error {
 	var err error
 	switch p.op {
 	case ProposeTitle:
@@ -991,8 +1190,17 @@ func (db *DB) applyProposal(ctx context.Context, p proposalRow, o Object, viewer
 		}
 	case ProposeMove:
 		var v movePayload
-		if err = json.Unmarshal(p.payload, &v); err == nil {
+		if err = json.Unmarshal(p.payload, &v); err != nil {
+			return err
+		}
+		// From where the agent saw it (T-124): moved meanwhile by someone, it stays, and the proposal is stale.
+		var seen string
+		if len(p.was) == 0 || json.Unmarshal(p.was, &seen) != nil {
 			_, err = db.Move(ctx, o.ID, viewer, v.Parent, v.After)
+			break
+		}
+		if _, err = db.MoveSeen(ctx, o.ID, viewer, seen, v.Parent, v.After); errors.Is(err, ErrMovedElsewhere) {
+			err = ErrProposalStale
 		}
 	case ProposeTrash:
 		err = db.Delete(ctx, o.ID, viewer)
@@ -1012,6 +1220,15 @@ func (db *DB) applyProposal(ctx context.Context, p proposalRow, o Object, viewer
 		*made = page.ID
 		_, err = db.pool.Exec(ctx, `UPDATE blocks SET checked_by = $2, checked_name = coalesce((SELECT name FROM accounts WHERE id = $2), $2),
 			checked_at = now() WHERE page = $1`, page.ID, viewer)
+	case ProposeTerms:
+		var v []string
+		if err = json.Unmarshal(p.payload, &v); err == nil {
+			_, err = db.SetSearchTerms(ctx, o.ID, viewer, v)
+		}
+	case ProposeNotes:
+		err = db.applyNotes(ctx, p, o, viewer)
+	case ProposeBlockMove, ProposeSection, ProposeRestore, ProposeRemoved:
+		err = db.applyMoved(ctx, p, o, viewer, ways, made)
 	default:
 		err = ErrNotFound
 	}

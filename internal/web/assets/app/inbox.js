@@ -18,6 +18,8 @@
     notices: 'Notices',
     proposal: (title, by) => `${title}: proposed by ${by}`,
     newPage: (title, by) => `New page in ${title}, by ${by}`,
+    newFile: (title, by) => `New file in ${title}, by ${by}`,
+    restore: (title, by) => `Back from the trash into ${title}, by ${by}`,
     older: ' (older than what you may read)',
     stale: ' (the page changed since)',
     change: (title, by) => `${title}: changed by an agent for ${by}`,
@@ -92,16 +94,25 @@
       if (sec === 'notices') {
         return box.notices.map((n) => ({ act: 'notice', arg: `${n.id}/${n.page}`, icon: 'flag', name: (n.read ? '' : T.unread) + n.text }));
       }
+      const label = { page: T.newPage, file: T.newFile, restore: T.restore };
       return box.proposals.map((p) => ({
-        act: 'open',
-        arg: p.object,
+        act: 'proposal',
+        arg: `${p.op}/${p.object}`,
         icon: 'check',
-        name: (p.op === 'page' ? T.newPage : T.proposal)(p.title, p.by) + (p.older ? T.older : '') + (p.stale ? T.stale : ''),
+        name: (label[p.op] || T.proposal)(p.title, p.by) + (p.older ? T.older : '') + (p.stale ? T.stale : ''),
       }));
     },
     actions: {
       open(id, H) {
         H.open(id);
+      },
+      // A proposal opens its page, where it waits. One of a file or of a folder of the view Files (T-124: a new file, a
+      // version, notes) opens the proposals that wait on it at once (kinds.js), as such an object has no page.
+      proposal(arg, H) {
+        const [op, ...rest] = String(arg).split('/');
+        const id = rest.join('/');
+        if (['file', 'version', 'notes'].includes(op) && window.UDKinds && UDKinds.openProposals) UDKinds.openProposals(id);
+        else H.open(id);
       },
       async notice(arg, H) {
         const [id, ...page] = String(arg).split('/');

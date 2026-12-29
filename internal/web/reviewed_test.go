@@ -5,6 +5,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -198,7 +199,8 @@ func TestReviewedThroughMCP(t *testing.T) {
 	}
 }
 
-// TestReviewedFiles: in a reviewed file collection an agent uploads nothing and writes no notes (decision of T-35).
+// TestReviewedFiles: in a reviewed file collection what an agent uploads and the notes it writes wait as proposals
+// (T-124), through the API, MCP and its one-time link; a person reads the proposed bytes, accepts and the file is theirs.
 func TestReviewedFiles(t *testing.T) {
 	s := withFiles(t)
 	mine := s.root(nil, "tenant")
@@ -207,29 +209,53 @@ func TestReviewedFiles(t *testing.T) {
 		t.Fatalf("anna switches the files of everyone = %d %s", got.Code, got.Body.String())
 	}
 	agent := merged2(annasAgent, sameSite)
-	if got := s.send(http.MethodPut, "/api/files/"+id+"/notes", `{"notes":"By an agent."}`, agent); got.Code != http.StatusForbidden {
+	if got := s.send(http.MethodPut, "/api/files/"+id+"/notes", `{"notes":"By an agent."}`, agent); got.Code != http.StatusAccepted {
 		t.Errorf("an agent's notes = %d %s", got.Code, got.Body.String())
 	}
-	if got := s.put(agent, `"parent":"`+mine.ID+`"`, "new.txt", []byte("new\n"), 1<<16); got.Code != http.StatusForbidden {
-		t.Errorf("an agent's upload = %d %s", got.Code, got.Body.String())
+	got := s.put(agent, `"parent":"`+mine.ID+`"`, "new.txt", []byte("new\n"), 1<<16)
+	if got.Code != http.StatusAccepted {
+		t.Fatalf("an agent's upload = %d %s", got.Code, got.Body.String())
 	}
+	upload := decode[struct{ Proposed []int64 }](t, got).Proposed
 	session := mcpSession(t, s.http, annasAgent)
-	if got, failed := call(t, session, "set_file_notes", map[string]any{"file": "underdoc:" + id, "notes": "By an agent."}); !failed || !strings.Contains(got, "reviewed") {
-		t.Errorf("set_file_notes is refused:\n%s", got)
+	if got, failed := call(t, session, "set_file_notes", map[string]any{"file": "underdoc:" + id, "notes": "By an agent."}); failed || !strings.Contains(got, "Proposed, not saved") {
+		t.Errorf("set_file_notes waits:\n%s", got)
 	}
-	if got, failed := call(t, session, "upload_link", map[string]any{"in": "underdoc:" + mine.ID, "name": "new.txt", "size": 4}); !failed || !strings.Contains(got, "reviewed") {
-		t.Errorf("upload_link is refused:\n%s", got)
+	got2, failed := call(t, session, "upload_link", map[string]any{"in": "underdoc:" + mine.ID, "name": "linked.txt", "size": 4})
+	link := uploadLink.FindString(got2)
+	if failed || link == "" {
+		t.Fatalf("upload_link: %s", got2)
 	}
-	// An attachment of a page of human documentation in a reviewed space is refused as well, through the API and MCP.
+	if got := putLink(s, link, []byte("abc\n"), nil); got.Code != http.StatusAccepted || !strings.Contains(got.Body.String(), `"proposed"`) {
+		t.Errorf("through the link it waits = %d %s", got.Code, got.Body.String())
+	}
+	if listed := s.get("/api/files/" + mine.ID + "/list").Body.String(); !strings.Contains(listed, "offer.txt") || strings.Contains(listed, "new.txt") || strings.Contains(listed, "linked.txt") {
+		t.Errorf("no file was made: %s", listed)
+	}
+	// The bytes are for who decides it, in the browser: not for the agent.
+	content := fmt.Sprintf("/api/proposals/%d/content", upload[0])
+	if got := s.send(http.MethodGet, content, "", agent); got.Code == http.StatusOK {
+		t.Errorf("the agent reads the proposed bytes = %d", got.Code)
+	}
+	if got := s.get(content + "?download=1"); got.Code != http.StatusOK || got.Body.String() != "new\n" {
+		t.Errorf("anna reads the proposed bytes = %d %q", got.Code, got.Body.String())
+	}
+	if got := s.send(http.MethodPost, fmt.Sprintf("/api/proposals/%d/accept", upload[0]), `{}`, agent); got.Code == http.StatusOK {
+		t.Errorf("the agent accepts = %d", got.Code)
+	}
+	if got := s.send(http.MethodPost, fmt.Sprintf("/api/proposals/%d/accept", upload[0]), `{}`, sameSite); got.Code != http.StatusOK {
+		t.Fatalf("anna accepts = %d %s", got.Code, got.Body.String())
+	}
+	if listed := s.get("/api/files/" + mine.ID + "/list").Body.String(); !strings.Contains(listed, "new.txt") {
+		t.Errorf("the file is made: %s", listed)
+	}
+	// An attachment of a page of human documentation in a reviewed space waits as well, with the ID it will have.
 	team := s.sharedCollection(`{"title":"Team"}`, sameSite).ID
 	guide := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Restore","parent":"`+team+`","kind":"how-to"}`, sameSite)).ID
 	if got := s.send(http.MethodPut, "/api/objects/"+team+"/reviewed", `{"reviewed":true}`, sameSite); got.Code != http.StatusNoContent {
 		t.Fatalf("anna switches the team = %d %s", got.Code, got.Body.String())
 	}
-	if got, failed := call(t, session, "upload_link", map[string]any{"in": "underdoc:" + guide, "name": "shot.png", "size": 4}); !failed || !strings.Contains(got, "reviewed") {
-		t.Errorf("an attachment of a reviewed page is refused:\n%s", got)
-	}
-	if got := s.put(agent, `"page":"`+guide+`"`, "shot.txt", []byte("png\n"), 1<<16); got.Code != http.StatusForbidden {
+	if got := s.put(agent, `"page":"`+guide+`"`, "shot.txt", []byte("png\n"), 1<<16); got.Code != http.StatusAccepted || !strings.Contains(got.Body.String(), `"attachment":"a1"`) {
 		t.Errorf("an agent's attachment = %d %s", got.Code, got.Body.String())
 	}
 	if got := s.put(nil, `"page":"`+guide+`"`, "shot.txt", []byte("png\n"), 1<<16); got.Code != http.StatusOK && got.Code != http.StatusCreated {
@@ -251,7 +277,7 @@ func TestEveryWriteToolOfMCPIsReviewed(t *testing.T) {
 	}
 	classed := map[string]string{
 		"write": "proposed", "replace": "proposed", "set_front_matter": "proposed", "create_page": "proposed",
-		"move": "proposed", "trash": "proposed", "upload_link": "refused", "set_file_notes": "refused",
+		"move": "proposed", "trash": "proposed", "upload_link": "proposed", "set_file_notes": "proposed",
 	}
 	seen := map[string]bool{}
 	for _, tool := range tools.Tools {

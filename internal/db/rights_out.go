@@ -157,7 +157,7 @@ func (db *DB) ProposalsOut(ctx context.Context) (map[string][]ProposalOut, error
 			CASE WHEN p.base IS NULL THEN NULL
 				WHEN EXISTS (SELECT 1 FROM block_versions v WHERE v.version = p.base AND v.page = p.object)
 				THEN (SELECT count(*) FROM block_versions v WHERE v.page = p.object AND v.version < p.base)::int ELSE -1 END,
-			p.body, p.align, p.after, p.payload, p.author, p.wider, p.at
+			p.body, p.align, p.after, p.payload, p.author, p.wider, p.at, p.was
 		FROM proposals p JOIN objects o ON o.id = p.object WHERE o.area = 'docs' ORDER BY p.id`)
 	if err != nil {
 		return nil, err
@@ -165,7 +165,7 @@ func (db *DB) ProposalsOut(ctx context.Context) (map[string][]ProposalOut, error
 	proposals := map[string][]ProposalOut{}
 	var object string
 	var p ProposalOut
-	if _, err := pgx.ForEachRow(rows, []any{&object, &p.Op, &p.Block, &p.Base, &p.Body, &p.Align, &p.After, &p.Payload, &p.For, &p.Wider, &p.At}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&object, &p.Op, &p.Block, &p.Base, &p.Body, &p.Align, &p.After, &p.Payload, &p.For, &p.Wider, &p.At, &p.Was}, func() error {
 		proposals[object] = append(proposals[object], p)
 		p = ProposalOut{}
 		return nil

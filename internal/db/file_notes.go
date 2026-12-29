@@ -69,6 +69,9 @@ type NotesChange struct {
 	// answers in the browser.
 	Plain    []string
 	PlainAll bool
+	// seen is when the notes changed last as a proposal saw them (UnixMicro, 0 for never): accepting it refuses notes
+	// that changed since (T-124).
+	seen *int64
 }
 
 // NoteHit is a value of a change that looks like a password typed as text: the field (notes or summary) and the line, from
@@ -165,11 +168,22 @@ func (db *DB) SetFileNotes(ctx context.Context, fileID, viewer string, c NotesCh
 	if err != nil {
 		return FileNotesView{}, err
 	}
-	if err := db.mayDo(ctx, f.Object, viewer, ActWrite); err != nil {
+	// An agent's change in a reviewed place waits as a proposal (T-124): decided below, in the transaction.
+	if err := db.mayDecide(ctx, f.Object, viewer, ActWrite); err != nil {
 		return FileNotesView{}, err
 	}
 	var n FileNotes
+	var proposed *Proposed
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		wait, err := fileProposesIn(ctx, tx, f.Object)
+		if err != nil {
+			return err
+		}
+		if !wait {
+			if err := reviewedGuard(ctx, tx, f.Object, ActWrite); err != nil {
+				return err
+			}
+		}
 		// The file is held while its notes change: a new version or a second change waits, and the summary is for the
 		// version that is current when it is saved.
 		var current string
@@ -181,10 +195,12 @@ func (db *DB) SetFileNotes(ctx context.Context, fileID, viewer string, c NotesCh
 			return err
 		}
 		f.Blob = current
-		var err error
 		n, err = scanFileNotes(tx.QueryRow(ctx, `SELECT `+fileNotesMarked+` FROM file_notes n WHERE n.file = $1`, fileID))
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
+		}
+		if c.seen != nil && *c.seen != notesStamp(n) {
+			return ErrProposalStale
 		}
 		var hits []NoteHit
 		changed := false
@@ -220,6 +236,10 @@ func (db *DB) SetFileNotes(ctx context.Context, fileID, viewer string, c NotesCh
 		if !changed {
 			return nil
 		}
+		if wait {
+			proposed, err = proposeNotes(ctx, tx, fileID, viewer, c, n)
+			return err
+		}
 		n.ChangedBy = viewer
 		return tx.QueryRow(ctx, `INSERT INTO file_notes (file, notes, summary, summary_ai, summary_for, notes_kept, summary_kept, changed_by,
 				notes_wider, summary_wider)
@@ -231,6 +251,9 @@ func (db *DB) SetFileNotes(ctx context.Context, fileID, viewer string, c NotesCh
 	})
 	if err != nil {
 		return FileNotesView{}, err
+	}
+	if proposed != nil {
+		return FileNotesView{}, proposed
 	}
 	return db.notesView(ctx, f, n, viewer), nil
 }

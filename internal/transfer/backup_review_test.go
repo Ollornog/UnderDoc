@@ -322,3 +322,80 @@ func TestReviewARestoreKeepsAReviewedPlace(t *testing.T) {
 		t.Errorf("after the restore an agent makes human documentation in the place at once: page %q, %v", page.ID, err)
 	}
 }
+
+// TestTheBackupNamesTheProposalsOfFilesItLeavesOut (T-124): a proposal of a file holds bytes no file of the backup
+// carries, so the backup leaves it out and names it, and a restore of a backup that carries one anyway skips it, named,
+// instead of failing.
+func TestTheBackupNamesTheProposalsOfFilesItLeavesOut(t *testing.T) {
+	ctx := tenant.With(context.Background(), tenant.Main)
+	first, _, pageA, _, _ := reviewCorpus(t)
+	agent := account.With(ctx, account.User{ID: bob.ID, Login: bob.Login, Name: bob.Name, AuthKind: account.AuthOAuth})
+	u, err := first.StartUpload(agent, bob.ID, db.UploadTarget{Page: pageA}, "screen.png", 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Received(ctx, u.ID, bob.ID, 0, 4); err != nil {
+		t.Fatal(err)
+	}
+	hash := strings.Repeat("ab", 32)
+	if _, err := first.FinishUpload(agent, u.ID, bob.ID, hash, 4, "image/png", func() error { return nil }); !db.IsProposed(err) {
+		t.Fatalf("the attachment of the agent does not wait: %v", err)
+	}
+	shared, private, err := first.Everything(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree := Tree{Shared: shared, Private: private, Sources: true}
+	if tree.Backup, err = BackupOf(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	files := fstest.MapFS{}
+	warnings, err := Write(tree, func(name string, data []byte) error {
+		files[name] = &fstest.MapFile{Data: data}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(warnings, func(w string) bool { return strings.Contains(w, "a proposal of an agent (attach) stays out") }) {
+		t.Errorf("the backup does not name the proposal it leaves out: %q", warnings)
+	}
+	name := ""
+	for n := range files {
+		if strings.HasSuffix(n, ProposalsFile) {
+			name = n
+		}
+	}
+	if name == "" || strings.Contains(string(files[name].Data), `"attach"`) {
+		t.Fatalf("the proposals of the backup: %s", name)
+	}
+	// One written by hand, or by a later version, is skipped by the restore.
+	files[name] = &fstest.MapFile{Data: []byte(strings.Replace(string(files[name].Data), `"op":"title"`, `"op":"attach"`, 1))}
+	second := open(t)
+	got, err := Restore(ctx, second, files, "anna")
+	if err != nil {
+		t.Fatal(err)
+	}
+	skipped := "a proposal of an agent (attach) a backup does not carry"
+	if !slices.ContainsFunc(got.Skipped, func(s string) bool { return strings.Contains(s, skipped) }) {
+		t.Errorf("skipped %q", got.Skipped)
+	}
+}
+
+// TestTheBackupOfTheFilesNamesWhatWaits (T-124): the proposals of agents on files and folders stay out of the backup of
+// the files, each object with some named.
+func TestTheBackupOfTheFilesNamesWhatWaits(t *testing.T) {
+	dir, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
+	folder := &db.FileNode{Object: db.Object{ID: "f1", Kind: db.KindFolder, Title: "Inbox"}, Role: "tenant", Waiting: 2}
+	done, err := WriteFiles(dir, []*db.FileNode{folder}, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(done.Warnings, []string{"Inbox: 2 proposals of agents wait on it; the backup does not carry them"}) {
+		t.Errorf("warnings %q", done.Warnings)
+	}
+}

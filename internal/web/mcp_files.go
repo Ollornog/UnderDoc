@@ -301,7 +301,7 @@ func (t *mcpTools) uploadLink(_ context.Context, _ *mcp.CallToolRequest, in uplo
 	// file is the agent's, and may hold $( ) or backticks that double quotes would run (B-5). The link is a bearer
 	// address: whoever holds it sends the file.
 	return text(fmt.Sprintf("Send the file once, within %d minutes, as the body of a PUT of exactly %d bytes; put the path of the local file in place of <local-file>:\n\ncurl -fsS -T <local-file> %s\n\n"+
-		"The link works once and only for %q into %s, and whoever holds it may use it, so pass it on to nobody. It answers what was made.",
+		"The link works once and only for %q into %s, and whoever holds it may use it, so pass it on to nobody. It answers what was made; in a reviewed place it answers 202 with \"proposed\": the file waits as a proposal until a person accepts it in the browser.",
 		int(db.UploadLinkTime.Minutes()), in.Size, shellQuote(link), u.Name, uri(db.Address{Object: o.ID}))), nil, nil
 }
 

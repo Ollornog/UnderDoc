@@ -247,8 +247,9 @@ change of the person, once an hour per object as in the browser (ADR-11); the ve
 In a [reviewed folder](page-kinds.md#reviewed-folders) (T-35) a write, `replace`, `set_front_matter`, `create_page`,
 `move` or `trash` of human documentation saves nothing: the answer begins with "Proposed, not saved" and names the
 proposals, which wait until a person accepts them; readers see the page as it was. A new proposal of the same part takes
-the place of the older. There `upload_link` and `set_file_notes` are refused, as are moves across the border of the place
-and moving a block to or from another page.
+the place of the older. `set_file_notes` waits the same way, and so does a file sent through the link of `upload_link`:
+the link answers 202 with `proposed` (T-124). Moves across the border of the place and moving a block to or from another
+page are refused.
 
 ## Structure
 

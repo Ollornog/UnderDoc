@@ -147,7 +147,7 @@ func (db *DB) inboxToCheck(ctx context.Context, viewer string) ([]InboxChange, i
 
 // proposalToDecide is a proposal the viewer may decide: of an object they may change, or for a new page in a place they
 // may create in.
-const proposalToDecide = `` + alive + ` AND (p.op <> 'page' AND object_may(o.id, $1, 'write') OR p.op = 'page' AND object_may(o.id, $1, 'create'))`
+const proposalToDecide = `` + alive + ` AND (NOT ` + placeOps + ` AND object_may(o.id, $1, 'write') OR ` + placeOps + ` AND object_may(o.id, $1, 'create'))`
 
 func (db *DB) inboxProposals(ctx context.Context, viewer string) ([]InboxProposal, int, error) {
 	var total int

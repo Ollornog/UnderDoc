@@ -132,7 +132,11 @@ func (h *handler) failed(w http.ResponseWriter, err error, what string) bool {
 		return false
 	case errors.As(err, &proposed):
 		// In a reviewed place the change of an agent waits as a proposal (T-35): nothing changed, and the answer says so.
-		writeJSON(w, http.StatusAccepted, map[string]any{"proposed": proposed.IDs, "message": err.Error()})
+		answer := map[string]any{"proposed": proposed.IDs, "message": err.Error()}
+		if proposed.Attachment != "" {
+			answer["attachment"] = proposed.Attachment
+		}
+		writeJSON(w, http.StatusAccepted, answer)
 	case errors.As(err, &rule):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "findings": rule.Findings})
 	case errors.Is(err, db.ErrTitle), errors.Is(err, db.ErrKind), errors.Is(err, db.ErrBlock), errors.Is(err, db.ErrPlace), errors.Is(err, db.ErrTooMany), errors.Is(err, db.ErrSettings), errors.Is(err, db.ErrComment), errors.Is(err, db.ErrTag), errors.Is(err, db.ErrDescription), errors.Is(err, db.ErrTool), errors.Is(err, db.ErrFields), errors.Is(err, db.ErrView), errors.Is(err, db.ErrAlign), errors.Is(err, db.ErrTemplate), errors.Is(err, db.ErrRole), errors.Is(err, db.ErrGroupName),

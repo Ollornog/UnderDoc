@@ -84,7 +84,7 @@ window.UDKinds = (() => {
     reviewed: 'Reviewed',
     reviewedHere: 'Changes by agents to human documentation here wait for a person',
     reviewedFrom: (from) => `Reviewed, from ${from}: changes by agents to human documentation wait for a person`,
-    reviewedHint: 'In a reviewed space or folder, what an agent changes in human documentation (how-to, explanation, tutorial, a page without a kind) and in files waits as a proposal: readers see the page as it was until someone who may change it accepts the proposal. Pages for agents and structure pages change at once. Agents upload no file there and write no file notes.',
+    reviewedHint: 'In a reviewed space or folder, what an agent changes in human documentation (how-to, explanation, tutorial, a page without a kind) and in files waits as a proposal: readers see the page as it was until someone who may change it accepts the proposal. So do its uploads, attachments and file notes. Pages for agents and structure pages change at once.',
     reviewedOn: 'Reviewed: on',
     reviewedOff: 'Reviewed: off',
     reviewedSwitchOn: 'Make it reviewed',
@@ -99,8 +99,31 @@ window.UDKinds = (() => {
     propNewBlock: (after) => (after ? `New block after #${after}` : 'New block at the top'),
     propRemove: (id) => `Remove block #${id}`,
     propMoveBlock: (id, after) => (after ? `Move block #${id} after #${after}` : `Move block #${id} to the top`),
-    propOps: { title: 'Title', tags: 'Tags', kind: 'Kind', description: 'Description', fields: 'Fields', move: 'Move', trash: 'Move to the trash', page: 'New page' },
+    propOps: {
+      title: 'Title',
+      tags: 'Tags',
+      kind: 'Kind',
+      description: 'Description',
+      fields: 'Fields',
+      move: 'Move',
+      trash: 'Move to the trash',
+      page: 'New page',
+      file: 'New file',
+      version: 'New version of the file',
+      attach: 'New attachment',
+      notes: 'Notes of the file',
+      terms: 'Search terms',
+      blockmove: 'Move a block to another page',
+      section: 'Move a section to another page',
+      restore: 'Bring back from the trash',
+      removed: 'Bring back what was deleted everywhere',
+    },
     propTrash: 'Moves the page to the trash.',
+    propFile: (name, size, type) => `${name} · ${size} · ${type}`,
+    propFileOpen: 'Open the proposed file',
+    propAttachment: (id) => `It will be attachment ${id} of this page.`,
+    propMoveTo: (to) => (to ? `Moves it to ${to}.` : 'Moves it to a place you do not see.'),
+    propRestore: (what, where) => `Brings back ${what || 'something you do not see'} into ${where || 'this place'}.`,
     propStale: 'The block changed since the agent proposed this: what stands there now is shown as before.',
     propWider: 'The agent read what fewer may read before it proposed this: check who reads it here.',
     propOlder: 'This proposal is older than what you may read of the page: its owner or whoever manages it decides it.',
@@ -396,7 +419,9 @@ window.UDKinds = (() => {
 
   /** reviewOf is the state of an object as far as it is loaded, and loads it the first time. */
   function reviewOf(d) {
-    if (!d || !d.db || !d.sid || !d.real || !['page', 'folder', 'coll'].includes(d.t)) return null;
+    // A file of the view Files has proposals too (T-124): a new version, its notes.
+    const file = d && d.t === 'file' && d.sid && d.canEdit !== undefined;
+    if (!d || !d.sid || (!file && (!d.db || !d.real || !['page', 'folder', 'coll'].includes(d.t)))) return null;
     const c = RV[d.sid];
     if (c) return c.state || null;
     RV[d.sid] = { loading: true };
@@ -489,8 +514,20 @@ window.UDKinds = (() => {
     return T.propBlock(p.block);
   }
 
+  const bytes = (n) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`);
+
   function proposalDiff(p) {
     if (p.op === 'trash') return `<p class="text-xs">${esc(T.propTrash)}</p>`;
+    if (p.file) {
+      // The bytes are for who decides it (/api/proposals/<id>/content), as a download: a file has no diff (T-124).
+      const f = p.file;
+      return `<p class="text-xs" data-proposal-file>${esc(T.propFile(f.name, bytes(f.size || 0), f.type || ''))}</p>${f.attachment ? `<p class="text-xs">${esc(T.propAttachment(f.attachment))}</p>` : ''}<p class="text-xs"><a class="btn" data-variant="link" data-size="sm" href="${esc(f.url)}?download=1">${esc(T.propFileOpen)}</a></p>`;
+    }
+    if (p.op === 'blockmove' || p.op === 'section') {
+      return `<p class="text-xs" data-proposal-to>${esc(T.propMoveTo(p.value))}</p>${diffHtml({ before: (p.blocks || []).join('\n\n'), now: '' })}`;
+    }
+    if (p.op === 'restore') return `<p class="text-xs" data-proposal-restore>${esc(T.propRestore(p.value, p.current))}</p>`;
+    if (p.op === 'removed') return diffHtml({ before: '', now: (p.blocks || []).join('\n\n') });
     if (p.op === 'page') {
       const pg = p.page || { title: '', blocks: [] };
       return diffHtml({ before: '', now: [`# ${pg.title}`, ...(pg.blocks || [])].join('\n\n') });
@@ -512,6 +549,11 @@ window.UDKinds = (() => {
 
   function openProposals(sid) {
     Object.assign(pv, { sid, error: '' });
+    // The state is read again at each opening: from the inbox the object may not be open, or not be a page (a file, a
+    // folder of the view Files), or hold a newer proposal than the one read before. The dialog is drawn again once it
+    // is there.
+    RV[sid] = Object.assign(RV[sid] || {}, { loading: true });
+    fetchReview(sid);
     drawProposals();
     const el = proposalsEl();
     if (!el.open) el.showModal();
@@ -581,5 +623,5 @@ window.UDKinds = (() => {
     else actOnProposal(a.dataset.propAct, a.dataset.propId, a.dataset.version);
   });
 
-  return { T, name, head, findingsHtml, kindRow, problemsHtml, blockHint, removedHtml, diffLines };
+  return { T, name, head, findingsHtml, kindRow, problemsHtml, blockHint, removedHtml, diffLines, openProposals };
 })();
