@@ -969,6 +969,12 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 	if set.DryRun && errors.Is(err, errDryRun) {
 		err = nil
 	}
+	// A large import changes the tables more than the statistics of the planner know until autovacuum comes by, and the
+	// recursive queries of the rights go quadratic without them (T-80): it brings them up to date, after the commit; a
+	// dry run committed nothing.
+	if err == nil && !set.DryRun && result.Objects >= AnalyzeAfter {
+		err = db.Analyze(ctx)
+	}
 	return result, err
 }
 

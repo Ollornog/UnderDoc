@@ -68,6 +68,10 @@ func TestMeasureReaders(t *testing.T) {
 		}
 		pages = append(pages, p.ID)
 	}
+	// The statistics of what the setup made, as the owner (T-80): without them the plans are those of empty tables.
+	if err := db.Analyze(ctx); err != nil {
+		t.Fatal(err)
+	}
 	for _, p := range pages[:2] {
 		var count int
 		start := time.Now()

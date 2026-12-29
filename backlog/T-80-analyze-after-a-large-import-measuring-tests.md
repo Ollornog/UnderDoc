@@ -1,7 +1,7 @@
 ---
 type: Task
 title: ANALYZE after a large import; measuring tests analyze as the owner
-status: offen
+status: erledigt
 sprint: S1
 id: T-80
 milestone: M-30

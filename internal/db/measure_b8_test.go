@@ -48,6 +48,10 @@ func TestMeasureAgentReads(t *testing.T) {
 		}
 		pages = append(pages, p.ID)
 	}
+	// The statistics of what the setup made, as the owner (T-80): without them the plans are those of empty tables.
+	if err := db.Analyze(ctx); err != nil {
+		t.Fatal(err)
+	}
 	start := time.Now()
 	if err := db.NoteAgentRead(ctx, anna.ID, pages[0]); err != nil {
 		t.Fatal(err)
@@ -131,6 +135,10 @@ func TestMeasureAgentCopies(t *testing.T) {
 	}
 	room, _ := db.CreateCollection(ctx, anna, "Room", "")
 	if err := db.SetGrant(ctx, room.ID, admin, ToTenant, "", RoleEdit); err != nil {
+		t.Fatal(err)
+	}
+	// The statistics of what the setup made, as the owner (T-80): without them the plans are those of empty tables.
+	if err := db.Analyze(ctx); err != nil {
 		t.Fatal(err)
 	}
 	start := time.Now()

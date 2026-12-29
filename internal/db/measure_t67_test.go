@@ -84,6 +84,10 @@ func TestMeasureReadSince(t *testing.T) {
 			pages = append(pages, page.ID)
 		}
 	}
+	// The statistics of what the setup made, as the owner (T-80): without them the plans are those of empty tables.
+	if err := db.Analyze(ctx); err != nil {
+		t.Fatal(err)
+	}
 	timed("the tenant given reading on a space of 220 objects", func() error {
 		return db.SetGrant(ctx, handbook.ID, admin, ToTenant, "", RoleRead)
 	})

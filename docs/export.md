@@ -13,6 +13,11 @@ underdoc import --archived --owner anna ./old "Old"    # the same, archived (doc
 underdoc import --backup --owner anna ./backup         # the whole export back: groups, owners, private notes, files
 ```
 
+An import of at least 500 objects brings the statistics of the database up to date after its commit (`ANALYZE`, T-80):
+without them the recursive queries of the rights take the plans of empty tables until autovacuum comes by. It runs as
+the role of the database URL, which owns the tables; should it fail, the import holds and the command line says so as a
+warning.
+
 The web offers the same files for one collection, folder or page as a zip: "Export as files" in the right click menu of a
 collection, or `GET /api/objects/{id}/export`. It holds only what the viewer sees, and at most 5000 objects.
 

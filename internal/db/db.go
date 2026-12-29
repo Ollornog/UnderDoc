@@ -53,6 +53,9 @@ type DB struct {
 	// rights makes the changes of rights of this process go one after the other before they take a connection; the
 	// lock of the database (lockRights) does the same between instances (T-15). Both give up after rightsWait (B-10).
 	rights rightsMutex
+	// owner is the connection of the URL, as the role that owns the tables (or a superuser) before the pool steps down:
+	// only the owner brings the statistics of the planner up to date (Analyze, T-80).
+	owner *pgx.ConnConfig
 }
 
 // SheetReader reads the workbook of a blob of a tenant (sheet.Cache).
@@ -110,7 +113,7 @@ func Open(ctx context.Context, url string) (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	db := &DB{pool: pool}
+	db := &DB{pool: pool, owner: config.ConnConfig.Copy()}
 	if db.time, err = pgstore.New(pool, TimeOptions); err != nil {
 		pool.Close()
 		return nil, err

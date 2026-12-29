@@ -55,7 +55,8 @@ func TestMovesElsewhereWhileASpaceIsDeleted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.pool.Exec(ctx, "ANALYZE objects"); err != nil {
+	// As the owner: the role of the pool may not analyze, and PostgreSQL skips it with only a warning (T-80).
+	if err := db.Analyze(ctx); err != nil {
 		t.Fatal(err)
 	}
 	started := time.Now()
