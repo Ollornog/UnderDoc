@@ -370,8 +370,11 @@ func (db *DB) seeExternal(ctx context.Context, user account.User, source string)
 func signInReads(ctx context.Context, tx pgx.Tx, accountID string, fresh bool, before, after []string, wasService, service bool, change func() error) error {
 	var marked, markedService, markedFresh, nowService bool
 	var markedGroups, nowGroups []string
+	// FOR NO KEY UPDATE, not FOR UPDATE: two sign-ins of the account still go one after the other, but a change of rights
+	// that wrote a row naming the account (read_since, group_members: FOR KEY SHARE on it) does not hold the sign-in back
+	// until its commit (review of T-85).
 	err := tx.QueryRow(ctx, `SELECT unsettled IS NOT NULL, unsettled_groups, unsettled_service, unsettled_fresh, groups, service
-		FROM accounts WHERE id = $1 FOR UPDATE`, accountID).Scan(&marked, &markedGroups, &markedService, &markedFresh, &nowGroups, &nowService)
+		FROM accounts WHERE id = $1 FOR NO KEY UPDATE`, accountID).Scan(&marked, &markedGroups, &markedService, &markedFresh, &nowGroups, &nowService)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
