@@ -62,7 +62,9 @@ type dirMeta struct {
 	// not the owner of what holds it.
 	Owner string `yaml:"owner,omitempty"`
 	// Archived marks an archived space (T-34): an import makes it archived again.
-	Archived bool          `yaml:"archived,omitempty"`
+	Archived bool `yaml:"archived,omitempty"`
+	// Reviewed marks a reviewed place (T-35): an import makes it reviewed again, once its contents are in (T-122).
+	Reviewed bool          `yaml:"reviewed,omitempty"`
 	Tags     markdown.Tags `yaml:"tags,omitempty,flow"`
 	// Rights are the entries beyond the role of the tenant (T-15).
 	Rights []rightsEntry `yaml:"rights,omitempty"`
@@ -297,6 +299,10 @@ func (w *writer) children(dir string, kids []*db.Node) ([]entry, error) {
 
 // node writes one object into dir and returns its entry in the order there.
 func (w *writer) node(dir string, names *namer, n *db.Node) (entry, error) {
+	// Only UnderDoc's own backup carries the proposals of agents (T-122): any other export names those it leaves out.
+	if n.Waiting > 0 && w.backup == nil {
+		w.warnings = append(w.warnings, fmt.Sprintf("%s: %d proposals of agents wait on it, they stay out of this export", n.Title, n.Waiting))
+	}
 	switch n.Kind {
 	case db.KindLine:
 		return entry{Line: n.ID}, nil
@@ -333,7 +339,7 @@ func (w *writer) node(dir string, names *namer, n *db.Node) (entry, error) {
 			return entry{}, err
 		}
 		m := dirMeta{ID: n.ID, Kind: n.Kind, Title: n.Title, Description: n.Description, Access: n.Access, Inherit: inheritOf(n.Object), Private: n.Private,
-			Owner: owner, Archived: n.Archived && n.Parent == "", Tags: n.Tags, Rights: rightsOut(n.Entries), Order: order}
+			Owner: owner, Archived: n.Archived && n.Parent == "", Reviewed: n.Reviewed, Tags: n.Tags, Rights: rightsOut(n.Entries), Order: order}
 		if n.List != nil {
 			if err := w.list(sub, n.List); err != nil {
 				return entry{}, err

@@ -66,7 +66,9 @@ type fileNode struct {
 	Source string `yaml:"source,omitempty"`
 	// Notes are the notes and the summary of a file (T-59).
 	Notes *notesMeta `yaml:"notes,omitempty"`
-	Kids  []fileNode `yaml:"kids,omitempty"`
+	// Reviewed marks a reviewed folder (T-35, T-122).
+	Reviewed bool       `yaml:"reviewed,omitempty"`
+	Kids     []fileNode `yaml:"kids,omitempty"`
 }
 
 // notesMeta are the notes and the summary of a file (T-59): summary_for is the SHA-256 of the version the summary was
@@ -149,7 +151,7 @@ func WriteFiles(dir *os.Root, roots []*db.FileNode, attachments []db.AttachmentR
 	walk = func(n *db.FileNode, at string, names *namer) (fileNode, error) {
 		out := fileNode{ID: n.ID, Kind: n.Kind, Title: n.Title, Description: n.Description, Owner: n.OwnerLogin, Access: n.Access, Private: n.Private,
 			Tags: n.Tags, Role: n.Role, Login: n.Login, Writers: n.Writers, Rights: rightsOut(n.Entries), Inherit: inheritOf(n.Object),
-			Space: n.Space, Source: string(n.Source)}
+			Space: n.Space, Source: string(n.Source), Reviewed: n.Reviewed}
 		if n.Role != "" && n.Quota >= 0 {
 			quota := n.Quota
 			out.Quota = &quota
@@ -303,6 +305,7 @@ func ReadFiles(dir *os.Root) (FilesToImport, error) {
 		}
 		n.Breaks = f.Inherit != nil && !*f.Inherit
 		n.Space = f.Space
+		n.Reviewed = f.Reviewed
 		if f.Source != "" {
 			if len(f.Source) > db.MaxSource || !json.Valid([]byte(f.Source)) {
 				return nil, fmt.Errorf("%s: the record of where it came from is no JSON or larger than %d MiB", f.ID, db.MaxSource>>20)

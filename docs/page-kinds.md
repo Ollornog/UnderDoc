@@ -227,6 +227,10 @@ commit, with SQLSTATE `UD035`, every change an agent's connection would make to 
 simulated write a proposal is made from) passes. Switching the mode and the decision of an agent's change take one lock
 (`pg_advisory_xact_lock`), so a change decided on a free place never lands after the switch.
 
+**Export and backup** (T-122): every export keeps the mode (`reviewed: true` in `.underdoc.yaml`), and an import
+switches it on once its contents are in; the proposals go only through the backup of the command line, and every other
+export names those it leaves out ([export.md](export.md#import)).
+
 **Known limits:**
 
 - A reviewed page that embeds a part of a free page shows that part as it is now.

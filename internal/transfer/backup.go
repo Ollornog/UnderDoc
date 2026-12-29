@@ -36,6 +36,8 @@ type Backup struct {
 	// to read an object (T-109): they go together, so a restore shows no reader more of the history than before.
 	History   map[string][]db.VersionOut
 	ReadSince []db.ReadSince
+	// Proposals are what agents proposed and nobody accepted or dropped yet, by object (T-35, T-122).
+	Proposals map[string][]db.ProposalOut
 }
 
 // BackupOf reads what only the backup of the command line carries from the database of ctx: the accounts by login and
@@ -55,6 +57,9 @@ func BackupOf(ctx context.Context, database *db.DB) (*Backup, error) {
 	if b.History, b.ReadSince, err = database.HistoryOut(ctx); err != nil {
 		return nil, err
 	}
+	if b.Proposals, err = database.ProposalsOut(ctx); err != nil {
+		return nil, err
+	}
 	return b, nil
 }
 
@@ -65,6 +70,77 @@ const (
 	HistoryFile = ".underdoc-history.json"
 	ReadersFile = ".underdoc-readers.json"
 )
+
+// ProposalsFile lies at the root of each collection of UnderDoc's own backup beside HistoryFile (T-122): the proposals of
+// agents by the ID of their object (T-35), each proposal of a block with the place of the version it was made on in the
+// HistoryFile. Only the command line writes it; the reviewed places go in every export, in MetaFile.
+const ProposalsFile = ".underdoc-proposals.json"
+
+type backupProposal struct {
+	Op      string          `json:"op"`
+	Block   string          `json:"block,omitempty"`
+	Base    *int            `json:"base,omitempty"`
+	Body    *string         `json:"body,omitempty"`
+	Align   *string         `json:"align,omitempty"`
+	After   *string         `json:"after,omitempty"`
+	Payload json.RawMessage `json:"payload,omitempty"`
+	For     string          `json:"for,omitempty"`
+	Wider   bool            `json:"wider,omitempty"`
+	At      time.Time       `json:"at"`
+}
+
+// writeProposals writes the ProposalsFile of a collection, where it has a proposal.
+func (w *writer) writeProposals(dir string, top *db.Node) error {
+	file := map[string][]backupProposal{}
+	var walk func(n *db.Node)
+	walk = func(n *db.Node) {
+		for _, p := range w.backup.Proposals[n.ID] {
+			out := backupProposal{Op: p.Op, Block: p.Block, Base: p.Base, Body: p.Body, Align: p.Align, After: p.After,
+				Payload: p.Payload, Wider: p.Wider, At: p.At.UTC()}
+			if p.For != "" {
+				out.For = cmp.Or(w.backup.Logins[p.For], p.For)
+			}
+			file[n.ID] = append(file[n.ID], out)
+		}
+		for _, k := range n.Kids {
+			walk(k)
+		}
+	}
+	walk(top)
+	if len(file) == 0 {
+		return nil
+	}
+	data, err := json.Marshal(file)
+	if err != nil {
+		return err
+	}
+	return w.put(path.Join(dir, ProposalsFile), data)
+}
+
+// readProposals gives the objects of a collection read from a backup their proposals from its ProposalsFile (T-122), by
+// the IDs they had there.
+func readProposals(fsys fs.FS, top *db.Node) error {
+	data, err := readBounded(fsys, ProposalsFile)
+	if err != nil || data == nil {
+		return err
+	}
+	var file map[string][]backupProposal
+	if err := json.Unmarshal(data, &file); err != nil {
+		return fmt.Errorf("%s: %w", ProposalsFile, err)
+	}
+	var walk func(n *db.Node)
+	walk = func(n *db.Node) {
+		for _, p := range file[n.ID] {
+			n.Proposals = append(n.Proposals, db.ProposalOut{Op: p.Op, Block: p.Block, Base: p.Base, Body: p.Body, Align: p.Align,
+				After: p.After, Payload: p.Payload, For: p.For, Wider: p.Wider, At: p.At})
+		}
+		for _, k := range n.Kids {
+			walk(k)
+		}
+	}
+	walk(top)
+	return nil
+}
 
 // AccountsFile at the root of UnderDoc's own backup names every account the backup knows: its login, and the lasting ID
 // of the gate where it has one (review of T-75). A restore finds the account of each login by it (db.AccountsOfBackup),
@@ -110,8 +186,12 @@ type historyReader struct {
 	Since  *time.Time `json:"since"`
 }
 
-// writeHistory writes the HistoryFile of a collection: the versions of every page in it, the accounts by login.
+// writeHistory writes the HistoryFile of a collection: the versions of every page in it, the accounts by login; and its
+// ProposalsFile, whose proposals name those versions.
 func (w *writer) writeHistory(dir string, top *db.Node) error {
+	if err := w.writeProposals(dir, top); err != nil {
+		return err
+	}
 	pages := map[string][]historyVersion{}
 	var walk func(n *db.Node)
 	walk = func(n *db.Node) {
@@ -188,6 +268,9 @@ func (w *writer) writeReaders() error {
 // readHistory gives the pages of a collection read from a backup their versions from its HistoryFile (T-109), by the
 // IDs they had there.
 func readHistory(fsys fs.FS, top *db.Node) error {
+	if err := readProposals(fsys, top); err != nil {
+		return err
+	}
 	data, err := readBounded(fsys, HistoryFile)
 	if err != nil || data == nil {
 		return err

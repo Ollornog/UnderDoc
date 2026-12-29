@@ -143,6 +143,38 @@ type VersionOut struct {
 	Open *OpenChange
 }
 
+// ProposalsOut returns the proposals of agents of the documents by object, oldest first (T-35, T-122), each proposal of a
+// block with the place of the version it was made on in the history of its page as HistoryOut gives it. Only the
+// command line asks, for the backup.
+func (db *DB) ProposalsOut(ctx context.Context) (map[string][]ProposalOut, error) {
+	if err := noAgent(ctx); err != nil {
+		return nil, err
+	}
+	if _, inRequest := account.From(ctx); inRequest {
+		return nil, ErrNotAllowed
+	}
+	rows, err := db.pool.Query(ctx, `SELECT p.object, p.op, p.block,
+			CASE WHEN p.base IS NULL THEN NULL
+				WHEN EXISTS (SELECT 1 FROM block_versions v WHERE v.version = p.base AND v.page = p.object)
+				THEN (SELECT count(*) FROM block_versions v WHERE v.page = p.object AND v.version < p.base)::int ELSE -1 END,
+			p.body, p.align, p.after, p.payload, p.author, p.wider, p.at
+		FROM proposals p JOIN objects o ON o.id = p.object WHERE o.area = 'docs' ORDER BY p.id`)
+	if err != nil {
+		return nil, err
+	}
+	proposals := map[string][]ProposalOut{}
+	var object string
+	var p ProposalOut
+	if _, err := pgx.ForEachRow(rows, []any{&object, &p.Op, &p.Block, &p.Base, &p.Body, &p.Align, &p.After, &p.Payload, &p.For, &p.Wider, &p.At}, func() error {
+		proposals[object] = append(proposals[object], p)
+		p = ProposalOut{}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return proposals, nil
+}
+
 // HistoryOut returns every version of the blocks of the pages of the documents, by page, oldest first, and when each
 // account began to read each object it reads from a moment on (read_since, T-67). Only the command line asks, for the
 // backup: who runs it runs the server and reads everything.

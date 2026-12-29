@@ -211,7 +211,8 @@ backup/
                                 the tables of spreadsheets with their IDs, the space whose files a root is,
                                 a break of the inheritance, where an object came from (import_sources),
                                 the notes and summaries of files, the marks of agents' writes on notes,
-                                summaries, versions and attachments (T-88, T-40, T-122), the web tools of the documents with
+                                summaries, versions and attachments (T-88, T-40, T-122), the reviewed folders
+                                (T-35), the web tools of the documents with
                                 the ID of their collection or folder and every version they keep (T-60)
     Company/Contracts/plan.pdf  each file in its current version, under its folders
     .blobs/<sha256>             older versions, attachments and the files of web tools, each once

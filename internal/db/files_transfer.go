@@ -43,6 +43,8 @@ type FileNode struct {
 	Space string
 	// Notes are the notes and the summary of a file (T-59), nil where it has none; ChangedBy holds the login.
 	Notes *FileNotes
+	// Reviewed marks a reviewed folder of files (T-35): an import makes it reviewed again once its files are in (T-122).
+	Reviewed bool
 }
 
 // AttachmentRecord is an attachment of a page with the login of its author.
@@ -94,6 +96,21 @@ func (db *DB) AllFiles(ctx context.Context) ([]*FileNode, []AttachmentRecord, er
 		err := row.Scan(&space, &root)
 		if n := byID[root]; n != nil {
 			n.Space = space
+		}
+		return err
+	}); err != nil {
+		return nil, nil, err
+	}
+	// The reviewed folders (T-35, T-122).
+	reviewed, err := db.pool.Query(ctx, "SELECT id FROM objects WHERE reviewed AND area = 'files'")
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := forEach(reviewed, func(row pgx.CollectableRow) error {
+		var object string
+		err := row.Scan(&object)
+		if n := byID[object]; n != nil && n.Kind != KindFile {
+			n.Reviewed = true
 		}
 		return err
 	}); err != nil {
@@ -352,6 +369,7 @@ func importFilesIn(ctx context.Context, tx pgx.Tx, accounts map[string]string, o
 		}
 		return owner
 	}
+	var reviewed []string
 	{
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockRoots); err != nil {
 			return err
@@ -389,6 +407,9 @@ func importFilesIn(ctx context.Context, tx pgx.Tx, accounts map[string]string, o
 			}
 			if made.ID != o.ID && o.ID != "" {
 				result.Renamed[o.ID] = made.ID
+			}
+			if n.Reviewed && o.Kind != KindFile {
+				reviewed = append(reviewed, made.ID)
 			}
 			if len(n.Source) > 0 {
 				if len(n.Source) > MaxSource {
@@ -578,6 +599,8 @@ func importFilesIn(ctx context.Context, tx pgx.Tx, accounts map[string]string, o
 			}
 			result.Attachments++
 		}
-		return nil
+		// The reviewed folders last, once their files are in (T-122).
+		_, err := tx.Exec(ctx, "UPDATE objects SET reviewed = true WHERE id = ANY($1)", reviewed)
+		return err
 	}
 }
