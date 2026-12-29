@@ -107,11 +107,12 @@
         H.open(id);
       },
       // A proposal opens its page, where it waits. One of a file or of a folder of the view Files (T-124: a new file, a
-      // version, notes) opens the proposals that wait on it at once (kinds.js), as such an object has no page.
+      // version, notes) and a restore into a place open the proposals that wait on it at once (kinds.js), as such an
+      // object has no page with a head.
       proposal(arg, H) {
         const [op, ...rest] = String(arg).split('/');
         const id = rest.join('/');
-        if (['file', 'version', 'notes'].includes(op) && window.UDKinds && UDKinds.openProposals) UDKinds.openProposals(id);
+        if (['file', 'version', 'notes', 'restore'].includes(op) && window.UDKinds && UDKinds.openProposals) UDKinds.openProposals(id);
         else H.open(id);
       },
       async notice(arg, H) {

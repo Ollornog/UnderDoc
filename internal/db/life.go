@@ -631,6 +631,10 @@ func (db *DB) RestoreRemoved(ctx context.Context, id int64, viewer string) error
 	if err := db.pool.QueryRow(ctx, "SELECT page FROM removed WHERE id = $1", id).Scan(&page); err != nil {
 		return ErrNotFound
 	}
+	// Into human documentation of a reviewed place, an agent proposes it (T-124).
+	if err := db.proposeRemoved(ctx, id, page, viewer); err != nil {
+		return err
+	}
 	return db.change(ctx, page, viewer, func(tx pgx.Tx) error {
 		var target, after string
 		var raw []byte
@@ -707,27 +711,58 @@ func (db *DB) KeepCopy(ctx context.Context, id int64, page, viewer string) error
 	ref := Address{Object: from, Block: BlockOf(target), Sub: subOf(target)}.String()
 	line, inline := embedsOf(ref)
 	text := l.copyOf()
-	return db.change(ctx, page, viewer, func(tx pgx.Tx) error {
+	copied := func(body string) string {
+		body = line.ReplaceAllLiteralString(body, text)
+		return inline.ReplaceAllString(body, "${1}"+strings.ReplaceAll(strings.ReplaceAll(text, "$", "$$"), "\n", " "))
+	}
+	using := func(tx pgx.Tx) ([]string, error) {
 		rows, err := tx.Query(ctx, "SELECT DISTINCT block FROM refs WHERE page = $1 AND target = $2 AND target_block = $3", page, from, target)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		blocks, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err == nil && len(blocks) == 0 {
+			err = ErrNotFound
+		}
+		return blocks, err
+	}
+	return db.changeOrPropose(ctx, page, viewer, func(tx pgx.Tx) error {
+		blocks, err := using(tx)
 		if err != nil {
 			return err
 		}
-		if len(blocks) == 0 {
-			return ErrNotFound
-		}
 		for _, b := range blocks {
-			if err := copyInto(ctx, tx, page, b, viewer, ref, func(body string) string {
-				body = line.ReplaceAllLiteralString(body, text)
-				return inline.ReplaceAllString(body, "${1}"+strings.ReplaceAll(strings.ReplaceAll(text, "$", "$$"), "\n", " "))
-			}); err != nil {
+			if err := copyInto(ctx, tx, page, b, viewer, ref, copied); err != nil {
 				return err
 			}
 		}
 		return nil
+	}, func(tx pgx.Tx) error {
+		// In human documentation of a reviewed place the copies wait as proposals of their blocks (T-124).
+		blocks, err := using(tx)
+		if err != nil {
+			return err
+		}
+		var plans []blockPlan
+		for _, b := range blocks {
+			var body string
+			if err := tx.QueryRow(ctx, "SELECT body FROM blocks WHERE page = $1 AND id = $2", page, b).Scan(&body); err != nil {
+				return err
+			}
+			next := copied(body)
+			if next == body {
+				continue
+			}
+			head, err := headOf(ctx, tx, page, b)
+			if err != nil {
+				return err
+			}
+			plans = append(plans, blockPlan{Block: b, Base: head, Body: &next})
+		}
+		if len(plans) == 0 {
+			return nil
+		}
+		return storeBlockPlans(ctx, tx, page, viewer, plans)
 	})
 }
 

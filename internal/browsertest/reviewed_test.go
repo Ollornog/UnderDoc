@@ -230,9 +230,82 @@ func TestAProposedBlockMove(t *testing.T) {
 	if !b.waitFor(`!document.querySelector('[data-block="b2"]')`) {
 		t.Fatalf("accepted, the block left the page: %s", b.eval(`document.getElementById('udproposals')?.innerText`))
 	}
-	b.eval(`window.there = null; fetch('/api/doc/` + loose + `').then(r => r.text()).then(t => { window.there = t; })`)
-	if !b.waitFor(`!!window.there`) || !strings.Contains(b.eval(`window.there`), "1. Open the backup.") {
-		t.Errorf("the block is not on the other page: %s", b.eval(`String(window.there)`))
+	b.eval(`window.there = null; fetch('/api/doc/` + loose + `').then(r => r.json()).then(d => { window.there = (d.blocks || []).map(x => x.id + ' ' + x.md).join('|'); })`)
+	if !b.waitFor(`window.there !== null`) || !strings.Contains(b.eval(`window.there`), "1. Open the backup.") {
+		t.Fatalf("the block is not on the other page: %s", b.eval(`String(window.there)`))
+	}
+	// Moved back into the guide, it waits as a proposal of the free page, which shows it in its head as well.
+	block, _, _ := strings.Cut(b.eval(`window.there.split('|').find(x => x.includes('Open the backup'))`), " ")
+	b.agentProposes("POST", "/api/pages/"+loose+"/blocks/"+block+"/move", `{"page":"`+page+`"}`)
+	b.open(base + "/o/" + loose)
+	b.ready("Loose")
+	if got := b.eval(`document.querySelector('[data-ud-proposals]')?.textContent || ''`); got != "✦ 1 proposal by an agent waits" {
+		t.Fatalf("the free page says what waits: %q", got)
+	}
+	b.clickOn(`[data-ud-proposals]`, 1)
+	if !b.waitFor(`!!document.querySelector('` + moved + ` [data-proposal-to]')`) {
+		t.Fatalf("the proposal on the free page did not open: %s", b.eval(`document.getElementById('udproposals')?.innerText`))
+	}
+	if got := b.eval(`document.querySelector('` + moved + ` [data-proposal-to]').textContent`); got != "Moves it to Restore." {
+		t.Errorf("the proposal says where the block goes: %q", got)
+	}
+	b.clickOn(moved+` [data-prop-act="accept"]`, 1)
+	if !b.waitFor(`!document.querySelector('[data-block="` + block + `"]')`) {
+		t.Fatalf("accepted, the block left the free page: %s", b.eval(`document.getElementById('udproposals')?.innerText`))
 	}
 	b.clean("proposed-block-move")
+}
+
+// A page anna's agent brings back from the trash into a reviewed space waits as a proposal of the space (T-124): the
+// inbox lists it, its entry opens the proposal, which names what comes back, and accepting brings it back.
+func TestAProposedRestoreThroughTheInbox(t *testing.T) {
+	b, base := setupWithDatabase(t)
+	b.open(base + "/o/plan")
+	b.ready("Network plan")
+	space, _ := reviewedPage(b, "Restore", "This guide brings files back.")
+	b.eval(`window.gone = null; (async () => {
+		const json = {'Content-Type': 'application/json'};
+		const page = await (await fetch('/api/pages', {method: 'POST', headers: json, body: JSON.stringify({title: 'Old guide', parent: ` + jsQuote(space) + `, kind: 'tutorial'})})).json();
+		const r = await fetch('/api/objects/' + page.id, {method: 'DELETE'});
+		const title = (await (await fetch('/api/doc/' + ` + jsQuote(space) + `)).json()).n;
+		window.gone = r.ok ? page.id + ' ' + title : 'failed ' + r.status;
+	})()`)
+	if !b.waitFor(`!!window.gone`) || strings.HasPrefix(b.eval(`window.gone`), "failed") {
+		t.Fatalf("the page in the trash: %s", b.eval(`String(window.gone)`))
+	}
+	gone, title, _ := strings.Cut(b.eval(`window.gone`), " ")
+	b.agentProposes("POST", "/api/trash/"+gone+"/restore", "")
+	clean(t, "the workspace of anna", b.open(base+"/"))
+	b.ready("")
+	inbox := `[aria-label=Nav1] [data-act="view"][data-id="inbox"]`
+	if !b.waitFor(`document.querySelector('` + inbox + ` [data-count]')?.textContent === '1'`) {
+		t.Fatalf("the inbox counts the restore: %s", b.eval(`document.querySelector('[aria-label=Nav1]')?.innerText`))
+	}
+	b.clickOn(inbox, 1)
+	nav3 := `[aria-label=Nav3] button[data-act="modact"]`
+	if !b.waitFor(`(document.querySelector('[aria-label=Nav3]')?.textContent || '').includes('Back from the trash')`) {
+		t.Fatalf("the proposal in nav3: %s", b.eval(`document.querySelector('[aria-label=Nav3]')?.textContent`))
+	}
+	b.clickOn(probe(b, nav3, "Back from the trash into "+title+", by Anna Berg"), 1)
+	restore := `#udproposals[open] [data-proposal][data-op="restore"] [data-proposal-restore]`
+	if !b.waitFor(`!!document.querySelector('` + restore + `')`) {
+		t.Fatalf("the entry opens the proposal: %s", b.eval(`document.getElementById('udproposals')?.innerText`))
+	}
+	if got := b.eval(`document.querySelector('` + restore + `').textContent`); got != "Brings back Old guide into "+title+"." {
+		t.Errorf("the proposal names what comes back: %q", got)
+	}
+	b.shot("proposed-restore")
+	b.eval(`window.beforeAccept = 1`)
+	b.clickOn(`#udproposals [data-prop-act="accept"]`, 1)
+	if !b.waitFor(`window.beforeAccept === undefined`) {
+		t.Fatalf("accepting did not reload: %s", b.eval(`document.getElementById('udproposals')?.innerText`))
+	}
+	b.ready("")
+	b.eval(`window.back = null; fetch('/api/doc/` + gone + `').then(r => { window.back = r.status; })`)
+	if !b.waitFor(`window.back !== null`) || b.eval(`String(window.back)`) != "200" {
+		t.Errorf("the page is not back: %s", b.eval(`String(window.back)`))
+	}
+	if _, errors := b.drain(); len(errors) != 0 {
+		t.Errorf("the page: %v", errors)
+	}
 }

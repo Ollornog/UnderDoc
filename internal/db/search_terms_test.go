@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -80,15 +81,30 @@ func TestSearchTerms(t *testing.T) {
 	}
 }
 
-// TestSearchTermsInAReviewedPlace (T-63, T-35): an agent sets no terms where changes are reviewed; a person does.
+// TestSearchTermsInAReviewedPlace (T-63, T-35, T-124): where changes are reviewed, the terms of an agent wait as a
+// proposal; a person sets them, or accepts them.
 func TestSearchTermsInAReviewedPlace(t *testing.T) {
 	db, _ := setup(t)
 	_, _, guide, _, _ := reviewedGuide(t, db)
-	if _, err := db.SetSearchTerms(asAgent(anna), guide.ID, anna.ID, []string{"restore"}); !errors.Is(err, ErrReviewed) {
-		t.Errorf("anna's agent sets terms in a reviewed place: %v", err)
-	}
+	_, err := db.SetSearchTerms(asAgent(anna), guide.ID, anna.ID, []string{"restore"})
+	id := proposed(t, err)[0]
 	if f := must(db.PageFields(inMain(), guide.ID, anna.ID)); len(f.SearchTerms) != 0 {
 		t.Errorf("and they are stored: %+v", f)
+	}
+	if p := proposalOf(t, db, guide.ID, anna.ID, id); p.Op != ProposeTerms || p.Value != "restore" || p.Stale {
+		t.Errorf("the proposal of the terms: %+v", p)
+	}
+	// A person set others meanwhile: the proposal is stale.
+	must(db.SetSearchTerms(asPerson(anna), guide.ID, anna.ID, []string{"backup"}))
+	if _, err := db.AcceptProposal(asPerson(anna), id, anna.ID, 0, nil); !errors.Is(err, ErrProposalStale) {
+		t.Errorf("accepting terms a person changed since: %v", err)
+	}
+	_, err = db.SetSearchTerms(asAgent(anna), guide.ID, anna.ID, []string{"restore"})
+	if _, err := db.AcceptProposal(asPerson(anna), proposed(t, err)[0], anna.ID, 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	if f := must(db.PageFields(inMain(), guide.ID, anna.ID)); !slices.Equal(f.SearchTerms, []string{"restore"}) {
+		t.Errorf("accepted, the terms stand: %+v", f)
 	}
 	// The database refuses them on its own (UD035), so a door the application forgets cannot set them.
 	if _, err := db.pool.Exec(asAgent(anna), `UPDATE objects SET fields = '{"search_terms": ["door"]}' WHERE id = $1`, guide.ID); !errors.Is(Refusal(err), ErrReviewed) {

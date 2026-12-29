@@ -334,3 +334,38 @@ func TestMovesAcrossAReviewedPlaceWait(t *testing.T) {
 		t.Errorf("the loose page is not in the reviewed folder: %+v", r)
 	}
 }
+
+// TestARestoreAndTermsWait (T-124): anna's agent that brings a page of the reviewed folder back from the trash answers
+// 202 with the proposal, and so do search terms alone through set_front_matter; anna accepts both.
+func TestARestoreAndTermsWait(t *testing.T) {
+	s := withReviewed(t)
+	gone := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Gone","parent":"`+s.folder+`","kind":"tutorial"}`, sameSite)).ID
+	if got := s.send(http.MethodDelete, "/api/objects/"+gone, "", sameSite); got.Code != http.StatusNoContent && got.Code != http.StatusOK {
+		t.Fatalf("anna deletes it = %d %s", got.Code, got.Body.String())
+	}
+	got := s.send(http.MethodPost, "/api/trash/"+gone+"/restore", "", merged2(annasAgent, sameSite))
+	if got.Code != http.StatusAccepted || !strings.Contains(got.Body.String(), `"proposed"`) {
+		t.Fatalf("the agent's restore waits = %d %s", got.Code, got.Body.String())
+	}
+	waiting := s.review(nil, s.folder).Proposals
+	if len(waiting) != 1 || waiting[0].Op != "restore" || waiting[0].Value != "Gone" {
+		t.Fatalf("the proposal of the restore on the folder: %+v", waiting)
+	}
+	session := mcpSession(t, s.http, annasAgent)
+	answer, failed := call(t, session, "set_front_matter", map[string]any{"page": "underdoc:" + s.guide, "search_terms": []string{"restore"}})
+	if failed || !strings.Contains(answer, "Proposed, not saved") {
+		t.Fatalf("terms alone wait:\n%s", answer)
+	}
+	terms := s.review(nil, s.guide).Proposals
+	if len(terms) != 1 || terms[0].Op != "terms" || terms[0].Value != "restore" {
+		t.Fatalf("the proposal of the terms: %+v", terms)
+	}
+	for _, id := range []int64{waiting[0].ID, terms[0].ID} {
+		if got := s.send(http.MethodPost, fmt.Sprintf("/api/proposals/%d/accept", id), `{}`, sameSite); got.Code != http.StatusOK {
+			t.Fatalf("anna accepts %d = %d %s", id, got.Code, got.Body.String())
+		}
+	}
+	if r := s.review(nil, gone); !r.Held {
+		t.Errorf("the page is back in the reviewed folder: %+v", r)
+	}
+}

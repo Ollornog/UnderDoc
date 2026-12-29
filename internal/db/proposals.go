@@ -88,7 +88,7 @@ const maxProposals = 500
 // ErrReviewed is a change an agent may not make in a reviewed place, and that has no proposal: renaming, tagging or
 // trashing a file, the trash of a folder that holds human documentation, a copy into the place, the layout of a page. A
 // person makes it in the browser. Everything else an agent changes there waits as a proposal (T-35, T-124).
-var ErrReviewed = fmt.Errorf("%w: this place is reviewed: agents propose changes to its human documentation and files (write, replace, create_page, set_front_matter, move, trash, uploads, file notes); this change has no proposal, a person makes it in the browser", ErrNotAllowed)
+var ErrReviewed = fmt.Errorf("%w: this place is reviewed: agents propose changes to its human documentation and files (write, replace, create_page, set_front_matter, move, trash, restores, uploads, file notes); this change has no proposal, a person makes it in the browser", ErrNotAllowed)
 
 // ErrProposalStale is accepting a proposal that is not what the person saw: the agent proposed anew, or the block
 // changed since it was shown.
@@ -927,7 +927,6 @@ func (db *DB) Proposals(ctx context.Context, objectID, viewer string) ([]Proposa
 			return nil, err
 		}
 		if p.Older {
-			// Nothing from before the horizon: no text, and of a file not even its name or size (T-124).
 			// Nothing from before the horizon: no text, and of a file not even its name or size (T-124).
 			p.Body, p.Value, p.Page, p.Blocks, p.Now, p.File = "", "", nil, nil, "", nil
 		}

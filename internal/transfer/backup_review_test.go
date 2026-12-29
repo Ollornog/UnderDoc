@@ -399,3 +399,50 @@ func TestTheBackupOfTheFilesNamesWhatWaits(t *testing.T) {
 		t.Errorf("warnings %q", done.Warnings)
 	}
 }
+
+// TestAMoveIntoAReviewedPlaceThroughTheBackup (T-124): the proposal of an agent's move of a free page into the reviewed
+// space goes through the backup with what it saw of the page: after the restore a change of the page makes it stale, so
+// it is never accepted unchecked.
+func TestAMoveIntoAReviewedPlaceThroughTheBackup(t *testing.T) {
+	ctx := tenant.With(context.Background(), tenant.Main)
+	first, top, _, _, inBrowser := reviewCorpus(t)
+	free := shared(t, first, anna, "Free")
+	loose, err := first.CreatePageOf(inBrowser, anna, "Loose", free.ID, "", "how-to")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.AddBlock(inBrowser, loose.ID, anna.ID, "", "A loose step."); err != nil {
+		t.Fatal(err)
+	}
+	agent := account.With(ctx, account.User{ID: anna.ID, Login: anna.Login, Name: anna.Name, AuthKind: account.AuthOAuth})
+	if _, err := first.Move(agent, loose.ID, anna.ID, top, ""); !db.IsProposed(err) {
+		t.Fatalf("the move into the reviewed space does not wait: %v", err)
+	}
+	second := open(t)
+	if _, err := Restore(ctx, second, backupFS(t, first, true), "anna"); err != nil {
+		t.Fatal(err)
+	}
+	moves := func() []db.Proposal {
+		var out []db.Proposal
+		for _, p := range must[[]db.Proposal](t)(second.Proposals(ctx, loose.ID, anna.ID)) {
+			if p.Op == db.ProposeMove {
+				out = append(out, p)
+			}
+		}
+		return out
+	}
+	if got := moves(); len(got) != 1 {
+		t.Fatalf("the proposal of the move after the restore: %+v", got)
+	}
+	blocks := must[[]db.Block](t)(second.Blocks(ctx, loose.ID, anna.ID))
+	if _, err := second.EditBlock(agent, loose.ID, blocks[0].ID, anna.ID, "A loose step, changed after the restore."); err != nil {
+		t.Fatal(err)
+	}
+	got := moves()
+	if !got[0].Stale {
+		t.Errorf("a change of the page after the restore does not make the move stale: %+v", got[0])
+	}
+	if _, err := second.AcceptProposal(inBrowser, got[0].ID, anna.ID, 0, nil); err == nil {
+		t.Error("the move is accepted with what changed since")
+	}
+}

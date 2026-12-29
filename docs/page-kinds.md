@@ -192,7 +192,7 @@ page below says **Reviewed** and, if it holds from above, from where.
 | Change | In a reviewed place |
 |---|---|
 | Text of human documentation (how-to, explanation, tutorial, no kind): a block added, changed, deleted or moved within the page; `write` and `replace` | waits as proposals, one per block |
-| Title, tags, kind, description, fields of such a page; its move to another place; its trash | waits as a proposal of the page |
+| Title, tags, kind, description, fields, search terms alone (T-124) of such a page; its move to another place; its trash | waits as a proposal of the page |
 | A new page of human documentation (`create_page`, `POST /api/pages`, from a template) | waits as a proposal of its place: no object is made, nothing shows in the tree |
 | Agent side (reference, agent notes) and structure (overview, register, record, plan, source), folders | changes at once (ADR-33) |
 | Making a page of the agent side human documentation | waits (the kind is the proposal) |
@@ -200,7 +200,8 @@ page below says **Reviewed** and, if it holds from above, from where.
 | Files: rename, tags, trash, a move within the place | **refused**: a person does it |
 | Lists: a field or a row added or changed (T-129) | **refused**; also a list copied in with fields or rows |
 | Human documentation moved into the place, or a folder holding some moved in or out; a block or section moved to or from another page (`move` with a block or section) | waits as a proposal of what moves (see [proposals of moves](#proposals-of-moves)) |
-| A folder holding human documentation put into the trash; anything brought back from the trash; copy into the place; align, parts, width, template, converting | **refused**: a person does it |
+| Human documentation (or a folder holding some) brought back from the trash into the place; what was deleted everywhere brought back into such a page, or kept there as a copy | waits as a proposal (see [proposals of moves](#proposals-of-moves)) |
+| A folder holding human documentation put into the trash; copy into the place; align, parts, width, template, converting | **refused**: a person does it |
 | Comments | free, as everywhere |
 
 **A proposal** lies in its own table (`proposals`), never in `blocks`, `block_versions` or `objects`. It names its
@@ -253,13 +254,19 @@ refused):
 - **Into or out of the place.** A page of human documentation moved into a reviewed place, or a folder holding some
   moved in or out (`move`, a proposal of what moves). What moves in lies free until it is accepted, so the agent could
   still change it: the proposal remembers where it lay and a digest of it and everything below it (blocks, versions,
-  attachments, file versions and notes). Anything of that changed since, it is stale, also when the digest is checked
+  attachments, file versions and notes, the fields and rows of lists). Anything of that changed since, it is stale, also when the digest is checked
   once more inside the move, with all of it locked. To or from the top of the workspace stays refused.
 - **A block or a section between pages** of which one is human documentation of a reviewed place (`blockmove`,
   `section`, a proposal of the page it leaves; through MCP's `move` and the browser's move of a block). It shows the
   text it takes and the page it goes to, and is stale once one of the blocks changed or the place it goes to is gone.
 - **Accepting** makes the move through the same door, as the person: they need the rights of the move themselves (to
   delete where it leaves, to create or write where it arrives), else it is refused and keeps waiting.
+- **Back from the trash** into a reviewed place, what holds human documentation (`restore`, a proposal of the place,
+  naming what comes back). It is stale once it came back meanwhile, went for good, or was deleted again since the agent
+  proposed it; while its place is in the trash too it stays refused.
+- **What was deleted everywhere** brought back into human documentation of a reviewed place (`removed`, a proposal of
+  the page, showing the blocks, as old as their removal for the horizon), and a copy of it kept there in place of its
+  embeddings (proposals of the blocks that embed it, as any change of a block).
 
 **The guard of the database.** Every write of the application checks the mode in Go (`mayDo`, the doors of blocks and
 pages). Behind it, constraint triggers on `blocks`, `objects`, `attachments`, `file_versions`, `file_notes`,
@@ -289,9 +296,13 @@ export names those it leaves out ([export.md](export.md#import)).
   folder stays there without becoming an object ([samba.md](samba.md#the-working-copy)).
 - Agents reach no password of a page at all; the guard of the database also holds `page_secrets` and their versions and
   readers.
-- Bringing something back from the trash is refused for an agent there, not proposed.
-- UnderDoc's own backup carries no proposal of a file (its bytes are in no file of the backup): `underdoc export` warns
-  of each one it leaves out, per page or per object of the view Files, and a restore skips and names one it finds.
+- A proposal of a restore shows only to whoever may bring it back themselves (its owner, or who deleted it), as the
+  trash does; another who may create in the place neither sees nor counts it.
+- UnderDoc's own backup carries no proposal of a file (its bytes are in no file of the backup), and none of a block or
+  section moved between pages, a restore from the trash or what was deleted everywhere (they name blocks, removals and
+  objects of the trash by what a restore gives anew): `underdoc export` warns of each one it leaves out, per page or per
+  object of the view Files, and a restore skips and names one it finds. A move into a reviewed place goes through it
+  with what it saw, so it comes back stale where its page changed or got new IDs, never unchecked.
 
 | Door | What |
 |---|---|

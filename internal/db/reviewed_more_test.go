@@ -266,13 +266,17 @@ func TestAcceptingAtOnce(t *testing.T) {
 }
 
 // TestTheRestOfTheDoors: the doors the attack round of TestAgentsFindNoWayAroundTheReview leaves out: what was removed
-// and comes back, a copy of it kept, the passwords in the text, the versions of a file, web tools.
+// and comes back, a copy of it kept (both wait as proposals since T-124), the passwords in the text, the versions of a
+// file, web tools.
 func TestTheRestOfTheDoors(t *testing.T) {
 	db := open(t)
 	agent := asAgent(anna)
 	person := asPerson(anna)
 	team, _, guide, first, _ := reviewedGuide(t, db)
 	free, _ := db.CreatePageOf(person, anna, "Free", team.ID, "", pagekind.HowTo)
+	if _, err := db.AddBlock(person, guide.ID, anna.ID, first.ID, `::embed{ref="`+free.ID+`#b7"}`); err != nil {
+		t.Fatal(err)
+	}
 	var gone, freeGone int64
 	if err := db.pool.QueryRow(person, `INSERT INTO removed (page, target, blocks, after, removed_by) VALUES ($1, 'b7', '[{"id":"b7","body":"Old step."}]', $2, $3) RETURNING id`,
 		guide.ID, first.ID, anna.ID).Scan(&gone); err != nil {
@@ -302,7 +306,7 @@ func TestTheRestOfTheDoors(t *testing.T) {
 		err := Refusal(do())
 		// Agents reach no password of a page that exists (not found, not allowed); the rest is refused as reviewed.
 		password := strings.Contains(name, "a password")
-		if err == nil || !(errors.Is(err, ErrReviewed) || errors.Is(err, ErrAgent) || password && (errors.Is(err, ErrNotFound) || errors.Is(err, ErrNotAllowed))) {
+		if err == nil || !(IsProposed(err) && !password || errors.Is(err, ErrReviewed) || errors.Is(err, ErrAgent) || password && (errors.Is(err, ErrNotFound) || errors.Is(err, ErrNotAllowed))) {
 			t.Errorf("%s: %v", name, err)
 		}
 		if now := placeState(t, db, guide.ID); now != before {

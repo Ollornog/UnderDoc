@@ -213,9 +213,11 @@ func (db *DB) Restore(ctx context.Context, objectID, viewer string) (Object, err
 		return Object{}, err
 	}
 	notes := ""
-	// What holds human documentation comes back into a reviewed place through a person only (T-35).
-	if err := refuseHolder(ctx, db.pool, objectID, t.Parent); err != nil {
-		return Object{}, err
+	// What holds human documentation comes back into a reviewed place through a person (T-35): an agent proposes it
+	// (T-124), unless its place is in the trash too.
+	holder := refuseHolder(ctx, db.pool, objectID, t.Parent)
+	if holder != nil && (!errors.Is(holder, ErrReviewed) || t.PlaceDeleted) {
+		return Object{}, holder
 	}
 	if t.Parent != "" {
 		if requestAgent(ctx) {
@@ -226,6 +228,9 @@ func (db *DB) Restore(ctx context.Context, objectID, viewer string) (Object, err
 			if grew {
 				return Object{}, ErrPublish
 			}
+		}
+		if holder != nil {
+			return Object{}, db.proposeRestore(ctx, t, viewer)
 		}
 		if t.PlaceDeleted {
 			// What went with its place comes back with it.

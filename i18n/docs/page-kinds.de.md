@@ -208,7 +208,7 @@ MCP-Anfrage):
 | Änderung | An einem geprüften Ort |
 |---|---|
 | Text von Doku für Menschen (how-to, explanation, tutorial, ohne Art): ein Block hinzugefügt, geändert, gelöscht oder innerhalb der Seite verschoben; `write` und `replace` | wartet als Vorschläge, einer je Block |
-| Titel, Tags, Art, Beschreibung, Felder einer solchen Seite; ihre Verschiebung an einen anderen Ort; ihr Papierkorb | wartet als Vorschlag der Seite |
+| Titel, Tags, Art, Beschreibung, Felder, Suchbegriffe allein (T-124) einer solchen Seite; ihre Verschiebung an einen anderen Ort; ihr Papierkorb | wartet als Vorschlag der Seite |
 | Eine neue Seite der Doku für Menschen (`create_page`, `POST /api/pages`, aus einer Vorlage) | wartet als Vorschlag ihres Orts: Es wird kein Objekt angelegt, im Baum zeigt sich nichts |
 | Agentenseite (reference, agent notes) und Struktur (overview, register, record, plan, source), Ordner | ändert sich sofort (ADR-33) |
 | Eine Seite der Agentenseite zu Doku für Menschen machen | wartet (die Art ist der Vorschlag) |
@@ -216,7 +216,8 @@ MCP-Anfrage):
 | Dateien: umbenennen, Tags, Papierkorb, eine Verschiebung innerhalb des Orts | **verweigert**: Das tut eine Person |
 | Listen: ein Feld oder eine Zeile hinzugefügt oder geändert (T-129) | **verweigert**; auch eine hineinkopierte Liste mit Feldern oder Zeilen |
 | Doku für Menschen an den Ort verschoben, oder ein Ordner, der welche enthält, hinein- oder herausverschoben; ein Block oder Abschnitt auf eine andere Seite oder von dort verschoben (`move` mit einem Block oder Abschnitt) | wartet als Vorschlag dessen, was verschoben wird (siehe [Vorschläge von Verschiebungen](#vorschläge-von-verschiebungen)) |
-| Ein Ordner mit Doku für Menschen in den Papierkorb gelegt; etwas aus dem Papierkorb zurückgeholt; Kopie an den Ort; Ausrichtung, Teile, Breite, Vorlage, Umwandeln | **verweigert**: Das tut eine Person |
+| Doku für Menschen (oder ein Ordner, der welche enthält) aus dem Papierkorb an den Ort zurückgeholt; überall Gelöschtes in eine solche Seite zurückgeholt oder dort als Kopie behalten | wartet als Vorschlag (siehe [Vorschläge von Verschiebungen](#vorschläge-von-verschiebungen)) |
+| Ein Ordner mit Doku für Menschen in den Papierkorb gelegt; Kopie an den Ort; Ausrichtung, Teile, Breite, Vorlage, Umwandeln | **verweigert**: Das tut eine Person |
 | Kommentare | frei, wie überall |
 
 **Ein Vorschlag** liegt in seiner eigenen Tabelle (`proposals`), nie in `blocks`, `block_versions` oder `objects`. Er
@@ -275,7 +276,7 @@ verweigert):
 - **In den Ort hinein oder aus ihm heraus.** Eine Seite Doku für Menschen, die in einen geprüften Ort verschoben wird,
   oder ein Ordner, der solche enthält, hinein oder heraus (`move`, ein Vorschlag dessen, was verschoben wird). Was
   hineinkommt, liegt bis zur Annahme frei, der Agent könnte es also noch ändern: Der Vorschlag merkt sich, wo es lag, und
-  eine Prüfsumme davon und von allem darunter (Blöcke, Versionen, Anhänge, Dateiversionen und Notizen). Hat sich davon
+  eine Prüfsumme davon und von allem darunter (Blöcke, Versionen, Anhänge, Dateiversionen und Notizen, Felder und Zeilen von Listen). Hat sich davon
   etwas geändert, ist er `stale`, auch wenn die Prüfsumme in der Verschiebung selbst noch einmal geprüft wird, mit allem
   gesperrt. Zur obersten Ebene des Arbeitsbereichs oder von dort bleibt es verweigert.
 - **Ein Block oder ein Abschnitt zwischen Seiten**, von denen eine Doku für Menschen eines geprüften Orts ist
@@ -284,6 +285,12 @@ verweigert):
   Blöcke geändert wurde oder die Stelle, an die er soll, weg ist.
 - **Annehmen** verschiebt durch denselben Zugang, als die Person: Sie braucht die Rechte der Verschiebung selbst (Löschen,
   wo es weggeht, Anlegen oder Schreiben, wo es ankommt), sonst wird es abgelehnt und wartet weiter.
+- **Zurück aus dem Papierkorb** an einen geprüften Ort, was Doku für Menschen enthält (`restore`, ein Vorschlag des Orts,
+  der nennt, was zurückkommt). Er ist `stale`, sobald es inzwischen zurückgekommen ist, endgültig weg ist oder nach dem
+  Vorschlag erneut gelöscht wurde; solange auch sein Ort im Papierkorb liegt, bleibt es verweigert.
+- **Überall Gelöschtes**, das in Doku für Menschen eines geprüften Orts zurückgeholt wird (`removed`, ein Vorschlag der
+  Seite, der die Blöcke zeigt, für den Horizont so alt wie ihr Löschen), und eine Kopie davon, die dort an Stelle seiner
+  Einbettungen behalten wird (Vorschläge der Blöcke, die es einbetten, wie jede Änderung eines Blocks).
 
 **Die Wache der Datenbank.** Jedes Schreiben der Anwendung prüft den Modus in Go (`mayDo`, die Zugänge von Blöcken und
 Seiten). Dahinter verweigern Constraint-Trigger auf `blocks`, `objects`, `attachments`, `file_versions`, `file_notes`,
@@ -310,10 +317,15 @@ entschieden wurde, nie nach dem Umschalten.
   dort, ohne ein Objekt zu werden ([samba.de.md](samba.de.md#die-arbeitskopie)).
 - Agenten erreichen überhaupt kein Passwort einer Seite; die Wache der Datenbank schützt auch `page_secrets` und deren
   Versionen und Leser.
-- Das Zurückholen aus dem Papierkorb wird einem Agenten dort verweigert, nicht vorgeschlagen.
-- UnderDocs eigene Sicherung trägt keinen Vorschlag einer Datei (ihre Bytes liegen in keiner Datei der Sicherung):
+- Ein Vorschlag, etwas zurückzuholen, zeigt sich nur, wer es selbst zurückholen darf (wem es gehört oder wer es gelöscht
+  hat), wie der Papierkorb; wer sonst am Ort anlegen darf, sieht und zählt ihn nicht.
+- UnderDocs eigene Sicherung trägt keinen Vorschlag einer Datei (ihre Bytes liegen in keiner Datei der Sicherung) und
+  keinen eines zwischen Seiten verschobenen Blocks oder Abschnitts, eines Zurückholens aus dem Papierkorb oder von überall
+  Gelöschtem (sie nennen Blöcke, Löschungen und Objekte des Papierkorbs nach dem, was eine Wiederherstellung neu vergibt):
   `underdoc export` warnt vor jedem, den sie auslässt, je Seite oder je Objekt der Ansicht Dateien, und eine
-  Wiederherstellung überspringt und nennt einen, den sie findet.
+  Wiederherstellung überspringt und nennt einen, den sie findet. Eine Verschiebung in einen geprüften Ort geht mit dem
+  durch, was sie gesehen hat: Sie kommt `stale` zurück, wo sich ihre Seite geändert oder neue IDs bekommen hat, nie
+  ungeprüft.
 
 | Zugang | Was |
 |---|---|

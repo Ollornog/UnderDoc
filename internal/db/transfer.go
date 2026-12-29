@@ -1231,10 +1231,15 @@ func importProposals(ctx context.Context, tx pgx.Tx, objectID string, n *Node, n
 				v.Parent, v.After = cmp.Or(ids[v.Parent], v.Parent), cmp.Or(ids[v.After], v.After)
 				payload, _ = json.Marshal(v)
 			}
-			// Where it lay, by its ID here.
+			// Where it lay, by its ID here; a move into a reviewed place keeps the digest of what it moves (T-124), which
+			// a restore beside itself, with new IDs, no longer matches: such a proposal comes back stale, never unchecked.
 			var from string
+			var into movedWas
 			if err := json.Unmarshal(was, &from); err == nil {
 				was, _ = json.Marshal(cmp.Or(ids[from], from))
+			} else if err := json.Unmarshal(was, &into); err == nil && into.Tree != "" {
+				into.Parent = cmp.Or(ids[into.Parent], into.Parent)
+				was, _ = json.Marshal(into)
 			}
 		case ProposePage:
 			var v pagePayload

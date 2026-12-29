@@ -183,6 +183,10 @@ func (db *DB) SetSearchTerms(ctx context.Context, objectID, viewer string, terms
 	if o.Kind != KindPage {
 		return Fields{}, ErrPlace
 	}
+	// In a reviewed place the terms of an agent wait as a proposal (T-124).
+	if err := db.proposeOr(ctx, o, viewer, ProposeTerms, nonNil(terms), false); err != nil {
+		return Fields{}, err
+	}
 	if err := db.mayDo(ctx, o, viewer, ActWrite); err != nil {
 		return Fields{}, err
 	}

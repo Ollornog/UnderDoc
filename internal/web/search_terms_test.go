@@ -130,8 +130,8 @@ func TestSearchTermsOfAReviewedPage(t *testing.T) {
 		}
 	}
 	session := mcpSession(t, s.http, annasAgent)
-	if got, failed := call(t, session, "set_front_matter", map[string]any{"page": page, "search_terms": []string{"agent"}}); !failed || !strings.Contains(got, "reviewed") {
-		t.Errorf("the terms alone are refused: %v %s", failed, got)
+	if got, failed := call(t, session, "set_front_matter", map[string]any{"page": page, "search_terms": []string{"agent"}}); failed || !strings.Contains(got, "Proposed, not saved: search terms") {
+		t.Errorf("the terms alone wait as a proposal (T-124): %v %s", failed, got)
 	}
 	unchanged("set_front_matter with search_terms")
 	for door, args := range map[string]map[string]any{

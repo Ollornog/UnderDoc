@@ -147,7 +147,13 @@ func (db *DB) inboxToCheck(ctx context.Context, viewer string) ([]InboxChange, i
 
 // proposalToDecide is a proposal the viewer may decide: of an object they may change, or for a new page in a place they
 // may create in.
-const proposalToDecide = `` + alive + ` AND (NOT ` + placeOps + ` AND object_may(o.id, $1, 'write') OR ` + placeOps + ` AND object_may(o.id, $1, 'create'))`
+const proposalToDecide = `` + alive + ` AND (NOT ` + placeOps + ` AND object_may(o.id, $1, 'write') OR ` + placeOps + ` AND object_may(o.id, $1, 'create'))
+	AND (p.op <> 'restore' OR ` + restoreShown + `)`
+
+// restoreShown is when a proposal of a restore (p.block: what comes back) shows to the viewer $1, as describeMoved
+// decides it: in their trash, or back or gone for good (stale), never what lies in the trash of another.
+const restoreShown = `(NOT EXISTS (SELECT 1 FROM objects t WHERE t.id = p.block) OR EXISTS (SELECT 1 FROM objects t WHERE t.id = p.block
+	AND object_may(t.id, $1, 'read') AND (t.deleted_at IS NULL OR t.owner = $1 OR t.deleted_by = $1)))`
 
 func (db *DB) inboxProposals(ctx context.Context, viewer string) ([]InboxProposal, int, error) {
 	var total int

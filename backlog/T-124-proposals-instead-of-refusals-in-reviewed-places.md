@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Proposals instead of refusals in reviewed places
-status: offen
+status: erledigt
 id: T-124
 milestone: M-20
 points: 13
