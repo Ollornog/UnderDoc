@@ -6,6 +6,9 @@ package document
 import (
 	"regexp"
 	"time"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // ID identifies a document. A stable ID comes from the document itself and survives a move. A path ID only exists until
@@ -15,11 +18,45 @@ type ID string
 // stableID is what a stable ID holds: ASCII letters and digits, lowercase letters of any language as UTF-8 (ä, ß, é; a
 // team wiki uses them, T-22a), dot, dash and underscore, starting with a letter or digit, at most 128 characters. Never a
 // slash, a hash or a space, which would split a path or an anchor, and no uppercase letter outside ASCII, so an ID is
-// written one way. A letter with a combining mark is not one character: IDs are written composed (NFC).
+// written one way. An ID is read by NFKC (NormalID), so a letter with a combining mark is one character.
 var stableID = regexp.MustCompile(`^[A-Za-z0-9\p{Ll}][A-Za-z0-9\p{Ll}._-]{0,127}$`)
 
-// ValidStableID reports whether s can be used as a stable ID.
-func ValidStableID(s string) bool { return stableID.MatchString(s) }
+// ValidStableID reports whether s can be used as a stable ID as it is written.
+func ValidStableID(s string) bool {
+	return s == NormalID(s) && stableID.MatchString(s) && MixedScript(s) == ""
+}
+
+// NormalID is s as a stable ID is written: composed by NFKC, so that a letter written in full width, as a mathematical
+// letter or as a ligature (ａ, 𝐚, ﬁ) is the letter it looks like, and two IDs that look the same are one (review of
+// T-22a).
+func NormalID(s string) string { return norm.NFKC.String(s) }
+
+// MixedScript names the scripts an ID mixes that hold letters which look alike, "" where it mixes none: Latin with
+// Cyrillic or Greek (a Cyrillic а in a Latin word). Such an ID is refused, since it would look like another one.
+func MixedScript(s string) string {
+	var latin, cyrillic, greek bool
+	for _, r := range s {
+		switch {
+		case unicode.Is(unicode.Latin, r):
+			latin = true
+		case unicode.Is(unicode.Cyrillic, r):
+			cyrillic = true
+		case unicode.Is(unicode.Greek, r):
+			greek = true
+		}
+	}
+	switch {
+	case latin && cyrillic && greek:
+		return "Latin, Cyrillic and Greek"
+	case latin && cyrillic:
+		return "Latin and Cyrillic"
+	case latin && greek:
+		return "Latin and Greek"
+	case cyrillic && greek:
+		return "Cyrillic and Greek"
+	}
+	return ""
+}
 
 // PathID returns the ID of a document without a stable ID. The prefix cannot occur in a stable ID.
 func PathID(source string) ID { return ID("~" + source) }

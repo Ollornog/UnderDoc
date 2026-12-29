@@ -4,6 +4,7 @@ package library
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -108,8 +109,8 @@ func TestBadIDs(t *testing.T) {
 // IDs with lowercase letters of any language are stable and found by links (T-22a); a slash, a hash, a space, an
 // uppercase letter outside ASCII and a combining mark are not.
 func TestUnicodeIDs(t *testing.T) {
-	good := []string{"geräte-übersicht", "straße", "café.2026", "Plan_B", "ñandú", "żółw"}
-	bad := []string{"geräte/übersicht", "a#b", "a b", "Übersicht", "cafe\u0301", "-x", ".x", "", strings.Repeat("ä", 129)}
+	good := []string{"geräte-übersicht", "straße", "café.2026", "Plan_B", "ñandú", "żółw", "кошка", "αβγ"}
+	bad := []string{"geräte/übersicht", "a#b", "a b", "Übersicht", "-x", ".x", "", strings.Repeat("ä", 129)}
 	var pages []Page
 	links := ""
 	for i, id := range append(slices.Clone(good), bad...) {
@@ -146,6 +147,42 @@ func TestUnicodeIDs(t *testing.T) {
 			t.Errorf("%q became stable", id)
 		}
 		if want := fmt.Sprintf("p%d.md: id %q is not usable", len(good)+i, id); !strings.Contains(problems, want) {
+			t.Errorf("%q missing in:\n%s", want, problems)
+		}
+	}
+}
+
+// TestIDsThatLookAlike: an ID is written by NFKC, so a letter in full width, a mathematical letter, a ligature or a
+// letter with a combining mark is the letter it looks like, and a link written either way finds the page; an ID that
+// mixes Latin with Cyrillic or Greek letters, which look alike, is refused and named (review of T-22a).
+func TestIDsThatLookAlike(t *testing.T) {
+	normal := map[string]string{"ｐｌａｎ": "plan", "𝐛𝐨𝐨𝐤": "book", "ﬁle": "file", "cafe\u0301": "café", "ſtraße": "straße"}
+	mixed := map[string]string{"pаypal": "Latin and Cyrillic", "αlpha": "Latin and Greek", "кαт": "Cyrillic and Greek"}
+	var pages []Page
+	i := 0
+	for _, written := range slices.Sorted(maps.Keys(normal)) {
+		pages = append(pages, page(fmt.Sprintf("n%d.md", i), "---\nid: \""+written+"\"\n---\nx\n"))
+		i++
+	}
+	for _, written := range slices.Sorted(maps.Keys(mixed)) {
+		pages = append(pages, page(fmt.Sprintf("m-%s.md", mixed[written][:5]+written[:1]), "---\nid: \""+written+"\"\n---\nx\n"))
+	}
+	pages = append(pages, page("from.md", "[[ｐｌａｎ]] [[plan]]"))
+	lib := Build(Input{Pages: pages})
+	for written, id := range normal {
+		if doc := mustDoc(t, lib, id); !doc.Stable || document.ValidStableID(written) || !document.ValidStableID(id) {
+			t.Errorf("%q written as %q: %+v", id, written, doc)
+		}
+	}
+	if from := mustDoc(t, lib, "~from.md"); strings.Count(from.HTML, `href="`+route.Object("plan")+`"`) != 2 {
+		t.Errorf("links to plan: %s", from.HTML)
+	}
+	problems := problemsOf(lib)
+	for written, scripts := range mixed {
+		if document.ValidStableID(written) || document.MixedScript(written) != scripts {
+			t.Errorf("%q: valid %v, mixes %q", written, document.ValidStableID(written), document.MixedScript(written))
+		}
+		if want := fmt.Sprintf("id %q mixes letters of %s that look alike", written, scripts); !strings.Contains(problems, want) {
 			t.Errorf("%q missing in:\n%s", want, problems)
 		}
 	}

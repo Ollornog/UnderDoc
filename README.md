@@ -169,8 +169,10 @@ build it: [docs/editor.md](docs/editor.md).
   ```
 
 - An `id` holds ASCII letters and digits, lowercase letters of any language (`geräte-übersicht`, `straße`), dot, dash
-  and underscore, at most 128 characters, never a slash, a hash or a space; a letter with an accent is written as one
-  character (NFC).
+  and underscore, at most 128 characters, never a slash, a hash or a space. It is read by NFKC: a letter with an accent
+  written as two characters, a letter in full width, a mathematical letter or a ligature (`ｐｌａｎ`, `ﬁle`) is the
+  letter it looks like, for the `id` and for links to it. An `id` that mixes Latin with Cyrillic or Greek letters, which
+  look alike, is refused and named.
 - Link with `[[network-plan]]`, `[[Network plan]]`, `[[network-plan|some text]]` or `[[network-plan#Heading]]`. A link by ID or
   title keeps working when a file moves. Normal relative links work too, but they depend on the path.
 - Images next to a page work as usual, with `![Map](map.png)`. Images from other hosts become links, as pages load nothing from third parties.

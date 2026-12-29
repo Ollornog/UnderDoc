@@ -584,3 +584,34 @@ func TestHistoryBroken(t *testing.T) {
 		t.Errorf("a broken head: history %+v, warnings %q", p.History, read.Warnings)
 	}
 }
+
+// TestWikiIDsThatLookAlike: the id of a page of a wiki is read by NFKC, so an embedding written in plain letters finds a
+// page whose id is written in full width; an id that mixes Latin with Cyrillic letters names no page, and the import
+// says so (review of T-22a).
+func TestWikiIDsThatLookAlike(t *testing.T) {
+	dir := t.TempDir()
+	for name, text := range map[string]string{
+		"a.md": "---\nid: ｐｌａｎ\n---\n# A\n\nplan\n",
+		"b.md": "# B\n\n::embed{ref=\"plan\"}\n",
+		"e.md": "# E\n\n::embed{ref=\"ｐｌａｎ\"}\n",
+		"c.md": "---\nid: pаypal\n---\n# C\n\nlook alike\n",
+		"d.md": "# D\n\n::embed{ref=\"pаypal\"}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read, err := ReadWiki(os.DirFS(dir), WikiOptions{Title: "T"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(read.Warnings, func(w string) bool {
+		return strings.Contains(w, `its id "pаypal" mixes letters of Latin and Cyrillic`)
+	}) {
+		t.Errorf("warnings %q", read.Warnings)
+	}
+	if slices.ContainsFunc(read.Broken, func(w string) bool { return strings.Contains(w, `"plan"`) || strings.Contains(w, "ｐｌａｎ") }) ||
+		!slices.ContainsFunc(read.Broken, func(w string) bool { return strings.Contains(w, `"pаypal"`) }) {
+		t.Errorf("broken %q", read.Broken)
+	}
+}

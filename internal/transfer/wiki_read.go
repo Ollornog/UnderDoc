@@ -21,6 +21,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/Ollornog/UnderDoc/internal/db"
+	"github.com/Ollornog/UnderDoc/internal/document"
 	"github.com/Ollornog/UnderDoc/internal/pagekind"
 )
 
@@ -485,8 +486,14 @@ func (r *wikiReader) pageOf(a *wikiArea, full, rel string, content []byte) *db.N
 	p.title = n.Title
 	r.pages = append(r.pages, p)
 	a.pages[strings.ToLower(rel)] = p
-	if src.WikiID != "" {
-		r.byWikiID[src.WikiID] = append(r.byWikiID[src.WikiID], p)
+	// The id names the page as written by NFKC, so one that looks the same finds it; one that mixes Latin with Cyrillic
+	// or Greek letters names no page (review of T-22a).
+	if key := document.NormalID(src.WikiID); key != "" {
+		if scripts := document.MixedScript(key); scripts != "" {
+			r.warn(rel, fmt.Sprintf("its id %q mixes letters of %s that look alike, embeddings of it find no page", src.WikiID, scripts))
+		} else {
+			r.byWikiID[key] = append(r.byWikiID[key], p)
+		}
 	}
 	return n
 }
@@ -783,7 +790,7 @@ func (r *wikiReader) relink(p *wikiPage) {
 			line = b.String() + line[last:]
 			line = wikiRef.ReplaceAllStringFunc(line, func(m string) string {
 				parts := wikiRef.FindStringSubmatch(m)
-				targets := r.byWikiID[parts[2]]
+				targets := r.byWikiID[document.NormalID(parts[2])]
 				if len(targets) != 1 {
 					r.broken(p.path, fmt.Sprintf("embedding of %q finds no page with that id, it stays as written", parts[2]))
 					return m
@@ -967,7 +974,7 @@ func (r *wikiReader) wikiLinkTarget(p *wikiPage, target string) *wikiPage {
 	if target == "" {
 		return nil
 	}
-	if ps := r.byWikiID[target]; len(ps) == 1 {
+	if ps := r.byWikiID[document.NormalID(target)]; len(ps) == 1 {
 		return ps[0]
 	}
 	if to := p.area.find(p.path, target); to != nil {

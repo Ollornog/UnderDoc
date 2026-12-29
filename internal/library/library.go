@@ -110,10 +110,12 @@ func (lib *Library) identify(page Page) (*document.Document, *markdown.Page) {
 	doc.Description = strings.TrimSpace(parsed.Front.Description)
 	doc.Tags = cleanTags(parsed.Front.Tags)
 	doc.ID = document.PathID(page.Source)
-	switch id := parsed.Front.ID; {
+	switch id := document.NormalID(parsed.Front.ID); {
 	case id == "":
+	case document.MixedScript(id) != "":
+		lib.report(page.Source, fmt.Sprintf("id %q mixes letters of %s that look alike, so this page got a path as its ID", parsed.Front.ID, document.MixedScript(id)))
 	case !document.ValidStableID(id):
-		lib.report(page.Source, fmt.Sprintf("id %q is not usable: ASCII letters, lowercase letters of any language, digits, dot, dash and underscore only", id))
+		lib.report(page.Source, fmt.Sprintf("id %q is not usable: ASCII letters, lowercase letters of any language, digits, dot, dash and underscore only", parsed.Front.ID))
 	default:
 		if other, taken := lib.documents[document.ID(id)]; taken {
 			lib.report(page.Source, fmt.Sprintf("id %q is already used by %s, so this page got a path as its ID", id, other.Source))
@@ -292,7 +294,7 @@ var databaseLink = regexp.MustCompile(`^/o/[0-9a-hjkmnp-tv-z]{10}(/[^/?#]*)?$`)
 
 // Wiki resolves in this order: stable ID, path relative to the page, path from the root, then title or file name.
 func (r *resolver) Wiki(target string) (markdown.Target, error) {
-	if doc, ok := r.lib.documents[document.ID(target)]; ok {
+	if doc, ok := r.lib.documents[document.ID(document.NormalID(target))]; ok {
 		return documentTarget(doc), nil
 	}
 	if doc, ok := r.byPath(target); ok {

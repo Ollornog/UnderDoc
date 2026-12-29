@@ -394,7 +394,9 @@ underdoc export --wiki ./out                                      # every space 
   2) are left out on import, named in the warnings, and never written.
 - **Links and embeddings:** a relative link to a page, a link to a folder, a link with the name of a space in front and a
   link `[[…]]` become links to the objects; the moves in `.umzuege` are followed, ten steps at most. `::embed{ref="<id>"}`
-  and `:embed{ref="<id>#t2"}` by the `id:` of a page become embeddings of the object and of its part (`#b3.t2`). A link
+  and `:embed{ref="<id>#t2"}` by the `id:` of a page become embeddings of the object and of its part (`#b3.t2`); the
+  `id:` and the `ref` are read by NFKC, so an id in full width is found by the plain letters, and an `id:` that mixes
+  Latin with Cyrillic or Greek letters names no page and is named. A link
   that finds nothing, links to files (`datei:…`) and anything in fenced code stay as written; the warnings name what finds
   nothing. An anchor of a heading by GitHub's slug, to another page or within the page, becomes the anchor of the
   heading in UnderDoc as in the import above, the heading that gave the title counted; a link to the title links the
