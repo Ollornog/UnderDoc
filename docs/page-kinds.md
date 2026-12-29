@@ -245,9 +245,10 @@ free would have let an agent change what a reviewed page shows through its attac
   browser, never to an agent, and only within their horizon (T-67), sandboxed as any file (`?download=1` as a download).
 - **Accepting** makes the file, the version or the attachment as the person, in one transaction with the bytes: a new
   file belongs to them. It is stale (409) where the name was taken meanwhile, the file has a newer version than the one
-  the agent saw, the ID of the attachment is taken, or the notes changed since. Their text goes to the search after the
-  accept, not before.
-- **Still refused:** renaming a file, its tags, its trash and a move within the reviewed place: a person does it.
+  the agent saw, the ID of the attachment is taken, the notes changed since, or the folder, the file or the page went to
+  the trash meanwhile (N10). Their text goes to the search after the accept, not before.
+- **Still refused:** renaming a file, its tags, its trash and a move within the reviewed place, its text read in the
+  browser (M14) and a new ID of a table in it (N9; an ID it has reads as anywhere): a person does it.
 
 ### Proposals of moves
 

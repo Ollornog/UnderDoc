@@ -295,13 +295,19 @@ func (db *DB) acceptFile(ctx context.Context, p proposalRow, o Object, viewer st
 		if err := db.checkRoom(ctx, tx, root, p.size); err != nil {
 			return err
 		}
+		// The folder, the file or the page is locked while the change is made, as for an upload (FOR NO KEY UPDATE,
+		// B-7), and must still be out of the trash then: put there since it was read, nothing comes into it (N10 of review
+		// round 8).
+		var live bool
+		if err := tx.QueryRow(ctx, "SELECT o.deleted_at IS NULL FROM objects o WHERE id = $1 FOR NO KEY UPDATE", o.ID).Scan(&live); err != nil {
+			return err
+		}
+		if !live {
+			return ErrProposalStale
+		}
 		var err error
 		switch p.op {
 		case ProposeFile:
-			// The folder is locked while the name is chosen, as for an upload (FOR NO KEY UPDATE, B-7).
-			if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR NO KEY UPDATE", o.ID); err != nil {
-				return err
-			}
 			name := p.name
 			if v.AsNew {
 				if name, err = freeName(ctx, tx, o.ID, p.name); err != nil {
@@ -319,9 +325,6 @@ func (db *DB) acceptFile(ctx context.Context, p proposalRow, o Object, viewer st
 			done.Version, err = addVersion(ctx, tx, done.File.ID, viewer, p.blob, p.size, name, p.contentType)
 			out.Object = done.File.ID
 		case ProposeVersion:
-			if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR NO KEY UPDATE", o.ID); err != nil {
-				return err
-			}
 			n, err := latestVersion(ctx, tx, o.ID)
 			if err != nil {
 				return err

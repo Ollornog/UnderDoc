@@ -103,12 +103,13 @@ func (db *DB) ChooseTable(ctx context.Context, fileID, viewer string, t FileTabl
 	if err := validTable(t); err != nil {
 		return FileTable{}, false, err
 	}
-	if _, err := db.File(ctx, fileID, viewer); err != nil {
+	f, err := db.File(ctx, fileID, viewer)
+	if err != nil {
 		return FileTable{}, false, err
 	}
 	var out FileTable
 	made := false
-	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		// One chooser at a time per file, so two never get the same ID or the same table twice.
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('file_tables'), hashtext($1))", fileID); err != nil {
 			return err
@@ -129,6 +130,11 @@ func (db *DB) ChooseTable(ctx context.Context, fileID, viewer string, t FileTabl
 		}
 		if count >= MaxFileTables {
 			return errTooManyTables
+		}
+		// A new ID is a change of the file, which an agent does not make in a reviewed place (N9 of review round 8, as
+		// KeepTable); an ID the table has it reads there as anywhere.
+		if err := reviewedGuard(ctx, tx, f.Object, ActWrite); err != nil {
+			return err
 		}
 		made = true
 		out, err = scanFileTable(tx.QueryRow(ctx, `INSERT INTO file_tables (file, id, kind, sheet, sheet_number, range, name, head,

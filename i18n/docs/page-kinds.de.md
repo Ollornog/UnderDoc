@@ -267,10 +267,12 @@ Dateien frei zu lassen hätte einen Agenten über die Anhänge ändern lassen, w
   Download).
 - **Annehmen** legt die Datei, die Version oder den Anhang als die Person an, in einer Transaktion mit den Bytes: Eine
   neue Datei gehört ihr. Er ist `stale` (409), wenn der Name inzwischen vergeben ist, die Datei eine neuere Version hat
-  als die, die der Agent sah, die ID des Anhangs vergeben ist oder sich die Notizen seither geändert haben. Ihr Text geht
-  nach dem Annehmen in die Suche, nicht vorher.
+  als die, die der Agent sah, die ID des Anhangs vergeben ist, sich die Notizen seither geändert haben oder der Ordner,
+  die Datei oder die Seite inzwischen im Papierkorb liegt (N10). Ihr Text geht nach dem Annehmen in die Suche, nicht
+  vorher.
 - **Weiter verweigert:** eine Datei umbenennen, ihre Tags, ihr Papierkorb und eine Verschiebung innerhalb des geprüften
-  Orts: Das tut eine Person.
+  Orts, ihr im Browser gelesener Text (M14) und eine neue ID einer Tabelle darin (N9; eine vorhandene ID liest er wie
+  überall): Das tut eine Person.
 
 ### Vorschläge von Verschiebungen
 
