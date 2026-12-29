@@ -101,7 +101,8 @@ func grantsOut(grants []db.Grant) []apiGrant {
 
 func (h *handler) actor(r *http.Request) db.Actor {
 	user := h.me(r)
-	return db.Actor{ID: user.ID, Admin: user.Admin, Role: user.AdminRole, Delegate: user.Has(account.PermArchiveGroups) && !user.Admin}
+	return db.Actor{ID: user.ID, Admin: user.Admin, Role: user.AdminRole, Delegate: user.Has(account.PermArchiveGroups) && !user.Admin,
+		Auditor: user.Has(account.PermAudit)}
 }
 
 // apiRights returns who holds which role on an object, for whoever sees it and for administrators.

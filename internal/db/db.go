@@ -315,9 +315,13 @@ func (db *DB) bindGate(ctx context.Context, user account.User) (Account, error) 
 			if taken {
 				accountID = id.New()
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO accounts (id, remote_id, login, name, email, groups, source, gate_kind, service, gate_privileged)
-				VALUES ($1, $2, $3, $4, $5, $6, 'gate', $7, $8, $9)`, accountID, user.RemoteID, user.Login, user.Name, user.Email,
-				nonNil(user.Groups), user.GateKind, user.Kind == account.KindService, gatePrivileged(user)); err != nil {
+			auditor := user.AuthKind == account.AuthSession && gateAuditor(user)
+			if _, err := tx.Exec(ctx, `INSERT INTO accounts (id, remote_id, login, name, email, groups, source, gate_kind, service, gate_privileged, auditor)
+				VALUES ($1, $2, $3, $4, $5, $6, 'gate', $7, $8, $9, $10)`, accountID, user.RemoteID, user.Login, user.Name, user.Email,
+				nonNil(user.Groups), user.GateKind, user.Kind == account.KindService, gatePrivileged(user), auditor); err != nil {
+				return err
+			}
+			if err := logAuditRole(ctx, tx, accountID, false, auditor); err != nil {
 				return err
 			}
 			if _, err := insertObject(ctx, tx, Object{Kind: KindCollection, Title: MyNotes, Owner: accountID, Private: true}); err != nil {
@@ -332,11 +336,27 @@ func (db *DB) bindGate(ctx context.Context, user account.User) (Account, error) 
 				after = user.Groups
 			}
 			update = func() error {
+				// The role of the auditor as the last sign-in in a session saw it, read under the lock of the row that
+				// signInReads took, so that of two sign-ins only the first logs a change (T-44); a service account holds none.
+				var was bool
+				if err := tx.QueryRow(ctx, "SELECT auditor FROM accounts WHERE id = $1", accountID).Scan(&was); err != nil {
+					return err
+				}
+				now := was
+				switch {
+				case user.AuthKind == account.AuthSession:
+					now = gateAuditor(user)
+				case user.Kind == account.KindService:
+					now = false
+				}
 				_, err := tx.Exec(ctx, `UPDATE accounts SET login = $2, name = $3, email = $4, gate_kind = $5, last_seen = now(),
 					groups = CASE WHEN $6 THEN $7 ELSE groups END, service = $8,
-					gate_privileged = CASE WHEN $6 THEN $9 ELSE gate_privileged END WHERE id = $1`, accountID, user.Login, user.Name, user.Email,
-					user.GateKind, user.AuthKind == account.AuthSession, nonNil(user.Groups), user.Kind == account.KindService, gatePrivileged(user))
-				return err
+					gate_privileged = CASE WHEN $6 THEN $9 ELSE gate_privileged END, auditor = $10 WHERE id = $1`, accountID, user.Login, user.Name, user.Email,
+					user.GateKind, user.AuthKind == account.AuthSession, nonNil(user.Groups), user.Kind == account.KindService, gatePrivileged(user), now)
+				if err != nil {
+					return err
+				}
+				return logAuditRole(ctx, tx, accountID, was, now)
 			}
 		}
 		// The groups the sign-in names are groups taken over (ADR-29); what the account begins to read through them, or
@@ -395,6 +415,25 @@ func (db *DB) SetServiceAccounts(ctx context.Context, remoteIDs []string) error 
 
 // gatePrivileged tells whether the gate made the person of a sign-in an administrator or a delegated administrator, by a
 // role or a permission of the app, before the mark of the command line counts (T-98).
+// gateAuditor tells whether the gate makes a person an auditor (T-44); a service account is none.
+func gateAuditor(user account.User) bool {
+	return user.Kind != account.KindService && user.Auditor
+}
+
+// logAuditRole logs the role of the auditor given to an account or taken from it, in the transaction of the sign-in that
+// saw it: the role is kept only with its entry, so no administrator gives it to themselves unseen (T-44). The entry is the
+// account's own, so it is in their self-disclosure, and it goes with the class audit.
+func logAuditRole(ctx context.Context, w logWriter, accountID string, was, now bool) error {
+	if was == now {
+		return nil
+	}
+	detail := "given by the gate"
+	if !now {
+		detail = "taken by the gate"
+	}
+	return writeLog(ctx, w, accountID, "", LogAuditRole, "", detail)
+}
+
 func gatePrivileged(user account.User) bool {
 	return user.Kind != account.KindService && (user.AdminRole || user.Delegate)
 }

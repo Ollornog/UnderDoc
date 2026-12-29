@@ -309,7 +309,8 @@ window.UDRights = (() => {
 
   const ACTION = { open: "opened", change: "changed", grant: "role", inherit: "inheritance", owner: "owner", group: "group", member: "member", admin: "administrator",
     "link made": "link made", "link revoked": "link revoked", "link renewed": "link renewed", "link history": "old versions of a link", "link opened": "link opened", "link used": "link used",
-    "link wrong password": "✗ wrong password of a link", "link upload": "upload through a link", "log kept": "log kept", "log expired": "log expired", "log read": "log read" };
+    "link wrong password": "✗ wrong password of a link", "link upload": "upload through a link", "log kept": "log kept", "log expired": "log expired", "log read": "log read",
+    "audit role": "auditor", "log export": "self-disclosure export" };
   // named turns the IDs of accounts and groups in a line of the log into their names, where they are known.
   function named(text) {
     const p = st.people || { people: [], groups: [] };
@@ -337,7 +338,11 @@ window.UDRights = (() => {
   function logHtml() {
     load("log", "/api/log?limit=200");
     if (st.log === null) return hint("Loading…");
-    return `${head("Log")}${hint(`${me.admin ? "Everything of this workspace." : "What you did, and what happened to what you manage."} Opening and changing count once an hour.`)}${keepHtml()}${
+    const all = me.admin || me.auditor;
+    const reader = me.auditor && !me.admin ? " You read it as an auditor, and change nothing here." : "";
+    const logged = all ? " Each reading of the log of others is logged, by person only with a reason." : "";
+    const mine = `<p class="text-sm" data-mine>Your own entries for a self-disclosure: <a href="/api/log/mine?format=csv" download>CSV</a> · <a href="/api/log/mine?format=json" download>JSON</a>. The export is logged.</p>`;
+    return `${head("Log")}${hint(`${all ? "Everything of this workspace." : "What you did, and what happened to what you manage."}${reader} Opening and changing count once an hour.${logged}`)}${me.agent ? "" : mine}${keepHtml()}${
       st.log.length
         ? `<ol class="timeline" data-size="sm" data-log>${st.log.map(logEntry).join("")}</ol><div>${small('data-ract="reloadlog"', "Newer entries")}</div>`
         : hint("Nothing logged yet.")

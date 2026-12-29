@@ -43,6 +43,8 @@ type apiUser struct {
 	// that they may have the access of an account reset, as a holder of the gate's approver role.
 	Accounts bool `json:"accounts"`
 	Reset    bool `json:"reset"`
+	// Auditor tells that the gate makes this person an auditor, who reads the whole log (T-44); never an agent.
+	Auditor bool `json:"auditor"`
 }
 
 // apiNode is one object in a list: a collection, folder or page, with what lies inside it.
@@ -185,7 +187,7 @@ func (h *handler) apiState(w http.ResponseWriter, r *http.Request) {
 	state := apiState{
 		User: apiUser{ID: user.ID, Login: user.Login, Name: user.Name, Email: user.Email, Groups: user.Groups, Initials: user.Initials(),
 			Admin: user.Admin, Agent: user.Agent(), Delegate: user.Delegate && user.Has(account.PermAccounts),
-			Accounts: h.accountsOn() && personAtWork(user), Reset: h.mayReset(user)},
+			Accounts: h.accountsOn() && personAtWork(user), Reset: h.mayReset(user), Auditor: user.Has(account.PermAudit)},
 		CanCreate: h.options.DB != nil && documents,
 		CanSpaces: h.options.DB != nil && documents && (user.Admin || user.Spaces) && !user.Agent(),
 		Problems:  len(lib.Problems()),

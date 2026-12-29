@@ -116,7 +116,7 @@ type apiEntry struct {
 	Detail      string `json:"detail,omitempty"`
 }
 
-// apiLog answers the log: administrators read all of it, everyone else what they did and what happened to what they
+// apiLog answers the log: administrators and auditors read all of it, everyone else what they did and what happened to what they
 // manage. ?object=, ?actor= and ?before= narrow it; an administrator's reading is logged, and ?actor= of another person
 // needs ?reason= (T-44).
 func (h *handler) apiLog(w http.ResponseWriter, r *http.Request) {

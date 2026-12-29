@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Actions of the log (ADR-29). Opening and changing an object are kept once per account, object and hour; everything
@@ -52,6 +53,10 @@ const (
 	LogAccount    = "account added"
 	// LogRead is a reading of the log of others (T-44): who read, by which filter and why; each kept.
 	LogRead = "log read"
+	// LogAuditRole is the role of the auditor given to an account or taken from it by the gate, seen at a sign-in in a
+	// session (T-44): no administrator gives it to themselves unseen. LogExport is a self-disclosure export.
+	LogAuditRole = "audit role"
+	LogExport    = "log export"
 	// LogHistorySetting is a change of the setting of the tenant for later readers (T-67), with what it was before.
 	LogHistorySetting = "history for later readers"
 )
@@ -78,7 +83,7 @@ var hourly = map[string]bool{LogOpen: true, LogChange: true, LogLinkOpened: true
 // account, object and hour, so reading a page all day is one line an hour, not a thousand. A read (LogOpen) is written
 // only while the tenant has the access class on (T-44: minimal by default).
 func (db *DB) Log(ctx context.Context, actor, action, objectID, detail string) error {
-	return db.write(ctx, actor, "", action, objectID, detail)
+	return writeLog(ctx, db.pool, actor, "", action, objectID, detail)
 }
 
 // LogAgent writes an entry of an agent acting for the person actor (T-44): it is audit, whatever the action, and shows
@@ -88,22 +93,27 @@ func (db *DB) LogAgent(ctx context.Context, actor, action, objectID, detail stri
 	if action == LogOpen {
 		return nil
 	}
-	return db.write(ctx, actor, "agent", action, objectID, detail)
+	return writeLog(ctx, db.pool, actor, "agent", action, objectID, detail)
 }
 
-func (db *DB) write(ctx context.Context, actor, via, action, objectID, detail string) error {
+// logWriter writes an entry: the pool, or a transaction whose change and entry go in together or not at all.
+type logWriter interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+func writeLog(ctx context.Context, w logWriter, actor, via, action, objectID, detail string) error {
 	if len([]rune(detail)) > 1000 {
 		detail = string([]rune(detail)[:1000])
 	}
 	// The class decides in the database, in the same statement: a read goes in only while the access class is on.
 	const allowed = `(log_class($2, $5) <> 'access' OR coalesce((SELECT access_on FROM log_settings), false))`
 	if hourly[action] {
-		_, err := db.pool.Exec(ctx, `INSERT INTO audit_log (actor, action, object, detail, via)
+		_, err := w.Exec(ctx, `INSERT INTO audit_log (actor, action, object, detail, via)
 			SELECT $1, $2, $3, $4, $5 WHERE `+allowed+` AND NOT EXISTS (SELECT 1 FROM audit_log WHERE actor = $1 AND action = $2
 				AND object = $3 AND via = $5 AND at > now() - interval '1 hour')`, actor, action, objectID, detail, via)
 		return err
 	}
-	_, err := db.pool.Exec(ctx, `INSERT INTO audit_log (actor, action, object, detail, via) SELECT $1, $2, $3, $4, $5 WHERE `+allowed,
+	_, err := w.Exec(ctx, `INSERT INTO audit_log (actor, action, object, detail, via) SELECT $1, $2, $3, $4, $5 WHERE `+allowed,
 		actor, action, objectID, detail, via)
 	return err
 }
@@ -133,16 +143,18 @@ type LogFilter struct {
 // ErrLogReason is a query of the log by another person without a reason, or with one longer than 200 characters.
 var ErrLogReason = errors.New("reading the log of another person needs a reason, at most 200 characters")
 
-// LogEntries returns the newest entries first. Administrators read the whole log; everyone else what they did themselves
-// and what happened to the objects they manage (ADR-29). Reading the log of others is logged itself (T-44, action
-// "log read", with the filter and the reason): an administrator's query, and one by another person needs a reason.
+// LogEntries returns the newest entries first. Administrators and auditors read the whole log (auditors only read it,
+// T-44); everyone else what they did themselves and what happened to the objects they manage (ADR-29). Reading the log
+// of others is logged itself (T-44, action "log read", with the filter and the reason): a query of an administrator or
+// an auditor, and one by another person needs a reason.
 // Such an entry is read by administrators and by who read, not by the managers of the object whose log was read.
 func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry, error) {
 	if f.Limit <= 0 || f.Limit > 500 {
 		f.Limit = 100
 	}
 	f.Reason = strings.TrimSpace(f.Reason)
-	if actor.Admin {
+	all := actor.Admin || actor.Auditor
+	if all {
 		if len([]rune(f.Reason)) > 200 || f.Actor != "" && f.Actor != actor.ID && f.Reason == "" {
 			return nil, ErrLogReason
 		}
@@ -152,7 +164,7 @@ func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry
 		WHERE ($2 = '' OR l.object = $2) AND ($3 = '' OR l.actor = $3) AND ($4 = 0 OR l.id < $4)
 		  AND ($5 OR l.actor = $1 OR (l.object <> '' AND l.action <> $7 AND object_may(l.object, $1, 'manage')))
 		  AND (l.object = '' OR o.id IS NULL OR NOT object_private(l.object) OR object_may(l.object, $1, 'read'))
-		ORDER BY l.id DESC LIMIT $6`, actor.ID, f.Object, f.Actor, f.Before, actor.Admin, f.Limit, LogRead)
+		ORDER BY l.id DESC LIMIT $6`, actor.ID, f.Object, f.Actor, f.Before, all, f.Limit, LogRead)
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +174,7 @@ func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry
 		return e, err
 	})
 	// The reading is written after it, so that it is not in its own answer; without its entry there is no answer.
-	if err == nil && actor.Admin && f.Actor != actor.ID {
+	if err == nil && all && f.Actor != actor.ID {
 		if err := db.Log(ctx, actor.ID, LogRead, f.Object, logReadDetail(f)); err != nil {
 			return nil, err
 		}
@@ -266,7 +278,7 @@ func (db *DB) ExpireLog(ctx context.Context, now time.Time) (int64, error) {
 		if n := tag.RowsAffected(); n > 0 {
 			total += n
 			detail := fmt.Sprintf("%s: %d entries older than %d days", c.class, n, c.days)
-			if err := db.write(ctx, "", "", LogExpired, "", detail); err != nil {
+			if err := writeLog(ctx, db.pool, "", "", LogExpired, "", detail); err != nil {
 				return total, err
 			}
 		}

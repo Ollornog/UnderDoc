@@ -89,6 +89,9 @@ type Actor struct {
 	// Delegate tells that the actor holds the role of the delegated administrator in the gate (T-33, ADR-35): accounts of
 	// every group, archiving and restoring groups, nothing else of an administrator.
 	Delegate bool
+	// Auditor tells that the gate makes the actor an auditor (T-44, account.PermAudit): they read the whole log and
+	// change nothing for it. No agent is one.
+	Auditor bool
 }
 
 // visible is a condition on o: the viewer ($1) may read it (ADR-36). The function object_may decides, the same for

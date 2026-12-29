@@ -54,15 +54,18 @@ type Account struct {
 	// GatePrivileged tells that the gate made the account an administrator or a delegated administrator at its last
 	// sign-in in a session, by a role or a permission of the app (T-98).
 	GatePrivileged bool
+	// GateAuditor tells that the gate made the account an auditor at its last sign-in in a session (T-44): a hint for
+	// who looks, never a right; the gate decides that at each request.
+	GateAuditor bool
 }
 
 const accountColumns = `id, login, name, email, groups, source, admin, coalesce(remote_id, ''), gate_kind, service, locked IS NOT NULL,
-	unsettled IS NOT NULL, gate_privileged`
+	unsettled IS NOT NULL, gate_privileged, auditor`
 
 func scanAccount(row pgx.Row) (Account, error) {
 	var a Account
 	err := row.Scan(&a.ID, &a.Login, &a.Name, &a.Email, &a.Groups, &a.Source, &a.Admin, &a.RemoteID, &a.GateKind, &a.Service, &a.Locked, &a.Unsettled,
-		&a.GatePrivileged)
+		&a.GatePrivileged, &a.GateAuditor)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Account{}, ErrNotFound
 	}

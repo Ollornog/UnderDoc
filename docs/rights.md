@@ -543,14 +543,27 @@ when. The confirmation stays while reads are on, and switching them off drops it
 action is an entry of the person it acts for, marked as an agent's (`via = 'agent'`, `"agent": true`), and always
 `audit`; an agent's read is never an entry, only the state of what it read (`agent_reads`, T-38).
 
-Administrators read the whole log in the tab Rights (and under Audit log in the administration of the profile), everyone
-else what they did and what happened to what they manage. `GET /api/log[?object=<id>&actor=<id>&before=<entry>&limit=<n>&reason=<text>]`
+Administrators and auditors read the whole log in the tab Rights (and under Audit log in the administration of the
+profile), everyone else what they did and what happened to what they manage. `GET /api/log[?object=<id>&actor=<id>&before=<entry>&limit=<n>&reason=<text>]`
 answers the newest entries first, each with its `class`. **Reading the log of others is logged** (T-44): each reading
-of an administrator is an entry `log read` of the class `audit`, with its filter (`all`, `actor <id>`, `before <entry>`)
+of an administrator or an auditor is an entry `log read` of the class `audit`, with its filter (`all`, `actor <id>`, `before <entry>`)
 and its object; a reading by another person (`actor=` someone else) needs `reason=` (at most 200 characters, else 400),
 which the entry keeps. What someone reads of their own entries is not logged. The entry is written after the reading
-(it is not in its own answer), and where it cannot be written there is no answer; administrators and who read see it,
-the managers of the object whose log was read do not.
+(it is not in its own answer), and where it cannot be written there is no answer; administrators, auditors and who read
+see it, the managers of the object whose log was read do not.
+
+**The auditor** (T-44, [ADR-35](../backlog/ADR-35-what-the-gate-decides-and-what-the-app-decides.md)): a works council
+or a data protection officer reads the whole log and changes nothing for it, not its settings, not a right. The gate
+makes an auditor, by the role `UNDERDOC_AUDIT_ROLE` (`underdoc-audit`) or the permission `underdoc.audit`
+([sign-in.md](sign-in.md)); an administrator is none for being one, and an agent is none, also of an auditor. UnderDoc
+logs the role itself: a sign-in in a session that brings it, or no longer brings it, writes an entry `audit role`
+(`given by the gate`, `taken by the gate`) of the account, in the same transaction as what the sign-in keeps of the
+role (`accounts.auditor`, migration 116), so an administrator who gives themselves the role in the gate shows in the
+audit at their next sign-in. A service account holds no role; an account that becomes one loses it with an entry. The
+gate decides at each request: one who lost the role in the gate reads no more from then on, and the entry follows at
+their next sign-in in a session. The entry `audit role` goes with the retention of the class `audit` like every other;
+the role the account keeps (`accounts.auditor`) stays, so an auditor of long standing has no entry left once it
+expired, and the next one is written when the gate changes the role again.
 
 **Retention:** each tenant keeps the entries of each class as long as the table says (with one tenant: the instance).
 Administrators set the days in the section Log of the tab Rights; the change is logged (`log kept`, with the settings
