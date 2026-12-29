@@ -1161,14 +1161,25 @@ func (db *DB) Accept(ctx context.Context, id int64, viewer string, version int64
 	}
 	made := o.ID
 	if err := db.applyProposal(ctx, p, o, viewer, ways, &made); err != nil {
-		if _, back := db.pool.Exec(ctx, `INSERT INTO proposals OVERRIDING SYSTEM VALUE
-			SELECT * FROM jsonb_populate_record(NULL::proposals, $1)`, kept); back != nil {
-			return Accepted{}, errors.Join(err, back)
+		// Put back even where the request was broken off: the change failed with it, and the proposal must not be lost
+		// with nothing made (N11 of review round 8). The context of the request ends with it, so this runs without its
+		// cancellation, within a bound of its own.
+		back, cancel := context.WithTimeout(context.WithoutCancel(ctx), putBackTime)
+		defer cancel()
+		if _, failed := db.pool.Exec(back, `INSERT INTO proposals OVERRIDING SYSTEM VALUE
+			SELECT * FROM jsonb_populate_record(NULL::proposals, $1)`, kept); failed != nil {
+			return Accepted{}, errors.Join(err, failed)
 		}
 		return Accepted{}, err
 	}
-	return Accepted{Object: made}, pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error { return endWindow(ctx, tx, p, viewer) })
+	// The change is made: its window ends, also where the request was broken off just now.
+	end, cancel := context.WithTimeout(context.WithoutCancel(ctx), putBackTime)
+	defer cancel()
+	return Accepted{Object: made}, pgx.BeginFunc(end, db.pool, func(tx pgx.Tx) error { return endWindow(end, tx, p, viewer) })
 }
+
+// putBackTime bounds putting a proposal back, or ending its window, once the request that accepted it ended.
+const putBackTime = 30 * time.Second
 
 // applyProposal makes a change of the page that a proposal holds, as the viewer.
 func (db *DB) applyProposal(ctx context.Context, p proposalRow, o Object, viewer string, ways map[string]Way, made *string) error {

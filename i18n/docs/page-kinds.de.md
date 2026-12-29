@@ -237,7 +237,8 @@ an oder zurück. Annehmen spielt die Änderung durch den normalen Zugang erneut 
 und den Prüfungen der Art: Die Version ist ihre (Herkunft „proposal of … by an agent, accepted“), der Block ist von ihr
 geprüft, und eine neue Seite gehört ihr. Annehmen nennt die Version des Blocks wie angezeigt (`{"version": n}`); hat sich
 der Block inzwischen geändert, sagt der Vorschlag das (`stale`), und die ältere Ansicht anzunehmen wird abgelehnt (409).
-Zurücknehmen löscht den Vorschlag und ändert nichts. Nur eine Person im Browser nimmt an oder zurück: Agenten, Schlüssel
+Scheitert die Änderung beim Ausführen, auch weil der Browser die Anfrage abbrach, wartet der Vorschlag weiter wie zuvor
+(N11). Zurücknehmen löscht den Vorschlag und ändert nichts. Nur eine Person im Browser nimmt an oder zurück: Agenten, Schlüssel
 und App-Passwörter nie, auch nicht den eigenen Vorschlag. Eine lesende Person, die die Seite nicht ändern darf, sieht
 keinen Vorschlag. Ein Vorschlag, der vor dem Horizont des Betrachters (T-67) entstand oder
 gegen eine Version von davor, zeigt ihm keinen Text (`older`), und annehmen kann ihn nur der Besitzer oder wer die Seite
