@@ -1,7 +1,7 @@
 ---
 type: Task
 title: A news view
-status: offen
+status: erledigt
 id: T-121
 milestone: M-26
 points: 3

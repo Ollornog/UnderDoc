@@ -13,6 +13,14 @@ the private notes of a person. It holds nothing inside. What makes it a bookmark
 - **Switched off**, bookmarks are gone from the tree, the search and their doors (404), and nothing of them is touched;
   switched on again they are there as they were.
 
+## In the workspace
+
+New at a collection or folder makes a bookmark (the group Modules). It opens in a tab: its address as a link that opens
+the site in a new tab, without telling the site where it came from (`rel="noopener noreferrer"`, no referrer), its
+description as text, and a form to change both. The gear of
+a collection, folder or page exports the bookmarks below it and imports a file of a browser below it, then opens the
+folder the import made (`internal/web/modassets/bookmarks/script.js`).
+
 ## The API
 
 A bookmark is made as any object of a module, `POST /api/objects` with `{"kind":"bookmark","title":…,"parent":…}`, and

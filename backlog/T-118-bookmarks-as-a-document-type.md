@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Bookmarks as a document type
-status: offen
+status: erledigt
 id: T-118
 milestone: M-25
 points: 3

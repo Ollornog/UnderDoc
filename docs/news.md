@@ -15,6 +15,14 @@ subscribes to for themselves (M-26, T-120, T-121, [ADR-40](../backlog/ADR-40-the
   picture, nothing loaded from the feed's site. The newest 500 of a feed are kept.
 - **The log** names what the server fetched as host and count only, class `feeds` (ADR-40).
 
+## In the workspace
+
+The entry News in nav1 counts the unread entries of all feeds. Its nav2 lists the feeds, each with its unread count, and
+Subscribe to a feed, which opens a form; a refused address says why. nav3 lists the entries of a feed, the unread ones
+marked, with Mark all as read and Unsubscribe (clicked twice). An entry opens in a tab as text, its date, summary and a
+link that opens its site in a new tab; opened, it counts as read, and Mark as unread takes that back
+(`internal/web/modassets/news/script.js`).
+
 ## The API
 
 | Door | What |
