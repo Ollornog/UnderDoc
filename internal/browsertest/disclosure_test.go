@@ -44,6 +44,11 @@ func TestTheAuditorAndTheSelfDisclosureInTheTabRights(t *testing.T) {
 	if links != "/api/log/mine?format=csv /api/log/mine?format=json" {
 		t.Fatalf("the links of the self-disclosure: %q", links)
 	}
+	// The log profile for a works agreement, in both languages (T-135).
+	b.eval(`window.profile = null; fetch(document.querySelector('[data-rights="log"] [data-profile] a[href$="de"]').href).then(r => r.text()).then(t => { window.profile = t; }); ''`)
+	if !b.waitFor(`window.profile !== null`) || !strings.Contains(b.eval(`window.profile`), "Protokollprofil") {
+		t.Errorf("the log profile in German: %q", b.eval(`String(window.profile)`))
+	}
 	b.eval(`window.mine = null; fetch(document.querySelector('[data-rights="log"] [data-mine] a[href$="json"]').href).then(r => r.json()).then(j => { window.mine = j.account + ' ' + j.entries.some(e => e.action === 'audit role' && e.by === 'you'); }); ''`)
 	if !b.waitFor(`window.mine !== null`) {
 		t.Fatal("no export")

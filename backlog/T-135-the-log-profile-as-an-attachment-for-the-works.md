@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The log profile as an attachment for the works agreement
-status: offen
+status: erledigt
 id: T-135
 milestone: M-31
 points: 3

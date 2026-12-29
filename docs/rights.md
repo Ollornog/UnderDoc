@@ -594,6 +594,13 @@ answer under Art. 15. A text a spreadsheet program would run is defused in the C
 written before the answer: without it there is none. An agent takes none (403). What an operator checks, with notice
 templates: [log-and-co-determination.md](log-and-co-determination.md).
 
+**The log profile** ([T-135](../backlog/T-135-the-log-profile-as-an-attachment-for-the-works.md)): `GET /api/log/profile?lang=en|de`
+(in the tab Rights, section Log) is a Markdown file generated from the live settings: every class, what it holds, who
+reads it and how long it stays, whether reads are logged and who confirmed it in which case, and what always holds
+(readings by person logged, the auditor, agents, what the retention does not cover). It is meant as an attachment to a
+works agreement; everyone may take it, an agent not (403); another language is 400. A class without its text in the
+profile fails its test.
+
 **Retention:** each tenant keeps the entries of each class as long as the table says (with one tenant: the instance).
 Administrators set the days in the section Log of the tab Rights; the change is logged (`log kept`, with the settings
 before and after). The job that empties the trash deletes older entries of every tenant at start and then every hour,

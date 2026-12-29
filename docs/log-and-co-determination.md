@@ -117,6 +117,10 @@ for each, and the software allows up to 3650 days, where anything above a year n
 
 > **A pattern, not legal advice:** agree it with the works council and with legal counsel before using it.
 
+**The log profile** is the attachment for the data of each class: in the tab Rights → Log, "The log profile", English
+or German (`GET /api/log/profile?lang=en|de`), generated from the settings of the workspace on the day it is taken.
+Take it again after a change of the settings.
+
 Scope; the system and its modules; purposes; the data of each class (this page and [rights.md](rights.md#the-log)),
 the version history of the content included; no monitoring of performance or behaviour, and the exceptions; no
 rankings; whether reads are logged, on which occasion and how widely; roles (administrator, auditor, those who manage

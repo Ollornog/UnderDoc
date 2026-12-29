@@ -349,7 +349,7 @@ window.UDRights = (() => {
     const all = me.admin || me.auditor;
     const reader = me.auditor && !me.admin ? " You read it as an auditor, and change nothing here." : "";
     const logged = all ? " Each reading of the log of others is logged, by person only with a reason." : " Reading it by another person needs a reason and is logged.";
-    const mine = `<p class="text-sm" data-mine>Your own entries for a self-disclosure: <a href="/api/log/mine?format=csv" download>CSV</a> · <a href="/api/log/mine?format=json" download>JSON</a>. The export is logged.</p>`;
+    const mine = `<p class="text-sm" data-mine>Your own entries for a self-disclosure: <a href="/api/log/mine?format=csv" download>CSV</a> · <a href="/api/log/mine?format=json" download>JSON</a>. The export is logged.</p><p class="text-sm" data-profile>The log profile, an attachment for a works agreement: <a href="/api/log/profile?lang=en" download>English</a> · <a href="/api/log/profile?lang=de" download>Deutsch</a>.</p>`;
     return `${head("Log")}${hint(`${all ? "Everything of this workspace." : "What you did, and what happened to what you manage."}${reader} Opening and changing count once an hour.${logged}`)}${me.agent ? "" : mine}${keepHtml()}${
       st.log.length
         ? `<ol class="timeline" data-size="sm" data-log>${st.log.map(logEntry).join("")}</ol><div>${small('data-ract="reloadlog"', "Newer entries")}</div>`

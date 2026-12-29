@@ -125,6 +125,10 @@ ein Betreiber begründet jede, und die Software erlaubt bis 3650 Tage, wobei üb
 
 > **Muster, keine Rechtsberatung:** mit dem Betriebsrat und einer Rechtsberatung abstimmen, bevor es verwendet wird.
 
+**Das Protokollprofil** ist die Anlage zu den Daten jeder Klasse: im Reiter Rechte → Protokoll, „The log profile“,
+englisch oder deutsch (`GET /api/log/profile?lang=en|de`), erzeugt aus den Einstellungen des Arbeitsbereichs am Tag des
+Abrufs. Nach einer Änderung der Einstellungen neu abrufen.
+
 Geltungsbereich; das System und seine Module; Zwecke; die Daten jeder Klasse (diese Seite und
 [rights.md](../../docs/rights.md#the-log)), der Versionsverlauf der Inhalte eingeschlossen; keine Leistungs- oder
 Verhaltenskontrolle, und die Ausnahmen; keine Rankings; ob Lesezugriffe protokolliert werden, aus welchem Anlass und
