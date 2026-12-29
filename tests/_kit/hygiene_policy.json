@@ -96,7 +96,8 @@
     "semver\\.org",
     "www\\.w3\\.org",
     "contributor-covenant\\.org",
-    "docs\\.renovatebot\\.com"
+    "docs\\.renovatebot\\.com",
+    "pypi\\.org"
   ],
   "_geheimnis_kommentar": [
     "Tightened 2026-09-22 (backlog block 8.1). Three separate lists instead of one:",
@@ -249,6 +250,7 @@
     "right place for it is the permissions finding of the server scan (every *.sql with 0644 is a",
     "finding), not a pattern."
   ],
+  "geheimnis_prosa": "^[A-Z][a-z]{15,40}[,.;:!?)]?$",
   "geheimnis_platzhalter": [
     "^[A-Z][A-Z0-9_]*$",
     "^[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*)+$",
@@ -260,7 +262,6 @@
     "^[A-Z][A-Za-z0-9]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)+$",
     "^[A-Za-z][a-z]{0,14}$",
     "^[A-Za-z]{1,15}[,.;:!?)]+$",
-    "^[A-Z][a-z]{15,40}[,.;:!?)]*$",
     "^\\$\\{?[A-Za-z_][A-Za-z0-9_]*\\}?$",
     "^<[^>]*>$",
     "^\\*+$",
