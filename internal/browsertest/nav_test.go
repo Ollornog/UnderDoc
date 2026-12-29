@@ -827,13 +827,15 @@ func TestFoldersAndShowingInNav2(t *testing.T) {
 	}
 	b.typeText("Drawings")
 	b.press("Enter", "Enter", 13, 0)
-	kind := func(title string) string {
-		b.eval(`window.kind = null; fetch('/api/state').then(r => r.json()).then(j => { const walk = l => l.forEach(n => { if (n.n === ` + strconv.Quote(title) + `) window.kind = n.t; walk(n.kids || []); }); walk(j.collections); })`)
-		b.waitFor(`window.kind !== null`)
-		return b.eval(`window.kind`)
+	// kind reads from the server what Drawings is, until it is want: a click changes it a moment later.
+	kind := func(want string) string {
+		return b.readUntil(func() string {
+			b.eval(`window.kind = null; fetch('/api/state').then(r => r.json()).then(j => { let k = 'none'; const walk = l => l.forEach(n => { if (n.n === 'Drawings') k = n.t; walk(n.kids || []); }); walk(j.collections); window.kind = k; })`)
+			b.waitFor(`window.kind !== null`)
+			return b.eval(`window.kind`)
+		}, func(got string) bool { return got == want })
 	}
-	time.Sleep(300 * time.Millisecond)
-	if got := kind("Drawings"); got != "folder" {
+	if got := kind("folder"); got != "folder" {
 		t.Errorf("the database has a folder: %q", got)
 	}
 	b.rightClickOn(rowNamed(b, "Drawings"))
@@ -841,8 +843,7 @@ func TestFoldersAndShowingInNav2(t *testing.T) {
 		t.Error("a folder offers to show in nav2")
 	}
 	b.clickOn(probe(b, `[data-cm-panel] button`, "Turn into a collection"), 1)
-	time.Sleep(300 * time.Millisecond)
-	if got := kind("Drawings"); got != "collection" {
+	if got := kind("collection"); got != "collection" {
 		t.Errorf("the database has a collection: %q", got)
 	}
 	b.rightClickOn(rowNamed(b, "Drawings"))
@@ -852,8 +853,7 @@ func TestFoldersAndShowingInNav2(t *testing.T) {
 	}
 	b.rightClickOn(rowNamed(b, "Drawings"))
 	b.clickOn(probe(b, `[data-cm-panel] button`, "Turn into a folder"), 1)
-	time.Sleep(300 * time.Millisecond)
-	if got := kind("Drawings"); got != "folder" {
+	if got := kind("folder"); got != "folder" {
 		t.Errorf("and back into a folder: %q", got)
 	}
 	if got := b.eval(`[...document.querySelectorAll('#clist [data-alias]')].some(n => n.textContent.trim() === 'Drawings')`); got != "false" {

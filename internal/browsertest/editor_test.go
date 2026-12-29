@@ -136,7 +136,13 @@ func (b *browser) versions(page string) int {
 // stored reads the blocks of a page from the server, as "id:md" joined by " | ".
 func (b *browser) stored(page string) string {
 	b.t.Helper()
-	b.eval(`window.got = null; fetch('/api/doc/` + page + `').then(r => r.json()).then(d => { window.got = d.blocks.map(x => x.id + ':' + x.md).join(' | '); })`)
+	return b.storedBy(page, `x.id + ':' + x.md`, ` | `)
+}
+
+// storedBy reads the blocks of a page from the server, each as the expression of x, joined by sep.
+func (b *browser) storedBy(page, each, sep string) string {
+	b.t.Helper()
+	b.eval(`window.got = null; fetch('/api/doc/` + page + `').then(r => r.json()).then(d => { window.got = d.blocks.map(x => ` + each + `).join('` + sep + `'); })`)
 	if !b.waitFor(`window.got !== null`) {
 		b.t.Fatal("the page could not be read")
 	}
@@ -149,8 +155,22 @@ func (b *browser) stored(page string) string {
 // (TestTheHandleInTheEditor, Register 2026-12-29).
 func (b *browser) storedAs(page, want string) string {
 	b.t.Helper()
-	got := b.stored(page)
-	for deadline := time.Now().Add(evalPatience); got != want && time.Now().Before(deadline); got = b.stored(page) {
+	return b.readUntil(func() string { return b.stored(page) }, func(got string) bool { return got == want })
+}
+
+// storedIDsAs reads the IDs of the blocks of a page from the server, joined by spaces, until they are want, as storedAs.
+func (b *browser) storedIDsAs(page, want string) string {
+	b.t.Helper()
+	return b.readUntil(func() string { return b.storedBy(page, `x.id`, ` `) }, func(got string) bool { return got == want })
+}
+
+// readUntil reads a state at the server until it is as wanted, or the patience of waitFor is over, and returns what it
+// read last: a test that checks what a click or a save left at the server waits for it instead of a fixed pause, which
+// a loaded host outlasts (Register 2026-12-29).
+func (b *browser) readUntil(read func() string, wanted func(string) bool) string {
+	b.t.Helper()
+	got := read()
+	for deadline := time.Now().Add(evalPatience); !wanted(got) && time.Now().Before(deadline); got = read() {
 		time.Sleep(100 * time.Millisecond)
 	}
 	return got
@@ -268,7 +288,10 @@ func TestTheEditorSavesAsYouType(t *testing.T) {
 	if !b.waitFor(`document.querySelector('[data-edstatus]')?.textContent === 'Saved'`) {
 		t.Errorf("the bar says it saved: %q", b.eval(`document.querySelector('[data-edstatus]')?.textContent`))
 	}
-	time.Sleep(1500 * time.Millisecond)
+	// The reload shows what the server has: the blocks of the last save are there first.
+	if got := b.storedIDsAs(page, "b1 b3 b2 b4 b5 b6 b7 b8 b9 b10"); got != "b1 b3 b2 b4 b5 b6 b7 b8 b9 b10" {
+		t.Errorf("the server has the blocks: %q", got)
+	}
 	b.open(base + "/o/" + page)
 	b.ready("Typing")
 	if got := b.eval(`[...document.querySelectorAll('article.typeset [data-block]')].map(x => x.dataset.block).join(' ') + ' | ' + document.querySelector('article.typeset [data-block="b3"] h2')?.textContent + ' | ' + !!document.querySelector('article.typeset [data-block="b10"] hr')`); got != "b1 b3 b2 b4 b5 b6 b7 b8 b9 b10 | Heading | true" {
@@ -477,8 +500,8 @@ func TestPastingAnAddressEmbedsInTheEditor(t *testing.T) {
 		t.Errorf("with a link: %q", got)
 	}
 	b.shot("editor-embed")
-	time.Sleep(1500 * time.Millisecond)
-	if got := b.stored(page); got != "b1:Intro | b2:::embed{ref=\""+source+"#b1\"}" {
+	embedded := "b1:Intro | b2:::embed{ref=\"" + source + "#b1\"}"
+	if got := b.storedAs(page, embedded); got != embedded {
 		t.Errorf("the server: %q", got)
 	}
 	b.clean("embed")
@@ -717,8 +740,7 @@ func TestTheTableTools(t *testing.T) {
 	if !b.waitFor(`document.querySelector('[data-edtable]').hidden`) {
 		t.Errorf("the table tools hide again outside the table")
 	}
-	time.Sleep(1500 * time.Millisecond)
-	if got := b.stored(page); got != "b1:Before | b2:"+want {
+	if got := b.storedAs(page, "b1:Before | b2:"+want); got != "b1:Before | b2:"+want {
 		t.Errorf("the server has: %q", got)
 	}
 	b.clean("table tools")

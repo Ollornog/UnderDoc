@@ -210,8 +210,7 @@ func TestDraggingABlockWithAFinger(t *testing.T) {
 	if !b.waitFor(readOrder + ` === 'b3 b1 b2'`) {
 		t.Errorf("the finger moved it: %q", b.eval(readOrder))
 	}
-	time.Sleep(300 * time.Millisecond)
-	if got := b.stored(page); got != "b3:Three | b1:One | b2:Two" {
+	if got := b.storedAs(page, "b3:Three | b1:One | b2:Two"); got != "b3:Three | b1:One | b2:Two" {
 		t.Errorf("the server: %q", got)
 	}
 	// In the editor the held block's handle is gone from the page while the finger still moves.
@@ -403,8 +402,8 @@ func TestDraggingLongBlocksOfARealPage(t *testing.T) {
 	if !b.waitFor(`!document.querySelector('.dropgap') && ` + readOrder + `.split(' ').indexOf('b3') >= 6`) {
 		t.Errorf("the block went down: %q", b.eval(readOrder))
 	}
-	time.Sleep(300 * time.Millisecond)
-	if got := storedOrder(b, page); strings.Index(got, "b3 ") < strings.Index(got, "b8 ") {
+	below := func(got string) bool { return strings.Index(got, "b3 ") > strings.Index(got, "b8 ") }
+	if got := b.readUntil(func() string { return storedOrder(b, page) }, below); !below(got) {
 		t.Errorf("the server moved it: %q", got)
 	}
 	b.clean("long blocks in reading")
