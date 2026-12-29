@@ -41,6 +41,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- Renovate takes the shared settings from `renovate/base.json` of repokit-workflows 1.5.1 (`extends`, pinned by tag); the Debian package pins still do not wait for a release date.
 - Dependencies: TinySesam client 0.38.1, goldmark 1.8.8, `golang.org/x/crypto` 0.62.0 and `@codemirror/view` 6.44.3.
 - CI: the shared workflows of repokit-workflows move from 1.0.0 to 1.5.1 and `actions/create-github-app-token` from 3.4.0 to 3.5.0.
 - **The CI runs the suite once per pull request.** `ci.yml` no longer has the step "Second run, repeatability": `nightly-repeat.yml` calls the workflow twice and compares, and with both runs the job outgrew its 40 minutes.

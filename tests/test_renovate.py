@@ -12,7 +12,10 @@ changed, a stage got its own ARG) and Renovate reports nothing, so the pin ages 
     as "python3-impacket=${IMPACKET_VERSION}", which a manager of its own reads (no unwatched pin, B-10);
   - the manager looks up the package of the repository the Dockerfile installs from (backports of the right release);
   - the workflow runs daily, public repository (ubuntu-latest), the Renovate image is pinned by tag AND digest and read
-    by the second manager (Renovate moves itself), the action of the app token carries the pin of the kit.
+    by the second manager (Renovate moves itself), the action of the app token carries the pin of the kit;
+  - the shared preset of repokit-workflows is taken by `extends`, pinned by tag; its vendored copy
+    (tests/renovate/kit-base-<tag>.json) is merged with the repo's values (the repo wins), and the 3 days of the preset do
+    not hold the repology pins, which have no release date.
 
 Every run proves itself: one corruption in memory each, every one must turn the check red.
 
@@ -24,8 +27,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# Shared preset: `extends` of renovate.json names it by tag, the test reads the vendored copy of exactly that tag.
+PRESET_TAG = "v1.5.1"
+PRESET = f"github>Ollornog/repokit-workflows//renovate/base#{PRESET_TAG}"
 FILES = {
     "config": ".github/renovate.json",
+    "preset": f"tests/renovate/kit-base-{PRESET_TAG}.json",
     "workflow": ".github/workflows/renovate.yml",
     "dockerfile": "deploy/samba/Dockerfile",
     "lo": "scripts/t1/Dockerfile.libreoffice",
@@ -49,6 +56,22 @@ def findings(texts):
         config = json.loads(texts["config"])
     except ValueError as exc:
         return [f"renovate.json is not JSON: {exc}"]
+    if config.get("extends") != [PRESET]:
+        found.append(f"extends is {config.get('extends')}, expected exactly [{PRESET!r}] (the shared preset, by tag)")
+    try:
+        preset = json.loads(texts["preset"])
+    except ValueError as exc:
+        return found + [f"the vendored preset is not JSON: {exc}"]
+    effective = {**{k: v for k, v in preset.items() if k != "description"}, **config}
+    for key, value in (("automerge", True), ("automergeType", "pr"), ("platformAutomerge", False), ("prHourlyLimit", 0)):
+        if effective.get(key) != value:
+            found.append(f"effective {key} is {effective.get(key)!r}, expected {value!r}")
+    if effective.get("minimumReleaseAge"):
+        if not any("repology" in r.get("matchDatasources", [])
+                   and r.get("minimumReleaseAgeBehaviour") == "timestamp-optional"
+                   for r in config.get("packageRules", [])):
+            found.append("no rule lets repology pins through without a release date: the preset's minimumReleaseAge "
+                         "holds them for good")
     if config.get("enabledManagers") != ["gomod", "dockerfile", "custom.regex"]:
         found.append(f"enabledManagers is {config.get('enabledManagers')}, only gomod, dockerfile (Go toolchain group, kit rules) "
                      "and custom.regex may run (the rest is Dependabot)")
@@ -159,6 +182,11 @@ def mutations(texts):
         return {**texts, key: texts[key].replace(old, new, count)}
 
     config = texts["config"]
+    yield "preset not included", with_("config", PRESET, "github>Ollornog/repokit-workflows//renovate/none")
+    yield "preset of another tag", with_("config", f"base#{PRESET_TAG}", "base#v1.0.0")
+    yield "repology pins held by the preset's waiting time", with_("config", '"repology"\n      ],\n      "minimumReleaseAgeBehaviour"', '"nothing"\n      ],\n      "minimumReleaseAgeBehaviour"')
+    yield "the preset without automerge", with_("preset", '"automerge": true', '"automerge": false')
+    yield "the preset is not JSON", {**texts, "preset": texts["preset"] + ","}
     yield "pattern no longer matches the ARG line", with_("config", r"\\nARG SAMBA_VERSION=", r"\\nARG SAMBA_VER=")
     yield "pattern stops matching a trailing stage", with_("config", r'(?<currentValue>\\S+)\\n"', r'(?<currentValue>\\S+)\\n\\n"')
     yield "a stage pins its own version", with_("dockerfile", "ARG SAMBA_VERSION=", "ARG SAMBA_VERSION=2:0.0.0\nARG SAMBA_VERSION=", 2)

@@ -1,4 +1,7 @@
 {
+  "extends": [
+    "github>Ollornog/repokit-workflows//renovate/base#v1.5.1"
+  ],
   "description": [
     "Renovate moves only what Dependabot cannot read: the Debian package pins of the Samba companion (ARG SAMBA_VERSION in",
     "deploy/samba/Dockerfile, three stages, one value, and ARG IMPACKET_VERSION of its test stage, from trixie itself), of the LibreOffice image of the T-1 measurement (ARG LO_VERSION in",
@@ -12,7 +15,8 @@
     "trixie-backports publishes only Packages.xz. No minimumReleaseAge: repology names no release date, and the old",
     "version is gone at once, so waiting would only keep the build red.",
     "Also the Go toolchain (kit rule group go-toolchain, todo @1bba2c): the `toolchain` line of every go.mod and the golang image of the Dockerfiles in ONE pull request (Dependabot never raises the toolchain line, dependabot-core #13520; it ignores the golang image). Everything else of gomod and dockerfile stays with Dependabot. The required workflows build with go-version-file: go.mod, so a green check is the acceptance.",
-    "Proof: tests/check_renovate.py (patterns hit every pin, mutations turn it red)."
+    "Proof: tests/test_renovate.py (patterns hit every pin, mutations turn it red).",
+    "Shared preset: renovate/base.json of repokit-workflows, pinned by tag in 'extends' (no hourly limit, label dependencies, 3 days of waiting, automerge by Renovate itself). Own values here win. tests/test_renovate.py reads the vendored copy tests/renovate/kit-base-<tag>.json; raise both together. The preset's 3 days would hold every repology pin for good (repology names no release date), hence the rule with timestamp-optional below."
   ],
   "enabledManagers": [
     "gomod",
@@ -72,16 +76,16 @@
     }
   ],
   "dependencyDashboard": false,
-  "prHourlyLimit": 0,
   "prConcurrentLimit": 3,
-  "labels": [
-    "dependencies"
-  ],
   "commitMessagePrefix": "deps:",
-  "automerge": true,
-  "automergeType": "pr",
-  "platformAutomerge": false,
   "packageRules": [
+    {
+      "description": "Debian package pins (repology): no release date, and the old version is gone at once, so no waiting.",
+      "matchDatasources": [
+        "repology"
+      ],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
     {
       "description": "gomod and dockerfile: only the go-toolchain group below, the rest stays with Dependabot.",
       "matchManagers": [

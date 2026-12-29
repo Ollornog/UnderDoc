@@ -1,0 +1,26 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "Shared base of the repositories that run Renovate themselves (renovate.yml of this repository): the settings that were",
+    "the same in each repository's own renovate.json. Renovate moves only what Dependabot cannot; what it moves is the",
+    "repository's own business (managers, custom managers, groups), so none is set here.",
+    "Use: \"extends\": [\"github>Ollornog/repokit-workflows//renovate/base#<tag>\"]. Pin the tag (a moving reference would",
+    "change the behaviour of every repository at once). Own values in the repository's renovate.json win over these.",
+    "Not here, because they are not repository options: the git author, the platform commit, onboarding and the config",
+    "requirement are the environment of renovate.yml."
+  ],
+  "dependencyDashboard": {
+    "enabled": false
+  },
+  "prHourlyLimit": 0,
+  "labels": [
+    "dependencies"
+  ],
+  "minimumReleaseAge": "3 days",
+  "statusCheckNames": {
+    "minimumReleaseAge": null
+  },
+  "automerge": true,
+  "automergeType": "pr",
+  "platformAutomerge": false
+}
