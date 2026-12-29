@@ -82,7 +82,17 @@ der Import nennt es.
 Die eigene Sicherung von UnderDoc trägt die Tools mit allen Versionen im Manifest der Dateien und bringt sie an ihre Orte
 zurück ([files.md](../../docs/files.md#backup)).
 
-## Noch nicht
+## Herunterladen, Kopieren, Agenten (T-89)
 
-Der Export eines Tools als Anhang, das Lesen von Tools über MCP (auflisten und lesen; Agenten starten und ändern keins)
-und das Kopieren eines Orts mit seinen Tools folgen.
+- **Herunterladen:** Die Karte eines Tools und jede seiner Versionen haben **Download**, ein ZIP der Dateien, wie sie
+  hochgeladen wurden (`GET /api/tools/{id}/export`, `?version=` für eine frühere; der Horizont der Versionen oben gilt).
+  Nichts davon läuft in UnderDoc.
+- **Kopie eines Orts:** Wer eine Sammlung oder einen Ordner kopiert, kopiert auch dessen Tools und die der Ordner
+  darunter, jedes nur mit seiner neuesten Version, so wie die Kopie einer Datei ohne deren Verlauf beginnt. Als Ersteller
+  gilt, wer kopiert. Jedes Tool zählt wie ein Objekt gegen die Grenze einer Kopie. Ein Agent, der kopiert, bekommt die
+  Orte ohne ihre Tools.
+- **Agenten (MCP):** `list_web_tools` listet die Tools eines Orts, `read_web_tool` liest eine Datei eines Tools als Text,
+  eine lange in Teilen, zwischen den Zeilen, die kennzeichnen, was Menschen geschrieben haben
+  ([mcp.md](mcp.de.md)). Kein Werkzeug von MCP macht, ändert oder löscht ein Web-Tool, und jeder andere Weg weist einen
+  Agenten ab, der es versuchte. Ein Tool zu lesen zählt als Lesen seines Orts: Was der Agent danach dorthin schreibt, wo
+  mehr lesen dürfen, wird markiert (T-38).

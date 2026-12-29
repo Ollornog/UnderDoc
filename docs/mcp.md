@@ -158,6 +158,8 @@ address is only ever looked up by its ID: nothing in it reaches a path on a disk
 | `upload_link` | A one-time link to upload a file into a folder, as a new version of a file, or to a page (module Files) |
 | `file_notes` | The notes and the summary of a file, whether AI wrote the summary and whether it is for an older version (module Files, [files.md](files.md#notes-and-a-summary)) |
 | `set_file_notes` | Set the notes or the summary of a file the person may edit; a summary set by an agent is marked as written by AI, for the current version; no passwords (`plain` as in `write`) (module Files) |
+| `list_web_tools` | The web tools of a collection or folder: id, name, version, size, description ([web-tools.md](web-tools.md), T-89) |
+| `read_web_tool` | One file of a web tool as text, the start file unless named, an earlier version with `version`, a long file in parts with `from`; agents read web tools and never make or change one |
 | `source_search` | One search over the outside systems connected as sources the person may use: "Search for: …", one line per hit with its address `<source>:<ref>`, at most 20, and a line for a source that did not answer (module Sources, [connectors.md](connectors.md)) |
 | `source_read` | One record of a source by its address, its text between the border (module Sources) |
 | `act_<source>_<action>` | An action a kind of connector brings, which changes something in its system; one tool each, for whoever may use the source (module Sources) |

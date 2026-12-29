@@ -375,3 +375,56 @@ func TestAToolIsNotMadeWhileTheStoreIsCleaned(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestCopyCarriesTheWebTools (T-89): the copy of a place, and of the places below it, has its tools, each with its newest
+// version as the first, made by whoever copies; the originals stay. A tool counts as an object against the limit of a
+// copy. An agent copies the places without their tools: it never makes one (T-60).
+func TestCopyCarriesTheWebTools(t *testing.T) {
+	db, ctx := setup(t)
+	if err := db.EnsureRoots(ctx, anna, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	team, _ := db.createShared(ctx, anna, "Team")
+	sub := must(db.CreateFolder(ctx, anna, "Sub", team.ID))
+	must(db.PutTool(ctx, anna.ID, toolIn(team.ID, "rechner", 1)))
+	in := toolIn(team.ID, "rechner", 2)
+	in.Title, in.Description = "Rechner", "Rechnet."
+	must(db.PutTool(ctx, anna.ID, in))
+	must(db.PutTool(ctx, anna.ID, toolIn(sub.ID, "liste", 3)))
+
+	copied, err := db.Copy(ctx, team.ID, anna.ID, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools := must(db.Tools(ctx, copied.ID, anna.ID))
+	if len(tools) != 1 || tools[0].Name != "rechner" || tools[0].Title != "Rechner" || tools[0].Description != "Rechnet." || tools[0].Version != 1 ||
+		tools[0].CreatedBy != anna.ID {
+		t.Fatalf("the tools of the copy: %+v", tools)
+	}
+	if v := must(db.ToolVersions(ctx, tools[0].ID, anna.ID)); len(v) != 1 || v[0].Files[0].Blob != "b2" || v[0].Author != anna.ID {
+		t.Errorf("the versions of the copy: %+v", v)
+	}
+	kids := must(db.Children(ctx, copied.ID, anna.ID))
+	if len(kids) != 1 || len(must(db.Tools(ctx, kids[0].ID, anna.ID))) != 1 {
+		t.Errorf("the tools of the folder below: %+v", kids)
+	}
+	if got := must(db.Tools(ctx, team.ID, anna.ID)); len(got) != 1 || got[0].Version != 2 {
+		t.Errorf("the original: %+v", got)
+	}
+
+	// Two places and two tools are four: one more than the limit.
+	defer func(n int) { copyLimit = n }(copyLimit)
+	copyLimit = 3
+	if _, err := db.Copy(ctx, team.ID, anna.ID, "", ""); !errors.Is(err, ErrTooMany) {
+		t.Errorf("four at a limit of three: %v", err)
+	}
+	copyLimit = MaxCopy
+
+	agentCopy, err := db.Copy(asAgent(anna), sub.ID, anna.ID, team.ID, "")
+	if err != nil {
+		t.Fatalf("an agent copies a folder: %v", err)
+	}
+	if got := must(db.Tools(ctx, agentCopy.ID, anna.ID)); len(got) != 0 {
+		t.Errorf("a copy by an agent has tools: %+v", got)
+	}
+}

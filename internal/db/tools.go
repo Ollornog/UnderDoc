@@ -290,6 +290,36 @@ func (db *DB) PutTool(ctx context.Context, viewer string, in ToolIn) (Tool, erro
 	return db.Tool(ctx, toolID, viewer)
 }
 
+// copyTools gives the copy of a place the tools of its original (T-89), made by whoever copies: each with its newest
+// version only, as the copy of a file starts without its history, and without the record a wiki brought. An agent never
+// makes a tool (T-60), so the caller copies none for it.
+func copyTools(ctx context.Context, tx pgx.Tx, from, to, viewer string) error {
+	rows, err := tx.Query(ctx, `SELECT id FROM web_tools WHERE place = $1 ORDER BY id`, from)
+	if err != nil {
+		return err
+	}
+	originals, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(originals) == 0 {
+		return err
+	}
+	// The copies name the same blobs: the cleaning of the store waits for these references.
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1)", lockBlobs); err != nil {
+		return err
+	}
+	for _, original := range originals {
+		made := id.New()
+		if _, err := tx.Exec(ctx, `INSERT INTO web_tools (id, place, name, title, description, created_by)
+			SELECT $1, $2, name, title, description, $3 FROM web_tools WHERE id = $4`, made, to, viewer, original); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO web_tool_versions (tool, number, files, start, size, author)
+			SELECT $1, 1, files, start, size, $2 FROM web_tool_versions WHERE tool = $3 ORDER BY number DESC LIMIT 1`, made, viewer, original); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // holdPlace holds the space of a place against an archiving meanwhile (B-6) and checks under that lock that the place is
 // alive, as a new object in it does (insertObject).
 func (db *DB) holdPlace(ctx context.Context, tx pgx.Tx, place string) error {

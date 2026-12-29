@@ -87,6 +87,8 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 	type node struct {
 		o    Object
 		kids []*node
+		// tools tells that the web tools of this place go with it (T-89); an agent copies none.
+		tools bool
 	}
 	count := 0
 	// size is what the copies of files and attachments add to the store's count, checked against the quotas.
@@ -103,6 +105,17 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 			return nil, err
 		}
 		size += more
+		if (o.Kind == KindCollection || o.Kind == KindFolder) && o.Area == AreaDocs && !requestAgent(ctx) {
+			var tools int
+			if err := db.pool.QueryRow(ctx, `SELECT count(*) FROM web_tools WHERE place = $1`, o.ID).Scan(&tools); err != nil {
+				return nil, err
+			}
+			// A tool counts as much as an object.
+			if count += tools; count > copyLimit {
+				return nil, ErrTooMany
+			}
+			n.tools = tools > 0
+		}
 		kids, err := db.Children(ctx, o.ID, viewer)
 		if err != nil {
 			return nil, err
@@ -204,6 +217,11 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 			}
 			if _, err := tx.Exec(ctx, "INSERT INTO refs (page, block, target, target_block) SELECT $1, block, target, target_block FROM refs WHERE page = $2", made.ID, n.o.ID); err != nil {
 				return Object{}, err
+			}
+			if n.tools {
+				if err := copyTools(ctx, tx, n.o.ID, made.ID, viewer); err != nil {
+					return Object{}, err
+				}
 			}
 			for _, k := range n.kids {
 				if _, err := write(k, made.ID, k.o.Title); err != nil {

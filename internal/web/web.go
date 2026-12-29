@@ -205,6 +205,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	doc("POST /api/tools/{id}/versions/{n}/restore", h.apiRestoreTool)
 	doc("DELETE /api/tools/{id}", h.apiDeleteTool)
 	doc("GET /tools/{id}/{version}/{path...}", h.runTool)
+	doc("GET /api/tools/{id}/export", h.apiExportTool)
 	doc("PUT /api/objects/{id}/view", h.apiView)
 	doc("PUT /api/objects/{id}/template", h.apiTemplate)
 	doc("GET /api/templates", h.apiTemplates)

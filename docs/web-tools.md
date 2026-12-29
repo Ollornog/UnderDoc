@@ -84,7 +84,15 @@ taken, too large) comes in as files of the store, as before, and the import name
 UnderDoc's own backup carries the tools with every version in the manifest of the files and brings them back into their
 places ([files.md](files.md#backup)).
 
-## Not yet
+## Download, copy, agents (T-89)
 
-The export of a tool as an attachment, reading tools through MCP (list and read; agents never start or change one) and
-a copy of a place with its tools follow.
+- **Download:** the card of a tool and each of its versions have **Download**, a ZIP of the files as they were uploaded
+  (`GET /api/tools/{id}/export`, `?version=` for an earlier one; the horizon of versions above applies). Nothing of it
+  runs in UnderDoc.
+- **Copy of a place:** copying a collection or folder copies its tools and those of the folders below, each with its
+  newest version only, as the copy of a file starts without its history; whoever copies made them. Each tool counts as
+  an object against the limit of a copy. An agent that copies gets the places without their tools.
+- **Agents (MCP):** `list_web_tools` lists the tools of a place, `read_web_tool` reads one file of a tool as text, a long
+  one in parts, between the lines that mark what people wrote ([mcp.md](mcp.md)). No tool of MCP makes, changes or
+  deletes a web tool, and every other door refuses an agent that would. Reading a tool counts as reading its place: what
+  the agent writes afterwards where more may read is marked (T-38).

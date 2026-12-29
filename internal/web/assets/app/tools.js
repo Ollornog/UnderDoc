@@ -18,6 +18,7 @@ window.UDTools = (() => {
     start: 'Start',
     versions: 'Versions',
     del: 'Delete',
+    download: 'Download',
     add: 'Add a tool',
     addHint: 'Choose the files of the tool; it starts with index.html, or name another HTML file. A tool of the same name gets a new version.',
     name: 'Name',
@@ -43,6 +44,9 @@ window.UDTools = (() => {
   // The gallery per place, by its ID in the database: undefined not asked, null asked, else the answer.
   const G = {};
   const json = { 'Content-Type': 'application/json', Accept: 'application/json' };
+
+  // The download of a version of a tool as a ZIP of its files (T-89); without a version, the newest.
+  const download = (id, version, size) => `<a class="btn" data-variant="ghost" data-size="${size}" data-tool-export="${esc(id)}" download href="/api/tools/${encodeURIComponent(id)}/export${version ? `?version=${Number(version)}` : ''}">${esc(T.download)}</a>`;
 
   async function load(sid) {
     G[sid] = null;
@@ -80,6 +84,7 @@ window.UDTools = (() => {
           `<article class="card" data-size="sm" data-tool="${esc(t.id)}"><header><h3>${esc(t.title)}</h3><p>${esc(t.description || T.meta(t.version, t.size))}</p></header>` +
           `<footer class="flex flex-wrap gap-2"><button type="button" class="btn" data-size="sm" data-tool-start="${esc(t.id)}">${esc(T.start)}</button>` +
           `<button type="button" class="btn" data-variant="outline" data-size="sm" data-tool-versions="${esc(t.id)}">${esc(T.versions)}</button>` +
+          download(t.id, 0, 'sm') +
           (g.canEdit ? `<button type="button" class="btn" data-variant="ghost" data-size="sm" data-tool-delete="${esc(t.id)}">${esc(T.del)}</button>` : '') +
           `</footer></article>`,
       )
@@ -157,6 +162,7 @@ window.UDTools = (() => {
           (v, i) =>
             `<article class="item" data-variant="outline" data-size="sm" data-tool-version="${v.number}"><div><h3>${esc(T.version(v.number))}</h3><p>${esc(T.versionLine(v))}</p></div>` +
             `<aside class="flex flex-wrap items-center gap-2"><button type="button" class="btn" data-variant="outline" data-size="xs" data-tool-start="${esc(id)}" data-run="${esc(v.run)}">${esc(T.start)}</button>` +
+            download(id, v.number, 'xs') +
             (may && i > 0 ? `<button type="button" class="btn" data-variant="ghost" data-size="xs" data-tool-restore="${esc(id)}" data-n="${v.number}">${esc(T.restore)}</button>` : '') +
             `</aside></article>`,
         )

@@ -95,6 +95,16 @@ func TestWebToolRunsInASandbox(t *testing.T) {
 	if !b.waitFor(`!!document.querySelector('#udtools [data-tool-version="1"]')`) {
 		t.Errorf("the versions: %s", b.eval(`document.getElementById('udtools')?.innerText || 'none'`))
 	}
+	// The card and each version download as a ZIP (T-89).
+	links := b.eval(`[document.querySelector('[data-tools] a[data-tool-export]'), document.querySelector('#udtools [data-tool-version="1"] a[data-tool-export]')]
+		.map(a => a ? a.textContent + ' ' + a.getAttribute('href') : 'none').join('; ')`)
+	id := b.eval(`document.querySelector('[data-tools] [data-tool]').dataset.tool`)
+	if links != "Download /api/tools/"+id+"/export; Download /api/tools/"+id+"/export?version=1" {
+		t.Errorf("the downloads: %s", links)
+	}
+	if got := fetchText(b, "/api/tools/"+id+"/export?version=1"); !strings.HasPrefix(got, "200 PK") {
+		t.Errorf("the download: %.60q", got)
+	}
 }
 
 // toolAway is a tool that leads its own frame elsewhere once it is shown, as on a button, with what was typed into it in

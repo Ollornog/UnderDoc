@@ -3,10 +3,12 @@
 package web
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/base64"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
 	"path"
 	"regexp"
@@ -237,6 +239,70 @@ func (h *handler) apiDeleteTool(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// apiExportTool sends a version of a tool as a ZIP of its files (T-89), the newest unless ?version= names one the
+// reader may see. It is a download: nothing of it runs in UnderDoc.
+func (h *handler) apiExportTool(w http.ResponseWriter, r *http.Request) {
+	if !h.toolsReady(w) {
+		return
+	}
+	if h.options.Store == nil {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "web tools need the store of the files"})
+		return
+	}
+	ctx := r.Context()
+	user, _ := account.From(ctx)
+	number := 0
+	if s := r.URL.Query().Get("version"); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 1 {
+			h.failed(w, db.ErrNotFound, "tool")
+			return
+		}
+		number = n
+	}
+	t, err := h.options.DB.Tool(ctx, r.PathValue("id"), user.ID)
+	if h.failed(w, err, "export tool") {
+		return
+	}
+	v, err := h.options.DB.ToolVersion(ctx, t.ID, number, user.ID)
+	if h.failed(w, err, "export tool") {
+		return
+	}
+	var out bytes.Buffer
+	archive := zip.NewWriter(&out)
+	for _, f := range v.Files {
+		content, err := h.toolContent(r, f)
+		if h.failed(w, err, "export tool") {
+			return
+		}
+		entry, err := archive.CreateHeader(&zip.FileHeader{Name: f.Path, Method: zip.Deflate, Modified: v.At})
+		if err == nil {
+			_, err = entry.Write(content)
+		}
+		if h.failed(w, err, "export tool") {
+			return
+		}
+	}
+	if h.failed(w, archive.Close(), "export tool") {
+		return
+	}
+	h.noteToolRead(r, t, user.ID)
+	hd := w.Header()
+	hd.Set("Content-Type", "application/zip")
+	hd.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": t.Name + ".zip"}))
+	hd.Set("Content-Security-Policy", fileCSP)
+	hd.Set("X-Content-Type-Options", "nosniff")
+	hd.Set("Cache-Control", "private, no-cache")
+	_, _ = w.Write(out.Bytes())
+}
+
+// noteToolRead logs that the files of a tool left: as opening its place, whose rights the tool has.
+func (h *handler) noteToolRead(r *http.Request, t db.Tool, viewer string) {
+	if o, err := h.options.DB.Object(r.Context(), t.Place, viewer); err == nil {
+		h.noteOpen(r, o)
+	}
 }
 
 // runTool serves a file of a version of a tool, sandboxed by its policy. A page of the tool gets the files it names by a

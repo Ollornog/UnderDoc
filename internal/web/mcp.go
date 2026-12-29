@@ -187,6 +187,9 @@ func (h *handler) mcpServer(r *http.Request, cache *mcp.SchemaCache) *mcp.Server
 			Description: "Get a one-time link to upload a file into a folder, as a new version of a file, or to a page: a program sends it there with PUT, once, within 15 minutes. Never put a file into a message."}, t.uploadLink)
 		t.addFileNotesTools(server, readOnly)
 	}
+	if t.h.options.Store != nil && t.h.moduleOn(r.Context(), module.Documents) {
+		t.addWebToolTools(server, readOnly)
+	}
 	h.addSourceTools(server, t, r)
 	return server
 }
