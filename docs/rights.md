@@ -307,7 +307,10 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   once (T-68, `object_tree_denied`, migration 056), by the rules of `object_decide`; only an object where a link the
   viewer took could decide is still decided on its own. Measured with the same space and the statistics of the
   tables: the check took 0.4 s, 2.1 s and 11 s at 2,000, 10,000 and 50,000 objects one object at a time, and takes 5 ms,
-  13 ms and 0.1 s now; the whole deletion takes 0.5 s at 10,000 objects and 2 s at 50,000.
+  13 ms and 0.1 s now; the whole deletion takes 0.5 s at 10,000 objects and 2 s at 50,000. Whether an entry opens up
+  an action the actor does not hold below the object (T-34) is decided the same way, per action for the whole tree
+  (T-81): on a space of 5,000 pages without fresh statistics, all seven actions took 9.6 s object by object and take
+  0.6 s now; a test holds it to the old answer on random trees.
 - **A link is a link:** "agents never publish" and the mark compare whether a live link shows an object, not which link.
   A copy under another link reaches the holders of that link too (B-8, a note of the review).
 - **Who invited a person** manages them as a group admin only while the person belongs nowhere else, as long as they

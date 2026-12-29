@@ -1,7 +1,7 @@
 ---
 type: Task
 title: mayOpenUp checks the tree set-based with object_tree_denied
-status: offen
+status: erledigt
 sprint: S1
 id: T-81
 milestone: M-30

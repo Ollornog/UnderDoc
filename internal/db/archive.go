@@ -259,6 +259,10 @@ func (db *DB) ImportGroup(ctx context.Context, name, description, parent string,
 // delete on the folder around it. What is private below gets no entries, so it does not count. What lies in the trash
 // below counts too (B-7): restored, it would inherit the opening despite its deny. q is the transaction of the change,
 // so that what it reads is what it changes.
+//
+// The tree is decided at once per action (object_tree_denied, T-81, as deleting does since T-68), not object by object:
+// what it denies is held to object_may for every object (TestTreeIsDecidedAsForEachObject), and only the part of the
+// tree the entry reaches counts.
 func (db *DB) mayOpenUp(ctx context.Context, q execer, o Object, actor Actor, opened []string) error {
 	if actor.Admin || len(opened) == 0 {
 		return nil
@@ -268,8 +272,10 @@ func (db *DB) mayOpenUp(ctx context.Context, q execer, o Object, actor Actor, op
 			SELECT id, deleted_at, 0 AS depth FROM objects WHERE id = $1
 			UNION ALL SELECT c.id, c.deleted_at, down.depth + 1 FROM objects c JOIN down ON c.parent = down.id
 				WHERE c.inherit AND NOT c.private AND down.depth < 200
+		), denied AS (
+			SELECT DISTINCT x.id FROM unnest($3::text[]) a, LATERAL object_tree_denied($1, $2, a, false) x(id)
 		), shut AS (
-			SELECT DISTINCT down.id, down.deleted_at FROM down CROSS JOIN unnest($3::text[]) a WHERE NOT object_may(down.id, $2, a)
+			SELECT down.id, down.deleted_at FROM down JOIN denied USING (id)
 		) SELECT EXISTS (SELECT 1 FROM shut), NOT EXISTS (SELECT 1 FROM shut WHERE deleted_at IS NULL)`,
 		o.ID, actor.ID, opened).Scan(&shut, &inTrash); err != nil {
 		return err
