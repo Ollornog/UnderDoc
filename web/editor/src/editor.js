@@ -8,7 +8,7 @@
 // The workspace (demo.js) creates an editor with window.UnderDocEditor.create(options) and draws the bar above it and
 // the handles through callbacks; the editor owns the text, the preview, the slash menu and saving.
 import { EditorState, EditorSelection, StateEffect, StateField, Transaction, Annotation, MapMode, Prec } from '@codemirror/state';
-import { Decoration, EditorView, WidgetType, keymap, drawSelection, showTooltip } from '@codemirror/view';
+import { Decoration, EditorView, WidgetType, keymap, drawSelection, showTooltip, tooltips } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown';
 import { LanguageSupport, syntaxTree, syntaxTreeAvailable } from '@codemirror/language';
@@ -1497,6 +1497,9 @@ class PageEditor {
           EditorView.contentAttributes.of({ 'aria-label': options.label || 'Page, Markdown' }),
           new LanguageSupport(markdownLanguage),
           slash,
+          // The menu of the kinds fits in the part of the window that scrolls, not the whole screen: on a phone the bar at
+          // the bottom and the status line stand below it (T-105).
+          tooltips({ tooltipSpace: (view) => { const s = view.dom.closest('[data-sc]'); const r = s ? s.getBoundingClientRect() : null; return r ? { top: r.top, left: r.left, bottom: r.bottom, right: r.right } : { top: 0, left: 0, bottom: innerHeight, right: innerWidth }; } }),
           slashKeys,
           openSlash,
           Prec.high(
