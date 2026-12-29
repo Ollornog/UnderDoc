@@ -124,7 +124,9 @@ as a ceiling. Groups are archived, never deleted, and a space goes into the arch
 and the search until asked for, read only through every door, restored by its owner or an administrator in the browser.
 Deleting for good from the trash is for the owner or an administrator in the browser, with the name typed in, and where
 configured with a signed confirmation of the gate. Private notes stay private, also from administrators. How it works:
-[docs/rights.md](docs/rights.md).
+[docs/rights.md](docs/rights.md). The log has three classes with their own retention, an auditor role separate from the
+administrator and a self-disclosure export; what an operator in Germany or Austria checks, with notice templates:
+[docs/log-and-co-determination.md](docs/log-and-co-determination.md).
 
 **Accounts** stay in the gate. Where its account API is configured, a group admin invites a colleague from the group's
 page (the profile is bound to the new account at once and in the group), gives a new sign-in link before the first

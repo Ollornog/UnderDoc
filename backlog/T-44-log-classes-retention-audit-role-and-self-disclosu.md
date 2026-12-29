@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Log classes, retention, audit role and self-disclosure for co-determination and GDPR
-status: offen
+status: erledigt
 sprint: S4
 points: 11
 id: T-44
@@ -28,3 +28,8 @@ Operator docs: a page on log, works council and data protection with a checklist
 **Moved to M-31 on 2026-11-24 (maintainer: later):** needed before the team wiki runs on UnderDoc in a company, not for M-5.
 
 **Status 2026-12-15:** part 1 is merged (#330). Remaining: audit role with logged access (5), self-disclosure export (3), notice texts and operator docs en/de/AT (3).
+
+**Done 2026-12-29:** parts 2 to 5, the logged reading of the log, the auditor from the gate with its entry `audit role`
+(migration 116), the self-disclosure export and the operator's page en/de with notice templates. Not built, from the
+Should list: the pseudonymised audit view with reveal by four eyes, an approval by a second person, the generated log
+profile and the hash chain; they wait as entries of their own.

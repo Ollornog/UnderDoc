@@ -565,6 +565,15 @@ their next sign-in in a session. The entry `audit role` goes with the retention 
 the role the account keeps (`accounts.auditor`) stays, so an auditor of long standing has no entry left once it
 expired, and the next one is written when the gate changes the role again.
 
+**Self-disclosure** (T-44): `GET /api/log/mine?format=json|csv` (in the tab Rights, section Log) gives whoever asks,
+in a session, what the log holds about them: their own entries, also through their agents, and the entries of others
+that name them in a known form (group, administrator, lock, role, owner, a reading of their log), with `by` `someone
+else`, rewritten to what they say of the person and nothing of who did it or who else is named; the reason of a
+reading is left out. Titles of objects show only of what the person may read now; JSON names how long each class
+keeps an entry. A text a spreadsheet program would run is defused in the CSV. The export is an entry `log export`,
+written before the answer: without it there is none. An agent takes none (403). What an operator checks, with notice
+templates: [log-and-co-determination.md](log-and-co-determination.md).
+
 **Retention:** each tenant keeps the entries of each class as long as the table says (with one tenant: the instance).
 Administrators set the days in the section Log of the tab Rights; the change is logged (`log kept`, with the settings
 before and after). The job that empties the trash deletes older entries of every tenant at start and then every hour,

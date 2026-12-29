@@ -47,6 +47,9 @@ check("only neutral addresses", hygiene.pruefe_adressen(str(ROOT), FILES, POLICY
     r"tailwindcss\.com",  # the license comment in the compiled style pack
     r"scripts\.sil\.org",  # the license text of the font, which has to stay unchanged
     r"deb\.debian\.org",  # the Debian backports Samba comes from (deploy/samba/Dockerfile)
+    # The official texts of the law the operator's page on the log links (docs/log-and-co-determination.md, T-44).
+    r"www\.gesetze-im-internet\.de", r"(www\.)?ris\.bka\.gv\.at",
+    r"datenschutz-hamburg\.de",  # where the German authorities' list for impact assessments is published
 ]))
 # Reviewed by hand, not generated: a list that follows along would wave the next real customer name through.
 check("no unknown bare hostnames", hygiene.pruefe_blanke_adressen(str(ROOT), FILES, POLICY, grundstock=[
@@ -54,7 +57,9 @@ check("no unknown bare hostnames", hygiene.pruefe_blanke_adressen(str(ROOT), FIL
     "vuln.go.dev",  # named in a comment of the kit's Go gate
     "gcr.io",   # the base image in the Dockerfile
     "ghcr.io",  # where .github/workflows/image.yml publishes the image
-    "draw.io"]))    # a product name in the concept and in M-10
+    "draw.io",      # a product name in the concept and in M-10
+    # Official sites of the law named on the operator's page on the log (T-44).
+    "gesetze-im-internet.de", "dsb.gv.at"]))
 check("nothing is loaded from third parties", hygiene.pruefe_keine_fremdressourcen(str(ROOT), FILES, POLICY))
 check("every page has a favicon", hygiene.pruefe_favicon(str(ROOT), FILES, POLICY))
 

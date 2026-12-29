@@ -296,6 +296,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	mux.HandleFunc("GET "+approvalReturn, h.approvalBack)
 	mux.HandleFunc("PUT /api/users/{id}/admin", h.apiSetAdmin)
 	mux.HandleFunc("GET /api/log", h.apiLog)
+	mux.HandleFunc("GET /api/log/mine", h.apiLogMine)
 	mux.HandleFunc("GET /api/log/settings", h.apiLogSettings)
 	mux.HandleFunc("PUT /api/log/settings", h.apiSetLogSettings)
 	// Share links (ADR-29): made and listed in the workspace, opened at /s/<token> without signing in.
