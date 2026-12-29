@@ -51,14 +51,18 @@ type Account struct {
 	// Unsettled is an account whose sign-in beside a change of rights is still to be settled (T-85): its next sign-in
 	// settles it, so the door does not keep what it bound of it.
 	Unsettled bool
+	// GatePrivileged tells that the gate made the account an administrator or a delegated administrator at its last
+	// sign-in in a session, by a role or a permission of the app (T-98).
+	GatePrivileged bool
 }
 
 const accountColumns = `id, login, name, email, groups, source, admin, coalesce(remote_id, ''), gate_kind, service, locked IS NOT NULL,
-	unsettled IS NOT NULL`
+	unsettled IS NOT NULL, gate_privileged`
 
 func scanAccount(row pgx.Row) (Account, error) {
 	var a Account
-	err := row.Scan(&a.ID, &a.Login, &a.Name, &a.Email, &a.Groups, &a.Source, &a.Admin, &a.RemoteID, &a.GateKind, &a.Service, &a.Locked, &a.Unsettled)
+	err := row.Scan(&a.ID, &a.Login, &a.Name, &a.Email, &a.Groups, &a.Source, &a.Admin, &a.RemoteID, &a.GateKind, &a.Service, &a.Locked, &a.Unsettled,
+		&a.GatePrivileged)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Account{}, ErrNotFound
 	}

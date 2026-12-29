@@ -35,7 +35,8 @@ gate_image="$(sed -n 's/^    image: \(ghcr\.io\/ollornog\/tinysesam:.*\)$/\1/p' 
 # The provider block switched on, as docs/sign-in.md tells an operator: the "#" in front of every oidc_ line goes.
 grep -q '^#oidc_enabled = true$' deploy/gate/tinysesam.toml || fail "deploy/gate/tinysesam.toml has no provider block to switch on"
 grep -q '^oidc_' deploy/gate/tinysesam.toml && fail "the provider block of deploy/gate/tinysesam.toml is optional: its lines start with #"
-sed 's/^#\(oidc_[a-z_]* = \)/\1/' deploy/gate/tinysesam.toml >"$work/mixed.toml"
+# A role of the run's own for the permissions of the app (T-98), which names no level of UnderDoc.
+sed 's/^#\(oidc_[a-z_]* = \)/\1/; s/^available_roles = \[/available_roles = ["wiki-keepers", /' deploy/gate/tinysesam.toml >"$work/mixed.toml"
 sed 's/^password_enabled = true/password_enabled = false/; s/^totp_enabled = true/totp_enabled = false/' "$work/mixed.toml" >"$work/provider.toml"
 grep -q '^password_enabled = false' "$work/provider.toml" || fail "deploy/gate/tinysesam.toml does not switch the password on where the docs say"
 
@@ -94,6 +95,7 @@ services:
       UNDERDOC_GATE_SERVICE_KEY_FILE: /run/underdoc/gate-service.key
       UNDERDOC_ACCOUNTS_ROLES: underdoc-user
       UNDERDOC_APPROVALS: "on"
+      UNDERDOC_GATE_PERMISSIONS: "on"
       SSL_CERT_FILE: /run/underdoc/gate-ca.crt
     volumes: !override
       - $work/folder:/data:ro

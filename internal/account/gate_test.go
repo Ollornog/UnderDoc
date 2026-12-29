@@ -349,3 +349,109 @@ func TestTheDelegatedAdministratorRole(t *testing.T) {
 		t.Error("one role for the delegate and for who creates spaces")
 	}
 }
+
+// The gate's permissions of the app (T-98): where they are on, they alone make the two levels of administration, compared
+// exactly, and the roles of administrators make nothing; where they are off, the default, a Remote-Permissions makes
+// nothing, since a proxy older than the permissions passes one a client sends on.
+func TestTheGatePermissions(t *testing.T) {
+	on := newGate(t, GateConfig{Permissions: true, ServiceAccounts: []string{"42"}})
+	off := newGate(t, GateConfig{})
+	for _, c := range []struct {
+		groups, perms     string
+		admin, delegate   bool
+		offAdmin, offDele bool
+	}{
+		{"", "underdoc.administer", true, false, false, false},
+		{"", "underdoc.accounts", false, true, false, false},
+		{"", "underdoc.administer,underdoc.accounts", true, true, false, false},
+		{"underdoc-admin", "", false, false, true, false},
+		{"underdoc-delegate", "", false, false, false, true},
+		{"underdoc-admin,underdoc-delegate", "underdoc.read", false, false, true, true},
+		{"", "Underdoc.Administer", false, false, false, false},
+		{"", "underdoc.administer.all", false, false, false, false},
+		{"", "underdoc.*", false, false, false, false},
+		{"", "administer", false, false, false, false},
+		{"underdoc.administer", "", false, false, false, false},
+	} {
+		h := person(map[string]string{"Remote-Groups": c.groups, "Remote-Permissions": c.perms})
+		user, err := on.Identify(request(h))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if user.Admin != c.admin || user.Delegate != c.delegate {
+			t.Errorf("on, groups %q, permissions %q: admin %v, delegate %v", c.groups, c.perms, user.Admin, user.Delegate)
+		}
+		if user.Has(PermAdminister) != c.admin || user.Has(PermAccounts) != (c.admin || c.delegate) {
+			t.Errorf("on, groups %q, permissions %q: what the user may does not follow", c.groups, c.perms)
+		}
+		if user, _ = off.Identify(request(h)); user.Admin != c.offAdmin || user.Delegate != c.offDele {
+			t.Errorf("off, groups %q, permissions %q: admin %v, delegate %v", c.groups, c.perms, user.Admin, user.Delegate)
+		}
+	}
+	// The role to create spaces stays a role.
+	if user, _ := on.Identify(request(person(map[string]string{"Remote-Groups": "underdoc-spaces"}))); !user.Spaces {
+		t.Error("with the permissions on, the role to create spaces makes nothing")
+	}
+	// An agent holds nothing, and a service account is no administrator whatever the gate gives it (B-4).
+	agent, _ := on.Identify(request(person(map[string]string{"Remote-Auth": "oauth", "Remote-Permissions": "underdoc.administer"})))
+	if agent.Has(PermAdminister) || agent.Has(PermAccounts) {
+		t.Error("the agent of an administrator holds the permissions")
+	}
+	service, err := on.Identify(request(person(map[string]string{"Remote-Id": "42", "Remote-Permissions": "underdoc.administer,underdoc.accounts"})))
+	if err != nil || service.Admin || service.Delegate {
+		t.Errorf("a service account with the permissions: %+v %v", service, err)
+	}
+	// In token mode the signed ts_perms counts, never a header.
+	token := newGate(t, GateConfig{Mode: GateToken, Issuer: gatetest.Issuer, Audience: gatetest.Audience, Keys: []string{gatetest.PublicKey()},
+		Permissions: true})
+	if user, err := token.Identify(withToken(gatetest.Token("7", map[string]any{"ts_perms": "underdoc.administer"}), nil)); err != nil || !user.Admin {
+		t.Errorf("a signed permission: %+v %v", user, err)
+	}
+	if user, _ := token.Identify(withToken(gatetest.Token("7", nil), map[string]string{"Remote-Permissions": "underdoc.administer"})); user.Admin {
+		t.Error("a Remote-Permissions beside a token makes an administrator")
+	}
+	if !Privileged([]string{"underdoc.read", GatePermAccounts}) || !Privileged([]string{GatePermAdminister}) || Privileged([]string{"underdoc.read"}) || Privileged(nil) {
+		t.Error("Privileged")
+	}
+}
+
+// The auditor (T-44): the role of the app, or with the gate's permissions on the permission, makes one who reads the audit
+// log; an administrator does not hold it for being one, an agent and a service account never.
+func TestTheAuditor(t *testing.T) {
+	roles := newGate(t, GateConfig{ServiceAccounts: []string{"42"}})
+	perms := newGate(t, GateConfig{Permissions: true})
+	for name, c := range map[string]struct {
+		g       *Gate
+		headers map[string]string
+		audit   bool
+	}{
+		"the role":                    {roles, map[string]string{"Remote-Groups": "underdoc-audit"}, true},
+		"an administrator":            {roles, map[string]string{"Remote-Groups": "underdoc-admin"}, false},
+		"the role in another case":    {roles, map[string]string{"Remote-Groups": "Underdoc-Audit"}, false},
+		"the permission without them": {roles, map[string]string{"Remote-Permissions": "underdoc.audit"}, false},
+		"the permission":              {perms, map[string]string{"Remote-Permissions": "underdoc.audit"}, true},
+		"the role with them":          {perms, map[string]string{"Remote-Groups": "underdoc-audit"}, false},
+		"an administrator by them":    {perms, map[string]string{"Remote-Permissions": "underdoc.administer"}, false},
+		"an agent":                    {roles, map[string]string{"Remote-Groups": "underdoc-audit", "Remote-Auth": "oauth"}, false},
+		"a service account":           {roles, map[string]string{"Remote-Groups": "underdoc-audit", "Remote-Id": "42"}, false},
+	} {
+		user, err := c.g.Identify(request(person(c.headers)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if user.Has(PermAudit) != c.audit {
+			t.Errorf("%s: audit %v", name, user.Has(PermAudit))
+		}
+	}
+	if (User{Admin: true, AuthKind: AuthSession}).Has(PermAudit) {
+		t.Error("an administrator holds the audit for being one")
+	}
+	for _, cfg := range []GateConfig{{AuditRole: "admin"}, {AuditRole: "underdoc-admin"}, {AuditRole: "underdoc-delegate"}} {
+		if _, err := NewGate(cfg); err == nil {
+			t.Errorf("the audit role %q", cfg.AuditRole)
+		}
+	}
+	if g := newGate(t, GateConfig{AuditRole: "auditors"}); g.AuditRole() != "auditors" || !g.HasAuditRole([]string{"auditors"}) {
+		t.Error("a role of its own")
+	}
+}

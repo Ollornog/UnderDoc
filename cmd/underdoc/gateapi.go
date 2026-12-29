@@ -86,10 +86,18 @@ func readGateAPI(ctx context.Context, gate *account.Gate, log *slog.Logger) (*we
 			return nil, fmt.Errorf("UNDERDOC_ACCOUNTS_ROLES: %q is the gate's approver role, which is never on the allowlist", role)
 		}
 	}
+	// Where the levels of administration follow the gate's permissions (T-98), whether an account is an administrator's
+	// is for the gate's permission API to say: without it, a delegate could not tell one from anybody else.
+	if gate.Permissions() {
+		if _, err := client.Permissions(checkCtx, "0", app); err != nil && !errors.Is(err, gateapi.ErrNotFound) {
+			return nil, fmt.Errorf("UNDERDOC_GATE_PERMISSIONS=on needs the gate's permission API: give the app %q the scope %s in apps.%s.permission_scopes (%w)",
+				app, gateapi.ScopePermissions, app, err)
+		}
+	}
 	g.Roles = roles
 	if p.Has(gateapi.ScopeReset) && p.ApproverRole != "" {
 		g.ApproverRole = p.ApproverRole
-		if p.ApproverRole != gate.AdminRole() {
+		if !gate.Permissions() && p.ApproverRole != gate.AdminRole() {
 			log.Warn("the gate's approver role for resetting access is not UnderDoc's administrator role (ADR-35)", slog.String("approver", p.ApproverRole))
 		}
 	}

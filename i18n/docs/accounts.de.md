@@ -126,8 +126,14 @@ die Freigabe den Benutzer abnimmt.
   davon (B-4).
 
 Die Rechte werden an einer Stelle entschieden (`account.User.Has` mit `PermAccounts`, `PermArchiveGroups`,
-`PermAdminister`), damit sie später in die eigenen Rechte der Schranke umziehen können (die geplante Berechtigungsschicht
-von TinySesam), ohne dass sich der Rest von UnderDoc ändert.
+`PermAdminister`). Wer auf welcher Stufe steht, sagen die beiden Rollen oder mit `UNDERDOC_GATE_PERMISSIONS=on`
+stattdessen die Berechtigungen der App in der Schranke, `underdoc.administer` und `underdoc.accounts`
+([sign-in.md](../../docs/sign-in.md#the-levels-from-the-gates-permissions), T-98), ohne dass sich der Rest von UnderDoc
+ändert. Sie trägt der Betreiber im Panel der Schranke Rollen zu, nie `underdoc-user` oder einer anderen Rolle der
+Allowlist. Ob ein anderes Konto einem Administrator gehört, sagt dann die Berechtigungs-API der Schranke (Scope
+`permissions:read`); was die letzte Anmeldung aus ihm machte, bleibt als Hinweis, falls die Schranke nicht antwortet. Aus
+(die Vorgabe) zählt ein `Remote-Permissions` nicht: Ein Proxy der Schranke vor ihren Berechtigungen reicht einen vom
+Client gesendeten durch.
 
 ## Endgültig löschen mit Freigabe
 

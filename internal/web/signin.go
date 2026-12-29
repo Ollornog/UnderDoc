@@ -158,7 +158,7 @@ func boundPrint(user account.User) (person, groups string) {
 	person = strings.Join([]string{user.Login, user.Name, user.Email, user.GateKind, user.Kind}, "\x00")
 	sorted := slices.Clone(user.Groups)
 	slices.Sort(sorted)
-	groups = fmt.Sprintf("%v\x00%v\x00%s", user.Admin, user.Delegate, strings.Join(sorted, "\x00"))
+	groups = fmt.Sprintf("%v\x00%v\x00%v\x00%v\x00%s", user.Admin, user.AdminRole, user.Delegate, user.Auditor, strings.Join(sorted, "\x00"))
 	return person, groups
 }
 

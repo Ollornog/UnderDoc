@@ -43,6 +43,7 @@ type facts struct {
 	Boss          int               `json:"boss"`
 	Outsider      int               `json:"outsider"`
 	Adopted       int               `json:"adopted"`
+	Keeper        int               `json:"keeper"`
 	SessionCookie string            `json:"session_cookie"`
 	Sessions      map[string]string `json:"sessions"`
 }
@@ -167,6 +168,34 @@ func (b *browser) signIn(link string) {
 	}
 	if resp := b.post(b.base+action[1], url.Values{"_csrf": {csrf[1]}}); resp.StatusCode != http.StatusSeeOther {
 		b.t.Fatalf("the sign-in = %d", resp.StatusCode)
+	}
+}
+
+// TestThePermissionsOfARealGate: what an account holds of the app's permissions (T-98), as TinySesam's permission API
+// answers it: of any person, by the roles the permissions are assigned to; nothing for a person without such a role, and
+// not found for an account that is none.
+func TestThePermissionsOfARealGate(t *testing.T) {
+	c, f, _ := realGate(t)
+	ctx := context.Background()
+	for who, c2 := range map[string]struct {
+		id   int
+		want []string
+	}{
+		"boss, by the role of administrators": {f.Boss, []string{"underdoc.administer"}},
+		"keeper, by a role of its own":        {f.Keeper, []string{"underdoc.administer"}},
+		"lead":                                {f.Lead, []string{}},
+		"the outsider":                        {f.Outsider, []string{}},
+	} {
+		got, err := c.Permissions(ctx, strconv.Itoa(c2.id), "underdoc")
+		if err != nil || strings.Join(got, ",") != strings.Join(c2.want, ",") {
+			t.Errorf("%s: %v %v", who, got, err)
+		}
+	}
+	if _, err := c.Permissions(ctx, "999999", "underdoc"); !errors.Is(err, gateapi.ErrNotFound) {
+		t.Errorf("an account that is none: %v", err)
+	}
+	if _, err := c.Permissions(ctx, strconv.Itoa(f.Boss), "wiki"); err == nil {
+		t.Error("the permissions of another app")
 	}
 }
 

@@ -103,6 +103,8 @@ never reads who someone is, how they signed in or what kind of account they have
 | `UNDERDOC_ADMIN_ROLE` | The role of the app in the gate whose holders administer UnderDoc (`UNDERDOC_ADMIN_GROUP` is still read as its old name). The gate's own `admin` is never one, and naming it stops the start | `underdoc-admin` |
 | `UNDERDOC_SPACES_ROLE` | The role of the app in the gate whose holders may create spaces, the collections at the top ([rights.md](rights.md#spaces)). Administrators may anyway | `underdoc-spaces` |
 | `UNDERDOC_DELEGATE_ROLE` | The role of the app in the gate whose holders are delegated administrators: the accounts of every group and archiving groups, nothing else of an administrator ([accounts.md](accounts.md#two-levels-of-administration)). Never the administrator's role or the gate's `admin` | `underdoc-delegate` |
+| `UNDERDOC_AUDIT_ROLE` | The role of the app in the gate whose holders read the audit log (T-44, `account.PermAudit`). An administrator does not read it for being one; never the gate's `admin` or a role of administrators | `underdoc-audit` |
+| `UNDERDOC_GATE_PERMISSIONS` | `on`: the two levels of administration follow the gate's permissions of the app instead of the two roles ([below](#the-levels-from-the-gates-permissions), T-98). Only behind a proxy of the gate that strips `Remote-Permissions` | `off` |
 | `UNDERDOC_SERVICE_ACCOUNTS` | The lasting IDs (`Remote-Id`) of the service accounts allowed in, separated by commas. Any other service account is refused (403) | none |
 
 **When the gate gets new keys** (TinySesam T-111, T-72), the automation key of UnderDoc's service account and every
@@ -127,6 +129,33 @@ changes the groups of an account.
 a role of their own (`UNDERDOC_DELEGATE_ROLE`, [accounts.md](accounts.md#two-levels-of-administration)). An account can also be marked as
 an administrator on the command line, the emergency access below. Administrators in the web take such a mark back; they
 give it to nobody.
+
+### The levels from the gate's permissions
+
+With `UNDERDOC_GATE_PERMISSIONS=on` (T-98) the two levels follow TinySesam's permission layer instead of the two roles:
+the gate passes on what a person holds for UnderDoc's host (`Remote-Permissions`, the claim `ts_perms` in token mode),
+and the client compares it exactly.
+
+| Permission of the app | Makes |
+|---|---|
+| `underdoc.administer` | an administrator |
+| `underdoc.accounts` | a delegated administrator: the accounts of every group and archiving groups |
+| `underdoc.audit` | an auditor, who reads the audit log (T-44), instead of `UNDERDOC_AUDIT_ROLE` |
+
+- UnderDoc declares both in the gate's configuration, as the manifest of the app (`permissions` in `[apps.underdoc]` of
+  [`deploy/gate/tinysesam.toml`](../deploy/gate/tinysesam.toml); declaring grants nothing). The operator assigns them to
+  roles in the gate's panel, for example `underdoc.administer` to `underdoc-admin`; never to `underdoc-user` or another
+  role of UnderDoc's allowlist, or every invitation would make an administrator. The gate's own `admin` holds none of
+  them (`admin_implies_permissions` stays off).
+- The roles `UNDERDOC_ADMIN_ROLE` and `UNDERDOC_DELEGATE_ROLE` make nothing then; `UNDERDOC_SPACES_ROLE` stays a role.
+  A service account and an agent hold neither level, whatever the gate gives them (B-4, ADR-36).
+- Whether another account is an administrator's or a delegate's, for a delegate managing it, the gate's permission API
+  says (`GET /auth/api/users/{id}/permissions`, the scope `permissions:read` in `permission_scopes` of the app; the start
+  refuses without it where the account API is on). What the gate made an account at its last sign-in in a session is
+  kept as a hint, so that a delegate still cannot lock an administrator while the gate does not answer.
+- Off, the default, a `Remote-Permissions` makes nothing: a proxy of the gate older than its permissions (before
+  TinySesam 0.35) passes one a client sends on. Turn it on only behind one that strips it, as the templates of the gate
+  and the Caddyfile of the built-in gate do. An outside gate without permissions keeps working with the roles.
 
 **How someone signed in.** The client reads `Remote-Auth` (`session`, `oauth`, `apikey`, `app-password`). Every request
 that did not sign in as a session belongs to the built-in group Agents, a missing or unknown value included

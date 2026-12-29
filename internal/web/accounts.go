@@ -195,17 +195,22 @@ func (h *handler) mayManageAccount(ctx context.Context, user account.User, targe
 }
 
 // privileged tells whether an account is an administrator's or a delegated administrator's: by the mark of the command
-// line, the roles of its last sign-in (the gate's approver role among them), or the roles the gate gives it now where the
-// gate lets UnderDoc see the account (B-7). known is false when the gate did not answer or does not let UnderDoc see the
-// account (B-8): then a delegate only locks, and only an account without any of these hints.
+// line, what the gate made it at its last sign-in (its roles, the gate's approver role among them, and the level, T-98),
+// or the roles the gate gives it now where the gate lets UnderDoc see the account (B-7). Where the levels follow the
+// gate's permissions (T-98), the permissions the gate gives it now decide instead of its roles now. known is
+// false when the gate did not answer or does not let UnderDoc see the account (B-8): then a delegate only locks, and only
+// an account without any of these hints.
 func (h *handler) privileged(ctx context.Context, target db.Account) (privileged, known bool) {
 	gate := h.options.GateClient
-	if target.Admin || gate.HasAdminRole(target.Groups) || gate.HasDelegateRole(target.Groups) ||
+	if target.Admin || target.GatePrivileged || gate.HasAdminRole(target.Groups) || gate.HasDelegateRole(target.Groups) ||
 		h.accountsOn() && h.options.Gate.ApproverRole != "" && slices.Contains(target.Groups, h.options.Gate.ApproverRole) {
 		return true, true
 	}
 	if !h.accountsOn() || target.RemoteID == "" {
 		return false, true
+	}
+	if gate.Permissions() {
+		return h.privilegedNow(ctx, target)
 	}
 	a, err := h.options.Gate.Client.Get(ctx, target.RemoteID)
 	switch {
@@ -220,6 +225,23 @@ func (h *handler) privileged(ctx context.Context, target db.Account) (privileged
 		return false, false
 	}
 	return gate.HasAdminRole(a.Roles) || gate.HasDelegateRole(a.Roles), true
+}
+
+// privilegedNow asks the gate's permission API what the account holds now (T-98). It answers for any person, not only
+// those UnderDoc manages; a locked one it does not know (B-8), and anything but an answer leaves it unknown.
+func (h *handler) privilegedNow(ctx context.Context, target db.Account) (privileged, known bool) {
+	perms, err := h.options.Gate.Client.Permissions(ctx, target.RemoteID, h.options.Gate.App)
+	switch {
+	case errors.Is(err, gateapi.ErrNotFound):
+		return false, false
+	case errors.Is(err, gateapi.ErrKey):
+		h.log.Error(keyRefused)
+		return false, false
+	case err != nil:
+		h.log.Warn("the gate did not answer for the permissions of an account", slog.String("error", err.Error()))
+		return false, false
+	}
+	return account.Privileged(perms), true
 }
 
 // accountFailed answers an error of the accounts and reports whether there was one.

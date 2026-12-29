@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Use the gate permission layer for the two admin levels
-status: offen
+status: erledigt
 id: T-98
 milestone: M-32
 points: 3

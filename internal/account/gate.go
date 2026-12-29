@@ -32,12 +32,28 @@ const DefaultAdminRole = "underdoc-admin"
 // DefaultDelegateRole is the role of the app in the gate whose holders are delegated administrators (T-33, ADR-35).
 const DefaultDelegateRole = "underdoc-delegate"
 
+// DefaultAuditRole is the role of the app in the gate whose holders read the audit log (T-44).
+const DefaultAuditRole = "underdoc-audit"
+
 // DefaultSpacesRole is the role of the app in the gate whose holders may create spaces, the collections at the top
 // (ADR-35, B-3). Administrators may anyway.
 const DefaultSpacesRole = "underdoc-spaces"
 
 // gateAdmin is the name under which the gate passes on its own administrators. It is never a right in UnderDoc (ADR-35).
 const gateAdmin = "admin"
+
+// The permissions of the app in the gate (T-98, TinySesam's permission layer) that make the two levels of administration
+// when GateConfig.Permissions is on: the operator assigns them to roles in the gate's panel, and the gate passes on what
+// a person holds for UnderDoc's host (Remote-Permissions, ts_perms). They are named in the gate's configuration as the
+// manifest of the app (deploy/gate/tinysesam.toml).
+const (
+	// GatePermAdminister makes an administrator: everything of account.Has.
+	GatePermAdminister = "underdoc.administer"
+	// GatePermAccounts makes a delegated administrator: the accounts of every group and archiving groups.
+	GatePermAccounts = "underdoc.accounts"
+	// GatePermAudit makes an auditor, who reads the audit log (T-44).
+	GatePermAudit = "underdoc.audit"
+)
 
 // GateConfig says how the gate reaches UnderDoc. The names of the headers and of the claims are those of the gate unless
 // its configuration renames them.
@@ -62,6 +78,13 @@ type GateConfig struct {
 	SpacesRole string
 	// DelegateRole is the role of the app that makes a delegated administrator; DefaultDelegateRole when empty.
 	DelegateRole string
+	// AuditRole is the role of the app that makes an auditor (T-44); DefaultAuditRole when empty.
+	AuditRole string
+	// Permissions takes the two levels of administration from the gate's permissions of the app (GatePermAdminister,
+	// GatePermAccounts) instead of AdminRole and DelegateRole (T-98). Off by default: a proxy of the gate older than its
+	// permissions passes a Remote-Permissions a client sends on, so it is turned on only behind one that strips it.
+	// SpacesRole stays a role either way.
+	Permissions bool
 	// ServiceAccounts are the lasting IDs (Remote-Id) of the service accounts an administrator allowed (B-3). A request
 	// the gate names a service account is refused unless its ID is here; an ID here is a service account whatever the
 	// request says of its kind.
@@ -83,6 +106,8 @@ type Gate struct {
 	adminRole    string
 	spacesRole   string
 	delegateRole string
+	auditRole    string
+	permissions  bool
 	services     []string
 	kindRequired bool
 }
@@ -95,7 +120,8 @@ var ErrService = errors.New("a service account that is not allowed")
 
 // NewGate checks the configuration. Anything contradictory or incomplete stops the start.
 func NewGate(cfg GateConfig) (*Gate, error) {
-	g := &Gate{mode: cfg.Mode, adminRole: strings.TrimSpace(cfg.AdminRole), kindRequired: !cfg.KindLegacy}
+	g := &Gate{mode: cfg.Mode, adminRole: strings.TrimSpace(cfg.AdminRole), kindRequired: !cfg.KindLegacy,
+		permissions: cfg.Permissions}
 	if g.mode == "" {
 		g.mode = GateHeader
 	}
@@ -116,6 +142,13 @@ func NewGate(cfg GateConfig) (*Gate, error) {
 	}
 	if g.delegateRole == gateAdmin {
 		return nil, fmt.Errorf("the role %q is the gate's own administrator, which is no right in UnderDoc: name a role of the app", gateAdmin)
+	}
+	if g.auditRole = strings.TrimSpace(cfg.AuditRole); g.auditRole == "" {
+		g.auditRole = DefaultAuditRole
+	}
+	// Reading the audit log is a role of its own: no administrator of any kind holds it for being one.
+	if g.auditRole == gateAdmin || g.auditRole == g.adminRole || g.auditRole == g.delegateRole {
+		return nil, errors.New("the auditor needs a role of their own, neither the gate's admin nor a role of administrators")
 	}
 	if g.delegateRole == g.adminRole {
 		return nil, errors.New("the delegated administrator needs a role of its own, not the administrator's")
@@ -160,6 +193,15 @@ func NewGate(cfg GateConfig) (*Gate, error) {
 // Mode is GateHeader or GateToken.
 func (g *Gate) Mode() string { return g.mode }
 
+// Permissions tells that the two levels of administration follow the gate's permissions of the app (T-98).
+func (g *Gate) Permissions() bool { return g.permissions }
+
+// Privileged tells whether the permissions of the app the gate names for an account make an administrator or a
+// delegated administrator (T-98).
+func Privileged(permissions []string) bool {
+	return slices.Contains(permissions, GatePermAdminister) || slices.Contains(permissions, GatePermAccounts)
+}
+
 // KindRequired tells whether a request without Remote-Kind is refused: always, but where UNDERDOC_GATE_KIND=legacy
 // takes the way back in header mode.
 func (g *Gate) KindRequired() bool { return g.kindRequired }
@@ -175,6 +217,12 @@ func (g *Gate) DelegateRole() string { return g.delegateRole }
 
 // HasDelegateRole tells whether groups hold the role of the delegated administrator, compared exactly.
 func (g *Gate) HasDelegateRole(groups []string) bool { return slices.Contains(groups, g.delegateRole) }
+
+// AuditRole is the role of the app that makes an auditor (T-44).
+func (g *Gate) AuditRole() string { return g.auditRole }
+
+// HasAuditRole tells whether groups hold the role of the auditor, compared exactly.
+func (g *Gate) HasAuditRole(groups []string) bool { return slices.Contains(groups, g.auditRole) }
 
 // AdminRole is the role of the app that makes an administrator.
 func (g *Gate) AdminRole() string { return g.adminRole }
@@ -226,12 +274,20 @@ func (g *Gate) Identify(r *http.Request) (User, error) {
 		user.Kind = KindService
 	}
 	// The roles of the app make an administrator, a delegated administrator and one who creates spaces, compared exactly; the gate's own
-	// administrator is no right here. A service account holds neither, whatever roles the gate gives it (B-4): it gets
-	// only what is granted to it.
+	// administrator is no right here. Where the permissions of the app are on, they make the two levels of
+	// administration instead, compared exactly too, and the roles of administrators make nothing (T-98). A service
+	// account holds neither, whatever roles or permissions the gate gives it (B-4): it gets only what is granted to it.
 	if user.Kind != KindService {
-		user.Admin = id.HasRole(g.adminRole)
 		user.Spaces = id.HasRole(g.spacesRole)
-		user.Delegate = id.HasRole(g.delegateRole)
+		if g.permissions {
+			user.Admin = id.HasPermission(GatePermAdminister)
+			user.Delegate = id.HasPermission(GatePermAccounts)
+			user.Auditor = id.HasPermission(GatePermAudit)
+		} else {
+			user.Admin = id.HasRole(g.adminRole)
+			user.Delegate = id.HasRole(g.delegateRole)
+			user.Auditor = id.HasRole(g.auditRole)
+		}
 	}
 	return user, nil
 }

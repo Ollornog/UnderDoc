@@ -19,7 +19,7 @@ import (
 //	UNDERDOC_GATE_MODE          "header" (the Remote headers of the gate's proxy) or "token" (the gate token) ("header")
 //	UNDERDOC_GATE_PROXIES       header mode: the addresses or networks the proxy connects from, separated by commas;
 //	                            every other peer is refused (none: any, so only the proxy may reach UnderDoc)
-//	UNDERDOC_GATE_HEADER_USER, _NAME, _EMAIL, _GROUPS, _ID, _AUTH, _KIND
+//	UNDERDOC_GATE_HEADER_USER, _NAME, _EMAIL, _GROUPS, _ID, _AUTH, _KIND, _PERMISSIONS
 //	                            header mode: the names of the Remote headers, where the gate's forward_headers renames them
 //	UNDERDOC_GATE_ISSUER, UNDERDOC_GATE_AUDIENCE, UNDERDOC_GATE_KEYS (comma separated) or UNDERDOC_GATE_JWKS_URL,
 //	UNDERDOC_GATE_COOKIE or UNDERDOC_GATE_TOKEN_HEADER
@@ -30,6 +30,10 @@ import (
 //	UNDERDOC_ADMIN_ROLE         the role of the app in the gate that makes an administrator ("underdoc-admin")
 //	UNDERDOC_SPACES_ROLE        the role of the app in the gate that lets a person create spaces ("underdoc-spaces")
 //	UNDERDOC_DELEGATE_ROLE      the role of the app in the gate that makes a delegated administrator ("underdoc-delegate")
+//	UNDERDOC_AUDIT_ROLE         the role of the app in the gate that makes an auditor, who reads the audit log ("underdoc-audit")
+//	UNDERDOC_GATE_PERMISSIONS   "on": the gate's permissions of the app underdoc.administer and underdoc.accounts make the
+//	                            two levels of administration instead of the two roles (T-98); only behind a proxy that
+//	                            strips Remote-Permissions. "off" or none: the roles
 //	UNDERDOC_SERVICE_ACCOUNTS   the lasting IDs (Remote-Id) of the service accounts allowed in, separated by commas;
 //	                            any other service account is refused (none)
 func readGateConfig(log *slog.Logger) (account.GateConfig, error) {
@@ -45,13 +49,14 @@ func readGateConfig(log *slog.Logger) (account.GateConfig, error) {
 		SpacesRole:  os.Getenv("UNDERDOC_SPACES_ROLE"),
 		// The delegated administrator of T-33.
 		DelegateRole: os.Getenv("UNDERDOC_DELEGATE_ROLE"),
+		AuditRole:    os.Getenv("UNDERDOC_AUDIT_ROLE"),
 		// account.NewGate checks that each is a lasting ID.
 		ServiceAccounts: list(os.Getenv("UNDERDOC_SERVICE_ACCOUNTS")),
 		Headers: tinysesam.HeaderNames{
 			User: os.Getenv("UNDERDOC_GATE_HEADER_USER"), Name: os.Getenv("UNDERDOC_GATE_HEADER_NAME"),
 			Email: os.Getenv("UNDERDOC_GATE_HEADER_EMAIL"), Groups: os.Getenv("UNDERDOC_GATE_HEADER_GROUPS"),
 			ID: os.Getenv("UNDERDOC_GATE_HEADER_ID"), Auth: os.Getenv("UNDERDOC_GATE_HEADER_AUTH"),
-			Kind: os.Getenv("UNDERDOC_GATE_HEADER_KIND"),
+			Kind: os.Getenv("UNDERDOC_GATE_HEADER_KIND"), Permissions: os.Getenv("UNDERDOC_GATE_HEADER_PERMISSIONS"),
 		},
 		Logger: log,
 	}
@@ -70,6 +75,13 @@ func readGateConfig(log *slog.Logger) (account.GateConfig, error) {
 		log.Warn("UNDERDOC_GATE_KIND=legacy: a request without Remote-Kind is let through as a person's, so a service account nobody allowed comes in as a person where the proxy leaves the kind out; only for a proxy of the gate that does not set Remote-Kind yet, remove it once it does")
 	default:
 		return cfg, fmt.Errorf("UNDERDOC_GATE_KIND: %q is neither empty, required nor legacy", kind)
+	}
+	switch perms := os.Getenv("UNDERDOC_GATE_PERMISSIONS"); perms {
+	case "", "off":
+	case "on":
+		cfg.Permissions = true
+	default:
+		return cfg, fmt.Errorf("UNDERDOC_GATE_PERMISSIONS: %q is neither on nor off", perms)
 	}
 	for _, item := range list(os.Getenv("UNDERDOC_GATE_PROXIES")) {
 		prefix, err := netip.ParsePrefix(item)

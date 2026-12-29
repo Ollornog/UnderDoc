@@ -41,6 +41,7 @@ type stackFacts struct {
 	Lead          int               `json:"lead"`
 	Boss          int               `json:"boss"`
 	Outsider      int               `json:"outsider"`
+	Keeper        int               `json:"keeper"`
 	SessionCookie string            `json:"session_cookie"`
 	Sessions      map[string]string `json:"sessions"`
 }
@@ -145,6 +146,7 @@ type stateUser struct {
 	Groups   []string `json:"groups"`
 	Admin    bool     `json:"admin"`
 	Agent    bool     `json:"agent"`
+	Delegate bool     `json:"delegate"`
 	Accounts bool     `json:"accounts"`
 }
 
@@ -278,6 +280,16 @@ func TestTheBuiltInGateSignsInLocalAccounts(t *testing.T) {
 	lead := s.state(s.withSession("lead"), map[string]string{"Remote-Groups": "underdoc-admin", "Remote-Id": strconv.Itoa(s.facts.Boss)})
 	if lead.ID != strconv.Itoa(s.facts.Lead) || lead.Admin || lead.Agent {
 		t.Errorf("UnderDoc sees %+v, not lead without a role of administrators", lead)
+	}
+	// The levels follow the gate's permissions here (T-98): keeper is an administrator by a permission alone, through
+	// a role that names none, and a Remote-Permissions the browser sends never reaches UnderDoc (the proxy strips it).
+	keeper := s.state(s.withSession("keeper"), nil)
+	if keeper.ID != strconv.Itoa(s.facts.Keeper) || !keeper.Admin || slices.Contains(keeper.Groups, "underdoc-admin") {
+		t.Errorf("UnderDoc sees %+v, not keeper, an administrator by the permission", keeper)
+	}
+	forged := s.state(s.withSession("lead"), map[string]string{"Remote-Permissions": "underdoc.administer,underdoc.accounts"})
+	if forged.Admin || forged.Delegate {
+		t.Errorf("lead's browser forges the permissions of administrators: %+v", forged)
 	}
 	// A wrong password stays at the gate.
 	b = s.browser()

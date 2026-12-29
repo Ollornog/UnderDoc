@@ -132,8 +132,9 @@ share takes the user off.
 - A service account is neither, whatever roles the gate gives it, and an agent of either holds none of it (B-4).
 
 The permissions are decided in one place (`account.User.Has` with `PermAccounts`, `PermArchiveGroups`,
-`PermAdminister`), so that they can move to the gate's own permissions later (TinySesam's planned permission layer)
-without the rest of UnderDoc changing.
+`PermAdminister`). Who is on which level comes from the two roles, or with `UNDERDOC_GATE_PERMISSIONS=on` from the
+gate's permissions of the app `underdoc.administer` and `underdoc.accounts` instead
+([sign-in.md](sign-in.md#the-levels-from-the-gates-permissions), T-98), without the rest of UnderDoc changing.
 
 ## Deleting for good with an approval
 

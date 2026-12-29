@@ -33,6 +33,9 @@ const (
 	ScopeInvite  = "users:invite"
 	ScopeDisable = "users:disable"
 	ScopeReset   = "users:reset"
+	// ScopePermissions is the scope of the gate's permission API that reads what an account holds for the app
+	// (TinySesam's apps[id].permission_scopes, T-98).
+	ScopePermissions = "permissions:read"
 )
 
 // States of an account in the gate (spec section 3).
@@ -88,6 +91,8 @@ var (
 	ErrNameTaken      = &Error{Code: "username_taken"}
 	ErrEmailTaken     = &Error{Code: "email_taken"}
 	ErrLimit          = &Error{Status: http.StatusTooManyRequests}
+	// ErrScope is the gate refusing a call its key holds no scope for, such as reading permissions (T-98).
+	ErrScope = &Error{Code: "scope_missing"}
 	// ErrKey is the gate refusing the automation key of UnderDoc itself (401): a new key in the gate voids the old one
 	// (B-8), which is no network failure and does not go away by trying again.
 	ErrKey = &Error{Status: http.StatusUnauthorized}
@@ -388,6 +393,26 @@ func (c *Client) Get(ctx context.Context, id string) (Account, error) {
 		return Account{}, err
 	}
 	return w.account()
+}
+
+// Permissions returns the permissions of the app an account holds in the gate (GET /auth/api/users/{id}/permissions,
+// T-98): of any person, not only one UnderDoc manages. ErrNotFound for an account that does not exist, is locked or is a
+// service account, the one answer of the gate for all three; ErrScope where the key may not read permissions.
+func (c *Client) Permissions(ctx context.Context, id, app string) ([]string, error) {
+	if !ID(id) {
+		return nil, ErrNotFound
+	}
+	var out struct {
+		App         string   `json:"app"`
+		Permissions []string `json:"permissions"`
+	}
+	if _, err := c.do(ctx, http.MethodGet, "/auth/api/users/"+id+"/permissions?app="+url.QueryEscape(app), "", nil, &out); err != nil {
+		return nil, err
+	}
+	if out.App != app || out.Permissions == nil {
+		return nil, errors.New("the gate answered something that is no permission API")
+	}
+	return out.Permissions, nil
 }
 
 // List returns one page of the accounts UnderDoc manages, after the lasting ID after ("" for the first page), and the

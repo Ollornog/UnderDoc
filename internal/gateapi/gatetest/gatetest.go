@@ -71,6 +71,10 @@ type Gate struct {
 	// key is the automation key the stand-in takes, made for this stand-in alone; any other is 401.
 	key string
 	kid string
+	// perms are the permissions of the app each person holds, of any person of the gate, not only those UnderDoc
+	// manages; permScopes the scopes of the permission API the key holds (T-98).
+	perms      map[string][]string
+	permScopes []string
 	// Refuse makes every call answer this status and code, until it is cleared.
 	refuseStatus int
 	refuseCode   string
@@ -89,6 +93,7 @@ func New(t testing.TB, app string, roles []string, approver string) *Gate {
 	sum := sha256.Sum256(pub)
 	g := &Gate{t: t, app: app, roles: roles, approve: approver, next: 100, byID: map[string]*Account{}, asked: map[string]*Approval{},
 		scopes: []string{"users:read", "users:invite", "users:update", "users:disable", "users:reset"}, priv: priv,
+		perms: map[string][]string{}, permScopes: []string{"permissions:read"},
 		kid: hex.EncodeToString(sum[:])[:16], key: "tsk_" + hex.EncodeToString(secret)}
 	g.Server = httptest.NewServer(http.HandlerFunc(g.serve))
 	t.Cleanup(g.Close)
@@ -112,6 +117,21 @@ func (g *Gate) SetScopes(scopes ...string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.scopes = scopes
+}
+
+// SetPermissions gives the person with the lasting ID id the permissions of the app, as the gate's roles of them would;
+// none for a person without any. A person no test gave any to is unknown to the permission API.
+func (g *Gate) SetPermissions(id string, permissions ...string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.perms[id] = append([]string{}, permissions...)
+}
+
+// SetPermissionScopes changes the scopes of the permission API the key holds.
+func (g *Gate) SetPermissionScopes(scopes ...string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.permScopes = scopes
 }
 
 // Refuse makes every call answer status with code; Refuse(0, "") ends it.
@@ -279,6 +299,8 @@ func (g *Gate) serve(w http.ResponseWriter, r *http.Request) {
 			return strings.Compare(fmt.Sprint(x.(map[string]any)["id"]), fmt.Sprint(y.(map[string]any)["id"]))
 		})
 		writeJSON(w, 200, map[string]any{"users": list, "next": nil})
+	case parts[0] == "users" && len(parts) == 3 && parts[2] == "permissions" && r.Method == http.MethodGet:
+		g.permissions(w, r, parts[1])
 	case parts[0] == "users" && len(parts) >= 2:
 		a, ok := g.byID[parts[1]]
 		if !ok || !a.Managed {
@@ -293,6 +315,28 @@ func (g *Gate) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		refuse(w, 404, "not_found")
 	}
+}
+
+// permissions answers as the gate's permission API does: for the app of the key alone, with the scope, for any person;
+// not_found for a person it does not know or who is locked.
+func (g *Gate) permissions(w http.ResponseWriter, r *http.Request, id string) {
+	switch {
+	case r.URL.Query().Get("app") != g.app:
+		refuse(w, 403, "not_this_app")
+		return
+	case !slices.Contains(g.permScopes, "permissions:read"):
+		refuse(w, 403, "scope_missing")
+		return
+	}
+	perms, ok := g.perms[id]
+	if a, managed := g.byID[id]; managed && a.State != "active" {
+		ok = false
+	}
+	if !ok {
+		refuse(w, 404, "not_found")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"app": g.app, "user": id, "permissions": append([]string{}, perms...)})
 }
 
 func (g *Gate) create(w http.ResponseWriter, r *http.Request) {

@@ -45,6 +45,9 @@ type User struct {
 	// Delegate tells that the gate gives the role of the delegated administrator (T-33, ADR-35): accounts of every group
 	// and archiving groups, nothing else an administrator does. Never for a service account, and an agent loses it.
 	Delegate bool
+	// Auditor tells that the gate gives the role (or, with its permissions on, the permission) to read the audit log
+	// (T-44, ADR-35). Never for a service account; an agent holds nothing of it, and an administrator not by being one.
+	Auditor bool
 	// AuthKind is how this request signed in (AuthSession, AuthOAuth, …), as the gate's client checked it. Empty or
 	// unknown counts as an agent.
 	AuthKind string
@@ -68,8 +71,8 @@ func (u User) Agent() bool {
 }
 
 // Permissions of the app (T-33, ADR-35): what the two levels of administration may. They are decided here, in one
-// place, so that they can move to the gate's own permissions later (TinySesam's has_permission) without the callers
-// changing.
+// place: who is on which level comes from the roles of the app, or from the gate's permissions of the app where they
+// are on (T-98, GateConfig.Permissions), without the callers changing.
 type Permission string
 
 const (
@@ -80,10 +83,13 @@ const (
 	// PermAdminister is everything else an administrator does: modules, how long the log keeps, the rules page, the marks
 	// of administrators, the rights of every object, and the accounts of administrators.
 	PermAdminister Permission = "administer"
+	// PermAudit is reading the audit log (T-44): an auditor's alone, which an administrator does not hold for being one.
+	PermAudit Permission = "audit.read"
 )
 
 // Has tells whether the user holds a permission of the app. The administrator holds every one, the delegated
-// administrator PermAccounts and PermArchiveGroups. An agent holds none, a service account included (B-4).
+// administrator PermAccounts and PermArchiveGroups, the auditor PermAudit, which no other holds. An agent holds none, a
+// service account included (B-4).
 func (u User) Has(p Permission) bool {
 	if u.Agent() {
 		return false
@@ -93,6 +99,8 @@ func (u User) Has(p Permission) bool {
 		return u.Admin || u.Delegate
 	case PermAdminister:
 		return u.Admin
+	case PermAudit:
+		return u.Auditor
 	}
 	return false
 }

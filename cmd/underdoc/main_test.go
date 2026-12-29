@@ -160,6 +160,7 @@ func TestStartRefusesWhatTheGateCannotCarry(t *testing.T) {
 		"many tenants": {"UNDERDOC_TENANTS", "many", "waits for the sign-in gate to name the tenant"},
 		"gate off":     {"UNDERDOC_GATE", "off", "nobody could sign in"},
 		"bad kind":     {"UNDERDOC_GATE_KIND", "sometimes", "UNDERDOC_GATE_KIND"},
+		"bad perms":    {"UNDERDOC_GATE_PERMISSIONS", "yes", "neither on nor off"},
 		"bad proxy":    {"UNDERDOC_GATE_PROXIES", "the proxy", "no address or network"},
 		"admin role":   {"UNDERDOC_ADMIN_ROLE", "admin", "the gate's own administrator"},
 	} {

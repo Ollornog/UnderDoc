@@ -312,9 +312,9 @@ func (db *DB) bindGate(ctx context.Context, user account.User) (Account, error) 
 			if taken {
 				accountID = id.New()
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO accounts (id, remote_id, login, name, email, groups, source, gate_kind, service)
-				VALUES ($1, $2, $3, $4, $5, $6, 'gate', $7, $8)`, accountID, user.RemoteID, user.Login, user.Name, user.Email,
-				nonNil(user.Groups), user.GateKind, user.Kind == account.KindService); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO accounts (id, remote_id, login, name, email, groups, source, gate_kind, service, gate_privileged)
+				VALUES ($1, $2, $3, $4, $5, $6, 'gate', $7, $8, $9)`, accountID, user.RemoteID, user.Login, user.Name, user.Email,
+				nonNil(user.Groups), user.GateKind, user.Kind == account.KindService, gatePrivileged(user)); err != nil {
 				return err
 			}
 			if _, err := insertObject(ctx, tx, Object{Kind: KindCollection, Title: MyNotes, Owner: accountID, Private: true}); err != nil {
@@ -330,8 +330,9 @@ func (db *DB) bindGate(ctx context.Context, user account.User) (Account, error) 
 			}
 			update = func() error {
 				_, err := tx.Exec(ctx, `UPDATE accounts SET login = $2, name = $3, email = $4, gate_kind = $5, last_seen = now(),
-					groups = CASE WHEN $6 THEN $7 ELSE groups END, service = $8 WHERE id = $1`, accountID, user.Login, user.Name, user.Email,
-					user.GateKind, user.AuthKind == account.AuthSession, nonNil(user.Groups), user.Kind == account.KindService)
+					groups = CASE WHEN $6 THEN $7 ELSE groups END, service = $8,
+					gate_privileged = CASE WHEN $6 THEN $9 ELSE gate_privileged END WHERE id = $1`, accountID, user.Login, user.Name, user.Email,
+					user.GateKind, user.AuthKind == account.AuthSession, nonNil(user.Groups), user.Kind == account.KindService, gatePrivileged(user))
 				return err
 			}
 		}
@@ -387,6 +388,12 @@ func (db *DB) SetServiceAccounts(ctx context.Context, remoteIDs []string) error 
 			WHERE service IS DISTINCT FROM (remote_id IS NOT NULL AND remote_id = ANY ($1::text[]))`, nonNil(remoteIDs))
 		return err
 	})
+}
+
+// gatePrivileged tells whether the gate made the person of a sign-in an administrator or a delegated administrator, by a
+// role or a permission of the app, before the mark of the command line counts (T-98).
+func gatePrivileged(user account.User) bool {
+	return user.Kind != account.KindService && (user.AdminRole || user.Delegate)
 }
 
 func nonNil(list []string) []string {

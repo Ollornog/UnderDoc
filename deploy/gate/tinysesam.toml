@@ -29,7 +29,7 @@ approvals_enabled = true              # signed one-time approvals of UnderDoc's 
 
 # The roles of the app (ADR-35, docs/sign-in.md#the-gate): who administers UnderDoc, who is a delegated administrator,
 # who may create spaces, and the role UnderDoc gives a person it invites.
-available_roles = ["underdoc-admin", "underdoc-delegate", "underdoc-spaces", "underdoc-user"]
+available_roles = ["underdoc-admin", "underdoc-delegate", "underdoc-spaces", "underdoc-audit", "underdoc-user"]
 
 # Optional: an OpenID Connect provider (PocketID, Keycloak, Entra, …) beside the local accounts, mixed on one sign-in
 # page. Remove the "#" in front of each oidc_ line, set the issuer and the client id of your provider and put the client
@@ -61,6 +61,9 @@ name = "UnderDoc"
 account = "svc-underdoc"              # the service account with the automation key UnderDoc acts with
 name = { en = "UnderDoc", de = "UnderDoc" }
 hosts = ["wiki.example.com"]
+# What a person holds of the permissions below reaches UnderDoc with each request; UnderDoc reads those of others
+# (UNDERDOC_GATE_PERMISSIONS=on, docs/sign-in.md).
+permission_scopes = ["permissions:read"]
 
 # The account API (TinySesam's spec/provisioning-api.md): UnderDoc invites, locks and gives new sign-in links for the
 # people of underdoc-user, nothing else. Never an administrator's role on this list.
@@ -85,3 +88,27 @@ title = { en = "Empty the trash" }
 summary = { en = "Delete {items} items of your trash for good." }
 irreversible = true
 fields = { items = { type = "integer", min = 0, max = 1000000 }, cutoff = { type = "integer", min = 0, max = 9007199254740991 }, ids = { type = "string", max = 64 } }
+
+# The two levels of administration as permissions of the app (T-98), for UNDERDOC_GATE_PERMISSIONS=on. Declaring them
+# grants nothing: assign them to roles in the panel (Permissions), never to underdoc-user. Off, UnderDoc goes by the
+# roles underdoc-admin and underdoc-delegate and ignores these.
+[[apps.underdoc.permissions]]
+name = "underdoc.administer"
+label = { en = "Administer UnderDoc", de = "UnderDoc verwalten" }
+description = { en = "Everything an administrator of UnderDoc does.", de = "Alles, was ein Administrator von UnderDoc darf." }
+danger = true
+suggested_roles = ["underdoc-admin"]
+
+[[apps.underdoc.permissions]]
+name = "underdoc.accounts"
+label = { en = "Accounts of every group", de = "Konten aller Gruppen" }
+description = { en = "Invite, lock and archive groups as a delegated administrator.", de = "Einladen, sperren und Gruppen archivieren als delegierter Administrator." }
+danger = true
+suggested_roles = ["underdoc-delegate"]
+
+[[apps.underdoc.permissions]]
+name = "underdoc.audit"
+label = { en = "Read the audit log", de = "Prüfprotokoll lesen" }
+description = { en = "Read the audit log of UnderDoc, as an auditor.", de = "Das Prüfprotokoll von UnderDoc lesen, als Prüfer." }
+suggested_roles = ["underdoc-audit"]
+

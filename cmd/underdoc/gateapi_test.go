@@ -82,6 +82,37 @@ func TestTheStartChecksTheAccountAPI(t *testing.T) {
 	}
 }
 
+// Where the levels of administration follow the gate's permissions (T-98), the start needs the permission API of the gate:
+// without its scope, UnderDoc could not tell an administrator's account from anybody else's.
+func TestTheStartChecksThePermissionAPI(t *testing.T) {
+	gate, err := account.NewGate(account.GateConfig{Permissions: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	g := gatetest.New(t, "underdoc", []string{"underdoc-user"}, "underdoc-admin")
+	t.Setenv("UNDERDOC_GATE_URL", g.URL)
+	t.Setenv("UNDERDOC_GATE_SERVICE_KEY_FILE", g.KeyFile())
+	t.Setenv("UNDERDOC_ACCOUNTS_ROLES", "underdoc-user")
+	t.Setenv("UNDERDOC_APPROVALS", "")
+	t.Setenv("UNDERDOC_GATE_APP", "")
+	if _, err := readGateAPI(context.Background(), gate, log); err != nil {
+		t.Errorf("with the scope: %v", err)
+	}
+	g.SetPermissionScopes()
+	if _, err := readGateAPI(context.Background(), gate, log); err == nil || !strings.Contains(err.Error(), "permissions:read") {
+		t.Errorf("without the scope: %v", err)
+	}
+	// With the levels from the roles, nothing of it is asked.
+	roles, err := account.NewGate(account.GateConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readGateAPI(context.Background(), roles, log); err != nil {
+		t.Errorf("the roles without the permission API: %v", err)
+	}
+}
+
 // underdoc account add binds an account to a lasting ID before its first sign-in, without a mark; adopt makes one for
 // every account the gate's account API shows UnderDoc, by its lasting ID, and keeps those bound already.
 func TestAccountAddAndAdopt(t *testing.T) {

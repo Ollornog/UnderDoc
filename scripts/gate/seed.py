@@ -28,13 +28,19 @@ def seed(auth):
         "lead": auth.create_user("lead", password=PASSWORD, roles=["underdoc-user"]),
         "boss": auth.create_user("boss", password=PASSWORD, roles=["underdoc-admin"]),
         "outsider": auth.create_user("outsider", password=PASSWORD, roles=[]),
+        # An administrator of UnderDoc by a permission alone (T-98), through a role that names no level.
+        "keeper": auth.create_user("keeper", password=PASSWORD, roles=["wiki-keepers"]),
         # An account the operator hands to UnderDoc (tinysesam accounts adopt): the account API sees it from now on.
         "adopted": auth.create_user("adopted", password=PASSWORD, roles=["underdoc-user"]),
     }
     assert auth.store.adopt_account(people["adopted"], "underdoc")
+    # The levels of administration as permissions of the app (T-98), assigned to roles as in the panel.
+    for role, permission in (("underdoc-admin", "underdoc.administer"), ("wiki-keepers", "underdoc.administer"),
+                             ("underdoc-delegate", "underdoc.accounts")):
+        auth.grant_permission(role, permission, app="underdoc")
     sessions = {
         who: auth.store.create_session(people[who], 3600, True, "password", factors=["password"])
-        for who in ("lead", "boss", "outsider")
+        for who in ("lead", "boss", "outsider", "keeper")
     }
     return {
         "key": key,

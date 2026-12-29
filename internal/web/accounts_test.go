@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Ollornog/UnderDoc/internal/account"
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/db/pgtest"
@@ -50,6 +52,13 @@ func withAccounts(t *testing.T, approvals bool) *accountsSite {
 // withAccountsApprover is withAccounts with another role of the gate for the approver of a reset of access.
 func withAccountsApprover(t *testing.T, approvals bool, approver string) *accountsSite {
 	t.Helper()
+	return withAccountsGate(t, approvals, approver, account.GateConfig{ServiceAccounts: []string{"4242"}}, sameSite)
+}
+
+// withAccountsGate is withAccountsApprover with a configuration of the gate's client of its own, and admin the headers
+// of the administrator that sets the groups up.
+func withAccountsGate(t *testing.T, approvals bool, approver string, cfg account.GateConfig, admin map[string]string) *accountsSite {
+	t.Helper()
 	url := pgtest.URL(t)
 	database, err := db.Open(context.Background(), url)
 	if err != nil {
@@ -62,20 +71,20 @@ func withAccountsApprover(t *testing.T, approvals bool, approver string) *accoun
 		t.Fatal(err)
 	}
 	s := &accountsSite{gate: g, db: database, url: url, site: newSite(t, Options{DB: database,
-		GateClient: gateOf(t, account.GateConfig{ServiceAccounts: []string{"4242"}}),
+		GateClient: gateOf(t, cfg),
 		Gate:       &GateAPI{Client: client, Roles: []string{"underdoc-user"}, ApproverRole: approver, App: "underdoc", Approvals: approvals}}, sample)}
-	for _, who := range []map[string]string{gateHeaders, plain, carlHeaders, doraHeaders} {
+	for _, who := range []map[string]string{merged2(gateHeaders, admin), plain, carlHeaders, doraHeaders} {
 		if got := s.getWith("/api/state", who).Code; got != http.StatusOK {
 			t.Fatalf("%s comes in: %d", who["Remote-User"], got)
 		}
 	}
-	s.branch = decode[apiGroup](t, s.send(http.MethodPost, "/api/groups", `{"name":"Branch"}`, sameSite)).ID
-	s.office = decode[apiGroup](t, s.send(http.MethodPost, "/api/groups", `{"name":"Office"}`, sameSite)).ID
+	s.branch = decode[apiGroup](t, s.send(http.MethodPost, "/api/groups", `{"name":"Branch"}`, admin)).ID
+	s.office = decode[apiGroup](t, s.send(http.MethodPost, "/api/groups", `{"name":"Office"}`, admin)).ID
 	for _, step := range [][2]string{
 		{"/api/groups/" + s.branch + "/admins/1003", `{"admin":true}`},
 		{"/api/groups/" + s.office + "/members/1002", `{"member":true}`},
 	} {
-		if got := s.send(http.MethodPut, step[0], step[1], sameSite).Code; got != http.StatusNoContent {
+		if got := s.send(http.MethodPut, step[0], step[1], admin).Code; got != http.StatusNoContent {
 			t.Fatalf("%s = %d", step[0], got)
 		}
 	}
@@ -453,5 +462,104 @@ func TestResettingAccess(t *testing.T) {
 	log := s.send(http.MethodGet, "/api/log?limit=50", "", sameSite).Body.String()
 	if !strings.Contains(log, `"access reset"`) || strings.Contains(log, "/auth/magic/") {
 		t.Errorf("the log of the reset: %s", log)
+	}
+}
+
+// The levels of administration from the gate's permissions (T-98): the permission, not the role, makes an administrator
+// and a delegate, and whether another account is an administrator's the gate's permission API says, an account whose
+// level no role shows among them. Attack: a role of administrators makes nothing, a delegate never manages an account
+// the permission API names an administrator's, and one who was an administrator at the last sign-in stays protected
+// while the gate does not answer.
+func TestTheLevelsFromTheGatePermissions(t *testing.T) {
+	anna := merged2(merged2(gateHeaders, sameSite), map[string]string{"Remote-Permissions": account.GatePermAdminister})
+	s := withAccountsGate(t, false, "underdoc-admin", account.GateConfig{ServiceAccounts: []string{"4242"}, Permissions: true}, anna)
+	none := map[string]string{"Remote-Permissions": ""}
+	annaByRole := merged2(merged2(gateHeaders, sameSite), none)
+	dora := merged2(doraHeaders, map[string]string{"Remote-Permissions": account.GatePermAccounts})
+	// erik is an administrator by a permission alone, through a role that names no level; fritz holds nothing.
+	erik := map[string]string{"Remote-Auth": "session", "Remote-Kind": "user", "Remote-User": "erik", "Remote-Id": "1008", "Remote-Name": "Erik",
+		"Remote-Groups": "wiki-keepers", "Remote-Permissions": account.GatePermAdminister, "Sec-Fetch-Site": "same-origin"}
+	fritz := map[string]string{"Remote-Auth": "session", "Remote-Kind": "user", "Remote-User": "fritz", "Remote-Id": "1009", "Remote-Name": "Fritz",
+		"Remote-Groups": "", "Remote-Permissions": "", "Sec-Fetch-Site": "same-origin"}
+	for who, c := range map[string]struct {
+		headers         map[string]string
+		admin, delegate bool
+	}{
+		"anna by the permission":            {anna, true, false},
+		"anna by the role alone":            {annaByRole, false, false},
+		"dora by the permission":            {dora, false, true},
+		"dora by the role alone":            {merged2(doraHeaders, none), false, false},
+		"erik by the permission":            {erik, true, false},
+		"fritz with a permission of no app": {merged2(fritz, map[string]string{"Remote-Permissions": "underdoc.read"}), false, false},
+	} {
+		state := decode[apiState](t, s.getWith("/api/state", c.headers))
+		if state.User.Admin != c.admin || state.User.Delegate != c.delegate {
+			t.Errorf("%s: %+v", who, state.User)
+		}
+	}
+	// The role of the administrator alone opens nothing an administrator does.
+	if got := s.send(http.MethodPut, "/api/log/settings", `{"versions":30,"audit":30,"access":7}`, annaByRole).Code; got < 400 {
+		t.Errorf("anna by the role alone changes the log's keeping = %d", got)
+	}
+	if got := s.send(http.MethodPut, "/api/log/settings", `{"versions":30,"audit":30,"access":7}`, anna).Code; got >= 400 {
+		t.Errorf("anna by the permission changes the log's keeping = %d", got)
+	}
+	ctx := tenant.With(context.Background(), tenant.Main)
+	erikAccount, err := s.db.AccountByRemoteID(ctx, "1008")
+	if err != nil || !erikAccount.GatePrivileged {
+		t.Fatalf("erik's account keeps no hint of his level: %+v %v", erikAccount, err)
+	}
+	s.gate.SetPermissions("1008", account.GatePermAdminister)
+	s.gate.SetPermissions("1009")
+	s.getWith("/api/state", fritz)
+	fritzAccount, _ := s.db.AccountByRemoteID(ctx, "1009")
+	if got := s.send(http.MethodPut, "/api/accounts/"+erikAccount.ID+"/lock", `{"locked":true}`, dora).Code; got != http.StatusForbidden {
+		t.Errorf("dora locks erik, an administrator by a permission = %d", got)
+	}
+	if got := s.send(http.MethodPut, "/api/accounts/"+fritzAccount.ID+"/lock", `{"locked":true}`, dora).Code; got != http.StatusOK {
+		t.Errorf("dora locks fritz = %d", got)
+	}
+	if got := s.send(http.MethodPut, "/api/accounts/"+fritzAccount.ID+"/lock", `{"locked":false}`, dora).Code; got != http.StatusOK {
+		t.Errorf("dora unlocks fritz = %d", got)
+	}
+	// erik promoted since his last sign-in, which made him nothing: the permission API says so.
+	s.setGatePrivileged(t, "1008", false)
+	if got := s.send(http.MethodPut, "/api/accounts/"+erikAccount.ID+"/lock", `{"locked":true}`, dora).Code; got != http.StatusForbidden {
+		t.Errorf("dora locks erik, whom the permission API names an administrator = %d", got)
+	}
+	// The gate away: erik's hint of his last sign-in holds; without it, a delegate only locks.
+	s.setGatePrivileged(t, "1008", true)
+	s.gate.Refuse(http.StatusServiceUnavailable, "unavailable")
+	if got := s.send(http.MethodPut, "/api/accounts/"+erikAccount.ID+"/lock", `{"locked":true}`, dora).Code; got != http.StatusForbidden {
+		t.Errorf("dora locks erik while the gate does not answer = %d", got)
+	}
+	if got := s.send(http.MethodPut, "/api/accounts/"+fritzAccount.ID+"/lock", `{"locked":true}`, dora).Code; got != http.StatusOK {
+		t.Errorf("dora locks fritz while the gate does not answer = %d", got)
+	}
+	s.gate.Refuse(0, "")
+	// An agent and a service account hold none of it, whatever the gate gives them.
+	agent := merged2(dora, map[string]string{"Remote-Auth": "oauth"})
+	if got := s.send(http.MethodDelete, "/api/groups/"+s.branch, "", agent).Code; got != http.StatusForbidden {
+		t.Errorf("dora's agent archives a group = %d", got)
+	}
+	service := merged2(serviceWithRoles, map[string]string{"Remote-Permissions": account.GatePermAdminister + "," + account.GatePermAccounts})
+	if got := s.send(http.MethodDelete, "/api/groups/"+s.branch, "", service).Code; got != http.StatusForbidden {
+		t.Errorf("a service account with the permissions archives a group = %d", got)
+	}
+}
+
+// setGatePrivileged changes behind UnderDoc's back what the last sign-in of an account made it (T-98).
+func (s *accountsSite) setGatePrivileged(t *testing.T, remoteID string, privileged bool) {
+	t.Helper()
+	conn, err := pgx.Connect(inMain(), s.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(inMain()) }()
+	if _, err := conn.Exec(inMain(), "SELECT set_config('underdoc.tenant', 'main', false)"); err != nil {
+		t.Fatal(err)
+	}
+	if tag, err := conn.Exec(inMain(), "UPDATE accounts SET gate_privileged = $2 WHERE remote_id = $1", remoteID, privileged); err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("gate_privileged: %v", err)
 	}
 }
