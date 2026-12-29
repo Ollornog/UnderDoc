@@ -156,8 +156,9 @@ backup/
   page, oldest first (text, or `null` where the block was taken out, the account by login, the author where it came
   from, the time, where a copy came from), `.underdoc-readers.json` at the top the horizons of the accounts (T-67:
   login, object, `since`, `null` for the whole history). A restore takes both or refuses the backup, so no reader sees
-  more of the history afterwards than before. Whether an agent wrote a version is not carried: the database marks that
-  from the request that writes, and a restore is no agent. The zip of the web carries neither.
+  more of the history afterwards than before. A version an agent wrote carries `"agent": true` and stays marked after the
+  restore (ADR-33, migration 077): whoever writes a version may mark it, never unmark it, so an agent still writes
+  nothing unmarked. The zip of the web carries neither.
 - What lies in the trash is not exported. The zip of the web is the current state, without versions.
 - **Passwords in the text never leave** ([secrets.md](secrets.md), ADR-7): a page keeps its references
   `::secret{id="…"}`, and no value is written. Imported, a reference shows "not available here", since a secret belongs to

@@ -82,6 +82,7 @@ type historyVersion struct {
 	OriginAuthor string    `json:"origin_author,omitempty"`
 	At           time.Time `json:"at"`
 	Origin       string    `json:"origin,omitempty"`
+	Agent        bool      `json:"agent,omitempty"`
 }
 
 // readersFile is the ReadersFile: when each account began to read an object.
@@ -102,7 +103,7 @@ func (w *writer) writeHistory(dir string, top *db.Node) error {
 	walk = func(n *db.Node) {
 		for _, v := range w.backup.History[n.ID] {
 			pages[n.ID] = append(pages[n.ID], historyVersion{Block: v.Block, Body: v.Body, Author: w.backup.Logins[v.Author],
-				OriginAuthor: v.OriginAuthor, At: v.At.UTC(), Origin: v.Origin})
+				OriginAuthor: v.OriginAuthor, At: v.At.UTC(), Origin: v.Origin, Agent: v.Agent})
 		}
 		for _, k := range n.Kids {
 			walk(k)
@@ -178,7 +179,7 @@ func readHistory(fsys fs.FS, top *db.Node) error {
 	walk = func(n *db.Node) {
 		for _, v := range pages[n.ID] {
 			n.History = append(n.History, db.BlockVersion{Block: v.Block, Body: v.Body, AuthorLogin: v.Author,
-				OriginAuthor: v.OriginAuthor, At: v.At, Origin: v.Origin})
+				OriginAuthor: v.OriginAuthor, At: v.At, Origin: v.Origin, Agent: v.Agent})
 		}
 		for _, k := range n.Kids {
 			walk(k)

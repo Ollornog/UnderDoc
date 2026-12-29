@@ -274,7 +274,8 @@ func versionsOf(t *testing.T, database *db.DB, page, viewer string) []string {
 	t.Helper()
 	var out []string
 	for _, v := range must[[]db.Version](t)(database.Versions(tenant.With(context.Background(), tenant.Main), page, viewer, 1000)) {
-		out = append(out, strings.Join([]string{v.Block, v.Body, strconv.FormatBool(v.Deleted), v.Author, v.At.UTC().Format(time.RFC3339Nano), v.Origin}, "|"))
+		out = append(out, strings.Join([]string{v.Block, v.Body, strconv.FormatBool(v.Deleted), v.Author, v.At.UTC().Format(time.RFC3339Nano), v.Origin,
+			"agent=" + strconv.FormatBool(v.Agent)}, "|"))
 	}
 	return out
 }
@@ -302,7 +303,7 @@ func TestHistoryThroughBackup(t *testing.T) {
 	if err := first.SetEntries(ctx, done.Top.ID, db.Actor{ID: anna.ID}, db.ToPerson, carl.ID, map[string]string{db.ActRead: db.Allow, db.ActWrite: db.Allow}, true); err != nil {
 		t.Fatal(err)
 	}
-	// carl writes after he came, a link to the page Q: that version he reads.
+	// carl's agent writes after he came, a link to the page Q: that version he reads, marked as an agent's.
 	pageA, pageQ := "", ""
 	for at, o := range objectsByPlace(t, first) {
 		switch {
@@ -312,7 +313,8 @@ func TestHistoryThroughBackup(t *testing.T) {
 			pageQ = o.ID
 		}
 	}
-	if _, err := first.AddBlock(ctx, pageA, carl.ID, "b2", "carl was here, see [Q](/o/"+pageQ+")"); err != nil {
+	asAgent := account.With(ctx, account.User{ID: carl.ID, Login: carl.Login, AuthKind: account.AuthOAuth})
+	if _, err := first.AddBlock(asAgent, pageA, carl.ID, "b2", "carl was here, see [Q](/o/"+pageQ+")"); err != nil {
 		t.Fatal(err)
 	}
 	users := []account.User{anna, bob, carl}
@@ -320,7 +322,7 @@ func TestHistoryThroughBackup(t *testing.T) {
 	for _, u := range users {
 		before[u.Login] = versionsOf(t, first, pageA, u.ID)
 	}
-	if len(before["anna"]) != 9 || len(before["bob"]) != 9 || len(before["carl"]) != 1 {
+	if len(before["anna"]) != 9 || len(before["bob"]) != 9 || len(before["carl"]) != 1 || !strings.HasSuffix(before["carl"][0], "agent=true") {
 		t.Fatalf("versions before the backup: anna %d, bob %d, carl %d", len(before["anna"]), len(before["bob"]), len(before["carl"]))
 	}
 	files := backupFS(t, first, true)
@@ -344,6 +346,10 @@ func TestHistoryThroughBackup(t *testing.T) {
 		if after := versionsOf(t, second, pageB, u.ID); !slices.Equal(after, before[u.Login]) {
 			t.Errorf("%s reads after the restore\n%q\nbefore\n%q", u.Login, after, before[u.Login])
 		}
+	}
+	// The text of carl's agent is still carl's: an agent of anna is told it is written by others.
+	if authors := must[[]db.BlockAuthor](t)(second.BlockAuthors(ctx, pageB)); !slices.ContainsFunc(authors, func(a db.BlockAuthor) bool { return a.Account == carl.ID }) {
+		t.Errorf("the authors after the restore: %+v", authors)
 	}
 	// Restored beside itself, every object gets a new ID: the links in the versions follow them as in today's text.
 	again, err := Restore(ctx, first, files, "anna")

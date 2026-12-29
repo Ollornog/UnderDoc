@@ -137,6 +137,8 @@ type VersionOut struct {
 	OriginAuthor string
 	At           time.Time
 	Origin       string
+	// Agent is whether an agent wrote it (ADR-33): a restore keeps the mark (migration 077).
+	Agent bool
 }
 
 // HistoryOut returns every version of the blocks of the pages of the documents, by page, oldest first, and when each
@@ -149,7 +151,7 @@ func (db *DB) HistoryOut(ctx context.Context) (map[string][]VersionOut, []ReadSi
 	if _, inRequest := account.From(ctx); inRequest {
 		return nil, nil, ErrNotAllowed
 	}
-	rows, err := db.pool.Query(ctx, `SELECT v.page, v.block, v.body, v.author, v.origin_author, v.at, v.origin
+	rows, err := db.pool.Query(ctx, `SELECT v.page, v.block, v.body, v.author, v.origin_author, v.at, v.origin, v.agent
 		FROM block_versions v JOIN objects o ON o.id = v.page WHERE o.area = 'docs' ORDER BY v.version`)
 	if err != nil {
 		return nil, nil, err
@@ -157,7 +159,7 @@ func (db *DB) HistoryOut(ctx context.Context) (map[string][]VersionOut, []ReadSi
 	out := map[string][]VersionOut{}
 	var page string
 	var v VersionOut
-	if _, err := pgx.ForEachRow(rows, []any{&page, &v.Block, &v.Body, &v.Author, &v.OriginAuthor, &v.At, &v.Origin}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&page, &v.Block, &v.Body, &v.Author, &v.OriginAuthor, &v.At, &v.Origin, &v.Agent}, func() error {
 		out[page] = append(out[page], v)
 		v = VersionOut{}
 		return nil

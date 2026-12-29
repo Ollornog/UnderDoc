@@ -521,6 +521,8 @@ type BlockVersion struct {
 	// AuthorLogin is the account that wrote it, by login, and Origin where a copy came from (ADR-22): only UnderDoc's
 	// own backup carries them, and only its restore takes them (ImportSet.Owners); a wiki never names an account.
 	AuthorLogin, Origin string
+	// Agent marks a version an agent wrote; a restore keeps the mark, and no import can take one away (migration 077).
+	Agent bool
 }
 
 // ReadSince is when an account began to read an object (T-67): nil for the whole history. UnderDoc's own backup carries
@@ -936,8 +938,8 @@ func importHistory(ctx context.Context, tx pgx.Tx, pageID, by string, n *Node, b
 			}
 		}
 		author := oneLineName(v.OriginAuthor, MaxOriginAuthor)
-		if _, err := tx.Exec(ctx, `INSERT INTO block_versions (page, block, body, author, origin_author, at, origin)
-			VALUES ($1, $2, $3, $4, $5, least($6::timestamptz, now()), $7)`, pageID, v.Block, v.Body, account, author, v.At, v.Origin); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO block_versions (page, block, body, author, origin_author, at, origin, agent)
+			VALUES ($1, $2, $3, $4, $5, least($6::timestamptz, now()), $7, $8)`, pageID, v.Block, v.Body, account, author, v.At, v.Origin, v.Agent); err != nil {
 			return 0, nil, err
 		}
 		last[v.Block] = v.Body
