@@ -382,16 +382,22 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   never waits for a change of rights and never fails as busy. **A sign-in beside a change of rights** (T-85,
   2026-12-29): where the lock is taken, the change and the sign-in do not see each other,
   and an entry given at that very moment to a group the sign-in names newly, or to the whole tenant at a first sign-in,
-  made a reader that neither of them settled, who read the whole history. Such a sign-in now settles what it sees and
+  made a reader that neither of them settled, who read the whole history. Such a sign-in now settles nothing (it would
+  write `read_since` beside the change and wait at its key for its commit; review of T-85) and only
   marks its account *unsettled*, keeping what the account was before it (its groups of the sign-in, a service account,
   new; the first such sign-in's, until it is settled). While it is marked, the account sees the versions of nothing from
-  before now, and so does whoever took one of its links; owners and managers see all of them, as ever. The next sign-in
+  before now, and so does whoever took one of its links; owners and managers see all of them, as ever. A change of
+  rights meanwhile settles such an account the same way (one function, `read_held`): where it read an object with no
+  row, it is given the moment of the change, not the whole history; a row it had before its mark stays. The next sign-in
   that finds the lock free settles it (the door binds an unsettled account again at its next request instead of keeping
   it for minutes), and so does the hourly job of the trash for one that does not come back: from the state kept to what
   holds then, against every change of rights committed meanwhile, with the moment of settling. Chosen over letting the
   sign-in wait for the lock (it would block a sign-in for as long as a large change of rights runs, and hold a
   connection the change needs) and over a short wait first (the same, only shorter): marking only ever narrows, for a
-  moment, and nothing waits. A sign-in that changes nothing writes
+  moment, and nothing waits. The row of the account is read `FOR NO KEY UPDATE`, so two sign-ins of one account go one
+  after the other but none waits for a change that wrote a row naming it. One wait is left and accepted, as it is rare:
+  a sign-in that names a synced group a change of rights creates at that very moment waits at the name of the group
+  until that change commits. A sign-in that changes nothing writes
   nothing; one that loses a deadlock to a deletion, a move or a change of rights is made again, up to three times
   (review by the team server, N19). A join or a leave, a link taken, an unlock and **Remove from my groups** (which
   settles leaving a group that denies, as a leave does) wait for a change of rights running at the same moment, also in

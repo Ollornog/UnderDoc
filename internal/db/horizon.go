@@ -200,13 +200,41 @@ func settleReads(ctx context.Context, tx pgx.Tx, levels []readLevel, accounts []
 	}); err != nil {
 		return nil, err
 	}
-	lookup := func(account string, chain []string) *time.Time {
+	// Who is held back (read_held, as read_since_of tells it): where such an account read a level before with no row,
+	// it saw nothing from before now, and that is what it keeps, the moment of the change (review of T-85); a row it
+	// has is what it was given before its mark and stays.
+	result, err = tx.Query(ctx, "SELECT a FROM unnest($1::text[]) a WHERE read_held(a)", accounts)
+	if err != nil {
+		return nil, err
+	}
+	held, err := pgx.CollectRows(result, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	var now time.Time
+	if len(held) > 0 {
+		if now, err = txNow(ctx, tx); err != nil {
+			return nil, err
+		}
+	}
+	find := func(account string, chain []string) (*time.Time, bool) {
 		for _, o := range chain {
 			if v, ok := rows[readKey{account, o}]; ok {
-				return v
+				return v, true
 			}
 		}
-		return nil
+		return nil, false
+	}
+	lookup := func(account string, chain []string) *time.Time {
+		v, _ := find(account, chain)
+		return v
+	}
+	told := func(account string, chain []string) *time.Time {
+		v, ok := find(account, chain)
+		if !ok && slices.Contains(held, account) {
+			return &now
+		}
+		return v
 	}
 	// What each account should be told on each level, from the rows as they were before the change.
 	type want struct {
@@ -223,7 +251,7 @@ func settleReads(ctx context.Context, tx pgx.Tx, levels []readLevel, accounts []
 				continue
 			}
 			if before {
-				value = lookup(a, l.before)
+				value = told(a, l.before)
 			} else {
 				grew[l.id] = true
 			}

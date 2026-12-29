@@ -388,9 +388,11 @@ func signInReads(ctx context.Context, tx pgx.Tx, accountID string, fresh bool, b
 		return err
 	}
 	if !free {
-		// Settled as far as it sees, and marked to be settled again once the lock is free; a mark there already keeps
-		// the state of the first sign-in.
-		if err := settleSignIn(ctx, tx, accountID, fresh, joined, left, person, change); err != nil {
+		// Not settled here, only marked: the mark holds the account back everywhere (read_since_of), and the sign-in
+		// that settles it goes from the marked state to what holds then. Settling here would write read_since beside the
+		// change that holds the lock and wait at its key for its commit (review of T-85). A mark there already keeps the
+		// state of the first sign-in.
+		if err := change(); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `UPDATE accounts SET unsettled = now(), unsettled_groups = $2, unsettled_service = $3, unsettled_fresh = $4
