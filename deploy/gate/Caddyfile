@@ -1,5 +1,5 @@
 # The proxy of UnderDoc's gate (T-39, docs/sign-in.md#the-built-in-gate): TinySesam's quickstart template
-# (deploy/quickstart/Caddyfile of TinySesam, v0.39.1) for one application, UnderDoc, with its open share paths.
+# (deploy/quickstart/Caddyfile of TinySesam, v0.40.0) for one application, UnderDoc, with its open share paths.
 #
 # From the environment (compose.yml, .env):
 #   TS_TLS        acme (a public domain), dns (needs a Caddy with the module of your DNS provider), internal (Caddy's own
@@ -49,6 +49,8 @@ https://{$TS_APP_HOST} {
 	request_header -Remote-Permissions
 	request_header -Remote-Tenant
 	request_header -X-TinySesam-Gate-Token
+	# Nor an identity token (T-117): only the gate's answer of /auth/forward sets X-TinySesam-Identity.
+	request_header -X-TinySesam-Identity
 	request_header -X-Original-URL
 	request_header -X-Original-URI
 
@@ -85,6 +87,7 @@ https://{$TS_APP_HOST} {
 			header_up -Remote-Kind
 			header_up -Remote-Permissions
 			header_up -Remote-Tenant
+			header_up -X-TinySesam-Identity
 			header_up Cookie "(^|;)\s*(__Host-|__Secure-)?tinysesam_[^=;]*=[^;]*" ""
 			header_up Cookie "^[;\s]+" ""
 		}
@@ -119,6 +122,10 @@ https://{$TS_APP_HOST} {
 				request_header @ts_kind Remote-Kind {rp.header.Remote-Kind}
 				request_header @ts_perms Remote-Permissions {rp.header.Remote-Permissions}
 				request_header @ts_tenant Remote-Tenant {rp.header.Remote-Tenant}
+				# The identity token (ADR-21): the gate's signed copy of these headers, which UnderDoc in signed mode
+				# needs beside them (T-117). Caddy spells the placeholder of the answer's header with a small s.
+				@ts_identity not vars {rp.header.X-Tinysesam-Identity} ""
+				request_header @ts_identity X-TinySesam-Identity {rp.header.X-Tinysesam-Identity}
 			}
 			# An OAuth client gets the gate's 401 with its Bearer challenge, not a sign-in page.
 			@oauth {

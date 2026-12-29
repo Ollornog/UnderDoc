@@ -66,7 +66,9 @@ func (h *handler) whoAny(r *http.Request) (account.User, error) {
 	if errors.Is(err, account.ErrService) {
 		return account.User{}, account.ErrService
 	}
-	if errors.Is(err, tinysesam.ErrHeader) || errors.Is(err, tinysesam.ErrClaims) || errors.Is(err, tinysesam.ErrTenant) {
+	// In signed mode a Remote header beside no identity token, or one that differs from it, is refused too (T-117).
+	if errors.Is(err, tinysesam.ErrHeader) || errors.Is(err, tinysesam.ErrClaims) || errors.Is(err, tinysesam.ErrTenant) ||
+		errors.Is(err, tinysesam.ErrHeaderMismatch) {
 		return account.User{}, errRefused
 	}
 	if h.options.DevUser != nil {

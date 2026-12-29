@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Trust only the signed identity of the gate
-status: offen
+status: erledigt
 id: T-117
 milestone: M-32
 points: 3

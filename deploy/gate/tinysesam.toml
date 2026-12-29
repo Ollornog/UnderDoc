@@ -52,6 +52,9 @@ available_roles = ["underdoc-admin", "underdoc-delegate", "underdoc-spaces", "un
 forward_auth_enabled = true
 gate_token_enabled = true
 gate_link_enabled = true
+# The identity token (TinySesam's ADR-21, UnderDoc's T-117): every request the gate lets through carries a signed copy of
+# its Remote-* headers for UnderDoc's host, and UnderDoc (UNDERDOC_GATE_MODE=signed) believes the headers only with it.
+identity_token_enabled = true
 
 [forward_apps."wiki.example.com"]
 name = "UnderDoc"

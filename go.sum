@@ -5,8 +5,8 @@ github.com/Microsoft/go-winio v0.6.2 h1:F2VQgta7ecxGYO8k3ZZz3RS8fVIXVxONVUPlNERo
 github.com/Microsoft/go-winio v0.6.2/go.mod h1:yd8OoFMLzJbo9gZq8j5qaps8bJ9aShtEA8Ipt1oGCvU=
 github.com/Ollornog/EightPerDay v0.0.0-20261120205811-50e51209e223 h1:fi0yTcEtYOdYBv8bQTJ8etIFGLpOcN8xjo2YA2lVAHA=
 github.com/Ollornog/EightPerDay v0.0.0-20261120205811-50e51209e223/go.mod h1:OEC6no4mphqASY8axaKvVotRpoi+dbE5IQnXkOn76oQ=
-github.com/Ollornog/TinySesam/clients/go v0.38.1 h1:fsjmV/a5ZoQX9KB7/XUVCJT3bCtFdS5Rw0ejdH2NKDk=
-github.com/Ollornog/TinySesam/clients/go v0.38.1/go.mod h1:4VcqUwgkE2ioOmP6QRON69mX1yicqFIcCtCRrmxFydg=
+github.com/Ollornog/TinySesam/clients/go v0.40.0 h1:DHyA4j/7p/mDGeNvJ3NYu+i/zyjHn3618NXsbWCdo0U=
+github.com/Ollornog/TinySesam/clients/go v0.40.0/go.mod h1:4VcqUwgkE2ioOmP6QRON69mX1yicqFIcCtCRrmxFydg=
 github.com/Ollornog/gridport v0.1.0 h1:qnnur+rFBbIALoYYLM9hWTJLKnF6/tIPYwqB/lBH7dI=
 github.com/Ollornog/gridport v0.1.0/go.mod h1:PJUgf50izZ3SReSO4Ot0cprkmhOs5/WmZo/H6hBwnqo=
 github.com/ProtonMail/go-crypto v1.1.6 h1:ZcV+Ropw6Qn0AX9brlQLAUXfqLBc7Bl+f/DmNxpLfdw=

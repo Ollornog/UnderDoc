@@ -101,6 +101,43 @@ func TestForgedHeadersWithoutAGateToken(t *testing.T) {
 	}
 }
 
+// Attack in signed mode (T-117): the Remote headers of an administrator count only with the identity token the gate
+// signed for them. Without it, or beside one that says another thing, they are refused (403), not taken for nobody; a
+// token of another host gets nobody in (401). The token with its own headers signs in.
+func TestSignedHeadersNeedTheirToken(t *testing.T) {
+	s, _ := gateSite(t, account.GateConfig{Mode: account.GateSigned, Issuer: gatetest.Issuer, Audience: gatetest.Audience,
+		Keys: []string{gatetest.PublicKey()}})
+	claims := map[string]any{"ts_user": "anna", "ts_name": "Anna Berg", "ts_email": "anna@example.com", "ts_groups": "ops,underdoc-admin"}
+	with := func(token string, change map[string]string) map[string]string {
+		h := map[string]string{tinysesam.DefaultIdentityHeader: token}
+		for k, v := range gateHeaders {
+			h[k] = v
+		}
+		for k, v := range change {
+			h[k] = v
+		}
+		return h
+	}
+	signed := gatetest.Identity("1007", claims)
+	if got := s.raw(http.MethodGet, "/api/state", "", "", "", gateHeaders).Code; got != http.StatusForbidden {
+		t.Errorf("the headers of an administrator without a token = %d", got)
+	}
+	if got := s.raw(http.MethodGet, "/api/state", "", "", "", with(signed, map[string]string{"Remote-User": "root"})).Code; got != http.StatusForbidden {
+		t.Errorf("another person beside a valid token = %d", got)
+	}
+	other := map[string]any{"aud": "other.example.com"}
+	for k, v := range claims {
+		other[k] = v
+	}
+	if got := s.raw(http.MethodGet, "/api/state", "", "", "", with(gatetest.Identity("1007", other), nil)).Code; got != http.StatusUnauthorized {
+		t.Errorf("a token of another host = %d", got)
+	}
+	state := decode[apiState](s.t, s.raw(http.MethodGet, "/api/state", "", "", "", with(signed, nil)))
+	if state.User.Login != "anna" || !state.User.Admin {
+		t.Errorf("the token with its headers signs in: %+v", state.User)
+	}
+}
+
 // Attack: the headers over a way past the gate. With the proxies named, a request from any other address is refused,
 // whatever it says; from the proxy it counts.
 func TestHeadersPastTheGate(t *testing.T) {

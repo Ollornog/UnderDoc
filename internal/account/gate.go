@@ -13,11 +13,14 @@ import (
 	"sync"
 
 	tinysesam "github.com/Ollornog/TinySesam/clients/go"
+
+	"github.com/Ollornog/UnderDoc/internal/tenant"
 )
 
-// Sign-in through the gate (ADR-32): TinySesam signs people in, and its Go client checks what reaches UnderDoc, either
-// the Remote headers that the proxy of the gate sets (header mode) or the gate token itself (token mode). UnderDoc never
-// reads who someone is, how they signed in or what kind of account they have from a header on its own.
+// Sign-in through the gate (ADR-32): TinySesam signs people in, and its Go client checks what reaches UnderDoc: the Remote
+// headers that the proxy of the gate sets (header mode), the same headers only together with the identity token the
+// gate signed for the request (signed mode, T-117), or the gate token itself (token mode). UnderDoc never reads who
+// someone is, how they signed in or what kind of account they have from a header on its own.
 
 // Modes of the gate (GateConfig.Mode).
 const (
@@ -25,7 +28,14 @@ const (
 	GateHeader = "header"
 	// GateToken checks the gate token, signed by the gate, and ignores every Remote header.
 	GateToken = "token"
+	// GateSigned believes the Remote headers only with the identity token the gate signed for this very request, for
+	// its host, and only where every header says what the token says (TinySesam's signed header mode, ADR-21, T-117):
+	// a header from anywhere but the gate's answer counts for nothing, whatever address it comes from.
+	GateSigned = "signed"
 )
+
+// TenantPlaceholder stands for the tenant's ID in GateConfig.TenantIssuer.
+const TenantPlaceholder = "{tenant}"
 
 // DefaultAdminRole is the role of the app in the gate whose holders administer UnderDoc (ADR-35).
 const DefaultAdminRole = "underdoc-admin"
@@ -59,20 +69,29 @@ const (
 // GateConfig says how the gate reaches UnderDoc. The names of the headers and of the claims are those of the gate unless
 // its configuration renames them.
 type GateConfig struct {
-	// Mode is GateHeader (empty) or GateToken.
+	// Mode is GateHeader (empty), GateSigned or GateToken.
 	Mode string
-	// Proxies are the addresses the proxy of the gate connects from (header mode). A request from any other address is
-	// refused. Empty: any address, so UnderDoc must be reachable through the proxy alone.
+	// Proxies are the addresses the proxy of the gate connects from (header and signed mode). A request from any other
+	// address is refused. Empty: any address, so in header mode UnderDoc must be reachable through the proxy alone.
 	Proxies []netip.Prefix
-	// Headers renames the Remote headers where the gate's forward_headers does (header mode).
+	// Headers renames the Remote headers where the gate's forward_headers does (header and signed mode).
 	Headers tinysesam.HeaderNames
 	// Token mode: the issuer (the gate's base address), the audience the proxy names, the public keys of the gate or
 	// the address of its key set, and where the token comes from (the gate cookie by default, or a header).
+	// Signed mode: the issuer and the audience (UnderDoc's host) of the identity token, and the gate's identity keys or
+	// the address of their key set (<gate>/auth/identity/jwks.json), never the gate token's.
 	Issuer, Audience string
 	Keys             []string
 	JWKSURL          string
 	Cookie           string
 	TokenHeader      string
+	// TenantIssuer (signed mode with many tenants): the issuer of the identity token of every tenant but main, with
+	// TenantPlaceholder for its ID, e.g. https://{tenant}.auth.example.com: the gate signs a tenant's token with the
+	// address of the tenant's sign-in host. Issuer is main's; the audience is the request's host.
+	TenantIssuer string
+	// HosterIssuer (signed mode with many tenants, optional): the issuer of the tenant hoster, the address of the gate's
+	// hoster host (tenants.hoster_host); TenantIssuer with hoster when empty.
+	HosterIssuer string
 	// AdminRole is the role of the app that makes an administrator; DefaultAdminRole when empty.
 	AdminRole string
 	// SpacesRole is the role of the app that lets a person create spaces; DefaultSpacesRole when empty.
@@ -88,7 +107,7 @@ type GateConfig struct {
 	Permissions bool
 	// Tenants is the mode many tenants (T-45, TinySesam's ADR-20): every request must carry the tenant the gate names
 	// for its host (Remote-Tenant), and Identify refuses it; IdentifyTenant checks it against the tenant UnderDoc found
-	// for the host. Header mode only.
+	// for the host. Header and signed mode.
 	Tenants bool
 	// ServiceAccounts are the lasting IDs (Remote-Id) of the service accounts an administrator allowed (B-3). A request
 	// the gate names a service account is refused unless its ID is here; an ID here is a service account whatever the
@@ -118,6 +137,10 @@ type Gate struct {
 	// With many tenants: the configuration of the client, and a client for each host and tenant made from it, which
 	// checks Remote-Tenant against exactly that tenant (T-45).
 	tenants   bool
+	tenantHdr string
+	issuer    string
+	tenantIss string
+	hosterIss string
 	base      tinysesam.Config
 	byTenant  map[string]*tinysesam.Gate
 	byTenantM sync.Mutex
@@ -187,6 +210,15 @@ func NewGate(cfg GateConfig) (*Gate, error) {
 		if g.kindHeader == "" {
 			g.kindHeader = tinysesam.DefaultHeaderNames.Kind
 		}
+	case GateSigned:
+		// The keys and the key set are the identity token's: the client refuses the gate's or the approvals' set.
+		client.Mode = tinysesam.SignedHeaderMode
+		client.GateKeys, client.JWKSURL = nil, ""
+		client.IdentityKeys, client.IdentityJWKSURL = cfg.Keys, cfg.JWKSURL
+		// A Remote-Kind filled in by UnderDoc would differ from the signed one: there is no way back here.
+		if cfg.KindLegacy {
+			return nil, errors.New("the way back for Remote-Kind is for header mode only: the identity token always carries its kind")
+		}
 	case GateToken:
 		client.Mode = tinysesam.TokenMode
 		// A signed token always carries the kind of the account (ts_kind): the client refuses one without it, and
@@ -195,19 +227,58 @@ func NewGate(cfg GateConfig) (*Gate, error) {
 			return nil, errors.New("the way back for Remote-Kind is for header mode only: a gate token always carries its kind")
 		}
 	default:
-		return nil, fmt.Errorf("unknown mode of the gate %q: %s or %s", cfg.Mode, GateHeader, GateToken)
+		return nil, fmt.Errorf("unknown mode of the gate %q: %s, %s or %s", cfg.Mode, GateHeader, GateSigned, GateToken)
 	}
-	if g.tenants && g.mode != GateHeader {
+	if g.tenants && g.mode == GateToken {
 		// A gate token of many tenants is checked per host against an issuer and audience of each (the client's
-		// TokenHosts), which UnderDoc does not set up yet.
-		return nil, errors.New("many tenants take the tenant from the Remote headers of the gate's proxy: set UNDERDOC_GATE_MODE=header")
+		// TokenHosts), which UnderDoc does not set up for the gate token.
+		return nil, errors.New("many tenants take the tenant from the Remote headers of the gate's proxy: set UNDERDOC_GATE_MODE=signed or header")
+	}
+	if (cfg.TenantIssuer != "" || cfg.HosterIssuer != "") && (!g.tenants || g.mode != GateSigned) {
+		return nil, errors.New("the issuer of the tenants is for many tenants in signed mode only")
+	}
+	if g.tenants {
+		g.tenantHdr = cfg.Headers.Tenant
+		if g.tenantHdr == "" {
+			g.tenantHdr = tinysesam.DefaultHeaderNames.Tenant
+		}
 	}
 	var err error
-	if g.client, err = tinysesam.New(client); err != nil {
+	if g.tenants && g.mode == GateSigned {
+		// Issuer and audience differ by host (the client's TokenHosts): the issuer is main's, or the tenants' with the
+		// ID in place of TenantPlaceholder, the audience the host itself. A client of one made-up host checks the rest.
+		if cfg.Issuer == "" || cfg.Audience != "" {
+			return nil, errors.New("signed mode with many tenants takes main's issuer (UNDERDOC_GATE_ISSUER) and no audience: the audience is each tenant's host")
+		}
+		if strings.Count(cfg.TenantIssuer, TenantPlaceholder) != 1 {
+			return nil, fmt.Errorf("signed mode with many tenants takes the issuer of the tenants (UNDERDOC_GATE_TENANT_ISSUER) with %s once, e.g. https://%s.auth.example.com", TenantPlaceholder, TenantPlaceholder)
+		}
+		g.issuer, g.tenantIss, g.hosterIss = cfg.Issuer, cfg.TenantIssuer, cfg.HosterIssuer
+		client.Issuer = ""
+		if _, err = tinysesam.New(g.signedFor(client, "tenant.invalid", "probe")); err != nil {
+			return nil, err
+		}
+	} else if g.client, err = tinysesam.New(client); err != nil {
 		return nil, err
 	}
 	g.base, g.byTenant = client, map[string]*tinysesam.Gate{}
 	return g, nil
+}
+
+// signedFor is the configuration of signed mode for one host of a tenant: the identity token of tenantID for host.
+func (g *Gate) signedFor(cfg tinysesam.Config, host, tenantID string) tinysesam.Config {
+	var issuer string
+	switch {
+	case tenantID == tenant.Main:
+		issuer = g.issuer
+	case tenantID == tenant.Hoster && g.hosterIss != "":
+		issuer = g.hosterIss
+	default:
+		issuer = strings.Replace(g.tenantIss, TenantPlaceholder, tenantID, 1)
+	}
+	cfg.Tenants = map[string]string{host: tenantID}
+	cfg.TokenHosts = map[string]tinysesam.TokenHost{host: {Issuer: issuer, Audience: host}}
+	return cfg
 }
 
 // HasServiceAccounts tells that an administrator allowed service accounts by their lasting IDs (B-3).
@@ -226,6 +297,15 @@ var ErrTenantNeeded = errors.New("with many tenants a request is identified with
 func (g *Gate) IdentifyTenant(r *http.Request, tenantID string) (User, error) {
 	if !g.tenants {
 		return g.identify(g.client, r)
+	}
+	if g.mode == GateSigned {
+		// The signed token of another tenant fails at its issuer before the client compares the tenant: a request whose
+		// gate names another tenant is refused as that, never taken for nobody signed in. Refusing early only refuses.
+		for _, v := range headerValues(r.Header, g.tenantHdr) {
+			if v != tenantID {
+				return User{}, tinysesam.ErrTenant
+			}
+		}
 	}
 	client, err := g.clientFor(tinysesam.RequestHost(r.Host), tenantID)
 	if err != nil {
@@ -247,6 +327,9 @@ func (g *Gate) clientFor(host, tenantID string) (*tinysesam.Gate, error) {
 	}
 	cfg := g.base
 	cfg.Tenants = map[string]string{host: tenantID}
+	if g.mode == GateSigned {
+		cfg = g.signedFor(cfg, host, tenantID)
+	}
 	c, err := tinysesam.New(cfg)
 	if err != nil {
 		// A host or tenant the client's rules refuse is no tenant of the gate either.
@@ -259,7 +342,7 @@ func (g *Gate) clientFor(host, tenantID string) (*tinysesam.Gate, error) {
 	return c, nil
 }
 
-// Mode is GateHeader or GateToken.
+// Mode is GateHeader, GateSigned or GateToken.
 func (g *Gate) Mode() string { return g.mode }
 
 // Permissions tells that the two levels of administration follow the gate's permissions of the app (T-98).
@@ -379,6 +462,17 @@ func digits(s string) bool {
 		}
 	}
 	return true
+}
+
+// headerValues returns every value of a header, in any spelling of its name.
+func headerValues(header http.Header, name string) []string {
+	var out []string
+	for key, values := range header {
+		if strings.EqualFold(key, name) {
+			out = append(out, values...)
+		}
+	}
+	return out
 }
 
 // sent tells whether a request carries a header with a value, in any spelling of its name.

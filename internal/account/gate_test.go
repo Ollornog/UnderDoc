@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
+	"time"
 
 	tinysesam "github.com/Ollornog/TinySesam/clients/go"
 
@@ -503,5 +504,155 @@ func TestGateTenants(t *testing.T) {
 	if _, err := NewGate(GateConfig{Tenants: true, Mode: GateToken, Issuer: gatetest.Issuer, Audience: gatetest.Audience,
 		Keys: []string{gatetest.PublicKey()}}); err == nil {
 		t.Error("many tenants in token mode")
+	}
+}
+
+// signedGate is the gate in signed mode (T-117) with the made-up identity key of gatetest.
+func signedGate(t *testing.T, cfg GateConfig) *Gate {
+	cfg.Mode, cfg.Keys = GateSigned, []string{gatetest.PublicKey()}
+	if !cfg.Tenants {
+		cfg.Issuer, cfg.Audience = gatetest.Issuer, gatetest.Audience
+	}
+	return newGate(t, cfg)
+}
+
+// signed is a request with the Remote headers of headers and an identity token whose claims say the same of the account
+// 7, changed by claims.
+func signed(headers map[string]string, claims map[string]any) *http.Request {
+	signedClaims := map[string]any{"ts_user": "anna", "ts_name": "Anna Berg", "ts_email": "anna@example.com",
+		"ts_groups": "editors, ops,editors", "ts_auth": "session", "ts_kind": "user"}
+	for k, v := range claims {
+		signedClaims[k] = v
+	}
+	r := request(headers)
+	r.Header.Set(tinysesam.DefaultIdentityHeader, gatetest.Identity("7", signedClaims))
+	return r
+}
+
+// In signed mode the Remote headers count only together with the identity token the gate signed for them, and only
+// where every one says what the token says (T-117): the attacks of the review of T-39 fail.
+func TestGateSigned(t *testing.T) {
+	g := signedGate(t, GateConfig{})
+	user, err := g.Identify(signed(person(nil), nil))
+	if err != nil || user.RemoteID != "7" || user.Login != "anna" || user.Name != "Anna Berg" || user.AuthKind != AuthSession {
+		t.Fatalf("the headers with their token: %+v %v", user, err)
+	}
+	for name, c := range map[string]struct {
+		r    *http.Request
+		want error
+	}{
+		// A header from the host, or from a browser past a proxy that does not strip, without the gate's token.
+		"Remote headers without a token": {request(person(nil)), tinysesam.ErrHeaderMismatch},
+		// A valid token beside a header that says something else: another person, a role, another way in.
+		"another person beside a token": {signed(person(map[string]string{"Remote-User": "root"}), nil), tinysesam.ErrHeaderMismatch},
+		"a role beside a token":         {signed(person(map[string]string{"Remote-Groups": "underdoc-admin"}), nil), tinysesam.ErrHeaderMismatch},
+		"a session beside an agent":     {signed(person(nil), map[string]any{"ts_auth": "oauth"}), tinysesam.ErrHeaderMismatch},
+		"a header left out":             {signed(person(map[string]string{"Remote-Email": "-"}), nil), tinysesam.ErrHeaderMismatch},
+		"a tenant beside a token":       {signed(person(map[string]string{"Remote-Tenant": "acme"}), nil), tinysesam.ErrHeaderMismatch},
+		// A token the gate signed for another host, an expired one, one of another key, a gate token.
+		"a token of another host": {signed(person(nil), map[string]any{"aud": "other.example.com"}), tinysesam.ErrAudience},
+		"a token of another gate": {signed(person(nil), map[string]any{"iss": "https://gate.example.net"}), tinysesam.ErrIssuer},
+		"an expired token": {signed(person(nil), map[string]any{"iat": time.Now().Unix() - 200, "nbf": time.Now().Unix() - 200,
+			"exp": time.Now().Unix() - 100}), tinysesam.ErrExpired},
+	} {
+		if _, err := g.Identify(c.r); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+	}
+	gateToken := request(person(nil))
+	gateToken.Header.Set(tinysesam.DefaultIdentityHeader, gatetest.Token("7", map[string]any{"ts_user": "anna"}))
+	if _, err := g.Identify(gateToken); err == nil {
+		t.Error("a gate token in place of the identity token")
+	}
+	stranger := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+	forged := request(person(nil))
+	forged.Header.Set(tinysesam.DefaultIdentityHeader, gatetest.SignAs(stranger, "tinysesam-identity+jwt",
+		map[string]any{"iss": gatetest.Issuer, "aud": gatetest.Audience, "sub": "7", "ts_user": "anna"}))
+	if _, err := g.Identify(forged); !errors.Is(err, tinysesam.ErrKid) {
+		t.Errorf("a token of another key: %v", err)
+	}
+	if _, err := g.Identify(request(nil)); !errors.Is(err, tinysesam.ErrUnauthenticated) {
+		t.Errorf("nobody: %v", err)
+	}
+	// The proxies still count where they are named.
+	behind := signedGate(t, GateConfig{Proxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.2/32")}})
+	if _, err := behind.Identify(signed(person(nil), nil)); !errors.Is(err, tinysesam.ErrUntrustedPeer) {
+		t.Errorf("a valid token from another address than the proxy's: %v", err)
+	}
+	for name, cfg := range map[string]GateConfig{
+		"the way back for Remote-Kind":    {KindLegacy: true},
+		"the gate cookie":                 {Cookie: "gate"},
+		"the key set of the gate":         {JWKSURL: "https://auth.example.com/auth/gate/jwks.json"},
+		"the tenants' issuer, one tenant": {TenantIssuer: "https://{tenant}.auth.example.com"},
+	} {
+		cfg.Mode, cfg.Issuer, cfg.Audience = GateSigned, gatetest.Issuer, gatetest.Audience
+		if cfg.JWKSURL == "" {
+			cfg.Keys = []string{gatetest.PublicKey()}
+		}
+		if _, err := NewGate(cfg); err == nil {
+			t.Errorf("signed mode with %s: accepted", name)
+		}
+	}
+}
+
+// Signed mode with many tenants (T-117, T-45): each host checks the token against the issuer of its tenant and the
+// host as the audience, and a token the gate signed for another tenant is refused as that.
+func TestGateSignedTenants(t *testing.T) {
+	g := signedGate(t, GateConfig{Tenants: true, Issuer: "https://auth.example.com", TenantIssuer: "https://{tenant}.auth.example.com"})
+	at := func(host string, headers map[string]string, claims map[string]any) *http.Request {
+		r := signed(headers, claims)
+		r.Host = host
+		return r
+	}
+	acme := map[string]any{"iss": "https://acme.auth.example.com", "aud": "acme.docs.example", "ts_tenant": "acme"}
+	if user, err := g.IdentifyTenant(at("acme.docs.example", person(map[string]string{"Remote-Tenant": "acme"}), acme), "acme"); err != nil || user.RemoteID != "7" {
+		t.Fatalf("acme's token on acme's host: %+v %v", user, err)
+	}
+	hosterGate := signedGate(t, GateConfig{Tenants: true, Issuer: "https://auth.example.com", TenantIssuer: "https://{tenant}.auth.example.com",
+		HosterIssuer: "https://hoster.example.com"})
+	hoster := map[string]any{"iss": "https://hoster.example.com", "aud": "admin.docs.example", "ts_tenant": "hoster"}
+	if _, err := hosterGate.IdentifyTenant(at("admin.docs.example", person(map[string]string{"Remote-Tenant": "hoster"}), hoster), "hoster"); err != nil {
+		t.Errorf("the hoster's token at the hoster's issuer: %v", err)
+	}
+	if _, err := g.IdentifyTenant(at("admin.docs.example", person(map[string]string{"Remote-Tenant": "hoster"}), hoster), "hoster"); !errors.Is(err, tinysesam.ErrIssuer) {
+		t.Errorf("the hoster's token without its issuer: %v", err)
+	}
+	main := map[string]any{"iss": "https://auth.example.com", "aud": "docs.example", "ts_tenant": "main"}
+	if _, err := g.IdentifyTenant(at("docs.example", person(map[string]string{"Remote-Tenant": "main"}), main), "main"); err != nil {
+		t.Errorf("main's token on main's host: %v", err)
+	}
+	if _, err := g.Identify(at("acme.docs.example", person(map[string]string{"Remote-Tenant": "acme"}), acme)); !errors.Is(err, ErrTenantNeeded) {
+		t.Errorf("Identify without the tenant of the host: %v", err)
+	}
+	for name, c := range map[string]struct {
+		r      *http.Request
+		tenant string
+		want   error
+	}{
+		// The gate gives a host to acme that UnderDoc gives to globex: refused as another tenant, not as nobody.
+		"acme's token on globex's host": {at("globex.docs.example", person(map[string]string{"Remote-Tenant": "acme"}),
+			map[string]any{"iss": "https://acme.auth.example.com", "aud": "globex.docs.example", "ts_tenant": "acme"}), "globex", tinysesam.ErrTenant},
+		"acme's token, another tenant's issuer": {at("globex.docs.example", person(map[string]string{"Remote-Tenant": "globex"}),
+			map[string]any{"iss": "https://acme.auth.example.com", "aud": "globex.docs.example", "ts_tenant": "globex"}), "globex", tinysesam.ErrIssuer},
+		"a token of acme's other host": {at("acme.docs.example", person(map[string]string{"Remote-Tenant": "acme"}),
+			map[string]any{"iss": "https://acme.auth.example.com", "aud": "acme2.docs.example", "ts_tenant": "acme"}), "acme", tinysesam.ErrAudience},
+		"a tenant beside the token": {at("acme.docs.example", person(map[string]string{"Remote-Tenant": "acme"}),
+			map[string]any{"iss": "https://acme.auth.example.com", "aud": "acme.docs.example", "ts_tenant": "globex"}), "acme", tinysesam.ErrHeaderMismatch},
+	} {
+		if _, err := g.IdentifyTenant(c.r, c.tenant); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+	}
+	for name, cfg := range map[string]GateConfig{
+		"no issuer of the tenants":   {Issuer: "https://auth.example.com"},
+		"no placeholder":             {Issuer: "https://auth.example.com", TenantIssuer: "https://acme.auth.example.com"},
+		"an audience for every host": {Issuer: "https://auth.example.com", TenantIssuer: "https://{tenant}.auth.example.com", Audience: "docs.example"},
+		"no issuer of main":          {TenantIssuer: "https://{tenant}.auth.example.com"},
+		"two placeholders":           {Issuer: "https://auth.example.com", TenantIssuer: "https://{tenant}.{tenant}.example.com"},
+	} {
+		cfg.Mode, cfg.Tenants, cfg.Keys = GateSigned, true, []string{gatetest.PublicKey()}
+		if _, err := NewGate(cfg); err == nil {
+			t.Errorf("many tenants in signed mode with %s: accepted", name)
+		}
 	}
 }

@@ -27,7 +27,7 @@ services:
   # token of its first administrator live in the volume.
   tinysesam:
     <<: *hardening
-    image: ghcr.io/ollornog/tinysesam:v0.39.1@sha256:b41e350dae6e8b34814e8f31f66b09466d02b025b013fd70fcaa602c83a7f0ed
+    image: ghcr.io/ollornog/tinysesam:v0.40.0@sha256:17d4aa918c6670bf77ad272c422bb7a08b8fcdabca60755038fb003c13ad96a1
     environment:
       TINYSESAM_CONFIG: /etc/tinysesam.toml
       TINYSESAM_BASE_URL: https://${TS_AUTH_HOST:?set TS_AUTH_HOST in deploy/gate/.env}
@@ -46,7 +46,7 @@ services:
   # The proxy: asks the gate on every request to UnderDoc and passes the Remote-* headers on (Caddyfile next to this).
   caddy:
     <<: *hardening
-    image: ghcr.io/ollornog/tinysesam-caddy-gate:v0.39.1@sha256:dc649fee7d6bc5245424fa6f579f293c5cf3184b3d579c92b3ab2020c6480da1
+    image: ghcr.io/ollornog/tinysesam-caddy-gate:v0.40.0@sha256:7dc699861ae9da7e16633f09d62099ac9a8aa1e255c247125bdd11f2e45e7297
     # The only capability that comes back: binding ports below 1024.
     cap_add: [NET_BIND_SERVICE]
     ports:
@@ -82,7 +82,13 @@ services:
       UNDERDOC_DATABASE_URL_FILE: /run/underdoc/database-url
       # The content store of the files, in the image's folder for it: a new volume takes over its owner.
       UNDERDOC_STORE_DIR: /var/lib/underdoc/store
-      # The headers of the gate count from Caddy's address alone: not from the network, whose gateway is the host.
+      # The headers of the gate count only with the identity token the gate signed for them (T-117), checked with the
+      # gate's identity keys, fetched at its address through Caddy.
+      UNDERDOC_GATE_MODE: signed
+      UNDERDOC_GATE_ISSUER: https://${TS_AUTH_HOST:?set TS_AUTH_HOST in deploy/gate/.env}
+      UNDERDOC_GATE_AUDIENCE: ${TS_APP_HOST:?set TS_APP_HOST in deploy/gate/.env}
+      UNDERDOC_GATE_JWKS_URL: https://${TS_AUTH_HOST:?set TS_AUTH_HOST in deploy/gate/.env}/auth/identity/jwks.json
+      # And from Caddy's address alone: not from the network, whose gateway is the host.
       UNDERDOC_GATE_PROXIES: ${UNDERDOC_EDGE_CADDY_IP:?set UNDERDOC_EDGE_CADDY_IP in deploy/gate/.env}/32
       # Optional: the key that seals secrets, from a file as well (secrets/underdoc/secret-key, docs/secrets.md).
       UNDERDOC_SECRET_KEY_FILE: ${UNDERDOC_SECRET_KEY_FILE:-}

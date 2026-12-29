@@ -63,9 +63,15 @@ The built-in gate ([sign-in.md](sign-in.md#the-built-in-gate)) carries many tena
       environment:
         UNDERDOC_TENANTS: many
         UNDERDOC_TENANT_DOMAIN: wiki.example.com
+        # signed mode (sign-in.md#signed-mode): each tenant's identity token comes from its sign-in host, the audience
+        # is each host
+        UNDERDOC_GATE_TENANT_ISSUER: "https://{tenant}.auth.example.com"
+        UNDERDOC_GATE_HOSTER_ISSUER: https://hoster.example.com
+        UNDERDOC_GATE_AUDIENCE: ""
   ```
-- **UnderDoc**: `UNDERDOC_TENANTS=many`, `UNDERDOC_TENANT_DOMAIN=wiki.example.com`, and each tenant made here too
-  (`underdoc tenant add acme "Acme"`). The gate's account API, its approvals and its service key stay off, as above.
+- **UnderDoc**: `UNDERDOC_TENANTS=many`, `UNDERDOC_TENANT_DOMAIN=wiki.example.com`, in signed mode
+  `UNDERDOC_GATE_TENANT_ISSUER` with `{tenant}` where the sign-in host of the tenant has its ID (main's issuer stays
+  `UNDERDOC_GATE_ISSUER`), and each tenant made here too (`underdoc tenant add acme "Acme"`). The gate's account API, its approvals and its service key stay off, as above.
 
 `scripts/check-gate.sh` measures exactly this, after the stack of one tenant, from fresh volumes (T-116): two tenants of
 the gate, acme and globex, each with one person, both with the same lasting ID. Each works in the own workspace through

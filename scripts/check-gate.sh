@@ -14,11 +14,16 @@
 #   4. The Go tests play the browser and the operator over TLS through Caddy (internal/account, internal/gateapi, tag
 #      gate): the door without a sign-in, local accounts, the provider, the account API, the reset of access, the
 #      approvals, and a file uploaded into the fresh volume of the content store and read back (T-132).
-#   5. Many tenants (T-116, docs/tenants.md#with-the-built-in-gate): the same stack again from fresh volumes, the gate
+#   5. Signed mode alone (T-117, docs/sign-in.md#signed-mode): UnderDoc again without Caddy's address, so that only the
+#      gate's signature counts; scripts/gate/mint_identity.py signs identity tokens with the gate's own key, and
+#      TestSignedIdentityOfTheBuiltInGate sends them straight at UnderDoc beside Caddy: the valid one gets in, headers
+#      without a token, headers changed beside a valid one, a token of another host and an expired one do not.
+#   6. Many tenants (T-116, docs/tenants.md#with-the-built-in-gate): the same stack again from fresh volumes, the gate
 #      with the table [tenants] of TinySesam's template and two tenants (scripts/gate/seed_tenants.py), Caddy with the
 #      sign-in hosts and the workspaces of the tenants in its two host names, UnderDoc with UNDERDOC_TENANTS=many and
 #      its tenants. The Go tests (internal/account, tag gate, TestTenantsOfTheBuiltInGate…) keep the tenants apart
-#      through every door, and refuse where the gate names another tenant than UnderDoc's for a host.
+#      through every door, and refuse where the gate names another tenant than UnderDoc's for a host; in signed mode
+#      with the issuer of each tenant (UNDERDOC_GATE_TENANT_ISSUER).
 #
 # Needs Docker (locally: sg docker -c scripts/check-gate.sh). Everything is this run's own: the project, the network,
 # the volumes, ports on loopback chosen by Docker; it all goes at the end, also on failure.
@@ -179,10 +184,24 @@ export UNDERDOC_TEST_DIRECT="http://$underdoc_ip:8080"
 go test -count=1 -tags gate -run '^TestTheBuiltInGate' -v ./internal/account/ || { logs tinysesam underdoc; fail "UnderDoc behind its own gate does not sign in as it should"; }
 go test -count=1 -tags gate -run '^Test.*RealGate$' -v ./internal/gateapi/ || { logs tinysesam; fail "the gate's account API or its approvals do not answer as UnderDoc expects"; }
 
+echo "▸ signed mode alone: UnderDoc without Caddy's address, the gate's identity tokens straight at it (T-117)"
+# Nothing but the signature stands between this machine and an administrator: the attacks of the review of T-39 come
+# beside Caddy, with a token the gate signed for another host, an expired one and headers changed beside a valid one.
+printf '%s\n' 'services:' '  underdoc:' '    environment:' '      UNDERDOC_GATE_PROXIES: ""' >"$work/signed.yml"
+compose -f "$work/signed.yml" up -d --wait --wait-timeout 120 underdoc >"$work/up.log" 2>&1 || { cat "$work/up.log" >&2; logs underdoc; fail "UnderDoc without Caddy's address does not start"; }
+underdoc_ip="$(docker inspect -f '{{with index .NetworkSettings.Networks "'"$run"'_edge"}}{{.IPAddress}}{{end}}' "$(compose ps -q underdoc)")"
+[[ -n "$underdoc_ip" ]] || fail "UnderDoc has no address in the edge network"
+export UNDERDOC_TEST_DIRECT="http://$underdoc_ip:8080" UNDERDOC_TEST_GATE_IDENTITY="$work/out/identity.json"
+# The tokens live for a minute: signed right before the test, with the gate's own identity key.
+compose run --rm --no-deps -T -v "$PWD/scripts/gate:/gate:ro" -v "$work/out:/out" -e GATE_OUT=/out -e GATE_APP_HOST="$TS_APP_HOST" \
+    --entrypoint python tinysesam -I /gate/mint_identity.py >/dev/null 2>"$work/mint.log" || { cat "$work/mint.log" >&2; fail "the gate signs no identity tokens"; }
+go test -count=1 -tags gate -run '^TestSignedIdentityOfTheBuiltInGate$' -v ./internal/account/ | tee "$work/signed.log" || { logs underdoc; fail "UnderDoc in signed mode believes what the gate did not sign"; }
+grep -q '^=== RUN   TestSignedIdentityOfTheBuiltInGate$' "$work/signed.log" || fail "TestSignedIdentityOfTheBuiltInGate did not run"
+
 echo "▸ many tenants: the same stack again, from fresh volumes, with the gate's [tenants] and UNDERDOC_TENANTS=many"
 compose down -v --remove-orphans --timeout 5 >/dev/null 2>&1 || fail "the stack of one tenant does not go"
 # deploy/gate/tinysesam.toml as it is, with the table [tenants] of TinySesam's template for tenants
-# (deploy/quickstart/tenants.toml of TinySesam, v0.39.1; docs/tenants.md#with-the-built-in-gate).
+# (deploy/quickstart/tenants.toml of TinySesam, v0.40.0; docs/tenants.md#with-the-built-in-gate).
 { cat deploy/gate/tinysesam.toml; printf '\n%s\n' '[tenants]' 'hoster_db = "/data/hoster.db"' 'directory = "/data/tenants"' \
     'hoster_host = "hoster.example.com"'; } >"$work/tenants.toml"
 # Caddy serves the sign-in host of every tenant beside the gate's own, and every workspace beside UnderDoc's host: the
@@ -206,6 +225,12 @@ services:
       UNDERDOC_TENANTS: many
       UNDERDOC_TENANT_DOMAIN: $TS_APP_HOST
       UNDERDOC_SECRET_KEY_FILE: /run/underdoc/secret-key
+      # Signed mode of many tenants (T-117): main's issuer from compose.yml, each tenant's at its sign-in host, the
+      # audience each host.
+      UNDERDOC_GATE_TENANT_ISSUER: "https://{tenant}.auth.example.com"
+      UNDERDOC_GATE_HOSTER_ISSUER: https://hoster.example.com
+      UNDERDOC_GATE_AUDIENCE: ""
+      SSL_CERT_FILE: /run/underdoc/gate-ca.crt
     volumes: !override
       - $work/folder:/data:ro
       - underdoc-store:/var/lib/underdoc
@@ -234,6 +259,7 @@ for name in "$TS_AUTH_HOST" "wildcard_.auth.example.com" "wildcard_.wiki.example
     done
 done
 many exec -T caddy cat /data/caddy/pki/authorities/local/root.crt >"$work/root.crt" || { logs caddy; fail "Caddy made no CA"; }
+install -m 0644 "$work/root.crt" "$work/out/gate-ca.crt"
 
 echo "▸ UnderDoc's tenants: acme and globex, and crossed, whose host the gate gives to acme"
 for t in acme globex crossed; do

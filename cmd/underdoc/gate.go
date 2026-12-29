@@ -17,14 +17,25 @@ import (
 
 // The sign-in gate (ADR-32, docs/sign-in.md), from the environment:
 //
-//	UNDERDOC_GATE_MODE          "header" (the Remote headers of the gate's proxy) or "token" (the gate token) ("header")
-//	UNDERDOC_GATE_PROXIES       header mode: the addresses or networks the proxy connects from, separated by commas;
-//	                            every other peer is refused (none: any, so only the proxy may reach UnderDoc)
+//	UNDERDOC_GATE_MODE          "header" (the Remote headers of the gate's proxy), "signed" (the same, only with the
+//	                            identity token the gate signed for the request, T-117) or "token" (the gate token)
+//	                            ("header")
+//	UNDERDOC_GATE_PROXIES       header and signed mode: the addresses or networks the proxy connects from, separated by
+//	                            commas; every other peer is refused (none: any, so in header mode only the proxy may
+//	                            reach UnderDoc)
 //	UNDERDOC_GATE_HEADER_USER, _NAME, _EMAIL, _GROUPS, _ID, _AUTH, _KIND, _PERMISSIONS
-//	                            header mode: the names of the Remote headers, where the gate's forward_headers renames them
+//	                            header and signed mode: the names of the Remote headers, where the gate's forward_headers
+//	                            renames them
 //	UNDERDOC_GATE_ISSUER, UNDERDOC_GATE_AUDIENCE, UNDERDOC_GATE_KEYS (comma separated) or UNDERDOC_GATE_JWKS_URL,
 //	UNDERDOC_GATE_COOKIE or UNDERDOC_GATE_TOKEN_HEADER
-//	                            token mode: what the token is checked against, and where it comes from
+//	                            token mode: what the token is checked against, and where it comes from; signed mode:
+//	                            the issuer and audience (UnderDoc's host) of the identity token, and the gate's identity
+//	                            keys or their key set (https://<gate>/auth/identity/jwks.json)
+//	UNDERDOC_GATE_TENANT_ISSUER signed mode with many tenants: the issuer of every tenant but main, with {tenant} for
+//	                            its ID (https://{tenant}.auth.example.com); UNDERDOC_GATE_ISSUER is main's, and the
+//	                            audience is each tenant's host
+//	UNDERDOC_GATE_HOSTER_ISSUER signed mode with many tenants: the issuer of the tenant hoster, the gate's hoster host
+//	                            (UNDERDOC_GATE_TENANT_ISSUER with hoster)
 //	UNDERDOC_GATE_KIND          a request without Remote-Kind, or with one the gate's client does not know, is refused
 //	                            (none or "required"); "legacy" is the way back for a proxy that does not set it yet:
 //	                            a missing one is filled in as user, with a warning at the start (header mode only)
@@ -46,8 +57,11 @@ func readGateConfig(log *slog.Logger) (account.GateConfig, error) {
 		JWKSURL:     os.Getenv("UNDERDOC_GATE_JWKS_URL"),
 		Cookie:      os.Getenv("UNDERDOC_GATE_COOKIE"),
 		TokenHeader: os.Getenv("UNDERDOC_GATE_TOKEN_HEADER"),
-		AdminRole:   os.Getenv("UNDERDOC_ADMIN_ROLE"),
-		SpacesRole:  os.Getenv("UNDERDOC_SPACES_ROLE"),
+		// Signed mode with many tenants (T-117).
+		TenantIssuer: os.Getenv("UNDERDOC_GATE_TENANT_ISSUER"),
+		HosterIssuer: os.Getenv("UNDERDOC_GATE_HOSTER_ISSUER"),
+		AdminRole:    os.Getenv("UNDERDOC_ADMIN_ROLE"),
+		SpacesRole:   os.Getenv("UNDERDOC_SPACES_ROLE"),
 		// The delegated administrator of T-33.
 		DelegateRole: os.Getenv("UNDERDOC_DELEGATE_ROLE"),
 		AuditRole:    os.Getenv("UNDERDOC_AUDIT_ROLE"),
@@ -101,6 +115,8 @@ func readGateConfig(log *slog.Logger) (account.GateConfig, error) {
 		}
 		cfg.Proxies = append(cfg.Proxies, prefix.Masked())
 	}
+	// In signed mode a header counts only with the gate's signature, whatever address it comes from; the proxies
+	// still narrow who could replay a token copied from a request (TinySesam's clients/go README).
 	if (cfg.Mode == "" || cfg.Mode == account.GateHeader) && len(cfg.Proxies) == 0 {
 		log.Warn("UNDERDOC_GATE_PROXIES is not set: the headers of the gate count from any address, so UnderDoc must be reachable through the gate's proxy alone")
 	}

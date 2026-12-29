@@ -50,9 +50,33 @@ func Token(sub string, claims map[string]any) string {
 	return SignWith(private, payload)
 }
 
+// Identity is an identity token of signed mode (T-117, TinySesam's ADR-21) for the account with the ID sub, valid for a
+// minute, signed with the key of PublicKey: the claims sign the Remote headers of the same request (ts_user, ts_id,
+// ts_name, ...) and add to or, with nil, take away from those of Token.
+func Identity(sub string, claims map[string]any) string {
+	now := time.Now().Unix()
+	payload := map[string]any{
+		"iss": Issuer, "aud": Audience, "sub": sub, "iat": now, "nbf": now, "exp": now + 60, "jti": "i-" + sub,
+		"ts_id": sub, "ts_user": "user" + sub, "ts_name": "User " + sub, "ts_auth": "session", "ts_kind": "user",
+	}
+	for k, v := range claims {
+		if v == nil {
+			delete(payload, k)
+			continue
+		}
+		payload[k] = v
+	}
+	return SignAs(private, "tinysesam-identity+jwt", payload)
+}
+
 // SignWith signs any payload with any key, for tokens a gate would never issue.
 func SignWith(key ed25519.PrivateKey, payload map[string]any) string {
-	head, _ := json.Marshal(map[string]string{"alg": "EdDSA", "typ": "tinysesam-gate+jwt",
+	return SignAs(key, "tinysesam-gate+jwt", payload)
+}
+
+// SignAs signs any payload with any key as a token of the type typ.
+func SignAs(key ed25519.PrivateKey, typ string, payload map[string]any) string {
+	head, _ := json.Marshal(map[string]string{"alg": "EdDSA", "typ": typ,
 		"kid": tinysesam.KeyID(key.Public().(ed25519.PublicKey))})
 	body, _ := json.Marshal(payload)
 	input := base64.RawURLEncoding.EncodeToString(head) + "." + base64.RawURLEncoding.EncodeToString(body)

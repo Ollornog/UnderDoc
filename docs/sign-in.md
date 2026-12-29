@@ -22,7 +22,7 @@ on one sign-in page, and the sign-in stays in one hardened place: the gate, not 
 |---|---|
 | `tinysesam` | The gate: TinySesam's published image `ghcr.io/ollornog/tinysesam`, pinned by tag and digest, configured by [`deploy/gate/tinysesam.toml`](../deploy/gate/tinysesam.toml) (`TINYSESAM_CONFIG`). About 70 MiB, idle CPU close to zero |
 | `caddy` | Its proxy, the published `ghcr.io/ollornog/tinysesam-caddy-gate`, with [`deploy/gate/Caddyfile`](../deploy/gate/Caddyfile): asks the gate on every request and passes the Remote headers on; share links (`/s/…`) and the assets stay open |
-| `underdoc` | UnderDoc, built from the checkout (or a published image), reachable through Caddy alone and with no port of its own; it takes the headers from Caddy's fixed address alone (`UNDERDOC_GATE_PROXIES`), and reaches PostgreSQL in a network of their own that reaches nothing outside |
+| `underdoc` | UnderDoc, built from the checkout (or a published image), reachable through Caddy alone and with no port of its own; it believes the headers only with the identity token the gate signed for them ([signed mode](#signed-mode)) and from Caddy's fixed address alone (`UNDERDOC_GATE_PROXIES`), and reaches PostgreSQL in a network of their own that reaches nothing outside |
 | `postgres` | PostgreSQL 19 |
 
 ```bash
@@ -97,16 +97,18 @@ the app from the gate alone, and the account API, the reset of access and the ap
 
 ## The gate
 
-Whatever comes through the gate is checked by the gate's Go client (TinySesam `clients/go`, pinned by its module tag `clients/go/v0.38.1`). UnderDoc
+Whatever comes through the gate is checked by the gate's Go client (TinySesam `clients/go`, pinned by its module tag `clients/go/v0.40.0`). UnderDoc
 never reads who someone is, how they signed in or what kind of account they have from a header on its own.
 
 | Setting | Meaning | Default |
 |---|---|---|
-| `UNDERDOC_GATE_MODE` | `header`: the Remote headers the gate's proxy sets (forward auth, or the claims of a gate token the proxy checked). `token`: UnderDoc checks the gate token itself and ignores every Remote header | `header` |
-| `UNDERDOC_GATE_PROXIES` | Header mode: the addresses or networks the proxy connects from, separated by commas. A request from any other address is refused. Not the Docker network of the proxy: its gateway is the host, and anything there would be believed; the proxy's fixed address with `/32` | none: any address, and a warning at the start |
+| `UNDERDOC_GATE_MODE` | `header`: the Remote headers the gate's proxy sets (forward auth, or the claims of a gate token the proxy checked). `signed`: the same headers, believed only with the identity token the gate signed for them ([below](#signed-mode), T-117); the built-in gate runs so. `token`: UnderDoc checks the gate token itself and ignores every Remote header | `header` |
+| `UNDERDOC_GATE_PROXIES` | Header and signed mode: the addresses or networks the proxy connects from, separated by commas. A request from any other address is refused. Not the Docker network of the proxy: its gateway is the host, and anything there would be believed; the proxy's fixed address with `/32` | none: any address, and a warning at the start |
 | `UNDERDOC_GATE_HEADER_USER`, `_NAME`, `_EMAIL`, `_GROUPS`, `_ID`, `_AUTH`, `_KIND`, `_PERMISSIONS` | Header mode: the names of the headers where the gate's `forward_headers` renames them. The proxy must then remove each renamed one from what the client sends, on every path: its `-Remote-*` lines (the gate's templates, [`deploy/gate/Caddyfile`](../deploy/gate/Caddyfile)) strip only the Remote names, so add a line for each; the start warns with their names | `Remote-User`, … |
-| `UNDERDOC_GATE_ISSUER`, `UNDERDOC_GATE_AUDIENCE` | Token mode: the gate's base address and the audience the proxy names | none |
-| `UNDERDOC_GATE_KEYS` or `UNDERDOC_GATE_JWKS_URL` | Token mode: the gate's public keys (`tinysesam gate-key`, comma separated), or the address of its key set | none |
+| `UNDERDOC_GATE_ISSUER`, `UNDERDOC_GATE_AUDIENCE` | Token mode: the gate's base address and the audience the proxy names. Signed mode: the gate's base address and UnderDoc's host | none |
+| `UNDERDOC_GATE_KEYS` or `UNDERDOC_GATE_JWKS_URL` | Token mode: the gate's public keys (`tinysesam gate-key`, comma separated), or the address of its key set. Signed mode: the gate's identity keys, or their key set `https://<gate>/auth/identity/jwks.json`, never the gate token's | none |
+| `UNDERDOC_GATE_TENANT_ISSUER` | Signed mode with many tenants: the issuer of every tenant but main, with `{tenant}` for its ID, e.g. `https://{tenant}.auth.example.com` ([tenants](#tenants)) | none |
+| `UNDERDOC_GATE_HOSTER_ISSUER` | Signed mode with many tenants: the issuer of the tenant hoster, the gate's hoster host (`tenants.hoster_host`), e.g. `https://hoster.example.com` | `UNDERDOC_GATE_TENANT_ISSUER` with `hoster` |
 | `UNDERDOC_GATE_COOKIE` or `UNDERDOC_GATE_TOKEN_HEADER` | Token mode: where the token comes from | the gate cookie |
 | `UNDERDOC_GATE_KIND` | Empty or `required`: a request without `Remote-Kind`, or with a value other than `user` or `service`, is refused (403). `legacy`: the way back for a proxy that does not set `Remote-Kind` yet, header mode only, with a warning at the start | `required` |
 | `UNDERDOC_ADMIN_ROLE` | The role of the app in the gate whose holders administer UnderDoc (`UNDERDOC_ADMIN_GROUP` is still read as its old name). The gate's own `admin` is never one, and naming it stops the start | `underdoc-admin` |
@@ -127,6 +129,27 @@ specification. `UNDERDOC_GATE` is gone: an instance with `UNDERDOC_GATE=off` doe
 every path, and sets them only from the gate's answer; UnderDoc is reachable through the proxy alone. Name the proxy's
 addresses in `UNDERDOC_GATE_PROXIES`, so that headers from anywhere else count for nothing. Only the addresses of share
 links (`/s/…`) are open at the gate; everything else, `/link/…` included, needs a sign-in there.
+
+### Signed mode
+
+In header mode UnderDoc believes the Remote headers because of the address they come from. In signed mode
+(`UNDERDOC_GATE_MODE=signed`, TinySesam's signed header mode, ADR-21, T-117) it believes them only together with the
+identity token the gate signs for every request it lets through, a session, an API key, an OAuth agent or an app
+password alike: signed with the gate's identity key, for UnderDoc's host (the audience), for at most a minute, and every
+header must say exactly what the token says. A header without a token, a header changed beside a valid token, a token
+of another host or one that has expired gets nobody in (403 for headers the gate did not sign, 401 for a token that does
+not hold). What it needs:
+
+- the gate: `identity_token_enabled = true` ([`deploy/gate/tinysesam.toml`](../deploy/gate/tinysesam.toml));
+- the proxy: it removes the `X-TinySesam-Identity` the browser sent, on every path, and passes the gate's own on with
+  the Remote headers ([`deploy/gate/Caddyfile`](../deploy/gate/Caddyfile), TinySesam's templates);
+- UnderDoc: `UNDERDOC_GATE_ISSUER` (the gate's base address), `UNDERDOC_GATE_AUDIENCE` (its own host) and
+  `UNDERDOC_GATE_JWKS_URL=https://<gate>/auth/identity/jwks.json`, which it fetches over TLS (through Caddy in the
+  built-in gate). `UNDERDOC_GATE_KIND=legacy` is refused: the token always carries the kind.
+
+`UNDERDOC_GATE_PROXIES` still counts in signed mode: a token copied from a request could be replayed with its headers
+until it expires, from where UnderDoc can be reached beside the proxy. `scripts/check-gate.sh` starts UnderDoc once
+without it, so that the signature alone stands, and sends these attacks straight at it.
 
 **Who someone is.** A person is bound by the lasting ID of their account in the gate (`Remote-Id`, the token's `ts_id`),
 never by their login, name or mail. A request without it is not signed in. At the first request the account of
@@ -237,7 +260,9 @@ again once bound.
 With `UNDERDOC_TENANTS=many` the gate names the tenant of every request (`Remote-Tenant`, TinySesam's ADR-20, T-45), and
 the gate's client takes a request only where that is the tenant of its host; without it, with another one, or with a
 tenant for another host it is refused (403) ([tenants.md](tenants.md#the-tenant-comes-from-the-gate)). With one tenant
-`Remote-Tenant` is not read.
+`Remote-Tenant` is not read. In signed mode the gate signs each tenant's token with the address of the tenant's sign-in
+host: `UNDERDOC_GATE_ISSUER` is main's, `UNDERDOC_GATE_TENANT_ISSUER` every other tenant's with `{tenant}` for its ID,
+and the audience is each host itself, so `UNDERDOC_GATE_AUDIENCE` stays empty.
 
 ## Secrets of other systems
 
@@ -253,5 +278,5 @@ one in `UNDERDOC_SECRET_KEY_OLD`, run `underdoc rekey`, then drop the old key ([
 
 | Library | Version | Licence | For |
 |---|---|---|---|
-| [TinySesam gate client](https://github.com/Ollornog/TinySesam/tree/main/clients/go) | `v0.38.1` | MIT | the gate: headers and gate token, and the check of its approvals (`VerifyApproval`, [accounts.md](accounts.md#deleting-for-good-with-an-approval)); standard library only |
+| [TinySesam gate client](https://github.com/Ollornog/TinySesam/tree/main/clients/go) | `v0.40.0` | MIT | the gate: headers and gate token, and the check of its approvals (`VerifyApproval`, [accounts.md](accounts.md#deleting-for-good-with-an-approval)); standard library only |
 | [golang.org/x/crypto](https://github.com/golang/crypto) | 0.59.0 | BSD-3-Clause | Argon2id of the passwords of share links |
