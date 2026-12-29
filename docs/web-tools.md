@@ -25,7 +25,9 @@ version can be started as it was, and whoever may write in the place makes an ea
 version). Like the versions of a page or a file, they hold to the horizon of the reader on the place
 ([rights.md](rights.md), T-67): an earlier version may hold what was taken out before the place was opened to more
 readers, so an account sees those made since it began to read the place, the newest always; the owner and the managers
-of the place see all of them (review by the team server, N24). **Rights** are those of the place: whoever reads it lists and starts its tools, whoever may write there adds
+of the place see all of them (review by the team server, N24). The files of the kept versions stay in the content store:
+neither the daily cleaning nor the removal of a file of the same content takes them; once no kept version names them,
+they go (B-18). **Rights** are those of the place: whoever reads it lists and starts its tools, whoever may write there adds
 and changes them, whoever may delete there deletes them. A place in the trash hides its tools; an archived space keeps
 them read only. **Agents** list and read tools but never make, change, restore or delete one, not even where Agents may
 write: a tool is code that runs for whoever starts it.

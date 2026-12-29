@@ -26,7 +26,9 @@ entfallen. Jede Version lässt sich so starten, wie sie war. Wer am Ort schreibe
 neuesten, als neue Version. Wie die Versionen einer Seite oder Datei folgen sie dem Horizont des Lesers am Ort (T-67):
 Eine frühere Version kann enthalten, was herausgenommen wurde, bevor der Ort für mehr Leser geöffnet wurde. Ein Konto
 sieht daher die Versionen, die entstanden sind, seit es den Ort liest, die neueste immer; Besitzer und Verwalter des Orts
-sehen alle (Review des Teamservers, N24). **Rechte** sind die des Orts: Wer ihn liest, listet und startet seine Tools. Wer dort
+sehen alle (Review des Teamservers, N24). Die Dateien der behaltenen Versionen bleiben im Inhaltsspeicher: Weder das
+tägliche Aufräumen noch das Entfernen einer Datei gleichen Inhalts nimmt sie. Erst wenn keine behaltene Version sie mehr
+nennt, gehen sie (B-18). **Rechte** sind die des Orts: Wer ihn liest, listet und startet seine Tools. Wer dort
 schreiben darf, fügt sie hinzu und ändert sie. Wer dort löschen darf, löscht sie. Ein Ort im Papierkorb verbirgt seine
 Tools. Ein archivierter Bereich hält sie nur lesbar. **Agenten** listen und lesen Tools, machen, ändern, stellen und
 löschen aber keins, auch nicht dort, wo Agenten schreiben dürfen: Ein Tool ist Code, der bei dem läuft, der es startet.

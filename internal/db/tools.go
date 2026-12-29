@@ -242,6 +242,10 @@ func (db *DB) PutTool(ctx context.Context, viewer string, in ToolIn) (Tool, erro
 	}
 	var toolID string
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		// The cleaning of the store waits for this reference to its blobs, or comes after it.
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1)", lockBlobs); err != nil {
+			return err
+		}
 		if err := db.holdPlace(ctx, tx, in.Place); err != nil {
 			return err
 		}

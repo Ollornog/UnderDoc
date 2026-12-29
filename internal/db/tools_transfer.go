@@ -87,6 +87,12 @@ func CheckImportedTool(t ImportedTool) error {
 // importTools makes the tools of an import in a place made by the same import, in its transaction. Every content must be
 // in the content store already.
 func importTools(ctx context.Context, tx pgx.Tx, place, owner string, tools []ImportedTool, accounts map[string]string, have func(sha string) bool) error {
+	if len(tools) > 0 {
+		// As PutTool: the cleaning of the store does not pass between the content that is there and its new reference.
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1)", lockBlobs); err != nil {
+			return err
+		}
+	}
 	for _, t := range tools {
 		if err := CheckImportedTool(t); err != nil {
 			return fmt.Errorf("the web tool %s: %w", t.Name, err)

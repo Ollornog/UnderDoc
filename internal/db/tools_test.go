@@ -279,3 +279,99 @@ func TestWebToolVersionsHoldToTheHorizon(t *testing.T) {
 		t.Errorf("anna gave dora the history along, and dora gets %v", got)
 	}
 }
+
+// TestWebToolFilesStayInTheStore: what a kept version of a tool names is not taken out of the store, neither by the
+// daily sweep of blobs the database does not know nor when a file of the same content goes (T-89). Once no kept version
+// names it, it goes.
+func TestWebToolFilesStayInTheStore(t *testing.T) {
+	db, ctx := setup(t)
+	if err := db.EnsureRoots(ctx, anna, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	team, _ := db.createShared(ctx, anna, "Team")
+	tool := must(db.PutTool(ctx, anna.ID, ToolIn{Place: team.ID, Name: "rechner", Start: "index.html", Files: []ToolFile{
+		{Path: "index.html", Blob: sha(61), Size: 10, Type: "text/html"}, {Path: "logo.svg", Blob: sha(62), Size: 5, Type: "image/svg+xml"}}}))
+	stored := []string{sha(61), sha(62), sha(63)}
+	sweep := func() []string {
+		t.Helper()
+		var gone []string
+		old := time.Now().Add(-48 * time.Hour)
+		if _, err := db.SweepStore(ctx, func(fn func(string, time.Time) error) error {
+			for _, s := range stored {
+				if err := fn(s, old); err != nil {
+					return err
+				}
+			}
+			return nil
+		}, func(s string) error { gone = append(gone, s); return nil }, 24*time.Hour); err != nil {
+			t.Fatal(err)
+		}
+		return gone
+	}
+	if got := sweep(); !slices.Equal(got, []string{sha(63)}) {
+		t.Errorf("the sweep took %v, only the blob nothing names should go", got)
+	}
+	// A file of the same content comes and goes: the blob the tool names stays.
+	mine := rootOfRole(t, db, anna.ID, RootUser)
+	file := upload(t, db, anna.ID, UploadTarget{Parent: mine.ID}, "logo.svg", 5, sha(62)).File
+	collect := func() []string {
+		t.Helper()
+		var gone []string
+		if _, err := db.CollectBlobs(ctx, func(s string) error { gone = append(gone, s); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		return gone
+	}
+	if _, err := db.pool.Exec(ctx, "DELETE FROM file_versions WHERE file = $1", file.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := collect(); len(got) != 0 {
+		t.Errorf("collected %v, which a tool names", got)
+	}
+	if err := db.DeleteTool(ctx, tool.ID, anna.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := collect(); !slices.Equal(got, []string{sha(62)}) {
+		t.Errorf("collected after the tool went: %v", got)
+	}
+	stored = []string{sha(61), sha(63)} // the collection took sha(62) out of the store
+	if got := sweep(); !slices.Equal(got, []string{sha(61), sha(63)}) {
+		t.Errorf("swept after the tool went: %v", got)
+	}
+}
+
+// TestAToolIsNotMadeWhileTheStoreIsCleaned (B-18): a tool takes its reference to blobs under the lock of the store, so it
+// waits for a sweep that runs and no cleaning passes between.
+func TestAToolIsNotMadeWhileTheStoreIsCleaned(t *testing.T) {
+	db, ctx := setup(t)
+	team, _ := db.createShared(ctx, anna, "Team")
+	inside, leave := make(chan struct{}), make(chan struct{})
+	swept := make(chan error, 1)
+	go func() {
+		_, err := db.SweepStore(ctx, func(func(string, time.Time) error) error {
+			close(inside)
+			<-leave
+			return nil
+		}, func(string) error { return nil }, time.Hour)
+		swept <- err
+	}()
+	<-inside
+	made := make(chan error, 1)
+	go func() {
+		_, err := db.PutTool(ctx, anna.ID, toolIn(team.ID, "rechner", 1))
+		made <- err
+	}()
+	select {
+	case err := <-made:
+		t.Errorf("the tool was made while the store was swept: %v", err)
+		made <- err
+	case <-time.After(500 * time.Millisecond):
+	}
+	close(leave)
+	if err := <-swept; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-made; err != nil {
+		t.Fatal(err)
+	}
+}

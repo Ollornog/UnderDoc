@@ -1253,8 +1253,7 @@ func (db *DB) CollectBlobs(ctx context.Context, remove func(sha string) error) (
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockBlobs); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `DELETE FROM blobs b WHERE NOT EXISTS (SELECT 1 FROM file_versions v WHERE v.blob = b.sha256)
-			AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.blob = b.sha256) RETURNING sha256`)
+		rows, err := tx.Query(ctx, `DELETE FROM blobs b WHERE NOT EXISTS (SELECT 1 FROM (`+keptBlobs()+`) k WHERE k.sha256 = b.sha256) RETURNING sha256`)
 		if err != nil {
 			return err
 		}
@@ -1273,16 +1272,30 @@ func (db *DB) CollectBlobs(ctx context.Context, remove func(sha string) error) (
 	return gone, err
 }
 
-// SweepStore calls each with every blob of the store and removes those the database does not know, as long as they are
-// older than grace: a blob whose transaction failed after it came into the store. It returns how many went.
+// SweepStore calls each with every blob of the store and removes those the database neither knows nor names (blobRefs),
+// as long as they are older than grace: a blob whose transaction failed after it came into the store, or one of a version
+// of a web tool no longer kept. It returns how many went.
 func (db *DB) SweepStore(ctx context.Context, each func(fn func(sha string, modified time.Time) error) error, remove func(sha string) error, grace time.Duration) (int, error) {
 	gone := 0
 	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockBlobs); err != nil {
 			return err
 		}
+		// What the database names, read once: no new reference passes the lock.
+		rows, err := tx.Query(ctx, keptBlobs())
+		if err != nil {
+			return err
+		}
+		names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		named := make(map[string]bool, len(names))
+		for _, sha := range names {
+			named[sha] = true
+		}
 		return each(func(sha string, modified time.Time) error {
-			if time.Since(modified) < grace {
+			if time.Since(modified) < grace || named[sha] {
 				return nil
 			}
 			var known bool
