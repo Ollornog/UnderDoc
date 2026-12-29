@@ -492,3 +492,49 @@ func TestTheZipLeavesOutObjectsOfModules(t *testing.T) {
 		t.Errorf("a card alone is no zip: %d", got.Code)
 	}
 }
+
+// TestTheFilesOfABuiltInModule: a built-in module brings its script by its folder in modassets, through the same
+// register as a plugin: served and named only while it is on, not named while hidden, 404 under every method where the
+// instance does not allow it, and a folder for no module stops the start (ADR-38).
+func TestTheFilesOfABuiltInModule(t *testing.T) {
+	files := fstest.MapFS{"sources/script.js": {Data: []byte("UDModules.register({id: 'sources'});\n")}}
+	s, database := dbSite(t, Options{ModuleFiles: files})
+	anna := newClientWith(t, s, gateHeaders)
+	const script = "/assets/m/sources/script.js"
+	// Sources is off by default: neither served nor named.
+	if got := anna.get(script); got.Code != http.StatusNotFound {
+		t.Errorf("off, its script: %d", got.Code)
+	}
+	if strings.Contains(anna.get("/").Body.String(), script) {
+		t.Error("off, the workspace names its script")
+	}
+	if err := database.SetTenantModules(inMain(), []string{module.Documents, module.Sources}); err != nil {
+		t.Fatal(err)
+	}
+	if got := anna.get(script); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), "UDModules.register") {
+		t.Errorf("on, its script: %d", got.Code)
+	}
+	if page := anna.get("/").Body.String(); !strings.Contains(page, `src="`+script+`?v=`) || strings.Index(page, script) > strings.Index(page, "demo.js") {
+		t.Error("on, the workspace loads its script before the shell")
+	}
+	if got := s.getWith(script, map[string]string{}); got.Code == http.StatusOK {
+		t.Errorf("without a sign-in: %d", got.Code)
+	}
+	s.send(http.MethodPost, "/account/modules", "hide=sources", map[string]string{"Sec-Fetch-Site": "same-origin", "Content-Type": "application/x-www-form-urlencoded"})
+	if strings.Contains(anna.get("/").Body.String(), script) {
+		t.Error("hidden, the workspace names its script")
+	}
+	policy, err := module.ParsePolicy(module.Documents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	strict := newSite(t, Options{DB: database, Modules: policy, ModuleFiles: files}, sample)
+	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodDelete} {
+		if got := strict.send(method, script, "", gateHeaders); got.Code != http.StatusNotFound {
+			t.Errorf("not allowed, %s: %d", method, got.Code)
+		}
+	}
+	if _, err := New(nil, slog.New(slog.DiscardHandler), Options{ModuleFiles: fstest.MapFS{"nosuch/script.js": {Data: []byte("x")}}}); err == nil {
+		t.Error("a folder for no module starts")
+	}
+}

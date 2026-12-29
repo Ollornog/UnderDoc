@@ -4,9 +4,12 @@ package web
 
 import (
 	"context"
+	"embed"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -167,19 +170,22 @@ func (h *handler) plugins(mux *http.ServeMux, off offPaths) {
 			if p.Routes != nil {
 				p.Routes(offRouter(off), host{h: h, module: p.Module})
 			}
-			if p.Assets != nil {
-				off.add("/assets/m/" + id + "/")
-			}
 			continue
 		}
 		if p.Routes != nil {
 			p.Routes(guardedRouter{h: h, mux: mux, id: id}, host{h: h, module: p.Module})
 		}
-		if p.Assets != nil {
-			prefix := "/assets/m/" + id + "/"
-			files := http.StripPrefix(prefix, staticAssets(h.assetVersion, http.FileServerFS(p.Assets)))
-			mux.HandleFunc("GET "+prefix, h.guard(id, files.ServeHTTP))
+	}
+	// The files of every module, of a plugin or built in, the same way: guarded where the instance allows the module, 404
+	// under every method where it does not.
+	for _, id := range slices.Sorted(maps.Keys(h.files)) {
+		prefix := "/assets/m/" + id + "/"
+		if !h.options.Modules.Allows(id) {
+			off.add(prefix)
+			continue
 		}
+		files := http.StripPrefix(prefix, staticAssets(h.assetVersion, http.FileServerFS(h.files[id])))
+		mux.HandleFunc("GET "+prefix, h.guard(id, files.ServeHTTP))
 	}
 }
 
@@ -190,11 +196,9 @@ func (h *handler) scripts(r *http.Request) []string {
 		if !s.On || s.Hidden {
 			continue
 		}
-		for _, p := range h.options.Plugins {
-			if p.Module.ID == s.ID && p.Assets != nil {
-				if _, err := fs.Stat(p.Assets, ScriptName); err == nil {
-					out = append(out, "/assets/m/"+s.ID+"/"+ScriptName)
-				}
+		if f := h.files[s.ID]; f != nil {
+			if _, err := fs.Stat(f, ScriptName); err == nil {
+				out = append(out, "/assets/m/"+s.ID+"/"+ScriptName)
 			}
 		}
 	}
@@ -276,13 +280,54 @@ func (h *handler) kindsOff(ctx context.Context) []string {
 	return off
 }
 
-// pluginAssets returns the files of the plugins, for the version of the assets.
-func pluginAssets(plugins []Plugin) []fs.FS {
-	var out []fs.FS
+// builtinModuleFiles holds the files of the built-in modules: modassets/<module ID>/, script.js among them. A built-in
+// module joins the register of the browser by its folder there, with no line of its own anywhere else (ADR-38).
+//
+//go:embed all:modassets
+var builtinModuleFiles embed.FS
+
+// moduleFiles gives the files of the modules of the binary by their ID: of a built-in module its folder in builtin (nil
+// takes modassets), of a plugin its Assets. A folder for an ID no module of the binary has is an error, so a misspelled
+// folder does not lie there unused.
+func moduleFiles(plugins []Plugin, builtin fs.FS) (map[string]fs.FS, error) {
+	if builtin == nil {
+		sub, err := fs.Sub(builtinModuleFiles, "modassets")
+		if err != nil {
+			return nil, err
+		}
+		builtin = sub
+	}
+	out := map[string]fs.FS{}
+	entries, err := fs.ReadDir(builtin, ".")
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		if !slices.ContainsFunc(module.All, func(m module.Module) bool { return m.ID == e.Name() }) {
+			return nil, fmt.Errorf("modassets/%s: no built-in module has this ID", e.Name())
+		}
+		sub, err := fs.Sub(builtin, e.Name())
+		if err != nil {
+			return nil, err
+		}
+		out[e.Name()] = sub
+	}
 	for _, p := range plugins {
 		if p.Assets != nil {
-			out = append(out, p.Assets)
+			out[p.Module.ID] = p.Assets
 		}
+	}
+	return out, nil
+}
+
+// filesOf returns the files of the modules in the order of their IDs, for the version of the assets.
+func filesOf(files map[string]fs.FS) []fs.FS {
+	var out []fs.FS
+	for _, id := range slices.Sorted(maps.Keys(files)) {
+		out = append(out, files[id])
 	}
 	return out
 }

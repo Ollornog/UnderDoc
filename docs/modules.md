@@ -66,27 +66,50 @@ an edit of `objects_kind_check`, `web.go`, `app.html` or `demo.js`:
    check of the rights lets that person see and change them (`Object`, `Children`, `Objects`, `May`, `Create`), never
    the database.
 3. One line in `cmd/underdoc/plugins.go`. The database learns its kinds at start, before anything writes.
-4. Its script registers with the register of the browser (`internal/web/assets/app/modules.js`):
-
-   ```js
-   UDModules.register({
-     id: 'cards',
-     sections: (view, H) => [{id: 'all', name: 'All cards', icon: 'list'}],     // nav2 of its view
-     list: (view, sec, H) => cards.map(node => ({node})),                       // nav3: nodes as /api/state has them
-     body: (d, H) => '<p>' + d.n + '</p>',                                      // the window of one of its objects
-     facts: (d, H) => '',                                                       // its sections in the gear
-     actions: {name: (arg, H) => {}},                                           // data-act="modact" data-id="cards" data-name="name"
-   });
-   ```
-
-   The page names the script only while the module is on and not hidden for the person; views and kinds come from
-   `/api/state`, never from the script. Every text from the server goes through `H.esc`.
-5. A built-in module (Documents, Files, Time tracking, Sources, Search learning) lives in the package `web` with its own
-   files and tables, and joins the register with one entry in `module.All` (ID, name, description, default). Its routes
-   come in one block of `web.go`, `if h.options.Modules.Allows(id) { h.<its>Routes(mux) }`, each route behind
-   `h.guard(id, …)`; its jobs ask `web.ModuleOn(database, policy, id)` per tenant. It needs no `web.Plugin`, and brings
-   kinds, views and facts only if it wants the shell to draw them.
+4. Its script registers with the register of the browser, see [the script of a module](#the-script-of-a-module).
+5. A built-in module (Documents, Files, Time tracking, Sources, Search learning, and those to come) lives in the package
+   `web` or a package of its own with its own files and tables, and joins with one entry in `module.All` (ID, name,
+   description, default, and the `Kinds`, `Views` and `Facts` it wants the shell to draw). Its routes come in one line
+   of `web.go`, `h.<its>Routes(routes(module.<ID>))`: `routes` guards each with the module, and where the instance does
+   not allow it its paths answer 404 under every method. Its script lies in `internal/web/modassets/<id>/script.js`,
+   with no line in `app.html`; its jobs ask `web.ModuleOn(database, policy, id)` per tenant. It needs no `web.Plugin`.
 6. Test it with the module on and off: routes, entries, script, objects, jobs, and that nothing is lost.
+
+## The script of a module
+
+The script of a plugin (its `Assets`) and of a built-in module (`internal/web/modassets/<id>/`) are served the same way:
+below `/assets/m/<id>/` only to someone signed in whose tenant has the module on, 404 otherwise, and named in the page of
+the workspace only while the module is on and not hidden for the person, after the register
+(`internal/web/assets/app/modules.js`) and before the shell. A folder in `modassets` that is no module ID stops the start.
+The script reaches the shell only through the register:
+
+```js
+UDModules.register({
+  id: 'cards',
+  sections: (view, H) => [{id: 'all', name: 'All cards', icon: 'list'}],     // nav2 of its view
+  list: (view, sec, H) => cards.map(node => ({node})),                       // nav3: nodes, or {act, arg, name, icon}
+  body: (d, H) => '<p>' + d.n + '</p>',                                      // the window of one of its objects (d.n is escaped)
+  mounted: (el, d, H) => {},                                                 // after every draw, per window body
+  badge: (view, H) => 0,                                                     // the count at its view in nav1
+  facts: (d, H) => '',                                                       // its sections in the gear
+  actions: {name: (arg, H) => {}},                                           // data-act="modact" data-id="cards" data-name="name"
+});
+```
+
+- Views and kinds of objects come from `/api/state`, never from the script: a script without its module draws nothing.
+  A script may bring kinds for what is no object (`kinds: [{id, name, icon}]`, such as an entry of a feed): they are
+  drawn by `body` when opened through `H.addNode` and `H.open`, never fetched from `/api/doc`, and New does not offer
+  them.
+- `mounted(el, d, H)` runs after every draw of the workspace for each window body of an object of its kinds: `el` is
+  that body (freshly drawn, so listeners go on again each time), `d` the object.
+- `badge(view, H)` gives a whole number shown at the entry of the view in nav1, 0 for none. It runs with every draw, so
+  it answers from memory and never fetches.
+- `H` holds the helpers: `esc`, `icon`, `render()`, `open(id)` (a key of the workspace or the ID of an object; one not
+  loaded yet opens by its address), `addNode(node)` (a node of `/api/state`, or one of the module's own with an ID such
+  as `news:<feed>/<entry>`, which opens in a tab with its body and is never fetched from `/api/doc`) and `api(url, opt)`
+  (fetch with the headers of the page). Every text from the server goes through `H.esc`.
+- A part of the core that draws through the register, such as the inbox, registers with `core: true` and brings its views
+  itself (`views: [{id, name, icon}]`); its script is named in the page like the other scripts of the core.
 
 ## Objects of modules in exports
 

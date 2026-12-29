@@ -107,6 +107,9 @@ type Options struct {
 	// FeedTargets are the addresses the server may fetch feeds from (ADR-40, UNDERDOC_FEED_TARGETS); empty, nobody
 	// subscribes to any.
 	FeedTargets connector.Targets
+	// ModuleFiles are the files of the built-in modules, one folder per module ID, script.js among them (ADR-38). Nil
+	// takes the folder modassets of the binary; tests give their own.
+	ModuleFiles fs.FS
 }
 
 type handler struct {
@@ -115,6 +118,8 @@ type handler struct {
 	pages        *template.Template
 	assetVersion string
 	options      Options
+	// files are the files of the modules by their ID, of plugins and of built-in modules alike (ADR-38).
+	files map[string]fs.FS
 	// bound keeps the account each lasting ID of the gate was bound to, so not every request writes it.
 	boundMu sync.Mutex
 	bound   map[string]boundAccount
@@ -192,7 +197,10 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	if h.pages, err = template.New("").Funcs(funcs).ParseFS(templateFiles, "templates/*.html"); err != nil {
 		return nil, err
 	}
-	if h.assetVersion, err = hashAssets(pluginAssets(options.Plugins)...); err != nil {
+	if h.files, err = moduleFiles(options.Plugins, options.ModuleFiles); err != nil {
+		return nil, err
+	}
+	if h.assetVersion, err = hashAssets(filesOf(h.files)...); err != nil {
 		return nil, err
 	}
 	assets, err := fs.Sub(assetFiles, "assets")

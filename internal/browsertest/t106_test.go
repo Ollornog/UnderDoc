@@ -9,8 +9,9 @@ import (
 	"testing"
 )
 
-// notBuilt are the views of the mockup the real app does not have yet (T-106).
-var notBuilt = []string{"news", "mail", "todo", "cal", "notes"}
+// notBuilt are the views of the mockup the real app does not have yet (T-106). News is a module of its own: its view
+// comes from the module when it is on, and none shows while it is off.
+var notBuilt = []string{"mail", "todo", "cal", "notes"}
 
 // The real app shows nothing made up (T-106): no collection of the mockup, nothing marked demo in any view, and the
 // views not built yet greyed out, so they cannot be opened. /dev/ui keeps the mockup with every view.
@@ -34,6 +35,9 @@ func TestNoMockContentInTheRealApp(t *testing.T) {
 		if got := b.eval(`(() => { const n = document.querySelector('[aria-label=Nav1] [data-act="view"][data-id="` + v + `"]'); return n ? n.disabled + ' ' + n.dataset.later : 'none'; })()`); got != "true 1" {
 			t.Errorf("the view %s is greyed out: %s", v, got)
 		}
+	}
+	if got := b.eval(`String(document.querySelectorAll('[aria-label=Nav1] [data-act="view"][data-id="news"]').length)`); got != "0" {
+		t.Errorf("News stays away while its module is off: %s", got)
 	}
 	for _, v := range []string{"workspace", "files", "resources", "search"} {
 		b.clickOn(`[aria-label=Nav1] [data-act="view"][data-id="`+v+`"]`, 1)
@@ -117,5 +121,18 @@ func TestTagAndDescriptionKeepWhatIsTyped(t *testing.T) {
 	b.eval(`(() => { const n = document.querySelector('[data-addtag="0"]'); n.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); return 1; })()`)
 	if !b.waitFor(`[...document.querySelectorAll('[data-tags] .badge')].some(n => n.textContent.includes('half')) && document.querySelector('[data-addtag="0"]').value === ''`) {
 		t.Errorf("the tag is taken in and its field empty: %q", b.eval(`document.querySelector('[data-addtag="0"]')?.value`))
+	}
+}
+
+// A view that a module on brings is built, even where the mockup has one of that name: News, on, is a view of nav1 to
+// open, not a greyed entry of the mockup, and it shows once.
+func TestTheViewOfAModuleOnIsNotGreyed(t *testing.T) {
+	b, base := setupWithSources(t, "documents,files,news")
+	clean(t, "workspace with News", b.open(base+"/"))
+	if !b.waitFor(`!!document.querySelector('[aria-label=Nav1] [data-act="view"][data-id="news"]')`) {
+		t.Fatalf("News in nav1: %s", b.eval(`document.querySelector('[aria-label=Nav1]')?.textContent`))
+	}
+	if got := b.eval(`(() => { const n = document.querySelectorAll('[aria-label=Nav1] [data-act="view"][data-id="news"]'); return n.length + ' ' + n[0].disabled + ' ' + (n[0].dataset.later || '-'); })()`); got != "1 false -" {
+		t.Errorf("News once and not greyed: %s", got)
 	}
 }

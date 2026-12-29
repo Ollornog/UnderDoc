@@ -33,7 +33,38 @@ const cardScript = `(function(){
 })();
 `
 
+// hookScript is the script of the test module with the hooks after the draw: mounted wires the body of a card, badge
+// counts at its view, and a part that registers as the core brings a view of its own whose entry opens the card.
+const hookScript = `(function(){
+  let nodes = null, asked = false;
+  const load = H => { if (asked) return; asked = true;
+    H.api('/api/cards').then(r => r.json()).then(x => { nodes = x; H.render(); }); };
+  UDModules.register({
+    id: 'cards',
+    sections: () => [{id: 'all', name: 'All cards', icon: 'list'}],
+    list: (view, sec, H) => { load(H); return (nodes || []).map(node => ({node})); },
+    body: (d, H) => d.t === 'cardnote' ? '<p data-note-body>Note: ' + d.n + '</p>' : '<p data-card-body>Card: ' + d.n + '</p>',
+    mounted: (el, d, H) => { window.mounts = (window.mounts || 0) + 1; const p = el.querySelector('[data-card-body]');
+      if (p) { p.dataset.wired = d.n; p.addEventListener('click', () => { window.clicked = d.n; }); } },
+    badge: () => window.cardBadge || 0,
+    kinds: [{id: 'cardnote', name: 'Card note', icon: 'list'}],
+    actions: {note: (arg, H) => H.open(H.addNode({id: 'cards:note/1', t: 'cardnote', n: 'A note'}))},
+  });
+  UDModules.register({
+    id: 'corething', core: true, views: [{id: 'corev', name: 'Core view', icon: 'list'}],
+    sections: () => [{id: 's', name: 'Core section'}],
+    list: () => [{act: 'go', name: 'Go to the card'}],
+    badge: () => 2,
+    actions: {go: (arg, H) => H.open(window.card)},
+  });
+})();
+`
+
 func cardsModule() web.Plugin {
+	return cardsModuleWith(cardScript)
+}
+
+func cardsModuleWith(script string) web.Plugin {
 	return web.Plugin{
 		Module: module.Module{ID: "cards", Name: "Cards", Description: "Cards, for tests.", On: true,
 			Kinds: []module.Kind{{ID: "card", Name: "Card", Icon: "page"}}, Views: []module.View{{ID: "cards", Name: "Cards", Icon: "list"}},
@@ -51,7 +82,7 @@ func cardsModule() web.Plugin {
 				h.JSON(w, http.StatusOK, nodes)
 			})
 		},
-		Assets: fstest.MapFS{web.ScriptName: {Data: []byte(cardScript)}},
+		Assets: fstest.MapFS{web.ScriptName: {Data: []byte(script)}},
 	}
 }
 
@@ -117,7 +148,7 @@ func TestAModuleOfItsOwnWithTheMouse(t *testing.T) {
 	if !b.waitFor(`!!document.querySelector('#root [aria-label=Nav1] > div')`) {
 		t.Fatal("the workspace without the module")
 	}
-	if got := b.eval(`String(!!document.querySelector('[data-act="view"][data-id="cards"]') || !!document.querySelector('script[src*="/assets/m/cards/"]') || !!window.UDModules.views().length)`); got != "false" {
+	if got := b.eval(`String(!!document.querySelector('[data-act="view"][data-id="cards"]') || !!document.querySelector('script[src*="/assets/m/cards/"]') || window.UDModules.views().some(v => v.module === 'cards'))`); got != "false" {
 		t.Error("off, no view and no script of it")
 	}
 	if got := b.eval(`(document.querySelector('[aria-label=Nav3]')?.textContent || '').includes('Blue card')`); got != "false" {
@@ -132,5 +163,80 @@ func TestAModuleOfItsOwnWithTheMouse(t *testing.T) {
 	}
 	if !b.waitFor(`!!document.querySelector('[data-act="view"][data-id="cards"]')`) {
 		t.Error("on again, the view is back")
+	}
+}
+
+// The hooks after the draw (ADR-38): mounted gets the body of each window of a kind of the module after every draw, the
+// count of badge stands at its entry in nav1, and a part of the core that registers with core: true brings its own view,
+// whose entry opens an object by its ID through H.open.
+func TestModuleHooksAfterTheDraw(t *testing.T) {
+	database, err := db.Open(context.Background(), pgtest.URL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(database.Close)
+	p := cardsModuleWith(hookScript)
+	policy, err := module.ParsePolicy("", p.Module)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, base := setupWith(t, web.Options{DB: database, Plugins: []web.Plugin{p}, Modules: policy, GateClient: gateWithRole(t, "ops")}, nil)
+	clean(t, "workspace with a module", b.open(base+"/"))
+	team := makeTeam(b)
+	b.eval(`window.card = null; fetch('/api/objects', {method: 'POST', headers: {'Content-Type': 'application/json'},
+		body: JSON.stringify({kind: 'card', title: 'Blue card', parent: '` + team + `'})}).then(r => r.json()).then(x => { window.card = x.id; })`)
+	if !b.waitFor(`!!window.card`) {
+		t.Fatal("a card")
+	}
+	card := b.eval(`window.card`)
+	clean(t, "workspace with a card", b.open(base+"/"))
+	b.eval(`window.card = '` + card + `'`)
+	core := `[aria-label=Nav1] [data-act="view"][data-id="corev"]`
+	if !b.waitFor(`document.querySelector('` + core + ` [data-count]')?.textContent === '2'`) {
+		t.Fatalf("the view of the core with its count: %s", b.eval(`document.querySelector('[aria-label=Nav1]')?.innerHTML`))
+	}
+	cards := `[aria-label=Nav1] [data-act="view"][data-id="cards"]`
+	if got := b.eval(`String(!!document.querySelector('` + cards + ` [data-count]'))`); got != "false" {
+		t.Error("no count, no badge")
+	}
+	b.eval(`window.cardBadge = 5; render(); 1`)
+	if !b.waitFor(`document.querySelector('` + cards + ` [data-count]')?.textContent === '5'`) {
+		t.Error("the count of the module after a draw")
+	}
+	// The entry of the view of the core opens the card by its ID.
+	b.clickOn(core, 1)
+	if !b.waitFor(`(document.querySelector('[aria-label=Nav3]')?.textContent || '').includes('Go to the card')`) {
+		t.Fatalf("nav3 of the view of the core: %s", b.eval(`document.querySelector('[aria-label=Nav3]')?.textContent`))
+	}
+	b.eval(`window.stayed = true; 1`)
+	b.clickOn(probe(b, `[aria-label=Nav3] button[data-act="modact"]`, "Go to the card"), 1)
+	if !b.waitFor(`document.querySelector('[data-card-body]')?.dataset.wired === 'Blue card'`) {
+		t.Fatalf("the card opens and its body is wired: %s", b.eval(`document.querySelector('.workspace-main')?.innerHTML`))
+	}
+	if got := b.eval(`String(window.stayed === true)`); got != "true" {
+		t.Error("a card the workspace holds opens in place, without loading the page anew")
+	}
+	b.eval(`window.mounts = 0; render(); 1`)
+	if !b.waitFor(`window.mounts > 0 && document.querySelector('[data-card-body]')?.dataset.wired === 'Blue card'`) {
+		t.Error("mounted runs again after the next draw")
+	}
+	b.clickOn(`[data-card-body]`, 1)
+	if !b.waitFor(`window.clicked === 'Blue card'`) {
+		t.Error("what mounted wired answers the mouse")
+	}
+	// A kind of the script itself is no object: it opens in a tab as its module draws it, and New does not offer it.
+	b.eval(`UDModules.act('cards', 'note'); 1`)
+	if !b.waitFor(`(document.querySelector('[data-note-body]')?.textContent || '') === 'Note: A note'`) {
+		t.Errorf("the entry of the module opens: %s", b.eval(`document.querySelector('.workspace-main')?.innerHTML`))
+	}
+	b.eval(`openNew(SID['` + team + `'] || '` + team + `', document.querySelector('[aria-label=Nav3]')); render()`)
+	if !b.waitFor(`!!document.querySelector('[data-act="addmod"][data-id="card"]')`) {
+		t.Fatalf("New offers a card: %s", b.eval(`document.querySelector('[role=menu]')?.textContent`))
+	}
+	if got := b.eval(`String(!!document.querySelector('[data-act="addmod"][data-id="cardnote"]'))`); got != "false" {
+		t.Error("New offers what is no object")
+	}
+	if _, errors := b.drain(); len(errors) != 0 {
+		t.Errorf("the page: %v", errors)
 	}
 }

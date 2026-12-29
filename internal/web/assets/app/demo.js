@@ -129,7 +129,7 @@ function bodyHtml(w,i){
   if(d.t==='images'){const tones=[['oklch(45% .06 240)','Base, north'],['oklch(50% .05 150)','Foundation'],['oklch(42% .04 40)','Segment 2'],['oklch(38% .05 280)','Crane'],['oklch(48% .03 200)','Antenna'],['oklch(36% .02 100)','Gatehouse']];h+=`<div class="alert"><section>These images lie in a folder on the disk. This collection only shows them.</section></div><div class="grid grid-cols-2 gap-2 md:grid-cols-3">${tones.map(t=>`<figure class="card aspect-video items-center justify-center text-sm" data-style="background:${t[0]};color:#fff">${t[1]}</figure>`).join('')}</div>`;}
   if(d.t==='folder'&&d.why) h+=`<p>${d.why}</p>`;
   /* An object of a kind of a module: its module draws the window (ADR-38). */
-  if(window.UDModules&&UDModules.kind(d.t)) h+=UDModules.body(d);
+  if(window.UDModules&&UDModules.kind(d.t)) h+=`<div data-mod-body="${esc(w.d)}">${UDModules.body(d)}</div>`;
   if((d.t==='folder'||d.t==='coll')&&d.real) h+=overviewHtml(d)+(window.UDTools?UDTools.galleryHtml(d):'');
   if(d.kids.length) h+=`${d.t==='folder'||d.t==='coll'?'':'<h2>Below this document</h2>'}<div class="item-group" role="list" data-kids>${d.kids.filter(shown).map(k=>`<a href="#" class="item" data-variant="outline" data-size="sm" role="listitem" data-act="open" data-id="${k}"><figure>${icon(D[k].i||TYPE[D[k].t][0])}</figure><section><h4>${D[k].n}</h4><p class="text-muted-foreground text-xs">${TYPE[D[k].t][1]}</p></section></a>`).join('')}</div>`;
   if(d.html) h=d.t==='coll'?d.html+h:h+d.html;
@@ -289,7 +289,8 @@ function rowHtml(id){
 const ADDTYPES=['page','folder','bookmark','search','table','todo','kanban','notes','excel','slides','video','images','view','db','ipnet','devices'];
 /* The first build: switched-off modules disappear, but what is not built yet stays in sight, greyed out. */
 const LATER={view:['files','resources','bookmarks','news','mail','todo','cal','time','vac','notes'],add:ADDTYPES.filter(k=>!['page','folder'].includes(k)),prof:['lang','notif','src','store'],tool:['split','opencol','newwin','aid','qn']};
-const later=(kind,id)=>S.first&&LATER[kind].includes(id)&&!(kind==='prof'&&id==='src'&&window.UDSources&&UDSources.on())||notBuilt(kind,id);
+/* A view a module on brings is built, whatever the mockup had under that name (News, Bookmarks): modView, below. */
+const later=(kind,id)=>!(kind==='view'&&modView(id))&&(S.first&&LATER[kind].includes(id)&&!(kind==='prof'&&id==='src'&&window.UDSources&&UDSources.on())||notBuilt(kind,id));
 /* What the real app does not have yet is greyed out, never made up (T-106): views and kinds of the mockup only show their
    content under /dev/ui. */
 const NOTBUILT={view:['bookmarks','news','mail','todo','cal','notes'],add:ADDTYPES.filter(k=>!['page','folder'].includes(k))};
@@ -334,7 +335,7 @@ function addPop(){
         if(h==='Organize')items.push(['Collection',it('newcoll',S.addIn,'Collection','grid')]);
         return items.length?grp(h,items.map(x=>x[1]).join('')):'';})()]).filter(Boolean),
       /* The kinds of the modules on (ADR-38), only in a collection of the database. */
-      c.db&&window.UDModules&&UDModules.kinds().length?grp('Modules',UDModules.kinds().map(k=>it('addmod',esc(k.id),esc(k.name),k.icon,`data-c="${S.addIn}"`+(madeHere(S.addIn)?` disabled title="${madeHere(S.addIn)}"`:''))).join('')):'',
+      c.db&&window.UDModules&&UDModules.kinds().some(k=>k.stored)?grp('Modules',UDModules.kinds().filter(k=>k.stored).map(k=>it('addmod',esc(k.id),esc(k.name),k.icon,`data-c="${S.addIn}"`+(madeHere(S.addIn)?` disabled title="${madeHere(S.addIn)}"`:''))).join('')):'',
       grp('Set apart',it('lineend',S.addIn,'Line','hr',place)+it('spaceend',S.addIn,'Space','gap',place)),
       grp('Bring in',it('none','','Import','down',SOON)+it('none','','Link','link',SOON)+(S.mods.bookmarks?it('open','bm:import','Import bookmarks','down',off('add','bookmark')):''))];
   /* C22's command menu, fixed below the head it belongs to (data-style, kept inside the window after a render). */
@@ -956,6 +957,13 @@ function modNav3(v){
     return `<li><div><span data-toggle aria-hidden="true"></span><button type="button" data-act="modact" data-id="${esc(m)}" data-name="${esc(e.act||'')}" data-arg="${esc(e.arg||'')}">${icon(e.icon||'plus')}<span>${esc(e.name||'')}</span></button></div></li>`;});
   return `<div id="tree">${head?colLabel(esc(head.name)):''}<ul class="workspace-tree">${rows.join('')}</ul>${rows.length?'':hint('Nothing here yet.')}</div>`;
 }
+/* What a module opens (H.open): a key of the workspace, or the ID of an object; one not loaded yet opens by its address,
+   as a hit of the search does. */
+function openByID(id){
+  const k=D[id]?id:SID[id];
+  if(k&&D[k]){openDoc(k);render();return;}
+  location.href='/o/'+String(id).split('/').map(encodeURIComponent).join('/');
+}
 /* A new object of a kind of a module, made in a collection through the API (ADR-38), opens at once. */
 async function createModObject(kind,c){
   const parent=D[c]&&(D[c].sid||c);
@@ -1031,7 +1039,7 @@ function render(){
   const n1=(v,n,i)=>navItem('view',v,n,i,S.view===v);
   const grip=(n,label,title)=>`<span data-grip="${n}" role="separator" aria-orientation="vertical" aria-label="${label}" tabindex="0" title="${title}"></span>`;
   const privs=S.mods.private||S.real?`<hr>${navLabel('lock','Private','Only you see this')}${PRIVV.filter(x=>!S.real||S.timeOn||!['time','vac'].includes(x[0])).map(x=>n1(x[0],x[1],x[2])).join('')}`:'';
-  const strip=`<nav class="workspace-nav" data-level="1" data-step="${ph?1:S.s1}" aria-label="Nav1"><div>${n1('workspace','Workspace','panel')}${!S.real||S.files?n1('files','Files','hd'):''}${n1('resources','Resources','db')}${S.real&&window.UDRights?n1('rights','Rights','shield'):''}${modViews().map(x=>n1(x.id,esc(x.name),x.icon)).join('')}${S.mods.news||S.real?n1('news','News','globe'):''}${S.mods.mail||S.real?n1('mail','Mail','mail'):''}<hr>${n1('search','Search','search')}<span data-fill></span>${privs}</div><footer><hr>
+  const strip=`<nav class="workspace-nav" data-level="1" data-step="${ph?1:S.s1}" aria-label="Nav1"><div>${n1('workspace','Workspace','panel')}${!S.real||S.files?n1('files','Files','hd'):''}${n1('resources','Resources','db')}${S.real&&window.UDRights?n1('rights','Rights','shield'):''}${modViews().map(x=>{const b=UDModules.badge(x.id);return navItem('view',x.id,esc(x.name)+(b?` <span class="badge" data-variant="secondary" data-count>${b}</span>`:''),x.icon,S.view===x.id,'',false,esc(x.name)+(b?`, ${b}`:''));}).join('')}${S.mods.news&&!S.real?n1('news','News','globe'):''}${S.mods.mail||S.real?n1('mail','Mail','mail'):''}<hr>${n1('search','Search','search')}<span data-fill></span>${privs}</div><footer><hr>
     <button type="button" class="workspace-item" data-act="view" data-id="profile"${S.view==='profile'?' aria-current="page"':''} title="Profile, settings and administration"><span class="avatar" data-size="sm"><span>${esc(S.user.initials)}</span></span><span>Profile</span></button></footer>${grip(1,'Width of nav1','Drag: snaps to the next view')}</nav>`;
   const rail=S.rail?`<nav class="workspace-nav" data-level="2" data-step="${ph?1:S.s2}" aria-label="Nav2">${nav2Html()}${grip(2,'Width of nav2','Drag: snaps to the next view')}</nav><nav class="workspace-nav" data-level="3" aria-label="Nav3">${nav3Html()}${grip(3,'Width of nav3','Drag to change the width')}</nav>`:'';
   /* A short message is C22's toast in its toaster; it hangs in the workspace like the menus. */
@@ -1043,6 +1051,7 @@ function render(){
   /* The width of nav3 is the block's custom property, set in the CSSOM (no style attribute under the CSP). */
   const wsEl=document.querySelector('.workspace');wsEl.style.setProperty('--workspace-nav3',S.w3+'px');
   mountEditors(edFocus,want);
+  if(window.UDModules)UDModules.mounted(document,k=>D[k]);
   S.wins.forEach((w,i)=>{const t=at(i),e=document.querySelector(`[data-sc="${i}"]`);if(t&&e)e.scrollTop=t.top;applyFind(i);});
   udSearch.after();
   if(window.UnderDocTime)UnderDocTime.place();
@@ -2735,7 +2744,7 @@ async function boot(){
   if(st){
     S.user=st.user;S.modules=st.modules||[];S.real=true;
     /* The register of modules (ADR-38): what the server lists as on, with the helpers of the shell. */
-    if(window.UDModules){UDModules.setup(S.modules,{esc,icon,render,open:openDoc,addNode,api:(url,opt)=>fetch(url,{...same,...(opt||{})})});UDModules.kinds().forEach(k=>{TYPE[k.id]=[k.icon,esc(k.name)];});}if(window.UDRights)UDRights.setup(render,S.user);S.timeOn=S.modules.some(m=>m.id==='time'&&m.on&&!m.hidden);if(S.timeOn)timePseudos();S.canCreate=st.canCreate;S.canSpaces=!!st.canSpaces;S.files=!!st.files;S.pdf=!!st.pdf;loadTemplates();if(st.canCreate)loadResources();
+    if(window.UDModules){UDModules.setup(S.modules,{esc,icon,render,open:openByID,addNode,api:(url,opt)=>fetch(url,{...same,...(opt||{})})});UDModules.kinds().forEach(k=>{TYPE[k.id]=[k.icon,esc(k.name)];});}if(window.UDRights)UDRights.setup(render,S.user);S.timeOn=S.modules.some(m=>m.id==='time'&&m.on&&!m.hidden);if(S.timeOn)timePseudos();S.canCreate=st.canCreate;S.canSpaces=!!st.canSpaces;S.files=!!st.files;S.pdf=!!st.pdf;loadTemplates();if(st.canCreate)loadResources();
     /* The made-up collections of the mockup stay out of the real app (T-106). */
     C.length=0;S.fav={};S.open={};S.pin={};
     const tops=st.collections.map(addNode);

@@ -479,6 +479,12 @@ func TestEveryClassExistsInTheStylesheet(t *testing.T) {
 	if err != nil || len(scripts) < 5 {
 		t.Fatal(scripts, err)
 	}
+	// The scripts of the built-in modules (modassets, ADR-38) write their markup the same way.
+	moduleScripts, err := fs.Glob(builtinModuleFiles, "modassets/*/*.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scripts = append(scripts, moduleScripts...)
 	editorScripts, err := filepath.Glob(filepath.Join("..", "..", "web", "editor", "src", "*.js"))
 	if err != nil || len(editorScripts) < 3 {
 		t.Fatal(editorScripts, err)
