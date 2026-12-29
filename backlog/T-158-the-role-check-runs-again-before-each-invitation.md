@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The role check runs again before each invitation
-status: offen
+status: erledigt
 id: T-158
 milestone: M-32
 points: 2

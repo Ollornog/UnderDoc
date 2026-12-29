@@ -1,7 +1,7 @@
 ---
 type: Task
 title: One key cache per gate, not per host
-status: offen
+status: erledigt
 id: T-159
 milestone: M-32
 points: 2

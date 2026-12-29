@@ -137,7 +137,8 @@ type Gate struct {
 	services     []string
 	kindRequired bool
 	// With many tenants: the configuration of the client, and a client for each host and tenant made from it, which
-	// checks Remote-Tenant against exactly that tenant (T-45).
+	// checks Remote-Tenant against exactly that tenant (T-45). In signed mode with a key set address all of them fetch
+	// it through keys, one cache for the gate (T-159); made again past maxTenantClients, the clients keep it.
 	tenants   bool
 	tenantHdr string
 	issuer    string
@@ -146,6 +147,7 @@ type Gate struct {
 	base      tinysesam.Config
 	byTenant  map[string]*tinysesam.Gate
 	byTenantM sync.Mutex
+	keys      *keyShare
 }
 
 // maxTenantClients bounds the clients kept for hosts and tenants; past it they are made again.
@@ -266,6 +268,12 @@ func NewGate(cfg GateConfig) (*Gate, error) {
 		if _, err = tinysesam.New(g.signedFor(client, "tenant.invalid", "probe")); err != nil {
 			return nil, err
 		}
+		// The clients of all hosts fetch the one key set through one cache (T-159); the address the probe checked.
+		if cfg.JWKSURL != "" {
+			if g.keys, err = newKeyShare(cfg.JWKSURL); err != nil {
+				return nil, err
+			}
+		}
 	} else if g.client, err = tinysesam.New(client); err != nil {
 		return nil, err
 	}
@@ -337,6 +345,10 @@ func (g *Gate) clientFor(host, tenantID string) (*tinysesam.Gate, error) {
 	cfg.Tenants = map[string]string{host: tenantID}
 	if g.mode == GateSigned {
 		cfg = g.signedFor(cfg, host, tenantID)
+	}
+	if g.keys != nil {
+		// Its own issuer, audience and tenant, the key set of all hosts (T-159).
+		cfg.HTTPClient = g.keys.client()
 	}
 	c, err := tinysesam.New(cfg)
 	if err != nil {

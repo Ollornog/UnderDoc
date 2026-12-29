@@ -214,8 +214,12 @@ administrators or the auditor's. Where the levels of administration follow the g
 (`GET /auth/api/apps/underdoc/permissions`, TinySesam 0.40.0, the scope `permissions:read`) and does not start when a
 role of `UNDERDOC_ACCOUNTS_ROLES` carries `underdoc.administer`, `underdoc.accounts` or `underdoc.audit`, or when the role API
 does not answer as it should (an older gate, an error, another app's mapping): a role meant for the people UnderDoc
-invites never makes administrators or auditors, whatever the panel assigns it later (T-131; it holds from the next
-start). The accounts and the approvals need the database.
+invites never makes administrators or auditors (T-131). **Before each invitation** it asks the role API again
+(T-158), with no cache: a permission the operator gave such a role since the start refuses the next invitation
+(409, with the role and the permission), and so does a role API that does not answer (502, fail closed). Neither
+reaches the gate's account API; each is a warning in the server's log and an entry `invitation refused` in the audit
+log. Taken off the role again, invitations go on, without a new start. What is left is the moment between that read
+and the gate making the account. The accounts and the approvals need the database.
 
 **In the gate**, the operator configures the app as the gate's documentation says (*Accounts for applications: the
 account API*, *Approvals for application actions*). The gate UnderDoc brings along

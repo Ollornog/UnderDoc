@@ -51,6 +51,9 @@ const (
 	LogUnlocked   = "unlocked"
 	LogReset      = "access reset"
 	LogAccount    = "account added"
+	// LogInviteRefused is an invitation UnderDoc refused before the gate made anything, since a role of its allowlist
+	// carries a permission it never gives with one, or the gate did not say what the roles carry (T-158); each kept.
+	LogInviteRefused = "invitation refused"
 	// LogRead is a reading of the log of others (T-44): who read, by which filter and why; each kept.
 	LogRead = "log read"
 	// LogAuditRole is the role of the auditor given to an account or taken from it by the gate, seen at a sign-in in a

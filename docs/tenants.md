@@ -72,6 +72,12 @@ The built-in gate ([sign-in.md](sign-in.md#the-built-in-gate)) carries many tena
 - **UnderDoc**: `UNDERDOC_TENANTS=many`, `UNDERDOC_TENANT_DOMAIN=wiki.example.com`, in signed mode
   `UNDERDOC_GATE_TENANT_ISSUER` with `{tenant}` where the sign-in host of the tenant has its ID (main's issuer stays
   `UNDERDOC_GATE_ISSUER`), and each tenant made here too (`underdoc tenant add acme "Acme"`). The gate's account API, its approvals and its service key stay off, as above.
+  In signed mode UnderDoc checks each host with its own issuer, audience and `ts_tenant`, but all hosts share one cache
+  of the gate's key set (`UNDERDOC_GATE_JWKS_URL`, the same for every tenant, T-159): many tenants fetch it about once
+  per freshness window, not once per tenant. A host that meets a kid it does not know with the newest set in hand asks
+  the gate itself, so a key the gate rotates in counts at the next fetch the client allows, about ten seconds later at
+  most; a failed fetch is never answered with the old set. A host's freshness ends with the cache's, but never in less
+  than the client's 60 seconds: a key the gate drops can count up to a minute longer than with one tenant.
 
 `scripts/check-gate.sh` measures exactly this, after the stack of one tenant, from fresh volumes (T-116): two tenants of
 the gate, acme and globex, each with one person, both with the same lasting ID. Each works in the own workspace through

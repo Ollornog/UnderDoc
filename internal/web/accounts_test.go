@@ -5,6 +5,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -561,5 +562,74 @@ func (s *accountsSite) setGatePrivileged(t *testing.T, remoteID string, privileg
 	}
 	if tag, err := conn.Exec(inMain(), "UPDATE accounts SET gate_privileged = $2 WHERE remote_id = $1", remoteID, privileged); err != nil || tag.RowsAffected() != 1 {
 		t.Fatalf("gate_privileged: %v", err)
+	}
+}
+
+// posts counts the accounts the gate was asked to make.
+func (s *accountsSite) posts() int {
+	n := 0
+	for _, c := range s.gate.Calls() {
+		if c.Method == http.MethodPost && c.Path == "/auth/api/users" {
+			n++
+		}
+	}
+	return n
+}
+
+// Where the levels follow the gate's permissions, what the roles of the allowlist carry is asked again before each
+// invitation (T-158), not only at the start: a permission of administrators or the auditor's given to the role since
+// refuses the next invitation before the gate makes anything, with a word for the person and a line in the log, and so
+// does a role API that does not answer (fail closed). Taken off the role again, the next invitation goes, no start
+// between.
+func TestTheRolesAreAskedBeforeEachInvitation(t *testing.T) {
+	anna := merged2(merged2(gateHeaders, sameSite), map[string]string{"Remote-Permissions": account.GatePermAdminister})
+	s := withAccountsGate(t, false, "underdoc-admin", account.GateConfig{ServiceAccounts: []string{"4242"}, Permissions: true}, anna)
+	if code, out := s.invite(s.branch, `{"login":"lena"}`, carlHeaders); code != http.StatusOK {
+		t.Fatalf("an invitation with a clean role = %d %v", code, out)
+	}
+	for i, perm := range []string{account.GatePermAdminister, account.GatePermAccounts, account.GatePermAudit} {
+		s.gate.SetRolePermissions("underdoc-user", "underdoc.read", perm)
+		before := s.posts()
+		code, out := s.invite(s.branch, fmt.Sprintf(`{"login":"otto%d"}`, i), carlHeaders)
+		if code != http.StatusConflict || !strings.Contains(fmt.Sprint(out["error"]), "underdoc-user carries") {
+			t.Errorf("an invitation with underdoc-user, which carries %s since the start = %d %v", perm, code, out)
+		}
+		if s.posts() != before {
+			t.Errorf("with %s on the role the gate was asked to make the account", perm)
+		}
+	}
+	// The role API away: nobody is invited on a guess.
+	s.gate.SetRolePermissions("underdoc-user", "underdoc.read")
+	s.gate.SetPermissionScopes()
+	before := s.posts()
+	if code, out := s.invite(s.branch, `{"login":"paul"}`, carlHeaders); code != http.StatusBadGateway {
+		t.Errorf("an invitation while the role API refuses = %d %v", code, out)
+	}
+	s.gate.SetPermissionScopes("permissions:read")
+	s.gate.Refuse(http.StatusInternalServerError, "boom")
+	if code, out := s.invite(s.branch, `{"login":"paul"}`, carlHeaders); code != http.StatusBadGateway {
+		t.Errorf("an invitation while the gate fails = %d %v", code, out)
+	}
+	s.gate.Refuse(0, "")
+	if s.posts() != before {
+		t.Error("without an answer of the role API the gate was asked to make the account")
+	}
+	// The permission off the role again: the next invitation goes.
+	if code, out := s.invite(s.branch, `{"login":"paul"}`, carlHeaders); code != http.StatusOK || s.posts() != before+1 {
+		t.Errorf("an invitation with the role clean again = %d %v", code, out)
+	}
+	log := s.send(http.MethodGet, "/api/log?limit=50", "", anna).Body.String()
+	for _, want := range []string{`"invitation refused"`, "underdoc-user carries a permission of administrators", "underdoc-user carries the auditor's permission",
+		"the gate's role API did not say", "on behalf of 1003"} {
+		if !strings.Contains(log, want) {
+			t.Errorf("the log of the refusals has no %q: %s", want, log)
+		}
+	}
+	// With the levels from the roles, nothing of it is asked: the start checked the role names.
+	r := withAccounts(t, false)
+	r.gate.SetRolePermissions("underdoc-user", account.GatePermAdminister)
+	r.gate.SetPermissionScopes()
+	if code, out := r.invite(r.branch, `{"login":"lena"}`, carlHeaders); code != http.StatusOK {
+		t.Errorf("an invitation with the levels from the roles = %d %v", code, out)
 	}
 }

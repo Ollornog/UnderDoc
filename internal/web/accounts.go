@@ -382,6 +382,15 @@ func (h *handler) apiInvite(w http.ResponseWriter, r *http.Request) {
 		h.accountFailed(w, db.ErrLogin, "invite")
 		return
 	}
+	// Where the levels of administration follow the gate's permissions, what the roles of the allowlist carry is asked
+	// again right before each invitation, not only at the start (T-158): a permission the operator gave a role since
+	// stops the next invitation, and so does a role API that does not answer.
+	if h.options.GateClient.Permissions() {
+		if err := CheckInviteRoles(ctx, h.options.Gate.Client, h.options.Gate.App, h.options.Gate.Roles); err != nil {
+			h.inviteRefused(w, r, user, err)
+			return
+		}
+	}
 	made, err := h.options.Gate.Client.Create(ctx, user.RemoteID, gateapi.NewAccount{Username: in.Login, DisplayName: in.Name,
 		Email: in.Email, Roles: slices.Clone(roles)})
 	if h.accountFailed(w, err, "invite") {
@@ -410,6 +419,71 @@ func (h *handler) apiInvite(w http.ResponseWriter, r *http.Request) {
 	h.note(r, db.LogInvited, "", fmt.Sprintf("%s (gate %s) into group %s with %s; on behalf of %s",
 		made.Account.Username, made.Account.ID, groupID, strings.Join(roles, ", "), user.RemoteID))
 	writeJSON(w, http.StatusOK, map[string]any{"account": a.ID, "link": made.Link.URL, "expires": made.Link.ExpiresAt})
+}
+
+// RoleRefusal is a role UnderDoc would give with an invitation that carries, in the gate, a permission no invitation
+// gives (T-131, T-158): one of administrators, or the auditor's.
+type RoleRefusal struct {
+	Roles []string
+	// Auditor tells that the roles carry the auditor's permission, and none of administrators.
+	Auditor bool
+}
+
+func (e *RoleRefusal) Error() string {
+	if e.Auditor {
+		return fmt.Sprintf("%s carries the auditor's permission in the gate (%s), which an invitation never gives: give it to each auditor in the gate with a role of its own",
+			strings.Join(e.Roles, ", "), account.GatePermAudit)
+	}
+	return fmt.Sprintf("%s carries a permission of administrators in the gate (%s or %s), which an invitation never gives",
+		strings.Join(e.Roles, ", "), account.GatePermAdminister, account.GatePermAccounts)
+}
+
+// RoleAPIError is a role API of the gate that did not say what the roles carry: an old gate, a key without the scope,
+// an error, an answer that is none.
+type RoleAPIError struct{ Err error }
+
+func (e *RoleAPIError) Error() string {
+	return "the gate's role API did not say what the roles carry: " + e.Err.Error()
+}
+
+func (e *RoleAPIError) Unwrap() error { return e.Err }
+
+// CheckInviteRoles asks the gate's role API what the roles carry at this moment, and refuses with a *RoleRefusal where
+// one carries a permission of administrators or the auditor's, and with a *RoleAPIError where the gate does not say:
+// fail closed, an invitation never goes out on a guess. The start and every invitation ask the same (T-131, T-158).
+// There is no cache: an invitation is rare and a write to the gate anyway, so one read more is nothing, and a cache
+// would only keep a role the operator just made an administrator's usable for a while. Between this read and the
+// gate making the account the operator can still change the role; that moment is all that is left.
+func CheckInviteRoles(ctx context.Context, client *gateapi.Client, app string, roles []string) error {
+	m, err := client.RolePermissions(ctx, app)
+	if err != nil {
+		return &RoleAPIError{Err: err}
+	}
+	if bad := m.RolesWith(roles, account.GatePermAdminister, account.GatePermAccounts); len(bad) > 0 {
+		return &RoleRefusal{Roles: bad}
+	}
+	if bad := m.RolesWith(roles, account.GatePermAudit); len(bad) > 0 {
+		return &RoleRefusal{Roles: bad, Auditor: true}
+	}
+	return nil
+}
+
+// inviteRefused answers an invitation CheckInviteRoles refused, before the gate made anything, and writes it into the
+// server's log for the operator and into the audit log.
+func (h *handler) inviteRefused(w http.ResponseWriter, r *http.Request, user account.User, err error) {
+	var refusal *RoleRefusal
+	if errors.As(err, &refusal) {
+		h.log.Warn("an invitation was refused: a role of UNDERDOC_ACCOUNTS_ROLES carries a permission an invitation never gives",
+			slog.String("roles", strings.Join(refusal.Roles, ",")), slog.Bool("auditor", refusal.Auditor), slog.String("on_behalf_of", user.RemoteID))
+		h.note(r, db.LogInviteRefused, "", err.Error()+"; on behalf of "+user.RemoteID)
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "nobody is invited: " + err.Error() +
+			"; the gate's operator takes the permission off the role, or UnderDoc's operator the role off UNDERDOC_ACCOUNTS_ROLES"})
+		return
+	}
+	h.log.Warn("an invitation was refused: the gate's role API did not say what the roles of UNDERDOC_ACCOUNTS_ROLES carry",
+		slog.String("error", err.Error()), slog.String("on_behalf_of", user.RemoteID))
+	h.note(r, db.LogInviteRefused, "", "the gate's role API did not say what the roles carry; on behalf of "+user.RemoteID)
+	writeJSON(w, http.StatusBadGateway, map[string]string{"error": "nobody is invited: the gate did not say what the roles of an invitation carry; try again later"})
 }
 
 // apiSigninLink issues a new sign-in link for an account that has not signed in yet; older links die (T-33).

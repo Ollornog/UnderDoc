@@ -218,8 +218,13 @@ Berechtigungen der Schranke (`UNDERDOC_GATE_PERMISSIONS=on`), fragt es zusätzli
 Rolle trägt (`GET /auth/api/apps/underdoc/permissions`, TinySesam 0.40.0, Scope `permissions:read`), und startet nicht,
 wenn eine Rolle aus `UNDERDOC_ACCOUNTS_ROLES` `underdoc.administer`, `underdoc.accounts` oder `underdoc.audit` trägt
 oder die Rollen-API nicht wie erwartet antwortet (eine ältere Schranke, ein Fehler, die Zuordnung einer anderen App):
-Eine Rolle für die Eingeladenen macht nie Administratoren oder Auditoren, was das Panel ihr später auch zuweist (T-131;
-das gilt ab dem nächsten Start). Konten und Freigaben brauchen die Datenbank.
+Eine Rolle für die Eingeladenen macht nie Administratoren oder Auditoren (T-131). **Vor jeder Einladung** fragt es die
+Rollen-API erneut (T-158), ohne Cache: Eine Berechtigung, die der Betreiber einer solchen Rolle nach dem Start gegeben
+hat, verweigert die nächste Einladung (409, mit Rolle und Berechtigung), ebenso eine Rollen-API, die nicht antwortet
+(502, fail closed). Beides erreicht die Konten-API der Schranke nicht; jedes ist eine Warnung im Log des Servers und ein
+Eintrag `invitation refused` im Audit-Log. Ist die Berechtigung wieder von der Rolle genommen, gehen Einladungen ohne
+Neustart weiter. Offen bleibt nur der Augenblick zwischen dieser Abfrage und dem Anlegen des Kontos in der Schranke.
+Konten und Freigaben brauchen die Datenbank.
 
 **In der Schranke** richtet der Betreiber die App so ein, wie es die Doku der Schranke sagt. Die Schranke, die UnderDoc
 mitbringt ([sign-in.md](../../docs/sign-in.md#the-built-in-gate)), hat das in ihrer Konfigurationsdatei

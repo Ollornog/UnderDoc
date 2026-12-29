@@ -98,19 +98,15 @@ func readGateAPI(ctx context.Context, gate *account.Gate, log *slog.Logger) (*we
 				app, gateapi.ScopePermissions, app, err)
 		}
 		// A role of the allowlist that carries a permission of administrators in the gate would make an administrator
-		// of everyone invited with it: the gate's role API says what each role carries (T-131).
-		m, err := client.RolePermissions(checkCtx, app)
-		if err != nil {
+		// of everyone invited with it: the gate's role API says what each role carries (T-131). The same question is
+		// asked again before each invitation (T-158).
+		var api *web.RoleAPIError
+		switch err := web.CheckInviteRoles(checkCtx, client, app, roles); {
+		case errors.As(err, &api):
 			return nil, fmt.Errorf("UNDERDOC_GATE_PERMISSIONS=on needs the gate's role API (TinySesam 0.40.0 or later) with the scope %s in apps.%s.permission_scopes, to check UNDERDOC_ACCOUNTS_ROLES: %w",
-				gateapi.ScopePermissions, app, err)
-		}
-		if bad := m.RolesWith(roles, account.GatePermAdminister, account.GatePermAccounts); len(bad) > 0 {
-			return nil, fmt.Errorf("UNDERDOC_ACCOUNTS_ROLES: %s carries a permission of administrators in the gate (%s or %s), which an invitation never gives",
-				strings.Join(bad, ", "), account.GatePermAdminister, account.GatePermAccounts)
-		}
-		if bad := m.RolesWith(roles, account.GatePermAudit); len(bad) > 0 {
-			return nil, fmt.Errorf("UNDERDOC_ACCOUNTS_ROLES: %s carries the auditor's permission in the gate (%s), which an invitation never gives: give it to each auditor in the gate with a role of its own",
-				strings.Join(bad, ", "), account.GatePermAudit)
+				gateapi.ScopePermissions, app, api.Err)
+		case err != nil:
+			return nil, fmt.Errorf("UNDERDOC_ACCOUNTS_ROLES: %w", err)
 		}
 	}
 	g.Roles = roles

@@ -154,6 +154,8 @@ Signed mode is the default: an instance that names no mode runs so, and stops at
 audience or keys are missing. The identity keys come from the key set, which the client keeps for the `max-age` the
 gate sends (300 seconds without one, between 60 seconds and an hour), so a key the gate drops counts that long still;
 where the gate does not answer when the time is up, the client goes on with the set it has for up to an hour more.
+With many tenants every host keeps its own issuer, audience and tenant, and all of them share one cache of the key set
+([tenants.md](tenants.md), T-159); there a key the gate drops can count up to a minute longer.
 
 `UNDERDOC_GATE_PROXIES` still counts in signed mode: a token copied from a request could be replayed with its headers
 until it expires, from where UnderDoc can be reached beside the proxy. Without it the start warns where UnderDoc listens
