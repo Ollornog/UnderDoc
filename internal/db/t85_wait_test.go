@@ -240,6 +240,10 @@ func TestTheHourlyJobSettlesTheOthersWhenOneFails(t *testing.T) {
 		`CREATE FUNCTION t85_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'bob fails'; END $$`,
 		`CREATE TRIGGER t85_fail BEFORE UPDATE ON accounts FOR EACH ROW
 			WHEN (OLD.id = 'u-bob' AND OLD.unsettled IS NOT NULL AND NEW.unsettled IS NULL) EXECUTE FUNCTION t85_fail()`,
+		// The log of the tenant fails to expire as well: the settling runs all the same.
+		`INSERT INTO audit_log (tenant, actor, action, at) VALUES ('main', 'u-bob', 'grant', now() - interval '20 years')`,
+		`CREATE FUNCTION t85_log_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'the log fails'; END $$`,
+		`CREATE TRIGGER t85_log_fail BEFORE DELETE ON audit_log FOR EACH ROW EXECUTE FUNCTION t85_log_fail()`,
 	} {
 		if _, err := owner.Exec(ctx, sql); err != nil {
 			t.Fatalf("%s: %v", sql, err)
@@ -269,7 +273,7 @@ func TestTheHourlyJobSettlesTheOthersWhenOneFails(t *testing.T) {
 	}
 	stop()
 	<-ran
-	if !strings.Contains(got.Error(), "bob fails") {
+	if !strings.Contains(got.Error(), "bob fails") || !strings.Contains(got.Error(), "the log fails") {
 		t.Errorf("told: %v", got)
 	}
 	if !marked(ctx, "u-bob") {
