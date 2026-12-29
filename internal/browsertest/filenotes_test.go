@@ -58,6 +58,7 @@ func TestFileNotesByHand(t *testing.T) {
 	// A new version: the summary is old.
 	b.filesSettled()
 	b.choose(probe(b, `article.typeset [data-file-actions] button`, "Upload a new version"), writeTemp(t, "offer2.txt", []byte("a better offer\n")))
+	b.uploaded("offer2.txt")
 	if !b.waitFor(`!!` + view + `?.querySelector('[data-notes-stale]')`) {
 		t.Fatalf("no mark of an old summary: %s", b.eval(view+`?.innerText`))
 	}

@@ -67,6 +67,7 @@ func TestCheckedOnMarkedVersionsAndAttachments(t *testing.T) {
 	b.ready("photo.png")
 	b.filesSettled()
 	b.choose(probe(b, `article.typeset [data-file-actions] button`, "Upload a new version"), writeTemp(t, "other.png", append(picture, 0)))
+	b.uploaded("other.png")
 	versions := `document.querySelectorAll('article.typeset table tr').length - 1`
 	if !b.waitFor(versions + ` === 2`) {
 		t.Fatalf("versions: %s", b.eval(versions))

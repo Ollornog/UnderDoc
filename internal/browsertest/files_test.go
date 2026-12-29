@@ -16,6 +16,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -108,6 +109,18 @@ func (b *browser) filesSettled() {
 	}
 }
 
+// uploaded waits until the upload of a file of this name is finished at the server, before a test waits for what the
+// window shows of it. An upload is three requests one after another (start, data, finish), and the window reloads the
+// folder and then the file only after them: one wait over that whole chain ran out on a loaded host, with the table of
+// the versions drawn right after (TestCheckedOnMarkedVersionsAndAttachments, Register 2026-12-29). Each step of the
+// chain now has the patience of waitFor, as each request of a save has (settled).
+func (b *browser) uploaded(name string) {
+	b.t.Helper()
+	if !b.waitFor(`FS.ups.some(u => u.name === ` + strconv.Quote(name) + ` && u.state === 'done')`) {
+		b.t.Fatalf("the upload of %s did not finish: %s", name, b.eval(`JSON.stringify(FS.ups)`))
+	}
+}
+
 const fileRows = `[...document.querySelectorAll('[aria-label=Nav3] [data-act="fopen"], [aria-label=Nav3] [data-act="fdir"]:not([data-toggle])')].map(n => n.textContent.trim()).join(', ')`
 
 // The view Files with the real mouse: a root in nav2, an upload through the file chooser, the file in the window with its
@@ -138,6 +151,7 @@ func TestFilesByHand(t *testing.T) {
 	// A new version through its button, then the first one back.
 	b.filesSettled()
 	b.choose(probe(b, `article.typeset [data-file-actions] button`, "Upload a new version"), writeTemp(t, "other.png", append(picture, 0)))
+	b.uploaded("other.png")
 	versions := `document.querySelectorAll('article.typeset table tr').length - 1`
 	if !b.waitFor(versions + ` === 2`) {
 		t.Fatalf("versions: %s", b.eval(versions))
