@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Keep mock content out of the real app
-status: offen
+status: erledigt
 id: T-106
 milestone: M-14
 points: 3

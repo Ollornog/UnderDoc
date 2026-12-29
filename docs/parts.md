@@ -133,7 +133,7 @@ its own embeddings get everywhere or copies. Of a page the viewer may not see no
 - **Snippets:** `GET /api/snippets` lists the parts without a name, sections and blocks that pages the viewer sees embed,
   with a short text and the same count. Pages the viewer may not see are neither counted nor named.
 - **The Resources tab** (ADR-15) shows both with a database: Values and Snippets list them, and each opens with its page.
-  Databases and external sources stay the mock-up of the first build until M-4 and say "(demo)".
+  Databases and external sources are not built yet (M-4); their made-up groups show only under `/dev/ui` (T-106).
 - **The facts panel** of a page names what it embeds, in the order of its blocks: a value by its name and the page it
   lives in, a part, a section, a block or a whole page by its kind (`embeds` of `GET /api/doc/{id}`).
 

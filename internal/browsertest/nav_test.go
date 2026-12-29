@@ -83,33 +83,58 @@ func makeTeam(b *browser) string {
 	return b.eval(`window.made`)
 }
 
+// makeCollection makes a collection of the database for a test and opens the workspace again, so nav2 lists it.
+func makeCollection(b *browser, title string) string {
+	b.t.Helper()
+	b.eval(`window.made = null; fetch('/api/collections', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({title: '` + title + `'})}).then(r => r.json()).then(x => { window.made = x.id; })`)
+	if !b.waitFor(`!!window.made`) {
+		b.t.Fatalf("the collection %s was not made", title)
+	}
+	id := b.eval(`window.made`)
+	b.eval(`location.reload()`)
+	b.collect()
+	if !b.waitFor(`!!document.querySelector('[aria-label=Nav2] [data-act="coll"][data-id="` + id + `"]')`) {
+		b.t.Fatalf("nav2 lists %s", title)
+	}
+	return id
+}
+
+// twoCollections makes the collections Operations and Projects, the made-up ones of the mockup the real app no longer
+// shows (T-106).
+func twoCollections(b *browser) (string, string) {
+	b.t.Helper()
+	ops := makeCollection(b, "Operations")
+	return ops, makeCollection(b, "Projects")
+}
+
 func TestNav2ShowsWhatIsKeptOpen(t *testing.T) {
 	b, base := setupWithDatabase(t)
 	b.open(base + "/o/plan")
 	b.ready("Network plan")
+	ops, pro := twoCollections(b)
 	bar := func(id string) string {
 		return b.eval(`getComputedStyle(document.querySelector('[aria-label=Nav2] [data-act="coll"][data-id="` + id + `"]')).boxShadow`)
 	}
-	b.clickOn(`[aria-label=Nav2] [data-act="coll"][data-id="ops"]`, 1)
+	b.clickOn(`[aria-label=Nav2] [data-act="coll"][data-id="`+ops+`"]`, 1)
 	// The line at the start: 1px while open for now, 3px when kept open (the pack's --workspace-open-bar and
 	// --workspace-pinned-bar), a difference in shape, not in colour.
-	if got := bar("ops"); !strings.Contains(got, " 1px 0px 0px 0px inset") {
+	if got := bar(ops); !strings.Contains(got, " 1px 0px 0px 0px inset") {
 		t.Errorf("open for now: a thin line on the left, got %q", got)
 	}
-	if got := b.eval(`document.querySelector('[aria-label=Nav2] [data-act="coll"][data-id="ops"]').getAttribute('aria-current')`); got != "page" {
+	if got := b.eval(`document.querySelector('[aria-label=Nav2] [data-act="coll"][data-id="` + ops + `"]').getAttribute('aria-current')`); got != "page" {
 		t.Errorf("open for now: shown as open: %q", got)
 	}
-	b.clickOn(`[aria-label=Nav2] [data-act="coll"][data-id="ops"]`, 2)
-	if !b.waitFor(`!!document.querySelector('[aria-label=Nav2] [data-id="ops"][data-pinned]')`) {
+	b.clickOn(`[aria-label=Nav2] [data-act="coll"][data-id="`+ops+`"]`, 2)
+	if !b.waitFor(`!!document.querySelector('[aria-label=Nav2] [data-id="` + ops + `"][data-pinned]')`) {
 		t.Fatal("a double click keeps it open")
 	}
-	if got := b.eval(`document.querySelector('[aria-label=Nav2] [data-act="coll"][data-id="ops"]').getAttribute('aria-current')`); got != "page" {
+	if got := b.eval(`document.querySelector('[aria-label=Nav2] [data-act="coll"][data-id="` + ops + `"]').getAttribute('aria-current')`); got != "page" {
 		t.Errorf("kept open: still open: %q", got)
 	}
-	if got := bar("ops"); !strings.Contains(got, " 3px 0px 0px 0px inset") {
+	if got := bar(ops); !strings.Contains(got, " 3px 0px 0px 0px inset") {
 		t.Errorf("kept open: a thick line on the left, got %q", got)
 	}
-	b.clickOn(`[aria-label=Nav2] [data-act="coll"][data-id="pro"]`, 1)
+	b.clickOn(`[aria-label=Nav2] [data-act="coll"][data-id="`+pro+`"]`, 1)
 	b.shot("nav2-thin-and-thick")
 	if got := b.eval(`getComputedStyle(document.querySelector('[aria-label=Nav3] section > header > a')).fontSize`); got != "13.5px" {
 		t.Errorf("the name of a collection in nav3 reads as a heading: %q", got)
@@ -136,16 +161,17 @@ func TestDividersInNav2(t *testing.T) {
 	b, base := setupWithDatabase(t)
 	b.open(base + "/o/plan")
 	b.ready("Network plan")
-	b.rightClickOn(`[aria-label=Nav2] [data-favid="ops"]`)
+	ops, pro := twoCollections(b)
+	b.rightClickOn(`[aria-label=Nav2] [data-favid="` + ops + `"]`)
 	b.clickOn(probe(b, `[data-cm-panel] button`, "Line below it"), 1)
-	if got := b.eval(`[...document.querySelectorAll('#clist > *')].map(n => n.dataset.deco || n.dataset.favid).slice(0, 8).join(' ')`); !strings.Contains(got, "ops line") {
+	if got := b.eval(`[...document.querySelectorAll('#clist > *')].map(n => n.dataset.deco || n.dataset.favid).slice(0, 8).join(' ')`); !strings.Contains(got, ops+" line") {
 		t.Fatalf("the line is below ops: %q", got)
 	}
 	// While dragging, the line leaves its place and a gap of its height opens below pro, drawn with a dashed border.
 	h := b.eval(`Math.round(document.querySelector('#clist [data-deco]').getBoundingClientRect().height)`)
-	b.dragTo(`#clist [data-deco]`, `#clist [data-favid="pro"]`, 0.95, func() {
+	b.dragTo(`#clist [data-deco]`, `#clist [data-favid="`+pro+`"]`, 0.95, func() {
 		b.shot("nav2-gap")
-		if got := b.eval(gapAt); got != "pro "+h {
+		if got := b.eval(gapAt); got != pro+" "+h {
 			t.Errorf("the gap is not below pro: %q", got)
 		}
 		if got := b.eval(`(() => { const s = getComputedStyle(document.querySelector('.dropgap')); return s.outlineStyle + ' ' + s.outlineWidth; })()`); got != "dashed 1px" {
@@ -155,16 +181,16 @@ func TestDividersInNav2(t *testing.T) {
 			t.Errorf("the line itself moves through the list, no picture floats: %q", got)
 		}
 	})
-	if got := b.eval(`[...document.querySelectorAll('#clist > *')].map(n => n.dataset.deco || n.dataset.favid).join(' ')`); !strings.Contains(got, "pro line") {
+	if got := b.eval(`[...document.querySelectorAll('#clist > *')].map(n => n.dataset.deco || n.dataset.favid).join(' ')`); !strings.Contains(got, pro+" line") {
 		t.Errorf("the line moved below pro: %q", got)
 	}
 	b.settingsSent()
 	b.open(base + "/o/plan")
 	b.ready("Network plan")
-	if got := b.eval(`[...document.querySelectorAll('#clist > *')].map(n => n.dataset.deco || n.dataset.favid).join(' ')`); !strings.Contains(got, "pro line") {
+	if got := b.eval(`[...document.querySelectorAll('#clist > *')].map(n => n.dataset.deco || n.dataset.favid).join(' ')`); !strings.Contains(got, pro+" line") {
 		t.Errorf("the browser keeps the line: %q", got)
 	}
-	b.clickOn(`[aria-label=Nav2] [data-act="coll"][data-id="pro"]`, 2)
+	b.clickOn(`[aria-label=Nav2] [data-act="coll"][data-id="`+pro+`"]`, 2)
 	b.shot("nav2-line-and-kept-open")
 	b.rightClickOn(`#clist [data-deco]`)
 	b.clickOn(probe(b, `[data-cm-panel] button`, "Remove"), 1)
@@ -556,9 +582,10 @@ func TestSelectSeveralAndMove(t *testing.T) {
 	})
 
 	// In nav2, Ctrl and click selects and no longer keeps a collection open; the right click keeps the selection open.
-	ctrl(`[aria-label=Nav2] [data-act="coll"][data-id="ops"]`, 2)
+	ops := makeCollection(b, "Operations")
+	ctrl(`[aria-label=Nav2] [data-act="coll"][data-id="`+ops+`"]`, 2)
 	ctrl(probe(b, `[aria-label=Nav2] [data-act="coll"]`, "Home"), 2)
-	if got := b.eval(`[...document.querySelectorAll('#clist [aria-selected="true"]')].map(n => (n.querySelector(':scope > button:not([data-toggle])') || n).textContent.trim()).join(' ') + ' ' + document.querySelectorAll('[aria-label=Nav2] [data-pinned]').length`); got != "Home Operations (demo) 0" {
+	if got := b.eval(`[...document.querySelectorAll('#clist [aria-selected="true"]')].map(n => (n.querySelector(':scope > button:not([data-toggle])') || n).textContent.trim()).join(' ') + ' ' + document.querySelectorAll('[aria-label=Nav2] [data-pinned]').length`); got != "Operations Home 0" {
 		t.Fatalf("nav2 selects with Ctrl and click, and pins nothing: %q", got)
 	}
 	b.rightClickOn(`#clist [aria-selected="true"]`)

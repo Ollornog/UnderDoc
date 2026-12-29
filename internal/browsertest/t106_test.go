@@ -1,0 +1,121 @@
+//go:build browser
+
+// SPDX-License-Identifier: MIT
+
+package browsertest
+
+import (
+	"strings"
+	"testing"
+)
+
+// notBuilt are the views of the mockup the real app does not have yet (T-106).
+var notBuilt = []string{"news", "mail", "todo", "cal", "notes"}
+
+// The real app shows nothing made up (T-106): no collection of the mockup, nothing marked demo in any view, and the
+// views not built yet greyed out, so they cannot be opened. /dev/ui keeps the mockup with every view.
+func TestNoMockContentInTheRealApp(t *testing.T) {
+	b, base, _, _ := setupWithFiles(t)
+	clean(t, "workspace", b.open(base+"/"))
+	if !b.waitFor(`!!document.querySelector('#root [aria-label=Nav1] > div')`) {
+		t.Fatal("the workspace")
+	}
+	team := makeTeam(b)
+	clean(t, "workspace with a collection", b.open(base+"/"))
+	if !b.waitFor(`!!document.querySelector('[aria-label=Nav2] [data-act="coll"][data-id="` + team + `"]')`) {
+		t.Fatal("the collection Team")
+	}
+	// My notes and Team are in the database, Home and ops come from the folder source; Operations and Projects are made
+	// up by the mockup.
+	if got := b.eval(`[...document.querySelectorAll('[aria-label=Nav2] [data-act="coll"]')].map(n => n.textContent.trim()).join(', ')`); got != "My notes, Team, Home, ops" {
+		t.Errorf("only the real collections: %q", got)
+	}
+	for _, v := range notBuilt {
+		if got := b.eval(`(() => { const n = document.querySelector('[aria-label=Nav1] [data-act="view"][data-id="` + v + `"]'); return n ? n.disabled + ' ' + n.dataset.later : 'none'; })()`); got != "true 1" {
+			t.Errorf("the view %s is greyed out: %s", v, got)
+		}
+	}
+	for _, v := range []string{"workspace", "files", "resources", "search"} {
+		b.clickOn(`[aria-label=Nav1] [data-act="view"][data-id="`+v+`"]`, 1)
+		if !b.waitFor(`document.querySelector('[aria-label=Nav1] [data-act="view"][data-id="` + v + `"]').getAttribute('aria-current') === 'page' || '` + v + `' === 'search'`) {
+			t.Errorf("the view %s opens", v)
+		}
+		if got := b.eval(`document.getElementById('root').innerText`); strings.Contains(got, "(demo)") || strings.Contains(got, "mockup") {
+			t.Errorf("the view %s shows something made up: %s", v, got)
+		}
+		// Resources shows only the groups that are built (M-3); databases and outside sources stay in the mockup (M-4).
+		if v == "resources" {
+			if got := b.eval(`[...document.querySelectorAll('[aria-label=Nav2] [data-act="sec"]')].map(n => n.textContent.trim()).join(', ')`); strings.Contains(got, "Databases") || strings.Contains(got, "External") {
+				t.Errorf("Resources shows made-up groups: %q", got)
+			}
+		}
+	}
+	// New in a collection of the database offers only what is built.
+	b.eval(`openNew(SID['` + team + `'] || '` + team + `', document.querySelector('[aria-label=Nav3]')); render()`)
+	if !b.waitFor(`!!document.querySelector('[role=menu] [data-act="add"][data-id="page"]')`) {
+		t.Fatal("New in Team")
+	}
+	if got := b.eval(`[...document.querySelectorAll('[role=menu] [data-act="add"]')].filter(n => !n.disabled).map(n => n.dataset.id).sort().join(' ')`); got != "folder page" {
+		t.Errorf("New offers only pages and folders: %q", got)
+	}
+}
+
+// Without any collection the real app opens one empty window, never the page the mockup starts with (T-106).
+func TestWithoutACollectionTheWindowIsEmpty(t *testing.T) {
+	b, base := setupWithDatabase(t)
+	// The state names no collection, as for someone who may see none.
+	b.call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `(() => { const f = window.fetch;
+		window.fetch = async (u, o) => { const r = await f(u, o); if (String(u).endsWith('/api/state')) { const j = await r.json(); j.collections = [];
+			return new Response(JSON.stringify(j), {status: 200, headers: {'Content-Type': 'application/json'}}); } return r; }; })()`}, nil)
+	clean(t, "workspace", b.open(base+"/"))
+	if !b.waitFor(`typeof S !== 'undefined' && S.booted`) {
+		t.Fatal("the workspace")
+	}
+	if got := b.eval(`S.wins.map(w => w.tabs.map(x => x.d === null ? '-' : x.d).join(',')).join('|')`); got != "-" {
+		t.Errorf("the window holds %q", got)
+	}
+}
+
+// TestTheMockupKeepsItsViews: /dev/ui still shows every view of the mockup with its made-up content.
+func TestTheMockupKeepsItsViews(t *testing.T) {
+	b, base := setup(t)
+	clean(t, "gallery of the workspace", b.open(base+"/dev/ui"))
+	for _, v := range notBuilt {
+		if got := b.eval(`(() => { const n = document.querySelector('[aria-label=Nav1] [data-act="view"][data-id="` + v + `"]'); return n ? String(n.disabled) : 'none'; })()`); got != "false" {
+			t.Errorf("/dev/ui has the view %s: %s", v, got)
+		}
+	}
+	if !strings.Contains(b.eval(`[...document.querySelectorAll('[aria-label=Nav2] [data-act="coll"]')].map(n => n.textContent).join(' ')`), "Operations") {
+		t.Error("/dev/ui has the collections of the mockup")
+	}
+}
+
+// What is typed into the tag and description fields of a page stays when the workspace draws anew, as in the fields of
+// a page (T-76); a tag taken in leaves its field empty.
+func TestTagAndDescriptionKeepWhatIsTyped(t *testing.T) {
+	b, base := setupWithDatabase(t)
+	clean(t, "workspace", b.open(base+"/"))
+	team := makeTeam(b)
+	clean(t, "a page of Team", b.open(base+"/"))
+	b.clickOn(`[aria-label=Nav2] [data-act="coll"][data-id="`+team+`"]`, 1)
+	b.clickOn(probe(b, `[aria-label=Nav3] button[data-act="open"]`, "A"), 1)
+	b.ready("A")
+	b.clickOn(`[data-win="0"] [data-act="gear"]`, 1)
+	b.typeInto(`[data-addtag="0"]`, "half")
+	b.typeInto(`[data-desc="0"]`, "Typed")
+	b.drain()
+	b.eval(`(() => { window.drawn = false; setTimeout(() => { render(); window.drawn = true; }); return 1; })()`)
+	if !b.waitFor(`window.drawn`) {
+		t.Fatal("the redraw did not finish")
+	}
+	if got := b.eval(`document.querySelector('[data-addtag="0"]').value + '|' + document.querySelector('[data-desc="0"]').value`); got != "half|Typed" {
+		t.Errorf("a redraw took what was typed: %q", got)
+	}
+	if got := b.eval(`document.activeElement?.dataset?.desc ?? '-'`); got != "0" {
+		t.Errorf("a redraw took the focus: %q", got)
+	}
+	b.eval(`(() => { const n = document.querySelector('[data-addtag="0"]'); n.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); return 1; })()`)
+	if !b.waitFor(`[...document.querySelectorAll('[data-tags] .badge')].some(n => n.textContent.includes('half')) && document.querySelector('[data-addtag="0"]').value === ''`) {
+		t.Errorf("the tag is taken in and its field empty: %q", b.eval(`document.querySelector('[data-addtag="0"]')?.value`))
+	}
+}

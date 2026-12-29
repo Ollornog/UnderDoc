@@ -51,7 +51,10 @@ func TestMenusAndViewsFromC22(t *testing.T) {
 		}
 	})
 
-	// To-dos: the checkbox of an entry in nav3 ticks it, and so does the one in the window.
+	// To-dos: the checkbox of an entry in nav3 ticks it, and so does the one in the window. They are not built yet, so
+	// only the mockup shows them (T-106).
+	b.open(base + "/dev/ui")
+	b.ready("Network plan")
 	b.clickOn(`[aria-label=Nav1] [data-act="view"][data-id="todo"]`, 1)
 	box := `[aria-label=Nav3] input[data-act="tick"][data-l="mine"][data-id="0"]`
 	if !b.waitFor(`!!document.querySelector('` + box + `') && !document.querySelector('` + box + `').checked`) {

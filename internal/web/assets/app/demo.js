@@ -289,7 +289,11 @@ function rowHtml(id){
 const ADDTYPES=['page','folder','bookmark','search','table','todo','kanban','notes','excel','slides','video','images','view','db','ipnet','devices'];
 /* The first build: switched-off modules disappear, but what is not built yet stays in sight, greyed out. */
 const LATER={view:['files','resources','bookmarks','news','mail','todo','cal','time','vac','notes'],add:ADDTYPES.filter(k=>!['page','folder'].includes(k)),prof:['lang','notif','src','store'],tool:['split','opencol','newwin','aid','qn']};
-const later=(kind,id)=>S.first&&LATER[kind].includes(id)&&!(kind==='prof'&&id==='src'&&window.UDSources&&UDSources.on());
+const later=(kind,id)=>S.first&&LATER[kind].includes(id)&&!(kind==='prof'&&id==='src'&&window.UDSources&&UDSources.on())||notBuilt(kind,id);
+/* What the real app does not have yet is greyed out, never made up (T-106): views and kinds of the mockup only show their
+   content under /dev/ui. */
+const NOTBUILT={view:['bookmarks','news','mail','todo','cal','notes'],add:ADDTYPES.filter(k=>!['page','folder'].includes(k))};
+const notBuilt=(kind,id)=>!!S.real&&!!NOTBUILT[kind]&&NOTBUILT[kind].includes(id);
 /* Why a document cannot be edited, for the greyed pencil: nothing that is not built or not allowed simply goes missing. */
 /* Whether a tab shows its document for editing: what was chosen for this document, else the setting "open for editing". */
 /* Pages and folders are made in collections of the database only; elsewhere New says why, instead of making a page that
@@ -459,7 +463,8 @@ const SECTIONS={
   time:()=>timeReal('time')?[['tt','Time tracking','clock']]:[['week','This week','clock'],['last','Last week','clock'],['oct','October','cal'],['export','Export','down',1]],
   vac:()=>timeReal('vac')?[['tl','Leave planning','sun']]:[['y26','2026','sun'],['y27','2027','sun'],['plan','Plan a vacation','plus',1]],
   notes:()=>[...BOARDS.map(b=>[b.id,b.n,b.i]),['newboard','New board','plus',1]],
-  resources:()=>RES.map(g=>[g.id,g.n,g.i]),
+  /* The real app lists only what is built (T-106); the made-up groups stay for /dev/ui. */
+  resources:()=>RES.filter(g=>!S.real||g.real).map(g=>[g.id,g.n,g.i]),
   /* The tab Rights (ADR-29) is drawn by rights.js. */
   rights:()=>window.UDRights?UDRights.SECTIONS:[],
   mail:()=>[['inbox','Inbox','mail'],['sent','Sent','send'],['archive','Archive','box']],
@@ -589,7 +594,7 @@ function tagsHtml(id,i,at=''){
 function descHtml(id,i){
   const d=D[id];if(!d.db)return '';
   if(!mayTag(id))return '';
-  return `<h3>Description</h3><input class="input" data-size="sm" data-desc="${i}" value="${d.desc||''}" placeholder="What this is for, then Enter" aria-label="Description" maxlength="120">`;
+  return `<h3>Description</h3><input class="input" data-size="sm" data-desc="${i}" data-keep="desc:${i}:${id}" value="${d.desc||''}" placeholder="What this is for, then Enter" aria-label="Description" maxlength="120">`;
 }
 async function saveDescription(id,v){
   const d=D[id];
@@ -803,7 +808,6 @@ async function loadResources(){
       g.rows=list.map((x,i)=>{const r=cells(x);r.key=`res:${id}/${i}`;r.link=link(x);return r;});resPseudos(g);};
     real('values',['Name','Value','Page','Used in'],'Parts with a name. Mark text in a page and name it to make one.',vals,x=>[esc(x.name),esc(x.text),esc(x.title),used(x.uses)]);
     real('snippets',['Text','Kind','Page','Used in'],'Parts, sections and blocks that other pages embed.',snips,x=>[esc(x.text)||'#'+esc(x.ref.split('#')[1]),SNIPKIND[x.kind]||'',esc(x.title),used(x.uses)]);
-    RES.filter(g=>!g.real&&!g.n.endsWith(' (demo)')).forEach(g=>{g.n+=' (demo)';resPseudos(g);});
     render();
   }catch(e){/* the mock-up stays */}
 }
@@ -1026,8 +1030,8 @@ function render(){
     <div class="popover"><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-act="newmenu" aria-haspopup="dialog" aria-expanded="${S.newAt==='bar'}" aria-label="New" title="New: type a note or pick a type">${icon('plus')}</button>${S.newAt==='bar'?newMenuHtml('bar'):''}</div>${solo()&&!ph?winBtn('outline'):''}</header>`;
   const n1=(v,n,i)=>navItem('view',v,n,i,S.view===v);
   const grip=(n,label,title)=>`<span data-grip="${n}" role="separator" aria-orientation="vertical" aria-label="${label}" tabindex="0" title="${title}"></span>`;
-  const privs=S.mods.private?`<hr>${navLabel('lock','Private','Only you see this')}${PRIVV.filter(x=>!S.real||S.timeOn||!['time','vac'].includes(x[0])).map(x=>n1(x[0],x[1],x[2])).join('')}`:'';
-  const strip=`<nav class="workspace-nav" data-level="1" data-step="${ph?1:S.s1}" aria-label="Nav1"><div>${n1('workspace','Workspace','panel')}${n1('files','Files','hd')}${n1('resources','Resources','db')}${S.real&&window.UDRights?n1('rights','Rights','shield'):''}${modViews().map(x=>n1(x.id,esc(x.name),x.icon)).join('')}${S.mods.news?n1('news','News','globe'):''}${S.mods.mail?n1('mail','Mail','mail'):''}<hr>${n1('search','Search','search')}<span data-fill></span>${privs}</div><footer><hr>
+  const privs=S.mods.private||S.real?`<hr>${navLabel('lock','Private','Only you see this')}${PRIVV.filter(x=>!S.real||S.timeOn||!['time','vac'].includes(x[0])).map(x=>n1(x[0],x[1],x[2])).join('')}`:'';
+  const strip=`<nav class="workspace-nav" data-level="1" data-step="${ph?1:S.s1}" aria-label="Nav1"><div>${n1('workspace','Workspace','panel')}${!S.real||S.files?n1('files','Files','hd'):''}${n1('resources','Resources','db')}${S.real&&window.UDRights?n1('rights','Rights','shield'):''}${modViews().map(x=>n1(x.id,esc(x.name),x.icon)).join('')}${S.mods.news||S.real?n1('news','News','globe'):''}${S.mods.mail||S.real?n1('mail','Mail','mail'):''}<hr>${n1('search','Search','search')}<span data-fill></span>${privs}</div><footer><hr>
     <button type="button" class="workspace-item" data-act="view" data-id="profile"${S.view==='profile'?' aria-current="page"':''} title="Profile, settings and administration"><span class="avatar" data-size="sm"><span>${esc(S.user.initials)}</span></span><span>Profile</span></button></footer>${grip(1,'Width of nav1','Drag: snaps to the next view')}</nav>`;
   const rail=S.rail?`<nav class="workspace-nav" data-level="2" data-step="${ph?1:S.s2}" aria-label="Nav2">${nav2Html()}${grip(2,'Width of nav2','Drag: snaps to the next view')}</nav><nav class="workspace-nav" data-level="3" aria-label="Nav3">${nav3Html()}${grip(3,'Width of nav3','Drag to change the width')}</nav>`:'';
   /* A short message is C22's toast in its toaster; it hangs in the workspace like the menus. */
@@ -2732,6 +2736,8 @@ async function boot(){
     S.user=st.user;S.modules=st.modules||[];S.real=true;
     /* The register of modules (ADR-38): what the server lists as on, with the helpers of the shell. */
     if(window.UDModules){UDModules.setup(S.modules,{esc,icon,render,open:openDoc,addNode,api:(url,opt)=>fetch(url,{...same,...(opt||{})})});UDModules.kinds().forEach(k=>{TYPE[k.id]=[k.icon,esc(k.name)];});}if(window.UDRights)UDRights.setup(render,S.user);S.timeOn=S.modules.some(m=>m.id==='time'&&m.on&&!m.hidden);if(S.timeOn)timePseudos();S.canCreate=st.canCreate;S.canSpaces=!!st.canSpaces;S.files=!!st.files;S.pdf=!!st.pdf;loadTemplates();if(st.canCreate)loadResources();
+    /* The made-up collections of the mockup stay out of the real app (T-106). */
+    C.length=0;S.fav={};S.open={};S.pin={};
     const tops=st.collections.map(addNode);
     tops.slice().reverse().forEach(id=>{C.unshift(asTop({id,i:D[id].i}));S.fav[id]=true;});
     if(!st.user.admin){PROFADM.length=0;}
@@ -2752,6 +2758,8 @@ async function boot(){
   const first=C.find(c=>D[c.id].real&&!c.arch);
   if(start&&D[start]){openDoc(start);const top=COLL[start]?COLL[start].id:start;if(C.some(c=>c.id===top))S.open[top]=true;}
   else if(first){S.open[first.id]=true;const home=D[first.id].kids.find(k=>D[k].t==='page');S.wins=[{tabs:[newTab(home||first.id,true)],a:0,hist:[home||first.id]}];if(home)loadDoc(home);}
+  /* Without a collection the real app opens an empty window, never a page of the mockup (T-106). */
+  else if(S.real)S.wins=[{tabs:[newTab(null,true)],a:0,hist:[]}];
   S.booted=true;render();
   /* An address of a file opens the view Files with the file in the window. */
   /* With an anchor <sheet>!<range>, as a hit of the search in a spreadsheet carries it, the table view opens there (ADR-31). */

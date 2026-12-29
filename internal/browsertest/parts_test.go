@@ -232,8 +232,8 @@ func TestTheResourcesTabIsReal(t *testing.T) {
 	if !b.waitFor(row + `.includes('Value 19 %') && ` + row + `.includes('Used in 1 place') && document.querySelector('article.typeset a[href^="/o/` + rates + `#b1.t1"]')?.textContent === 'Rates'`) {
 		t.Fatalf("the value does not show: %s", b.eval(row))
 	}
-	if got := b.eval(`[...document.querySelectorAll('[aria-label=Nav2] [data-act="sec"]')].map(x => x.textContent.trim()).join(', ')`); !strings.Contains(got, "Databases and views (demo)") || strings.Contains(got, "Values (demo)") {
-		t.Errorf("what is real and what is the mock-up: %s", got)
+	if got := b.eval(`[...document.querySelectorAll('[aria-label=Nav2] [data-act="sec"]')].map(x => x.textContent.trim()).join(', ')`); got != "Values, Snippets" {
+		t.Errorf("only what is real, nothing of the mock-up (T-106): %s", got)
 	}
 	b.clickOn(`[data-act="sec"][data-id="snippets"]`, 1)
 	if !b.waitFor(`[...document.querySelectorAll('[aria-label=Nav3] [data-act="open"]')].some(x => x.textContent.trim() === 'Shipping is free.')`) {
