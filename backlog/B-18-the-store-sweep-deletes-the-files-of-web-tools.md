@@ -1,7 +1,7 @@
 ---
 type: Bug
 title: The store sweep deletes the files of web tools
-status: offen
+status: erledigt
 id: B-18
 milestone: M-31
 points: 2

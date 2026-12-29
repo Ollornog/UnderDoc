@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Web tools: MCP read only, copy a place with its tools, export as attachment'
-status: offen
+status: erledigt
 sprint: S3
 id: T-89
 milestone: M-31
