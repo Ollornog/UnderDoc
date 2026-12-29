@@ -115,6 +115,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- **The scripts run their cleanup in the Debian base of the Dockerfiles (T-115).** `scripts/check-samba.sh` and `scripts/t1-libreoffice.sh` pinned it a second time by digest, which no tool moved. They now read it from the Dockerfile Dependabot moves, and `tests/test_repo.py` fails for an image digest that neither Dependabot nor Renovate reads.
 - **gridport is a public repository of its own (T-103, [Ollornog/gridport](https://github.com/Ollornog/gridport), maintainer decision 2026-12-29).** The spreadsheet library moved out of `gridport/` with its history and its LibreOffice tools; UnderDoc requires `github.com/Ollornog/gridport` v0.1.0 by its version, without a `replace`, and Dependabot raises it with the other Go modules. No import changed. Gone with the folder: `scripts/check-gridport.sh` and its step in `scripts/check.sh`, `COPY gridport` in the `Dockerfile`, the `!gridport` lines of `.dockerignore` and the two Dependabot entries for `/gridport`; gridport's own CI checks it now. The tests that read the LibreOffice workbook read a copy in `internal/sheet/testdata/budget.xlsx`.
 - The READMEs build the image with `--build-arg REVISION=$(git rev-parse HEAD)`, so `/healthz` of a self-built image names its revision.
 - **A large import brings the statistics of the database up to date (T-80, G8 from T-68,

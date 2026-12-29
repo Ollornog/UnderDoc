@@ -4,6 +4,7 @@
 The code is Go (scripts/_go_check.sh), the hygiene comes from the kit's Python base. Excluded checks carry their
 reason in the call: leaving one out is allowed, hiding it is not. Runs with the system interpreter, stdlib only.
 """
+import json
 import re
 import sys
 from pathlib import Path
@@ -98,6 +99,69 @@ def search_engine_pins():
 
 
 check("the search engines are pinned once, in deploy/compose.yml", search_engine_pins())
+
+
+PIN = re.compile(r"[\w./-]+(?::[\w.-]+)?@sha256:[0-9a-f]{64}")
+# A pin that no tool shall move, with its reason: (file, the start of its line).
+PINS_THAT_STAY = {
+    # The version the upgrade test of the search starts from: it must stay behind the pin of deploy/compose.yml.
+    ("scripts/check-services.sh", "UPGRADE_FROM="),
+}
+
+
+def pins_nobody_moves(texts):
+    """An image pinned by digest is only as good as the tool that moves it. Read by one: the Dockerfiles of a `docker`
+    directory of Dependabot, the compose files of a `docker-compose` one, and what a custom manager of Renovate
+    matches. A pin anywhere else ages for good."""
+    dependabot = texts[".github/dependabot.yml"]
+    read = {"docker": r"[^/]*dockerfile[^/]*", "docker-compose": r"(docker-)?compose[^/]*\.ya?ml"}
+    patterns = []
+    for ecosystem, directory in re.findall(r"^  - package-ecosystem: (\S+)\n    directory: /(\S*)$", dependabot, re.M):
+        if ecosystem in read:
+            prefix = re.escape(directory + "/") if directory else ""
+            patterns.append(re.compile(prefix + read[ecosystem], re.I))
+    managers = json.loads(texts[".github/renovate.json"]).get("customManagers", [])
+
+    def renovate_reads(path, text, pin):
+        for m in managers:
+            if not any(re.search(p[1:-1], path) for p in m.get("managerFilePatterns", [])):
+                continue
+            for s in m.get("matchStrings", []):
+                if any(pin.group(0).rsplit("@", 1)[1] in h.group(0)
+                       for h in re.finditer(s.replace("(?<", "(?P<"), text)):
+                    return True
+        return False
+
+    found = []
+    for path, text in texts.items():
+        if any(p.fullmatch(path) for p in patterns):
+            continue
+        for pin in PIN.finditer(text):
+            line = text[text.rfind("\n", 0, pin.start()) + 1:pin.start()]
+            if any(path == f and line.startswith(start) for f, start in PINS_THAT_STAY):
+                continue
+            if not renovate_reads(path, text, pin):
+                found.append(f"{path}: {pin.group(0)[:60]}… is read by no tool")
+    return found
+
+
+def tracked_texts():
+    texts = {}
+    for path in FILES:
+        try:
+            texts[path] = (ROOT / path).read_text(encoding="utf-8")
+        except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
+            continue
+    return texts
+
+
+TEXTS = tracked_texts()
+check("every image digest stands where a tool moves it", pins_nobody_moves(TEXTS))
+planted = "debian:trixie-slim@sha256:" + "0" * 64
+check("a digest in a script or in a directory Dependabot does not read is found",
+      [] if pins_nobody_moves({**TEXTS, "scripts/planted.sh": f"docker run {planted}\n"})
+      and pins_nobody_moves({**TEXTS, "tools/Dockerfile": f"FROM {planted}\n"})
+      else ["a planted pin stays unnoticed"])
 
 
 def opensearch_ignores_the_disk():

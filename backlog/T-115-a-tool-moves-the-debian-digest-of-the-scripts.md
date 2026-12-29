@@ -1,7 +1,7 @@
 ---
 type: Task
 title: A tool moves the Debian digest of the scripts
-status: offen
+status: erledigt
 id: T-115
 milestone: M-30
 points: 1

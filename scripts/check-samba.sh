@@ -29,13 +29,17 @@ run="ud-samba-$$-$RANDOM"
 image="underdoc-samba-test:$run"
 work="$(mktemp -d)"
 chmod 755 "$work"
+# The image the cleanup runs in: the Debian base of deploy/samba/Dockerfile, so the pin stands once,
+# where Dependabot moves it (tests/test_repo.py).
+debian="$(sed -n 's/^FROM \(debian:[^ ]*@sha256:[0-9a-f]*\).*/\1/p' deploy/samba/Dockerfile | sort -u)"
+[[ "$debian" == debian:* && "$debian" != *$'\n'* ]] || fail "deploy/samba/Dockerfile must pin one Debian base by digest"
 cleanup() {
     for t in main acme corp corp-again corp-fresh dc; do dock rm -f -v "$run-$t" >/dev/null 2>&1 || true; done
     dock network rm "$run-net" >/dev/null 2>&1 || true
     dock volume rm "$run-corp-state" "$run-corp-fresh-state" >/dev/null 2>&1 || true
     dock rmi -f "$image" "$image-dc" >/dev/null 2>&1 || true
     # Files the companions made belong to the UIDs of Samba users; a container of the same image takes them away.
-    dock run --rm -v "$work:$work" --entrypoint rm debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 -rf "$work/share" >/dev/null 2>&1 || true
+    dock run --rm -v "$work:$work" --entrypoint rm "$debian" -rf "$work/share" >/dev/null 2>&1 || true
     rm -rf "$work"
 }
 trap cleanup EXIT

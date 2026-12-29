@@ -18,11 +18,15 @@ samba_image="underdoc-samba-test:$run"
 lo_image="underdoc-t1-lo:$run"
 work="$(mktemp -d)"
 chmod 755 "$work"
+# The image the cleanup runs in: the Debian base of scripts/t1/Dockerfile.libreoffice, so the pin stands once,
+# where Dependabot moves it (tests/test_repo.py).
+debian="$(sed -n 's/^FROM \(debian:[^ ]*@sha256:[0-9a-f]*\).*/\1/p' scripts/t1/Dockerfile.libreoffice | sort -u)"
+[[ "$debian" == debian:* && "$debian" != *$'\n'* ]] || fail "scripts/t1/Dockerfile.libreoffice must pin one Debian base by digest"
 cleanup() {
     for t in main acme; do docker rm -f -v "$run-$t" >/dev/null 2>&1 || true; done
     docker network rm "$run" >/dev/null 2>&1 || true
     docker rmi -f "$samba_image" "$lo_image" >/dev/null 2>&1 || true
-    docker run --rm -v "$work:$work" --entrypoint rm debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 -rf "$work/share" >/dev/null 2>&1 || true
+    docker run --rm -v "$work:$work" --entrypoint rm "$debian" -rf "$work/share" >/dev/null 2>&1 || true
     rm -rf "$work"
 }
 trap cleanup EXIT
