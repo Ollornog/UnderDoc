@@ -41,10 +41,52 @@ UNDERDOC_MODULES=documents,files,time:off # all three allowed, Time tracking off
 
 `/api/state` lists every module with `allowed`, `on` and `hidden`.
 
+- **Not allowed by the instance:** none of its handlers and files is registered (ADR-38). Its paths answer 404 under
+  every method (GET, POST, PUT, PATCH, DELETE), in JSON below `/api/`, exactly as while it is off for the tenant, so
+  no 405 tells that a path of it is there.
+- **The objects of a module that is off** stay with their place, rights and history. They are gone from every list,
+  `/api/doc/<id>`, `/o/<id>` and every route of the core on them answer 404, and the search leaves them out. Hidden, they
+  are gone from the lists of the person only.
+
 ## A new module
 
-1. Add it to `module.All` (package `internal/module`) with its ID, name, description and default.
-2. Register its routes through the guard of the web (`h.guard(id, handler)`), and let its jobs ask
-   `web.ModuleOn(database, policy, id)` per tenant.
-3. Leave out its entries from `/api/state` where it is not shown.
-4. Test it with the module on and off: routes, entries, jobs, and that nothing is lost.
+A module plugs in through one small interface ([ADR-38](../backlog/ADR-38-one-small-interface-for-modules.md)), without
+an edit of `objects_kind_check`, `web.go`, `app.html` or `demo.js`:
+
+1. A `module.Module` (package `internal/module`) with its ID, name, description and default, and what it brings to the
+   shell: its `Kinds` of objects (each a leaf, nothing goes inside), its `Views` in nav1 and its `Facts`, the sections in
+   the drawer of the gear.
+2. A `web.Plugin` with that module, its `Routes(r web.Router, h web.Host)` and its `Assets` with a `script.js`. The
+   shell guards each route with the module; `web.Host` gives the person of the request and the objects only as the
+   check of the rights lets that person see and change them (`Object`, `Children`, `Objects`, `May`, `Create`), never
+   the database.
+3. One line in `cmd/underdoc/plugins.go`. The database learns its kinds at start, before anything writes.
+4. Its script registers with the register of the browser (`internal/web/assets/app/modules.js`):
+
+   ```js
+   UDModules.register({
+     id: 'cards',
+     sections: (view, H) => [{id: 'all', name: 'All cards', icon: 'list'}],     // nav2 of its view
+     list: (view, sec, H) => cards.map(node => ({node})),                       // nav3: nodes as /api/state has them
+     body: (d, H) => '<p>' + d.n + '</p>',                                      // the window of one of its objects
+     facts: (d, H) => '',                                                       // its sections in the gear
+     actions: {name: (arg, H) => {}},                                           // data-act="modact" data-id="cards" data-name="name"
+   });
+   ```
+
+   The page names the script only while the module is on and not hidden for the person; views and kinds come from
+   `/api/state`, never from the script. Every text from the server goes through `H.esc`.
+5. A built-in module (Documents, Files, Time tracking, Sources, Search learning) lives in the package `web` with its own
+   files and tables, and joins the register with one entry in `module.All` (ID, name, description, default). Its routes
+   come in one block of `web.go`, `if h.options.Modules.Allows(id) { h.<its>Routes(mux) }`, each route behind
+   `h.guard(id, …)`; its jobs ask `web.ModuleOn(database, policy, id)` per tenant. It needs no `web.Plugin`, and brings
+   kinds, views and facts only if it wants the shell to draw them.
+6. Test it with the module on and off: routes, entries, script, objects, jobs, and that nothing is lost.
+
+## Objects of modules in exports
+
+- **The backup of the instance** (`underdoc export`, `underdoc import`) carries them with their kind, title,
+  description, tags and rights, on or off. The import brings them back where the binary knows the kind, and stops with
+  the name and kind of the object where it does not, bringing in nothing.
+- **The zip of the web** leaves them out and names them in `.left-out.txt`, which the import passes over.
+- **The export into a wiki** leaves them out and names them in its warnings.

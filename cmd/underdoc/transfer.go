@@ -29,6 +29,10 @@ func openDatabase(ctx context.Context) (*db.DB, error) {
 	if url == "" {
 		return nil, errors.New("no database: set UNDERDOC_DATABASE_URL")
 	}
+	// An import brings back the objects of the kinds of modules, which the database must know (ADR-38).
+	if err := learnKinds(); err != nil {
+		return nil, err
+	}
 	database, err := db.Open(ctx, url)
 	if err != nil {
 		return nil, fmt.Errorf("database: %w", err)

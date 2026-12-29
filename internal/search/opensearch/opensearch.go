@@ -388,6 +388,9 @@ func filters(q search.Query) []any {
 	if len(q.Filters.NotCollections) > 0 {
 		out = append(out, map[string]any{"bool": map[string]any{"must_not": []any{map[string]any{"terms": map[string]any{"collection": q.Filters.NotCollections}}}}})
 	}
+	if len(q.Filters.NotTypes) > 0 {
+		out = append(out, map[string]any{"bool": map[string]any{"must_not": []any{map[string]any{"terms": map[string]any{"type": q.Filters.NotTypes}}}}})
+	}
 	for _, tag := range q.Filters.Tags {
 		out = append(out, map[string]any{"term": map[string]any{"tags": tag}})
 	}

@@ -35,12 +35,28 @@ func (h *handler) apiExport(w http.ResponseWriter, r *http.Request) {
 	if err == nil && db.IsDivider(tree.Kind) {
 		err = db.ErrNotFound
 	}
+	if err == nil && !db.IsCoreKind(tree.Kind) {
+		// An object of a module is no file of its own (ADR-38).
+		err = db.ErrPlace
+	}
 	if h.failed(w, err, "export") {
 		return
 	}
+	// The zip holds normal files: the objects of the kinds of modules have none, so they are left out and named in a
+	// note the import passes over (ADR-38). Only the backup of the instance carries them (underdoc export).
+	left := leaveOutModules(tree, "")
 	var buf bytes.Buffer
 	archive := zip.NewWriter(&buf)
 	now := time.Now()
+	if len(left) > 0 {
+		f, err := archive.CreateHeader(&zip.FileHeader{Name: LeftOutNote, Method: zip.Deflate, Modified: now})
+		if err == nil {
+			_, err = f.Write([]byte("Left out, as objects of modules have no files of their own:\n" + strings.Join(left, "\n") + "\n"))
+		}
+		if h.failed(w, err, "export") {
+			return
+		}
+	}
 	put := func(name string, data []byte) error {
 		f, err := archive.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: now})
 		if err != nil {
@@ -74,4 +90,28 @@ func (h *handler) apiExport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	w.Header().Set("Content-Length", strconv.Itoa(buf.Len()))
 	_, _ = w.Write(buf.Bytes())
+}
+
+// LeftOutNote names, in the zip of the web, what it leaves out; the import passes over it, as it does every name with a
+// dot in front.
+const LeftOutNote = ".left-out.txt"
+
+// leaveOutModules takes the objects of the kinds of modules out of a tree and returns their names with their place.
+func leaveOutModules(n *db.Node, at string) []string {
+	var left []string
+	kept := n.Kids[:0]
+	for _, k := range n.Kids {
+		place := k.Title
+		if at != "" {
+			place = at + " › " + k.Title
+		}
+		if !db.IsCoreKind(k.Kind) {
+			left = append(left, place+" ("+k.Kind+")")
+			continue
+		}
+		left = append(left, leaveOutModules(k, place)...)
+		kept = append(kept, k)
+	}
+	n.Kids = kept
+	return left
 }

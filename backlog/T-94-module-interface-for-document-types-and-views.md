@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Module interface for document types and views
-status: offen
+status: erledigt
 id: T-94
 milestone: M-14
 points: 8

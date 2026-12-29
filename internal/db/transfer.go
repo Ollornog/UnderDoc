@@ -1112,6 +1112,10 @@ func insertWithID(ctx context.Context, tx pgx.Tx, o Object) (Object, error) {
 	if n := len([]rune(o.Title)); n < 1 || n > 200 {
 		return Object{}, ErrTitle
 	}
+	// An object of a kind no module of this binary knows is not brought in, and says so (ADR-38).
+	if !knownKind(o.Kind) {
+		return Object{}, fmt.Errorf("%q (%s): %w", o.Title, o.Kind, ErrUnknownKind)
+	}
 	want := o.ID
 	for attempt := 0; ; attempt++ {
 		o.ID = want

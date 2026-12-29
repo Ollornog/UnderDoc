@@ -111,10 +111,12 @@ func (objectSource) Name() string { return SourceObjects }
 // 9 the summaries and notes of files (T-87).
 func (objectSource) Version() string { return "9" }
 
-// Keys lists every object there is to find, outside the trash: the documents, and the files of the view Files.
+// Keys lists every object there is to find, outside the trash: the documents, the objects of the kinds of modules by
+// their title and tags, typed with their kind, which a query leaves out while their module is off (ADR-38), and the files
+// of the view Files.
 func (s objectSource) Keys(ctx context.Context) ([]string, error) {
 	rows, err := s.db.pool.Query(ctx, `SELECT id FROM objects WHERE deleted_at IS NULL
-		AND ((area = 'docs' AND kind IN ('collection', 'folder', 'page', 'notes')) OR (area = 'files' AND kind = 'file')) ORDER BY id`)
+		AND ((area = 'docs' AND kind NOT IN ('line', 'space', 'file')) OR (area = 'files' AND kind = 'file')) ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}

@@ -65,7 +65,8 @@ https://{$TS_APP_HOST} {
 	# Open without a sign-in: share links (/s/<token>, docs/rights.md) and what their page loads, the assets and the
 	# icon. UnderDoc checks the token of a link itself; nobody is signed in here, not even someone the browser names.
 	# A path that climbs out (.., an encoded slash or dot) never counts as one of these. The files of modules
-	# (/assets/m/…) are not open: UnderDoc serves them to someone signed in only.
+	# (/assets/m/<module>/…) are not open: UnderDoc serves them only to someone signed in whose tenant has the module
+	# on (ADR-38), and answers 404 otherwise.
 	@open {
 		path_regexp ^/(s/|assets/|favicon\.ico$)
 		not path /assets/m/*

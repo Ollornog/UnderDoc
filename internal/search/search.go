@@ -237,6 +237,9 @@ type Filters struct {
 	// NotCollections leaves out the records of these collections at the top: the archived spaces, unless the archive is
 	// asked for (T-34).
 	NotCollections []string
+	// NotTypes leaves out the records of these types: the kinds of the modules that are off or hidden for the person
+	// (ADR-38), at the time of the query, so limits and counts hold only what may show.
+	NotTypes []string
 	// From and To bound the time of the last change, zero means open.
 	From, To time.Time
 }

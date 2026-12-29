@@ -587,8 +587,13 @@ func (r *reader) dir(dir, name string) (*db.Node, error) {
 	m := r.meta(dir)
 	n := &db.Node{Object: db.Object{ID: m.ID, Kind: db.KindFolder, Title: cleanTitle(m.Title), Description: strings.TrimSpace(m.Description), Private: m.Private, Tags: r.tags(path.Join(dir, MetaFile), m.Tags)},
 		OwnerLogin: strings.TrimSpace(m.Owner)}
-	if m.Kind == db.KindCollection {
+	switch {
+	case m.Kind == db.KindCollection:
 		n.Kind = db.KindCollection
+	case m.Kind != "" && !db.IsCoreKind(m.Kind):
+		// An object of a kind of a module keeps it: the import brings it back where the binary knows the kind, and
+		// stops with its name where it does not, never as a folder (ADR-38).
+		n.Kind = m.Kind
 	}
 	if n.Title == "" {
 		n.Title = cleanTitle(name)

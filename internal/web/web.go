@@ -100,6 +100,9 @@ type Options struct {
 	// Gate is what UnderDoc may do in the gate itself (T-33): accounts through its account API and approvals for
 	// deleting for good. Nil offers neither.
 	Gate *GateAPI
+	// Plugins are the modules the binary adds to the built-in ones (ADR-38), with their kinds, views, routes, scripts and
+	// search sources. Modules must know them: the zero policy does, and a policy read by ParsePolicy must be given them.
+	Plugins []Plugin
 }
 
 type handler struct {
@@ -129,7 +132,22 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	h := &handler{store: store, log: log, options: options, bound: map[string]boundAccount{}, noFolder: library.Build(library.Input{}),
 		throttle: auth.NewThrottle(), reveals: auth.NewRate(db.RevealsPerWindow, db.RevealWindow)}
 	if h.options.Modules.IsZero() {
-		h.options.Modules, _ = module.ParsePolicy("")
+		policy, err := module.ParsePolicy("", pluginModules(options.Plugins)...)
+		if err != nil {
+			return nil, err
+		}
+		h.options.Modules = policy
+	}
+	for _, p := range options.Plugins {
+		if _, ok := h.options.Modules.Find(p.Module.ID); !ok {
+			return nil, fmt.Errorf("the module %q of a plugin is not one of the policy: give it to module.ParsePolicy", p.Module.ID)
+		}
+	}
+	// The database writes only the kinds it knows (ADR-38): those of every module of the instance, on or not.
+	for _, k := range h.options.Modules.Kinds() {
+		if err := db.AddKinds(k.ID); err != nil {
+			return nil, err
+		}
 	}
 	if h.options.Sheets == nil && h.options.Store != nil {
 		h.options.Sheets = sheet.NewCache(h.options.Store, log)
@@ -167,7 +185,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	if h.pages, err = template.New("").Funcs(funcs).ParseFS(templateFiles, "templates/*.html"); err != nil {
 		return nil, err
 	}
-	if h.assetVersion, err = hashAssets(); err != nil {
+	if h.assetVersion, err = hashAssets(pluginAssets(options.Plugins)...); err != nil {
 		return nil, err
 	}
 	assets, err := fs.Sub(assetFiles, "assets")
@@ -176,9 +194,20 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	}
 	mux := http.NewServeMux()
 	// The workspace renders itself in the browser, as the approved mockup does, and reads its data from the API (ADR-16).
-	// Everything of the module Documents answers only while it is on for the tenant (ADR-25).
-	doc := func(pattern string, f http.HandlerFunc) { mux.HandleFunc(pattern, h.guard(module.Documents, f)) }
-	fil := func(pattern string, f http.HandlerFunc) { mux.HandleFunc(pattern, h.guard(module.Files, f)) }
+	// Everything of the module Documents answers only while it is on for the tenant (ADR-25). A module the instance does
+	// not allow has none of its handlers; its paths answer 404 under every method, as they do while it is off for the
+	// tenant, so no 405 tells that they are there (ADR-38).
+	off := offPaths{}
+	routes := func(id string) func(string, http.HandlerFunc) {
+		return func(pattern string, f http.HandlerFunc) {
+			if h.options.Modules.Allows(id) {
+				mux.HandleFunc(pattern, h.guard(id, h.kindGuard(f)))
+			} else {
+				off.add(pattern)
+			}
+		}
+	}
+	doc, fil := routes(module.Documents), routes(module.Files)
 	for _, pattern := range []string{"GET /{$}", "GET /profile"} {
 		mux.HandleFunc(pattern, h.app)
 	}
@@ -213,6 +242,8 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	doc("POST /api/pages", h.apiCreatePage)
 	doc("POST /api/notes", h.apiAddNote)
 	doc("POST /api/folders", h.apiCreateFolder)
+	// Objects of the kinds of modules (ADR-38).
+	doc("POST /api/objects", h.apiCreateObject)
 	mux.HandleFunc("PUT /api/settings", h.apiSettings)
 	doc("POST /api/objects/{id}/access", h.apiAccess)
 	// The rights of ADR-29 and ADR-36 hold for documents and files alike.
@@ -378,10 +409,11 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	doc("GET /files/{path...}", h.file)
 	// Modules (ADR-25) and the hoster administration (ADR-23).
 	// Search learning (T-25): what the browser reports, what others also searched, and what administrators review.
-	mux.HandleFunc("POST /api/search/seen", h.guard(module.SearchLearning, h.apiSearchSeen))
-	mux.HandleFunc("GET /api/search/related", h.guard(module.SearchLearning, h.apiSearchRelated))
-	mux.HandleFunc("GET /admin/search", h.guard(module.SearchLearning, h.adminSearch))
-	mux.HandleFunc("POST /admin/search", h.guard(module.SearchLearning, h.saveAdminSearch))
+	learning := routes(module.SearchLearning)
+	learning("POST /api/search/seen", h.apiSearchSeen)
+	learning("GET /api/search/related", h.apiSearchRelated)
+	learning("GET /admin/search", h.adminSearch)
+	learning("POST /admin/search", h.saveAdminSearch)
 	mux.HandleFunc("GET /admin/modules", h.adminModules)
 	// What lies alive below something in the trash, and its repair (T-52).
 	mux.HandleFunc("GET /admin/trash", h.adminTrash)
@@ -403,7 +435,11 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 		mux.HandleFunc("GET /dev/ui", h.app)
 	}
 	// The time tracking (EightPerDay) answers below /time while its module is on (docs/time-tracking.md).
-	if options.DB != nil {
+	if !h.options.Modules.Allows(module.Time) {
+		off.add(timeBase)
+		off.add(timeBase + "/")
+		off.add("/api/time/absences")
+	} else if options.DB != nil {
 		timeTracking, err := h.timeTracking()
 		if err != nil {
 			return nil, err
@@ -414,16 +450,28 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 		mux.HandleFunc("GET /api/time/absences", h.guard(module.Time, h.apiTimeAbsences))
 	}
 	// The sources of outside systems answer while their module is on (docs/connectors.md, T-31).
-	h.sourceRoutes(mux)
+	h.sourceRoutes(routes(module.Sources))
 	h.reviewRoutes(mux)
+	// The modules of the binary (ADR-38).
+	h.plugins(mux, off)
+	off.register(mux, h.moduleOff)
 	mux.HandleFunc("GET /", h.notFound)
+	// An address of the API nobody registered answers like one that is off: JSON, 404. Other methods than GET get 405,
+	// as everywhere.
+	mux.HandleFunc("GET /api/", notFoundJSON)
 	return accessLog(log, secure(h.tenanted(h.signedIn(h.logged(mux))))), nil
 }
 
 // open reports whether a request needs neither tenant nor sign-in: the assets, so a page that says why nothing else
 // answers still has its styles.
 func open(r *http.Request) bool {
-	return strings.HasPrefix(r.URL.Path, "/assets/") || r.URL.Path == "/favicon.ico"
+	// The files of a module are guarded like its routes, which needs the tenant and who asks (ADR-38).
+	return strings.HasPrefix(r.URL.Path, "/assets/") && !isModuleAsset(r.URL.Path) || r.URL.Path == "/favicon.ico"
+}
+
+// notFoundJSON answers an address of the API that is not there.
+func notFoundJSON(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 }
 
 // tenanted finds the tenant of a request and carries it in the context, where the database takes it from (ADR-23). With
@@ -526,20 +574,30 @@ func sameOrigin(r *http.Request) bool {
 	return origin != "" && strings.TrimPrefix(strings.TrimPrefix(origin, "https://"), "http://") == r.Host
 }
 
-func hashAssets() (string, error) {
+// hashAssets names the version of the assets, those of the modules of the binary included (ADR-38).
+func hashAssets(more ...fs.FS) (string, error) {
 	hash := sha256.New()
-	err := fs.WalkDir(assetFiles, "assets", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
+	walk := func(files fs.FS, root string) error {
+		return fs.WalkDir(files, root, func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			content, err := fs.ReadFile(files, p)
+			if err != nil {
+				return err
+			}
+			_, _ = fmt.Fprintf(hash, "%s %d\n", p, len(content))
+			_, _ = hash.Write(content)
+			return nil
+		})
+	}
+	err := walk(assetFiles, "assets")
+	for i, files := range more {
+		_, _ = fmt.Fprintf(hash, "module %d\n", i)
+		if err == nil {
+			err = walk(files, ".")
 		}
-		content, err := assetFiles.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		_, _ = fmt.Fprintf(hash, "%s %d\n", p, len(content))
-		_, _ = hash.Write(content)
-		return nil
-	})
+	}
 	return hex.EncodeToString(hash.Sum(nil))[:12], err
 }
 
@@ -591,10 +649,12 @@ func serveBytes(contentType string, content []byte) http.HandlerFunc {
 	}
 }
 
-// appView fills the page of the workspace. Demo shows only the made-up content of the mockup, for /dev/ui.
+// appView fills the page of the workspace. Demo shows only the made-up content of the mockup, for /dev/ui. Scripts are
+// those of the modules on and not hidden for the person (ADR-38).
 type appView struct {
 	Version string
 	Demo    bool
+	Scripts []string
 }
 
 // app answers every address of the workspace with the same page; the browser shows the object the address names.
@@ -604,7 +664,7 @@ func (h *handler) app(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out bytes.Buffer
-	if err := h.pages.ExecuteTemplate(&out, "app", appView{Version: h.assetVersion, Demo: r.URL.Path == "/dev/ui"}); err != nil {
+	if err := h.pages.ExecuteTemplate(&out, "app", appView{Version: h.assetVersion, Demo: r.URL.Path == "/dev/ui", Scripts: h.scripts(r)}); err != nil {
 		h.log.Error("template failed", slog.String("template", "app"), slog.String("error", err.Error()))
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -627,8 +687,8 @@ func (h *handler) exists(r *http.Request) bool {
 			return false
 		}
 		user, _ := account.From(r.Context())
-		_, err := h.options.DB.Object(r.Context(), key, user.ID)
-		return err == nil
+		o, err := h.options.DB.Object(r.Context(), key, user.ID)
+		return err == nil && h.kindOn(r.Context(), o.Kind)
 	case strings.HasPrefix(r.URL.Path, "/f/"):
 		_, ok := h.library(r.Context()).Tree().Folder(r.PathValue("path"))
 		return ok

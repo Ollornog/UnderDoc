@@ -54,3 +54,47 @@ func TestStates(t *testing.T) {
 		t.Errorf("%+v", m)
 	}
 }
+
+// TestModulesOfTheBinary: the binary adds modules with their kinds (ADR-38); the policy carries them, and nothing global
+// changes.
+func TestModulesOfTheBinary(t *testing.T) {
+	sample := Module{ID: "sample", Name: "Sample", Kinds: []Kind{{ID: "card", Name: "Card", Icon: "page"}}, Views: []View{{ID: "cards", Name: "Cards"}}}
+	p, err := ParsePolicy("", sample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Allows("sample") || p.On(Tenant{}, "sample") != sample.On {
+		t.Errorf("allowed with its default: %v", p.On(Tenant{}, "sample"))
+	}
+	if m, ok := p.KindOf("card"); !ok || m.ID != "sample" {
+		t.Errorf("the kind belongs to its module: %+v", m)
+	}
+	if _, ok := p.KindOf("page"); ok {
+		t.Error("a kind of the core belongs to no module")
+	}
+	if len(p.States(Tenant{})) != len(All)+1 || len(p.Kinds()) != 1 {
+		t.Errorf("states %d, kinds %v", len(p.States(Tenant{})), p.Kinds())
+	}
+	if _, ok := Find("sample"); ok {
+		t.Error("the built-in list does not change")
+	}
+	if _, err := ParsePolicy("documents,sample:off", sample); err != nil {
+		t.Errorf("named in UNDERDOC_MODULES: %v", err)
+	}
+	if _, err := ParsePolicy("sample"); err == nil {
+		t.Error("unknown without the binary adding it")
+	}
+	for name, bad := range map[string]Module{
+		"an ID taken":        {ID: Documents},
+		"a kind of the core": {ID: "other", Kinds: []Kind{{ID: "page"}}},
+		"a kind of a form":   {ID: "other", Kinds: []Kind{{ID: "Card!"}}},
+		"a bad ID":           {ID: "X"},
+	} {
+		if _, err := ParsePolicy("", bad); err == nil {
+			t.Errorf("%s is refused", name)
+		}
+	}
+	if _, err := ParsePolicy("", sample, Module{ID: "other", Kinds: []Kind{{ID: "card"}}}); err == nil {
+		t.Error("a kind taken twice")
+	}
+}

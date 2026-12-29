@@ -181,7 +181,7 @@ type fakeFallback struct{ asked string }
 
 func (f *fakeFallback) Titles(_ context.Context, text, _ string, _ []string, _ int) ([]Hit, error) {
 	f.asked = text
-	return []Hit{{Object: "t", Title: text}}, nil
+	return []Hit{{Object: "t", Title: text, Type: "page"}}, nil
 }
 
 func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
@@ -236,6 +236,13 @@ func TestFallbackWithoutEngine(t *testing.T) {
 	result, err = NewService(&fake{fail: errors.New("down")}, fallback, "t", quiet()).Search(context.Background(), Request{Text: "Kasse", Account: "a"})
 	if err != nil || result.Notice != NoticeServiceDown || len(result.Hits) != 1 {
 		t.Errorf("an engine that fails hands over to the titles: %+v %v", result, err)
+	}
+	// Kinds left out, those of modules that are off (ADR-38), are left out of the titles as well.
+	for types, want := range map[string]int{"page": 0, "card": 1} {
+		result, err = NewService(nil, &fakeFallback{}, "t", quiet()).Search(context.Background(), Request{Text: "Kasse", Account: "a", Filters: Filters{NotTypes: []string{types}}})
+		if err != nil || len(result.Hits) != want {
+			t.Errorf("titles without the kind %s: %+v %v", types, result.Hits, err)
+		}
 	}
 	// A limit to objects holds for the titles as well (ADR-33, the filter "AI changes to check").
 	for objects, want := range map[string]int{"t": 1, "u": 0} {

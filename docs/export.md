@@ -160,6 +160,10 @@ backup/
   restore (ADR-33, migration 077): whoever writes a version may mark it, never unmark it, so an agent still writes
   nothing unmarked. The zip of the web carries neither.
 - What lies in the trash is not exported. The zip of the web is the current state, without versions.
+- **Objects of modules** ([modules.md](modules.md#objects-of-modules-in-exports), ADR-38) go into the backup with their
+  kind, title, description, tags and rights, also while their module is off; `underdoc import` brings them back where the
+  binary knows the kind and stops with the name and kind of the object where it does not. The zip of the web leaves them
+  out and names them in `.left-out.txt`; the export into a wiki names them in its warnings.
 - **Passwords in the text never leave** ([secrets.md](secrets.md), ADR-7): a page keeps its references
   `::secret{id="…"}`, and no value is written. Imported, a reference shows "not available here", since a secret belongs to
   its page in the database it was made in.

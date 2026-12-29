@@ -388,6 +388,9 @@ func filters(q search.Query) []string {
 	if len(q.Filters.NotCollections) > 0 {
 		out = append(out, "collection NOT IN "+list(q.Filters.NotCollections))
 	}
+	if len(q.Filters.NotTypes) > 0 {
+		out = append(out, "type NOT IN "+list(q.Filters.NotTypes))
+	}
 	// Tags: every chosen tag must be there.
 	for _, tag := range q.Filters.Tags {
 		out = append(out, "tags = "+quote(tag))

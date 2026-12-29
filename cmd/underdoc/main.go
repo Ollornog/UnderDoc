@@ -261,7 +261,7 @@ func serve(ctx context.Context, dir string, stdout io.Writer) error {
 	} else if gate != "" {
 		log.Warn("UNDERDOC_GATE is gone with ADR-32: the gate is the only way in; remove the setting")
 	}
-	if options.Modules, err = module.ParsePolicy(os.Getenv("UNDERDOC_MODULES")); err != nil {
+	if options.Modules, err = module.ParsePolicy(os.Getenv("UNDERDOC_MODULES"), pluginModules()...); err != nil {
 		return err
 	}
 	targets, err := connector.ParseTargets(os.Getenv(connector.TargetsEnv))
@@ -269,6 +269,7 @@ func serve(ctx context.Context, dir string, stdout io.Writer) error {
 		return err
 	}
 	connector.SetTargets(targets)
+	options.Plugins = plugins
 	gateConfig, err := readGateConfig(log)
 	if err != nil {
 		return err

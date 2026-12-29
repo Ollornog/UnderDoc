@@ -24,9 +24,9 @@ import (
 // source_read (mcp_sources.go). A credential goes in and never comes out: it is sealed by the vault (ADR-7), and every
 // answer says only whether one is there.
 
-// sourceRoutes registers the routes of the module, each guarded by it: off, they answer as if they never were.
-func (h *handler) sourceRoutes(mux *http.ServeMux) {
-	src := func(pattern string, f http.HandlerFunc) { mux.HandleFunc(pattern, h.guard(module.Sources, f)) }
+// sourceRoutes registers the routes of the module through src, which guards them by it: off, they answer as if they
+// never were.
+func (h *handler) sourceRoutes(src func(string, http.HandlerFunc)) {
 	src("GET /api/sources", h.apiSources)
 	src("GET /api/sources/search", h.apiSourceSearch)
 	src("GET /api/sources/read", h.apiSourceRead)

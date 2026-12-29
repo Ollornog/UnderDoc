@@ -252,7 +252,7 @@ func (db *DB) moveOnce(ctx context.Context, objectID, viewer string, seen *strin
 		if err := db.mayDo(ctx, p, viewer, need); err != nil {
 			return Object{}, err
 		}
-		if IsDivider(p.Kind) || p.Area != o.Area || p.Kind == KindFile {
+		if holdsNothing(p.Kind) || p.Area != o.Area {
 			return Object{}, ErrPlace
 		}
 		top := p

@@ -167,7 +167,8 @@ func (w *treeWriter) node(o db.Object, level int) {
 		w.failed = true
 		return
 	}
-	kids = slices.DeleteFunc(kids, func(k db.Object) bool { return db.IsDivider(k.Kind) })
+	shown := w.t.h.kindsShown(w.t.ctx())
+	kids = slices.DeleteFunc(kids, func(k db.Object) bool { return db.IsDivider(k.Kind) || !shown(k.Kind) })
 	if level+1 >= w.depth {
 		if len(kids) > 0 {
 			line += fmt.Sprintf(" · %d inside", len(kids))

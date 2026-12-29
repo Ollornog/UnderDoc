@@ -68,7 +68,7 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 		if err := db.mayDo(ctx, p, viewer, ActCreate); err != nil {
 			return Object{}, err
 		}
-		if IsDivider(p.Kind) || p.Area != o.Area || p.Kind == KindFile {
+		if holdsNothing(p.Kind) || p.Area != o.Area {
 			return Object{}, ErrPlace
 		}
 		for x := p; ; {

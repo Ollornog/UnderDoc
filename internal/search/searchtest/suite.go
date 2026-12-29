@@ -257,6 +257,9 @@ func testFilters(t *testing.T, ctx context.Context, engine search.Engine, tenant
 		{"together", search.Filters{Collections: []string{"c1"}, Authors: []string{"bob"}}, []string{"c"}},
 		{"objects", search.Filters{Objects: []string{"a", "c"}}, []string{"a", "c"}},
 		{"objects and author", search.Filters{Objects: []string{"a", "c"}, Authors: []string{"bob"}}, []string{"c"}},
+		// The kinds of a module that is off are left out (ADR-38).
+		{"not a type", search.Filters{NotTypes: []string{search.TypeFolder}}, []string{"a", "b"}},
+		{"not a type, with a type", search.Filters{Types: []string{search.TypePage}, NotTypes: []string{search.TypePage}}, nil},
 	}
 	for _, c := range cases {
 		if got := objects(t, ctx, service, "anna", "Kassennetz", c.filters); !sameSet(got, c.want...) {

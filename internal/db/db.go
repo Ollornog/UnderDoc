@@ -484,7 +484,7 @@ func areaOf(o Object) string {
 }
 
 // holdParent holds the place something new comes into until the transaction ends: its space is not archived meanwhile
-// (B-6), and it is not in the trash. The parent is held FOR SHARE, which a deletion (FOR NO KEY UPDATE, holdTree) waits
+// (B-6), it is not in the trash, and it is no object of a module, which is a leaf (ADR-38). The parent is held FOR SHARE, which a deletion (FOR NO KEY UPDATE, holdTree) waits
 // for and which waits for a deletion, and it must be alive under that lock: otherwise the page landed, alive, below
 // something going into the trash at that moment (follow-up of B-12). FOR KEY SHARE, which the reference takes, waits for
 // neither. Pages made side by side in one place do not wait for each other.
@@ -493,7 +493,8 @@ func holdParent(ctx context.Context, tx execer, parent string) error {
 		return err
 	}
 	var gone bool
-	if err := tx.QueryRow(ctx, "SELECT deleted_at IS NOT NULL FROM objects WHERE id = $1 FOR SHARE", parent).Scan(&gone); err != nil {
+	var kind string
+	if err := tx.QueryRow(ctx, "SELECT deleted_at IS NOT NULL, kind FROM objects WHERE id = $1 FOR SHARE", parent).Scan(&gone, &kind); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -501,6 +502,10 @@ func holdParent(ctx context.Context, tx execer, parent string) error {
 	}
 	if gone {
 		return ErrNotFound
+	}
+	// An object of a module is a leaf (ADR-38).
+	if IsModuleKind(kind) {
+		return ErrPlace
 	}
 	return nil
 }
@@ -513,6 +518,10 @@ func insertObject(ctx context.Context, tx execer, o Object) (Object, error) {
 	}
 	if o.Access != "" && (!grantable(o.Access) || o.Private || IsDivider(o.Kind)) {
 		return Object{}, ErrRole
+	}
+	// Only a kind of the core or of a module this binary knows is written (ADR-38).
+	if !knownKind(o.Kind) {
+		return Object{}, ErrUnknownKind
 	}
 	// An agent makes no page of human documentation and no file in a reviewed place (T-35): a new page waits as a
 	// proposal before it gets here (proposePage), a file is not brought in.

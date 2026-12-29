@@ -118,6 +118,8 @@ func (h *handler) searchAs(ctx context.Context, request search.Request, archive 
 	request.Account = user.ID
 	request.Agent = user.Agent()
 	request.Service = user.Kind == account.KindService
+	// What belongs to a module that is off or hidden for the person is not found (ADR-38).
+	request.Filters.NotTypes = append(request.Filters.NotTypes, h.kindsOff(ctx)...)
 	if h.options.DB != nil && !archive {
 		archived, err := h.options.DB.ArchivedSpaceIDs(ctx)
 		if err != nil {

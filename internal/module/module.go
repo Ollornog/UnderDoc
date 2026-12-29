@@ -8,18 +8,48 @@ package module
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 )
 
-// Module is one module.
+// Module is one module, with what it brings to the shell (ADR-38): its kinds of objects, its views in nav1 and its
+// sections of the facts behind the gear. Its routes, scripts and search sources are the web's (web.Plugin).
 type Module struct {
 	ID          string
 	Name        string
 	Description string
 	// On tells whether the module is on for a tenant that has not switched it, where the hoster allows it.
 	On bool
+	// Kinds are the kinds of objects the module adds. A kind of a module is a leaf: it holds no children (ADR-38).
+	Kinds []Kind
+	// Views are its entries in nav1.
+	Views []View
+	// Facts are the IDs of its sections in the drawer of the gear, drawn by its script.
+	Facts []string
 }
+
+// Kind is a kind of object a module adds, such as a bookmark or a list.
+type Kind struct {
+	// ID is what the objects carry as their kind: 2 to 31 lower case letters, digits and -, starting with a letter.
+	ID   string
+	Name string
+	// Icon names an icon of the workspace.
+	Icon string
+}
+
+// View is an entry of nav1 a module adds: nav1 opens it in nav2, nav2 its lists in nav3 (ADR-16).
+type View struct {
+	ID   string
+	Name string
+	Icon string
+}
+
+// CoreKinds are the kinds of the core, which no module may take.
+var CoreKinds = []string{"collection", "folder", "page", "line", "space", "notes", "file"}
+
+// validKind is the form of a kind, the same the database checks (migration 093).
+var validKind = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}$`)
 
 // The modules there are.
 const (
@@ -36,8 +66,9 @@ const (
 	SearchLearning = "search-learning"
 )
 
-// All lists every module there is, in the order the settings show them. A new module adds itself here, guards its
-// routes and jobs with the state of its tenant (web: h.module), and gets tests with itself on and off.
+// All lists the built-in modules, in the order the settings show them; the modules the binary adds follow them
+// (ParsePolicy, ADR-38). A module guards its routes and jobs with the state of its tenant and gets tests with itself on
+// and off.
 var All = []Module{
 	{ID: Documents, Name: "Documents", Description: "Collections, folders and pages, with comments, embeddings, tags, the trash and the folder source.", On: true},
 	{ID: Files, Name: "Files", Description: "The view Files: the folder of the workspace, a folder of each user and collections, with versions and uploads.", On: true},
@@ -46,27 +77,36 @@ var All = []Module{
 	{ID: SearchLearning, Name: "Search learning", Description: "Search learns synonyms and related searches from what several people searched, without names; searches are kept for 15 minutes. Hiding it keeps your own searches out.", On: false},
 }
 
-// Find returns a module by its ID.
-func Find(id string) (Module, bool) {
-	i := slices.IndexFunc(All, func(m Module) bool { return m.ID == id })
+// Find returns a built-in module by its ID; Policy.Find knows the modules of the instance as well.
+func Find(id string) (Module, bool) { return find(All, id) }
+
+func find(list []Module, id string) (Module, bool) {
+	i := slices.IndexFunc(list, func(m Module) bool { return m.ID == id })
 	if i < 0 {
 		return Module{}, false
 	}
-	return All[i], true
+	return list[i], true
 }
 
-// Policy is what the hoster set for the instance: which modules are allowed, and which of them are on by default.
+// Policy is what the hoster set for the instance: which modules are allowed, and which of them are on by default. It
+// carries the modules of the instance: the built-in ones and those the binary adds (ADR-38).
 type Policy struct {
+	modules []Module
 	allowed map[string]bool
 	on      map[string]bool
 }
 
 // ParsePolicy reads UNDERDOC_MODULES: module IDs separated by commas, each allowed and on by default, or with ":off"
-// allowed but off by default. A module not named is not allowed. Empty allows every module, with its own default.
-func ParsePolicy(value string) (Policy, error) {
-	p := Policy{allowed: map[string]bool{}, on: map[string]bool{}}
+// allowed but off by default. A module not named is not allowed. Empty allows every module, with its own default. Extra
+// are the modules the binary adds to the built-in ones; an ID or a kind taken twice is an error.
+func ParsePolicy(value string, extra ...Module) (Policy, error) {
+	list, err := join(extra)
+	if err != nil {
+		return Policy{}, err
+	}
+	p := Policy{modules: list, allowed: map[string]bool{}, on: map[string]bool{}}
 	if strings.TrimSpace(value) == "" {
-		for _, m := range All {
+		for _, m := range list {
 			p.allowed[m.ID], p.on[m.ID] = true, m.On
 		}
 		return p, nil
@@ -76,8 +116,8 @@ func ParsePolicy(value string) (Policy, error) {
 		if id == "" {
 			continue
 		}
-		if _, ok := Find(id); !ok {
-			return Policy{}, fmt.Errorf("UNDERDOC_MODULES: no module %q (there are: %s)", id, strings.Join(IDs(), ", "))
+		if _, ok := find(list, id); !ok {
+			return Policy{}, fmt.Errorf("UNDERDOC_MODULES: no module %q (there are: %s)", id, strings.Join(p.IDs(), ", "))
 		}
 		switch state {
 		case "", "on":
@@ -92,13 +132,83 @@ func ParsePolicy(value string) (Policy, error) {
 	return p, nil
 }
 
-// IDs returns the IDs of all modules.
-func IDs() []string {
-	ids := make([]string, len(All))
-	for i, m := range All {
-		ids[i] = m.ID
+// join adds the modules of the binary to the built-in ones and checks that no ID and no kind is taken twice, that no
+// module takes a kind of the core, and that every kind has the form the database takes.
+func join(extra []Module) ([]Module, error) {
+	list := slices.Clone(All)
+	kinds := map[string]string{}
+	for _, k := range CoreKinds {
+		kinds[k] = "the core"
 	}
-	return ids
+	for _, m := range All {
+		for _, k := range m.Kinds {
+			kinds[k.ID] = m.ID
+		}
+	}
+	for _, m := range extra {
+		if !validKind.MatchString(m.ID) {
+			return nil, fmt.Errorf("module %q: an ID is 2 to 31 lower case letters, digits and -", m.ID)
+		}
+		if _, ok := find(list, m.ID); ok {
+			return nil, fmt.Errorf("module %q: there is a module with this ID", m.ID)
+		}
+		for _, k := range m.Kinds {
+			if !validKind.MatchString(k.ID) {
+				return nil, fmt.Errorf("module %q: the kind %q is not 2 to 31 lower case letters, digits and -", m.ID, k.ID)
+			}
+			if by, ok := kinds[k.ID]; ok {
+				return nil, fmt.Errorf("module %q: the kind %q belongs to %s", m.ID, k.ID, by)
+			}
+			kinds[k.ID] = m.ID
+		}
+		list = append(list, m)
+	}
+	return list, nil
+}
+
+// IDs returns the IDs of the built-in modules.
+func IDs() []string { return ids(All) }
+
+func ids(list []Module) []string {
+	out := make([]string, len(list))
+	for i, m := range list {
+		out[i] = m.ID
+	}
+	return out
+}
+
+// Modules returns every module of the instance, built-in ones first. A zero policy knows the built-in ones.
+func (p Policy) Modules() []Module {
+	if p.modules == nil {
+		return All
+	}
+	return p.modules
+}
+
+// IDs returns the IDs of every module of the instance.
+func (p Policy) IDs() []string { return ids(p.Modules()) }
+
+// Find returns a module of the instance by its ID.
+func (p Policy) Find(id string) (Module, bool) { return find(p.Modules(), id) }
+
+// KindOf returns the module a kind of a module belongs to; false for a kind of the core or one nobody knows.
+func (p Policy) KindOf(kind string) (Module, bool) {
+	for _, m := range p.Modules() {
+		if slices.ContainsFunc(m.Kinds, func(k Kind) bool { return k.ID == kind }) {
+			return m, true
+		}
+	}
+	return Module{}, false
+}
+
+// Kinds returns every kind the modules of the instance add, whether they are on or not: the database must know each of
+// them, so that switching a module off deletes nothing.
+func (p Policy) Kinds() []Kind {
+	var out []Kind
+	for _, m := range p.Modules() {
+		out = append(out, m.Kinds...)
+	}
+	return out
 }
 
 // State is a module as one user of one tenant has it.
@@ -118,8 +228,8 @@ type Tenant struct {
 
 // States returns every module with its state for a tenant and a user.
 func (p Policy) States(t Tenant) []State {
-	out := make([]State, 0, len(All))
-	for _, m := range All {
+	out := make([]State, 0, len(p.Modules()))
+	for _, m := range p.Modules() {
 		s := State{Module: m}
 		s.Allowed = p.allowed[m.ID] && (t.Allowed == nil || slices.Contains(t.Allowed, m.ID))
 		if t.On == nil {

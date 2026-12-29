@@ -268,8 +268,12 @@ func (h *handler) databaseNode(r *http.Request, o db.Object, depth int) apiNode 
 	if err != nil {
 		h.log.Error("children failed", slog.String("error", err.Error()))
 	}
+	// What belongs to a module that is off or hidden for the person shows nowhere in the workspace (ADR-38).
+	shown := h.kindsShown(r.Context())
 	for _, c := range children {
-		node.Kids = append(node.Kids, h.databaseNode(r, c, depth+1))
+		if shown(c.Kind) {
+			node.Kids = append(node.Kids, h.databaseNode(r, c, depth+1))
+		}
 	}
 	return node
 }
@@ -327,6 +331,10 @@ func (h *handler) apiDocument(w http.ResponseWriter, r *http.Request) {
 	objectID := r.PathValue("id")
 	if h.options.DB != nil && id.Valid(objectID) {
 		o, err := h.options.DB.Object(ctx, objectID, user.ID)
+		// An object of a module that is off is gone, as its module is (ADR-38).
+		if err == nil && !h.kindOn(ctx, o.Kind) {
+			err = db.ErrNotFound
+		}
 		if err == nil {
 			h.noteOpen(r, o)
 		}

@@ -5,9 +5,12 @@ package web
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
+	"strings"
 
+	"github.com/Ollornog/UnderDoc/internal/account"
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/module"
 )
@@ -30,11 +33,14 @@ func (h *handler) tenantModules(ctx context.Context) module.Tenant {
 }
 
 // moduleStates returns every module as the user of the request has it.
-func (h *handler) moduleStates(r *http.Request) []module.State {
-	ctx := r.Context()
+func (h *handler) moduleStates(r *http.Request) []module.State { return h.moduleStatesOf(r.Context()) }
+
+// moduleStatesOf returns every module as the person of ctx has it.
+func (h *handler) moduleStatesOf(ctx context.Context) []module.State {
+	user, _ := account.From(ctx)
 	t := h.tenantModules(ctx)
 	if h.options.DB != nil {
-		hidden, err := h.options.DB.HiddenModules(ctx, h.me(r).ID)
+		hidden, err := h.options.DB.HiddenModules(ctx, user.ID)
 		if err != nil {
 			h.log.Error("hidden modules failed", slog.String("error", err.Error()))
 		}
@@ -60,14 +66,43 @@ func (h *handler) moduleOn(ctx context.Context, id string) bool {
 func (h *handler) guard(id string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !h.moduleOn(r.Context(), id) {
-			if len(r.URL.Path) > 5 && r.URL.Path[:5] == "/api/" {
-				writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
-				return
-			}
-			h.notFound(w, r)
+			h.moduleOff(w, r)
 			return
 		}
 		next(w, r)
+	}
+}
+
+// moduleOff answers a path of a module that is off: 404, in JSON below /api/.
+func (h *handler) moduleOff(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api/") {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	h.notFound(w, r)
+}
+
+// offPaths are the paths of the modules the instance does not allow (ADR-38).
+type offPaths map[string]bool
+
+// add takes the path of a pattern, without its method.
+func (o offPaths) add(pattern string) {
+	if _, path, ok := strings.Cut(pattern, " "); ok {
+		pattern = path
+	}
+	o[pattern] = true
+}
+
+// offMethods are the methods a path of a module that is off answers 404 to: every method any route of UnderDoc has.
+var offMethods = []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
+
+// register lets every off path answer with off under every method, so that it answers like a path nobody registered
+// and not 405, which would tell that another method is there.
+func (o offPaths) register(mux *http.ServeMux, off http.HandlerFunc) {
+	for _, p := range slices.Sorted(maps.Keys(o)) {
+		for _, method := range offMethods {
+			mux.HandleFunc(method+" "+p, off)
+		}
 	}
 }
 
@@ -78,12 +113,33 @@ type apiModule struct {
 	Allowed     bool   `json:"allowed"`
 	On          bool   `json:"on"`
 	Hidden      bool   `json:"hidden"`
+	// Kinds, Views and Facts are what the module brings to the shell (ADR-38), named only while it is on and not hidden.
+	Kinds []apiModuleKind `json:"kinds,omitempty"`
+	Views []apiModuleKind `json:"views,omitempty"`
+	Facts []string        `json:"facts,omitempty"`
+}
+
+// apiModuleKind is a kind or a view of a module: its ID, name and icon.
+type apiModuleKind struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Icon string `json:"icon,omitempty"`
 }
 
 func apiModules(states []module.State) []apiModule {
 	out := make([]apiModule, 0, len(states))
 	for _, s := range states {
-		out = append(out, apiModule{ID: s.ID, Name: s.Name, Description: s.Description, Allowed: s.Allowed, On: s.On, Hidden: s.Hidden})
+		m := apiModule{ID: s.ID, Name: s.Name, Description: s.Description, Allowed: s.Allowed, On: s.On, Hidden: s.Hidden}
+		if s.On && !s.Hidden {
+			for _, k := range s.Kinds {
+				m.Kinds = append(m.Kinds, apiModuleKind{ID: k.ID, Name: k.Name, Icon: k.Icon})
+			}
+			for _, v := range s.Views {
+				m.Views = append(m.Views, apiModuleKind{ID: v.ID, Name: v.Name, Icon: v.Icon})
+			}
+			m.Facts = s.Facts
+		}
+		out = append(out, m)
 	}
 	return out
 }
@@ -149,7 +205,7 @@ func (h *handler) saveMyModules(w http.ResponseWriter, r *http.Request) {
 	}
 	var hidden []string
 	for _, id := range r.PostForm["hide"] {
-		if _, ok := module.Find(id); ok {
+		if _, ok := h.options.Modules.Find(id); ok {
 			hidden = append(hidden, id)
 		}
 	}

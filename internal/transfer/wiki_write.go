@@ -53,6 +53,8 @@ type wikiOut struct {
 	nodes     []*wikiNode
 	// files is the root of the files of the space, if it has one.
 	files *db.FileNode
+	// warnings name what the wiki has no place for, such as the objects of the kinds of modules (ADR-38).
+	warnings []string
 }
 
 // indexStore makes the files of the store of a space known to links: by ID, and by the path they came from.
@@ -240,6 +242,7 @@ func WriteWiki(spaces []*db.Node, store WikiStore, put Put) (WikiWritten, error)
 		}
 		done.Spaces++
 		done.Warnings = append(done.Warnings, rd.warnings...)
+		done.Warnings = append(done.Warnings, a.warnings...)
 	}
 	return done, nil
 }
@@ -267,6 +270,10 @@ func (a *wikiOut) place(kids []*db.Node, dir string, index *wikiIndex) error {
 	for _, pass := range []bool{true, false} {
 		for _, k := range kids {
 			if k.Kind != db.KindPage && k.Kind != db.KindFolder {
+				// The wiki has no place for an object of a module: it is left out, and said so (ADR-38).
+				if pass && !db.IsCoreKind(k.Kind) {
+					a.warnings = append(a.warnings, fmt.Sprintf("%s (%s): an object of a module is left out, the wiki has no place for it", k.Title, k.Kind))
+				}
 				continue
 			}
 			var src wikiSource

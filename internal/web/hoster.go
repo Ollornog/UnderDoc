@@ -110,7 +110,7 @@ func (h *handler) hosterRow(ctx context.Context, t db.Tenant) hosterRow {
 func (h *handler) hosterPage(w http.ResponseWriter, r *http.Request, status int, problem, notice, edit string) {
 	ctx := r.Context()
 	v := hosterView{Version: h.assetVersion, Title: "Tenants", Tenant: "Hoster", Error: problem, Notice: notice,
-		Domain: h.options.TenantDomain, Modules: module.All}
+		Domain: h.options.TenantDomain, Modules: h.options.Modules.Modules()}
 	list, err := h.options.DB.Tenants(ctx)
 	if err != nil {
 		h.failedPage(w, err, "tenants")
@@ -265,7 +265,7 @@ func (h *handler) saveLimits(r *http.Request, id string) error {
 	}
 	if r.PostFormValue("all_modules") != "on" {
 		l.Modules = []string{}
-		for _, m := range module.All {
+		for _, m := range h.options.Modules.Modules() {
 			if slices.Contains(r.PostForm["module"], m.ID) {
 				l.Modules = append(l.Modules, m.ID)
 			}
