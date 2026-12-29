@@ -7,6 +7,7 @@ of deploy/compose.yml. That is only honest while a required check really runs th
 showing it, and is checked here:
 
   - ci.yml runs scripts/check.sh exactly once (repeatability is shown by nightly-repeat.yml);
+  - the Node of ci.yml is the Node of the image build: a step reads it from the Dockerfile, ci.yml has no version of its own;
   - ci.yml has the steps `Container image` (scripts/check-image.sh) and `Services` (scripts/check-services.sh), each
     running its script, none filtered by `if:` or `paths:` (a skipped step is no check);
   - check-image.sh still holds the baseline of the base image (process 65532 only, Europe/Berlin zone data, CA bundle,
@@ -29,8 +30,12 @@ Every run proves itself: one corruption in memory each, every one must turn the 
 
     python3 tests/test_acceptance.py [--without-mutation]
 """
+import os
 import re
+import subprocess
 import sys
+import tempfile
+import textwrap
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -81,8 +86,30 @@ def engines_of_wrapper(text):
     return table
 
 
+def node_of_ci(ci, dockerfile):
+    """What the step `Node version of the image build` writes to GITHUB_OUTPUT for this Dockerfile, run as the CI runs it."""
+    body = step_body(ci, "Node version of the image build")
+    m = re.search(r"run: \|\n((?:          .*\n)+)", body or "")
+    if not m:
+        return None
+    with tempfile.TemporaryDirectory() as work:
+        Path(work, "Dockerfile").write_text(dockerfile, encoding="utf-8")
+        out = Path(work, "out")
+        out.write_text("", encoding="utf-8")
+        run = subprocess.run(["bash", "-eo", "pipefail", "-c", textwrap.dedent(m.group(1))], cwd=work,
+                             env={**os.environ, "GITHUB_OUTPUT": str(out)}, capture_output=True)
+        return out.read_text(encoding="utf-8").strip() if run.returncode == 0 else None
+
+
 def findings(t):
     found = []
+    pinned = re.findall(r"^FROM .* node:(\d+\.\d+\.\d+)-", t["dockerfile"], re.M)
+    if len(pinned) != 1:
+        found.append(f"the Dockerfile names {len(pinned)} Node versions, expected exactly one")
+    elif node_of_ci(t["ci"], t["dockerfile"]) != f"version={pinned[0]}":
+        found.append("ci.yml does not read the Node version of the Dockerfile")
+    if not re.search(r"^\s+node-version: \$\{\{ steps\.node\.outputs\.version \}\}$", t["ci"], re.M):
+        found.append("setup-node of ci.yml does not take the Node version of the image build: a pin of its own ages")
     for name, script in (("Container image", "scripts/check-image.sh"), ("Services", "scripts/check-services.sh")):
         body = step_body(t["ci"], name)
         if body is None:
@@ -175,6 +202,8 @@ def mutations(t):
     yield "Container image step runs another script", with_("ci", "run: scripts/check-image.sh", "run: scripts/check-samba.sh")
     yield "Services step skipped", with_("ci", "- name: Services\n", "- name: Services\n        if: false\n")
     yield "Services step runs another script", with_("ci", "run: scripts/check-services.sh", "run: scripts/check-samba.sh")
+    yield "ci.yml with a Node pin of its own", with_("ci", "node-version: ${{ steps.node.outputs.version }}", "node-version: 26.12.1")
+    yield "ci.yml reads another Node", with_("ci", "s/^FROM .* node:", "s/^FROM .* nodejs:")
     yield "check.sh twice in ci.yml", with_("ci", "run: scripts/check.sh\n", "run: scripts/check.sh\n      - name: again\n        run: scripts/check.sh\n")
     yield "check.sh gone from ci.yml", with_("ci", "run: scripts/check.sh\n", "run: true\n")
     yield "ci.yml filtered by paths", with_("ci", "  pull_request:\n", "  pull_request:\n    paths: [Dockerfile]\n")
