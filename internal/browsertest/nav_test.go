@@ -462,7 +462,7 @@ func TestDropOntoAndAcross(t *testing.T) {
 	if got := tops() + " | " + kids("A"); got != "A B | C" {
 		t.Fatalf("further left, B goes out to the top: %q", got)
 	}
-	time.Sleep(500 * time.Millisecond)
+	b.settled() // the move is at the server before the reload reads it
 	b.open(base + "/o/" + team)
 	b.ready("Team")
 	if got := tops() + " | " + kids("A"); got != "A B | C" {
@@ -658,9 +658,9 @@ func TestIntoACollectionOfNav2(t *testing.T) {
 			t.Errorf("Other is framed at once: %q", got)
 		}
 	})
-	time.Sleep(500 * time.Millisecond)
-	if got := b.eval(`[...document.querySelectorAll('[aria-label=Nav3] section > header[data-cdrop="` + team + `"] + ul > li > div')].map(n => n.querySelector(':scope > button:not([data-toggle])')?.textContent.trim()).join(' ')`); got != "B C" {
-		t.Errorf("A left the team: %q", got)
+	left := `[...document.querySelectorAll('[aria-label=Nav3] section > header[data-cdrop="` + team + `"] + ul > li > div')].map(n => n.querySelector(':scope > button:not([data-toggle])')?.textContent.trim()).join(' ')`
+	if !b.waitFor(left + ` === 'B C'`) {
+		t.Errorf("A left the team: %q", b.eval(left))
 	}
 	b.eval(`window.kids = null; fetch('/api/state').then(r => r.json()).then(j => { window.kids = j.collections.find(c => c.id === '` + other + `').kids.map(k => k.n).join(' '); })`)
 	if !b.waitFor(`window.kids !== null`) || b.eval(`window.kids`) != "A" {
@@ -983,7 +983,7 @@ func TestSettingsInTheOverview(t *testing.T) {
 	if got := b.eval(`document.querySelector('article.typeset [data-act="cacc"][data-id="comment"]').getAttribute('aria-pressed')`); got != "true" {
 		t.Errorf("others may comment now: %q", got)
 	}
-	time.Sleep(400 * time.Millisecond)
+	b.settled() // the name and the access are at the server before the reload reads them
 	b.open(base + "/o/" + team)
 	b.ready("Team space")
 	if got := b.eval(`!!document.getElementById('cname')`); got != "true" {
@@ -1121,7 +1121,7 @@ func TestPrivateNotesStayAtTheTop(t *testing.T) {
 			t.Error("the private notes find a place in nav3")
 		}
 	})
-	time.Sleep(300 * time.Millisecond)
+	b.settled() // whatever the drops sent is answered before the reload reads the server
 	b.open(base + "/o/" + team)
 	b.ready("Team")
 	if got := b.eval(`[...document.querySelectorAll('#clist [data-act="coll"]')].some(n => n.textContent.trim() === 'My notes')`); got != "true" {

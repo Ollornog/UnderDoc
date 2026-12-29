@@ -376,7 +376,10 @@ func TestTheBarAndTheSlashMenu(t *testing.T) {
 		t.Errorf("Escape closes the slash menu")
 	}
 	b.typeKeys(" not a menu")
-	time.Sleep(1500 * time.Millisecond)
+	// Leaving the editor saves what is not saved yet (destroy flushes), so the reading below waits for that, not a pause.
+	if !b.edWait(`t.includes('/zzz not a menu')`) {
+		t.Errorf("the text after Escape: %q", b.eval(edText))
+	}
 	b.clickOn(`[data-win="0"] [data-mode]`, 1)
 	if !b.waitFor(`!!document.querySelector('article.typeset table') && !!document.querySelector('article.typeset h2 strong a')`) {
 		t.Errorf("reading shows what the bar wrote: %s", b.eval(`document.querySelector('article.typeset')?.innerHTML.slice(0, 400)`))
