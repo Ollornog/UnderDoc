@@ -2,7 +2,7 @@
 id: T-6
 type: Task
 title: Choose how windows load their documents
-status: offen
+status: erledigt
 sprint: S7
 points: 2
 milestone: M-15

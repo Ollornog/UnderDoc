@@ -223,6 +223,11 @@ examples of the principles in [ADR-17](ADR-17-guiding-principles.md).
 - The phone is variant A of T-10, "screens and a bottom bar": nav1 becomes a bar at the bottom, nav2 and each collection a
   screen of its own, Back goes one level up, a long press is the right click, Move to and Sort this list replace dragging,
   and a round plus at the bottom right opens New with a note field (T-105).
+- Windows draw their documents as parts of the one page, not as frames (T-6, closed 2026-12-29 without the prototypes
+  it asked for, as what is built answers it): one content security policy, one editor bundle, each window keeps its own
+  scroll position per tab (data-sc) and its own IDs (data-win), and four windows with one document twice run in the
+  acceptance test of M-15 (T-96). The layout is in the address: the path is the document of the active tab, ?w= the
+  windows and their tabs (T-95).
 - Only the behaviour of the variants is built. Their look stays with the pack (C22), and the made-up content of the
   mockups stays under /dev/ui (T-106).
 

@@ -1102,6 +1102,7 @@ function render(){
       if(el.matches('.table-container')){anchor=document.createElement('div');anchor.className='comment-anchor';el.before(anchor);anchor.append(el,b);}
       else{el.classList.add('comment-anchor');el.append(b);}
       if(t.cmt&&t.cb===id)commentFocus(anchor);});});
+  syncLayout();
   /* A table made in a page gets its ID right away. Its address can be pasted into another page, where it shows live. */
   document.querySelectorAll('[data-art]').forEach(art=>{const t=at(+art.dataset.art);if(!t||!t.d||t.src||D[t.d].tool)return;
     if(D[t.d].blocks)return;
@@ -1433,7 +1434,7 @@ document.addEventListener('contextmenu',e=>{const tb=e.target.closest&&e.target.
   if(el.closest(N3)&&S.view==='workspace'){const acts=[...C.filter(c=>S.open[c.id]&&accOf(c.id)==='edit').map(c=>['addmenu2:'+c.id,'New in '+c.n]),['newcoll','New collection']];return at0('free',null,{acts});}
 });
 /* A middle click closes a tab, a double click on the empty part of the tab row opens New, as in code editors. */
-document.addEventListener('auxclick',e=>{const op=e.button===1&&e.target.closest&&e.target.closest(`${N3} [data-act="open"]`);if(op&&D[op.dataset.id]){e.preventDefault();openTab(op.dataset.id);render();return;}
+document.addEventListener('auxclick',e=>{const op=e.button===1&&e.target.closest&&e.target.closest(`${N3} [data-act="open"]`);if(op&&D[op.dataset.id]){e.preventDefault();openAsTab(op.dataset.id);render();return;}
   const tb=e.button===1&&e.target.closest&&e.target.closest('.workspace-tab[data-dw]');if(!tb)return;e.preventDefault();const i=+tb.dataset.dw,k=+tb.dataset.dt,w=S.wins[i];
   if(w.tabs[k].general)popGeneral(w);else{w.tabs.splice(k,1);if(w.a>=k&&w.a>0)w.a--;}compact();render();});
 document.addEventListener('dblclick',e=>{const r=e.target.closest&&e.target.closest('.workspace-tabs');if(!r||e.target.closest('.workspace-tab,button'))return;const i=+r.closest('[data-win]').dataset.win,z=S.scale/100;S.newPos={x:Math.round(e.clientX/z),y:Math.round(r.getBoundingClientRect().bottom/z)+2};S.focus=i;S.newAt=i;render();const f=document.querySelector('[data-quick]');if(f)f.focus();});
@@ -1755,6 +1756,32 @@ function addNode(node){
   return id;
 }
 
+/* The layout is part of the address (M-15, T-95): ?w= lists the windows, each as the index of its active tab, a colon and
+   its tabs by the IDs of the server, the general tab first and empty when it holds nothing; windows are parted by ";" and
+   &f= names the active window. The path stays the document of the active tab. A reload and a sent link open the same
+   windows; a tab whose document the reader cannot see is left out. One window with one tab needs no ?w=. Choosing a tab
+   or a window puts its document into the path. */
+const LAYOUT=/(?:^|&)(?:w|f)=[^&]*/g;
+function layoutQuery(){
+  const sid=id=>id&&D[id]&&D[id].real?encodeURIComponent(D[id].sid||id):'';
+  const rest=location.search.slice(1).replace(LAYOUT,'').split('&').filter(Boolean);
+  if(S.wins.length>1||S.wins[0].tabs.length>1)rest.push('w='+S.wins.map(w=>w.a+':'+w.tabs.map(t=>sid(t.d)).join(',')).join(';')+(S.focus?'&f='+S.focus:''));
+  return rest.length?'?'+rest.join('&'):'';
+}
+function syncLayout(){
+  if(!S.real||!S.booted||!S.wins.length)return;
+  const w=S.wins[S.focus],t=w&&w.tabs[w.a],p=t&&t.d&&D[t.d]&&D[t.d].real?addressOf(t.d):location.pathname,q=layoutQuery();
+  if(location.pathname!==p||location.search!==q)history.replaceState(history.state,'',p+q+(p===location.pathname?location.hash:''));
+}
+function layoutFrom(search){
+  const m=/[?&]w=([^&]*)/.exec(search);if(!m)return null;
+  const f=/[?&]f=([0-3])(?:&|$)/.exec(search);
+  const key=x=>{if(!x)return null;try{const k=SID[decodeURIComponent(x)];return k&&D[k]?k:null;}catch(e){return null;}};
+  const wins=m[1].split(';').slice(0,4).map(s=>{const c=s.indexOf(':'),ids=s.slice(c+1).split(',').map(key);
+    const tabs=[newTab(ids[0],true),...ids.slice(1).filter(Boolean).map(id=>newTab(id))];
+    return {tabs,a:Math.max(0,Math.min(parseInt(s.slice(0,c),10)||0,tabs.length-1)),hist:ids[0]?[ids[0]]:[]};}).filter(w=>w.tabs.some(t=>t.d));
+  return wins.length?{wins,focus:Math.min(f?+f[1]:0,wins.length-1)}:null;
+}
 function idFromPath(){
   const dec=p=>p.split('/').map(decodeURIComponent).join('/');
   const m=location.pathname.match(/^\/o\/(.+)$/);if(m)return SID[dec(m[1])];
@@ -2780,6 +2807,10 @@ async function boot(){
   else if(first){S.open[first.id]=true;const home=D[first.id].kids.find(k=>D[k].t==='page');S.wins=[{tabs:[newTab(home||first.id,true)],a:0,hist:[home||first.id]}];if(home)loadDoc(home);}
   /* Without a collection the real app opens an empty window, never a page of the mockup (T-106). */
   else if(S.real)S.wins=[{tabs:[newTab(null,true)],a:0,hist:[]}];
+  /* The windows of the address, with the document of the path in the active one. */
+  const lay=S.real&&layoutFrom(location.search);
+  if(lay){S.wins=lay.wins;S.focus=lay.focus;if(start&&D[start]&&at(S.focus).d!==start)openDoc(start);
+    S.wins.forEach(w=>w.tabs.forEach(t=>{if(t.d&&D[t.d].real&&!D[t.d].loaded)loadDoc(t.d);}));}
   S.booted=true;render();
   /* An address of a file opens the view Files with the file in the window. */
   /* With an anchor <sheet>!<range>, as a hit of the search in a spreadsheet carries it, the table view opens there (ADR-31). */

@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Put the window layout into the URL
-status: offen
+status: erledigt
 id: T-95
 milestone: M-15
 points: 5

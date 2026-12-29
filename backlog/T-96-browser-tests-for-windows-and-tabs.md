@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Browser tests for windows and tabs
-status: offen
+status: erledigt
 id: T-96
 milestone: M-15
 points: 5

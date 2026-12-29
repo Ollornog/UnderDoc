@@ -139,7 +139,8 @@ Three views on one set of objects ([ADR-15](../backlog/ADR-15-workspace-of-typed
   own. Dragging sorts tabs, and they
   snap into place. A right click offers what code editors offer: close others, close to the right, close all, close the window.
 - **Windows:** one column by default. Dragging a tab to the left or right third of a window opens a new column there, up to four, with a
-  preview first. A window goes with its last tab, and the active one has a line along its top.
+  preview first. A window goes with its last tab, and the active one has a line along its top. The windows and their tabs
+  are in the address, so a reload or a sent link opens the same layout; the path is the document of the active tab.
 - **Head:** the heading is not part of the content. Title, description, dates and tags sit above it with the breadcrumbs.
 - **Document tools:** all on one level below the tabs: contents, find on the page, source view, split, gear and more, with a word count below.
 - **Gear at the document:** contents, width, tags and metadata stay behind it, and are stored per document. Contents are a marker,
