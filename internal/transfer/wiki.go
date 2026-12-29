@@ -102,6 +102,8 @@ type areaSource struct {
 type keptRights struct {
 	People map[string]keptPerson `json:"people,omitempty"`
 	Groups map[string]string     `json:"groups,omitempty"`
+	// Authors are the mail addresses of the map of authors by the lasting ID of the person each names (T-109).
+	Authors map[string]string `json:"authors,omitempty"`
 }
 
 type keptPerson struct {

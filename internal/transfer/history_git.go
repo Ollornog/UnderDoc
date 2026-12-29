@@ -23,7 +23,9 @@ import (
 type gitVersion struct {
 	hash   plumbing.Hash
 	author string
-	at     time.Time
+	// mail is the address of the author, for the map of authors (T-109); it is never kept.
+	mail string
+	at   time.Time
 }
 
 // gitHistory is the history of the pages of one repository: for each page by its path today its states, newest first,
@@ -107,7 +109,7 @@ func readGitHistory(ctx context.Context, dir string, pages []string, movedFrom f
 			if to == "" || !ok || !c.To.TreeEntry.Mode.IsFile() {
 				continue
 			}
-			h.add(today, gitVersion{hash: c.To.TreeEntry.Hash, author: commit.Author.Name, at: commit.Committer.When})
+			h.add(today, gitVersion{hash: c.To.TreeEntry.Hash, author: commit.Author.Name, mail: commit.Author.Email, at: commit.Committer.When})
 			delete(older, to)
 			switch from := c.From.Name; {
 			case from != "":

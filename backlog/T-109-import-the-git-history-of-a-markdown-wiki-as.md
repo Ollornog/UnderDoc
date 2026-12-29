@@ -14,4 +14,4 @@ Split from T-22. Read the history with go-git (pure Go, no git in the image); ea
 
 Done when (master 2026-12-29, variant a): a synthetic wiki with renames, deletions and authors without accounts imports its history, the history round-trips through UnderDoc's own backup together with the horizons (read_since), and no right follows from the history. The history goes only into the backup of the command line, never into the web zip; `export --wiki` writes no commits (a follow-up of its own).
 
-**Built 2026-12-29:** everything above except the `authors:` mapping (mail to code), which is a follow-up of its own: the versions show the author's name from Git.
+**Built 2026-12-29:** everything above, the `authors:` mapping (mail to code) included: it gives the versions the names of the wiki and no right. The history in the backup keeps the marks of agents (migration 077).

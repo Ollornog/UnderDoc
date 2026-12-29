@@ -100,7 +100,9 @@ type wikiReader struct {
 	areas    []*wikiArea
 	byRef    map[string]*wikiArea
 	byWikiID map[string][]*wikiPage
-	pages    []*wikiPage
+	// rights are the rights of the wiki, nil without them; the history names its authors by them (T-109).
+	rights *rightsReader
+	pages  []*wikiPage
 	// anchors are the headings of each page, for the anchors of links (T-57).
 	anchors  map[*wikiPage]headingAnchors
 	warnings []string
@@ -147,6 +149,7 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 			if rights, err = readRights(data, opts.Person); err != nil {
 				return out, err
 			}
+			r.rights = rights
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return out, err
 		}
@@ -547,7 +550,7 @@ func (r *wikiReader) history(a *wikiArea, dir string, now time.Time) error {
 			for j, b := range n.Blocks {
 				blocks[j] = b.Body
 			}
-			states = append(states, historyState{blocks: blocks, author: versions[i].author, at: versions[i].at})
+			states = append(states, historyState{blocks: blocks, author: r.rights.authorName(versions[i].author, versions[i].mail), at: versions[i].at})
 		}
 		raw := make([]string, len(p.node.Blocks))
 		for i, b := range p.node.Blocks {

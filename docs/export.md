@@ -332,7 +332,8 @@ underdoc export --wiki ./out                                      # every space 
   is broken ends the history there, and a block whose old text is no text in UTF-8 brings its history only up to
   that state, each named. A repository without `.git` has no history.
 - **Who wrote it gets no right:** every version belongs to whoever imports (`--owner`), with the name of its author in
-  Git beside it, shown as "Name (imported)", one line, at most 200 characters, never the mail address. Nothing of the
+  Git beside it, or the name the map of `authors` gives its mail address ([below](#rights-of-a-wiki)), shown as
+  "Name (imported)", one line, at most 200 characters, never the mail address. Nothing of the
   history makes anyone a reader, writer or author here, also not an account of the same name; an agent reading such a
   page is told the text is by others. A version carries the time of its commit, never later than the import, so a
   commit dated in the future does not stay visible to readers who come later. Who reads the space by the rights of the
@@ -476,6 +477,8 @@ spaces:
             - {path: Wiki/personal, only: [AB, CD]}
             - {path: Wiki/feedback, write: ["*"]}
             - {path: Wiki/plan.md, readonly: [EF]}
+authors:                                    # the authors of the Git history, by mail address
+    a.b@example.org: AB
 ```
 
 - **People** are named by their code and bound by `id`, the lasting ID of the gate (Remote-Id), alone; a name never
@@ -484,6 +487,12 @@ spaces:
   code without an account gets nothing and is named. `locked` locks the account. `admin` makes nobody an
   administrator: the import names the line `underdoc admin grant <id>` for a person to run, since an administrator
   passes every rule. `invited` is read only.
+- **Authors** (T-109) map the mail address of an author in Git, in any case, to the code of a person, so the versions of
+  the history show the name the person has: `name` in people, else the login of the account its `id` binds. A mail
+  mapped to two codes, or to a code people do not hold, names nobody and is named. The map only names: the versions
+  stay those of whoever imports, shown as imported, since anyone writes any mail address into a commit; it gives no
+  right and an agent is still told the text is by others. The export writes it back under the codes it gives, for the
+  persons the file names.
 - **Roles:** `owner` owns the space (where it has no account, or the space names none, whoever imports owns it, and
   the warnings say so); `moderators` and groups that `manage` get the preset Members, `write` Edit, `read` Read,
   `everyone` the whole tenant with Read or Edit ([rights.md](rights.md)). A group holds for the groups inside it only

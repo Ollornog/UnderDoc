@@ -180,6 +180,14 @@ func newRightsWriter(in *db.RightsOut, kept []*keptRights) *rightsWriter {
 				w.kept.Groups[name] = id
 			}
 		}
+		for mail, remote := range k.Authors {
+			if w.kept.Authors == nil {
+				w.kept.Authors = map[string]string{}
+			}
+			if _, ok := w.kept.Authors[mail]; !ok {
+				w.kept.Authors[mail] = remote
+			}
+		}
 	}
 	taken := map[string]bool{}
 	accounts := slices.Clone(in.Accounts)
@@ -644,6 +652,17 @@ func writeRights(in *db.RightsOut, areas []*wikiOut, single bool) (*rightsWriter
 		w.file.People[code] = w.all[code]
 		if w.all[code].ID == "" {
 			w.warn(fmt.Sprintf("%q has no lasting ID of the gate, an import binds nobody to it", code))
+		}
+	}
+	// The map of authors comes back for the persons the file names, under the code it gives them (T-109).
+	for mail, remote := range w.kept.Authors {
+		for _, a := range in.Accounts {
+			if code := w.code[a.ID]; a.RemoteID == remote && w.used[code] {
+				if w.file.Authors == nil {
+					w.file.Authors = map[string]string{}
+				}
+				w.file.Authors[mail] = code
+			}
 		}
 	}
 	data, err := yaml.Marshal(w.file)

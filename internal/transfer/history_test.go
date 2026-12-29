@@ -621,3 +621,95 @@ func TestWikiIDsThatLookAlike(t *testing.T) {
 		t.Errorf("broken %q", read.Broken)
 	}
 }
+
+// TestWikiAuthors: the map of authors in the rights names the authors of the Git history by the persons of the wiki
+// (T-109): the name people give, else the login of the account the lasting ID binds. A mail address mapped to two
+// persons and a code people do not hold name nobody, and the warnings say so. The map only names: every version stays
+// one of whoever imported, shown as imported, so a mail address in Git, which anyone writes into a commit, gives no
+// right and the text stays that of others. The export of the wiki writes the map back under the codes it gives.
+func TestWikiAuthors(t *testing.T) {
+	ctx := tenant.With(context.Background(), tenant.Main)
+	root := historyWiki(t)
+	rights := "format: 1\npeople:\n    AN: {id: \"81\", name: Anna Berg}\n    BO: {id: \"91\"}\n" +
+		"spaces:\n    team:\n        owner: AN\n        write: [BO]\n" +
+		"authors:\n    Anna@Example.org: AN\n    bob@example.org: BO\n    future@example.org: AN\n    FUTURE@example.org: BO\n    carla@example.org: ZZ\n"
+	if err := os.WriteFile(filepath.Join(root, "underdoc-rights.yaml"), []byte(rights), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	database := open(t)
+	gateAnna := account.User{ID: "81", Login: "anna2", Name: "Anna of the gate", RemoteID: "81"}
+	gateBob := account.User{ID: "91", Login: "bob2", Name: "Bob of the gate", RemoteID: "91"}
+	see(t, database, gateAnna)
+	see(t, database, gateBob)
+	byRemote := map[string]account.User{"81": gateAnna, "91": gateBob}
+	options := historyOptions(root)
+	options.Person = func(remote string) (string, string, bool) {
+		u, ok := byRemote[remote]
+		if !ok {
+			return "", "", false
+		}
+		return u.Login, idOf(t, database, remote, ""), true
+	}
+	read, err := ReadWiki(os.DirFS(root), options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"rights: authors: an address is mapped to AN and BO, it names none of them", `rights: authors: "ZZ" is not in people, it names nobody`} {
+		if !slices.Contains(read.Warnings, want) {
+			t.Errorf("%q missing in %q", want, read.Warnings)
+		}
+	}
+	var a *db.Node
+	var walk func(n *db.Node)
+	walk = func(n *db.Node) {
+		if n.Title == "A" && n.Kind == db.KindPage {
+			a = n
+		}
+		for _, k := range n.Kids {
+			walk(k)
+		}
+	}
+	walk(read.Set.Tops[0].Node)
+	var names []string
+	for _, v := range a.History {
+		if !slices.Contains(names, v.OriginAuthor) {
+			names = append(names, v.OriginAuthor)
+		}
+	}
+	if want := []string{"Anna Berg", "bob2", "Carla", "Future"}; !slices.Equal(names, want) {
+		t.Errorf("authors of A %q, want %q", names, want)
+	}
+	done, err := database.ImportAll(ctx, "anna", read.Set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pageA := ""
+	for at, o := range objectsByPlace(t, database) {
+		if strings.HasSuffix(at, "/A") {
+			pageA = o.ID
+		}
+	}
+	bobID := idOf(t, database, "91", "")
+	authors := must[[]db.BlockAuthor](t)(database.BlockAuthors(ctx, pageA))
+	if !slices.ContainsFunc(authors, func(a db.BlockAuthor) bool { return a.Name == "bob2 (imported)" && a.Account == "" }) {
+		t.Errorf("the authors of A: %+v", authors)
+	}
+	for _, au := range authors {
+		// The owner AN writes today's text; bob, mapped and a writer of the space, wrote none of it here.
+		if au.Account == bobID || au.Name == "bob2" {
+			t.Errorf("a mapped author became the writer: %+v", au)
+		}
+	}
+	if done.Versions == 0 {
+		t.Error("no versions")
+	}
+	files, _ := exportWiki(t, database)
+	for _, want := range []string{"authors:\n", "anna@example.org: AN\n", "bob@example.org: BO\n"} {
+		if !strings.Contains(files[WikiRights], want) {
+			t.Errorf("the export lacks %q:\n%s", want, files[WikiRights])
+		}
+	}
+	if strings.Contains(files[WikiRights], "future@") || strings.Contains(files[WikiRights], "carla@") {
+		t.Errorf("the export writes what named nobody:\n%s", files[WikiRights])
+	}
+}

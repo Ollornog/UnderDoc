@@ -4,6 +4,7 @@ package transfer
 
 import (
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -26,6 +27,9 @@ type wikiRights struct {
 	People map[string]wikiPerson      `yaml:"people,omitempty"`
 	Groups []wikiGroup                `yaml:"groups,omitempty"`
 	Spaces map[string]wikiSpaceRights `yaml:"spaces,omitempty"`
+	// Authors maps the mail address of an author in Git to the code of a person (T-109), so the versions of the history
+	// show the name the person has; it gives no right.
+	Authors map[string]string `yaml:"authors,omitempty"`
 }
 
 type wikiPerson struct {
@@ -99,6 +103,9 @@ type rightsReader struct {
 	warned   map[string]bool
 	// Locked are the accounts the file marks locked, Admins the lasting IDs it names administrators.
 	Locked, Admins []string
+	// authorNames is the name of each author of Git by mail address, lower case, and authorRemote the lasting ID of the
+	// person it names (readAuthors).
+	authorNames, authorRemote map[string]string
 }
 
 func (r *rightsReader) warn(message string) {
@@ -144,7 +151,62 @@ func newRightsReader(rights wikiRights, person Person) *rightsReader {
 			}
 		}
 	}
+	r.readAuthors()
 	return r
+}
+
+// readAuthors reads the map of authors (T-109): the mail address of an author in Git to the code of a person of the
+// wiki, so that the versions of the history show the name the person has, from people or else the login of the account
+// its lasting ID binds. A mail mapped to two codes, or to a code the people do not hold, names nobody, and the warnings
+// say so. It only names: the versions stay those of whoever imports, shown as imported, so no right follows from a mail
+// address in Git, which anyone can write into a commit.
+func (r *rightsReader) readAuthors() {
+	r.authorNames, r.authorRemote = map[string]string{}, map[string]string{}
+	codes := map[string][]string{}
+	for mail, code := range r.rights.Authors {
+		key, code := strings.ToLower(strings.TrimSpace(mail)), strings.TrimSpace(code)
+		if key != "" && code != "" && !slices.Contains(codes[key], code) {
+			codes[key] = append(codes[key], code)
+		}
+	}
+	for _, key := range slices.Sorted(mapKeys(codes)) {
+		found := codes[key]
+		if len(found) > 1 {
+			slices.Sort(found)
+			r.warn(fmt.Sprintf("authors: an address is mapped to %s, it names none of them", strings.Join(found, " and ")))
+			continue
+		}
+		code := found[0]
+		p, ok := r.rights.People[code]
+		if !ok {
+			r.warn(fmt.Sprintf("authors: %q is not in people, it names nobody", code))
+			continue
+		}
+		name := strings.TrimSpace(p.Name)
+		if name == "" {
+			if login, _, ok := r.account(code); ok {
+				name = login
+			}
+		}
+		if name == "" {
+			continue
+		}
+		r.authorNames[key] = name
+		if remote := strings.TrimSpace(p.ID); remote != "" {
+			r.authorRemote[key] = remote
+		}
+	}
+}
+
+// authorName is the name a version of the Git history shows for its author: the one the map of authors gives its mail
+// address, else its name in Git.
+func (r *rightsReader) authorName(gitName, mail string) string {
+	if r != nil {
+		if name, ok := r.authorNames[strings.ToLower(strings.TrimSpace(mail))]; ok {
+			return name
+		}
+	}
+	return gitName
 }
 
 // kept is what the export of the rights needs again of the file: the code of each person with a lasting ID, and the id
@@ -159,6 +221,10 @@ func (r *rightsReader) kept() *keptRights {
 	}
 	for id, name := range r.groupOf {
 		k.Groups[name] = id
+	}
+	// The authors by the lasting ID of their person, so the export writes them back under the code it gives.
+	if len(r.authorRemote) > 0 {
+		k.Authors = maps.Clone(r.authorRemote)
 	}
 	return k
 }
