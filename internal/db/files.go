@@ -1136,10 +1136,12 @@ func scanAttachment(row pgx.Row) (Attachment, error) {
 // Every way to an attachment holds to it: the list, opening it, its text, the MCP access, the AI, a copy and the findings
 // of the page. Which versions show which attachment is kept as they are written (attachment_shows, migration 139), so
 // asking it reads no history (M15 of review round 11a). attachmentSeen2 is for a query of the one page $1 and the
-// account $2: the horizon is found once for the query (a subquery of its own), not for every attachment.
-// attachmentSeen3 is for a query over attachments of several pages and the account $3, with the horizon of each.
+// account $2: the horizon is found once for the query (a subquery of its own), not for every attachment. It holds the
+// attachments to the page $1 itself, so a query whose $1 is not the page finds none instead of taking the horizon of
+// another object. attachmentSeen3 is for a query over attachments of several pages and the account $3, with the
+// horizon of each.
 const (
-	attachmentSeen2 = `attachment_seen(a.page, a.id, a.at, (SELECT version_horizon($1, $2)))`
+	attachmentSeen2 = `a.page = $1 AND attachment_seen(a.page, a.id, a.at, (SELECT version_horizon($1, $2)))`
 	attachmentSeen3 = `attachment_seen(a.page, a.id, a.at, version_horizon(a.page, $3))`
 )
 

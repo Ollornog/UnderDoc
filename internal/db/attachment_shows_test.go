@@ -355,6 +355,31 @@ func TestTwoWritersOfABlockAtOnce(t *testing.T) {
 	}
 }
 
+// TestTheHorizonOfThePageItself: attachmentSeen2 takes the horizon of $1 and holds the attachments to that page, so a
+// query whose $1 is another object, here a page carl owns, finds none of anna's page instead of asking carl's horizon on
+// his own page (review of M15).
+func TestTheHorizonOfThePageItself(t *testing.T) {
+	db, ctx := setup(t)
+	h := newHorizonPage(t, db, ctx)
+	space, _ := db.CreateCollection(ctx, carl, "Carl's", "")
+	own, err := db.CreatePage(ctx, carl, "Own", space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.pool.QueryRow(ctx, "SELECT count(*) FROM attachments a WHERE a.id = $3 AND "+attachmentSeen2,
+		own.ID, carl.ID, h.old).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Errorf("with carl's own page as $1 the hidden attachment of anna's page is seen %d times", n)
+	}
+	if err := db.pool.QueryRow(ctx, "SELECT count(*) FROM attachments a WHERE a.id = $3 AND "+attachmentSeen2,
+		h.page.ID, anna.ID, h.old).Scan(&n); err != nil || n != 1 {
+		t.Errorf("anna sees her old attachment %d times (%v)", n, err)
+	}
+}
+
 // TestABlockMovedInShowsNoHiddenAttachment (review round 11a): carl writes the address of the old attachment of anna's
 // page in a page of his own, where it is no attachment of that page (UD067 asks only the page's own), then moves the
 // block into anna's page. Moved in, the block is a new version of her page by carl: refused, and the attachment stays
