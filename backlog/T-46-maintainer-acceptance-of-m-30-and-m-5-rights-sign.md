@@ -2,7 +2,7 @@
 type: Task
 title: 'Maintainer acceptance of M-30 and M-5: rights, sign-in and team server parity'
 status: offen
-sprint: SA
+sprint: später
 id: T-46
 milestone: M-30
 points: 1

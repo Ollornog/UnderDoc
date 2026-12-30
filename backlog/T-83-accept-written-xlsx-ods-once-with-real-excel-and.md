@@ -2,7 +2,7 @@
 type: Task
 title: Accept written XLSX/ODS once with real Excel and LibreOffice
 status: offen
-sprint: S3
+sprint: später
 id: T-83
 milestone: M-17
 points: 2
