@@ -223,7 +223,6 @@ func TestMovingAndSortingOnAPhone(t *testing.T) {
 				t.Errorf("Move to puts the entry into the target: %s", b.eval(`contOf(Object.keys(D).find(x => D[x].sid === '`+page+`'))`))
 			}
 
-
 			// Sort: the target has two entries now; the arrows swap them, Done ends.
 			b.tap(probe(b, `[aria-label=Nav1] button`, "Workspace"))
 			b.tap(probe(b, `[aria-label=Nav2] .workspace-item`, b.eval(`D['`+target+`'].n`)))
