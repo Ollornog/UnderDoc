@@ -90,6 +90,15 @@ import). The chain must survive that deletion and still show any other.
   chain and makes every hash anew (120 came in the same release, so no older proof is lost); a place the old retention
   left behind a younger entry then shows as deleted too young, which only a test database of this release can hold.
   `TestAnEntryDatedBackBeforeTheHeadKeptHidesNothing` shows the limit the head alone left closed.
+- **Addendum 2026-12-30 (N14 of review round 10): a time of the chain ahead.** Because it never goes back, a clock that
+  stood ahead once, or `last_chained` set ahead through the pool, hands that time on to every later entry: the
+  retention of the class holds them that much too long, personal data past the days set. The walk names a time of the
+  chain (of a place, the anchor or the head) more than five minutes (`chainAhead`) after the later of its own now and
+  the clock of the database, once; five minutes are far above the skew of two clocks kept by NTP and nothing against
+  the days of a retention. **Known limit:** the chain stays monotone, so the entries stamped ahead are kept until the
+  clock reaches their time; what the walk gives is that the operator learns of it. Letting the time of the chain follow
+  the clock again past a larger step (and the walk name the step back) would end the retention's standstill, at the
+  price of a break named for every such step; not decided (`TestATimeOfTheChainAheadIsNamed`).
 - An entry joins the chain at commit, so the row of the chain is the last lock a transaction takes and is held only
   for its commit: a transaction that wrote an entry neither waits on nor deadlocks with another on the chain, and the
   order of the chain is that of the commits. Commits of entries of one tenant are one after the other.

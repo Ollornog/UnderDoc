@@ -642,7 +642,8 @@ func TestAnEntryDatedBackAgesFromItsTimeOfTheChain(t *testing.T) {
 }
 
 // The time of the chain never goes back, also when the clock of the database does (M12): the next place takes the time
-// of the head if the clock is behind it.
+// of the head if the clock is behind it. A step back within chainAhead is no break; a larger one the walk names
+// (TestATimeOfTheChainAheadIsNamed).
 func TestTheTimeOfTheChainNeverGoesBackWhenTheClockDoes(t *testing.T) {
 	db := open(t)
 	ctx := inMain()
@@ -651,8 +652,8 @@ func TestTheTimeOfTheChainNeverGoesBackWhenTheClockDoes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// As if the clock had stood an hour ahead when place 3 joined.
-	ahead := time.Now().Add(time.Hour)
+	// As if the clock had stood ahead when place 3 joined, by less than the walk names.
+	ahead := time.Now().Add(chainAhead / 2)
 	rewriteChain(t, db, ctx, func(seq int64, _, chained time.Time) time.Time {
 		if seq == 3 {
 			return ahead

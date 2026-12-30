@@ -128,13 +128,31 @@ func (db *DB) CheckLogChain(ctx context.Context, now time.Time, kept *ChainHead)
 		var anchorSeq, lastSeq int64
 		anchorHash, lastHash := []byte{}, []byte{}
 		var anchorPrev, anchorContent []byte
-		var anchorAt, anchorChained *time.Time
-		err := tx.QueryRow(ctx, `SELECT anchor_seq, anchor_hash, anchor_prev, anchor_at, anchor_chained, anchor_content, last_seq, last_hash FROM audit_chain`).
-			Scan(&anchorSeq, &anchorHash, &anchorPrev, &anchorAt, &anchorChained, &anchorContent, &lastSeq, &lastHash)
+		var anchorAt, anchorChained, lastChained *time.Time
+		err := tx.QueryRow(ctx, `SELECT anchor_seq, anchor_hash, anchor_prev, anchor_at, anchor_chained, anchor_content, last_seq, last_hash, last_chained FROM audit_chain`).
+			Scan(&anchorSeq, &anchorHash, &anchorPrev, &anchorAt, &anchorChained, &anchorContent, &lastSeq, &lastHash, &lastChained)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 		out.HeadSeq, out.HeadHash = lastSeq, hex.EncodeToString(lastHash)
+		// A time of the chain ahead of the clock (N14 of review round 10): every later entry takes it, so the retention
+		// of the class holds them that much too long. The clock is the later of now and the database's own.
+		var clock time.Time
+		if err := tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&clock); err != nil {
+			return err
+		}
+		ahead := aheadOf(now, clock)
+		aheadNamed := false
+		nameAhead := func(where string, at time.Time) {
+			if !aheadNamed && at.After(ahead) {
+				aheadNamed = true
+				out.Problems = append(out.Problems, fmt.Sprintf("the time of the chain %s is %s, ahead of the clock: every entry after it takes that time, and the retention of the class holds it that much too long",
+					where, at.UTC().Format(time.RFC3339)))
+			}
+		}
+		if anchorChained != nil {
+			nameAhead(fmt.Sprintf("at the start of the chain, place %d,", anchorSeq), *anchorChained)
+		}
 		switch {
 		case anchorSeq == 0 && len(anchorHash) != 0:
 			out.Problems = append(out.Problems, "the start of the chain was changed")
@@ -213,6 +231,7 @@ func (db *DB) CheckLogChain(ctx context.Context, now time.Time, kept *ChainHead)
 				if prevChained != nil && chained.Before(*prevChained) {
 					out.Problems = append(out.Problems, fmt.Sprintf("the time of the chain goes back at place %d", p.seq))
 				}
+				nameAhead(fmt.Sprintf("at place %d", p.seq), chained)
 				prevChained = p.chained
 			}
 			want := chainLink(prevHash, p.seq, p.at, chained, p.content)
@@ -242,6 +261,10 @@ func (db *DB) CheckLogChain(ctx context.Context, now time.Time, kept *ChainHead)
 		if !keptSeen {
 			out.Problems = append(out.Problems, fmt.Sprintf("the head kept outside, place %d, is gone without a trace", kept.Seq))
 		}
+		// Set ahead at the head, the next entry takes it before any place shows it.
+		if lastChained != nil {
+			nameAhead(fmt.Sprintf("at the head of the chain, place %d,", lastSeq), *lastChained)
+		}
 		switch {
 		case prevSeq < lastSeq:
 			out.Problems = append(out.Problems, gap(prevSeq+1, lastSeq)+" at the end of the chain")
@@ -253,6 +276,22 @@ func (db *DB) CheckLogChain(ctx context.Context, now time.Time, kept *ChainHead)
 		return nil
 	})
 	return out, err
+}
+
+// chainAhead is how far a time of the chain may lie after the clock before the walk names it (N14 of review round 10).
+// The time of the chain is the clock of the database at the commit, the walk compares it with now of whoever walks, the
+// application on another host maybe, and the later of the two counts. Two clocks kept by NTP stay well within a second
+// of each other: five minutes name no skew of two synced hosts as a break, only a clock that stood ahead, and are
+// nothing against the days of a retention.
+const chainAhead = 5 * time.Minute
+
+// aheadOf is the time after which a time of the chain stands ahead: the later of now and the clock of the database, and
+// chainAhead.
+func aheadOf(now, clock time.Time) time.Time {
+	if clock.After(now) {
+		now = clock
+	}
+	return now.Add(chainAhead)
 }
 
 // gap names the places from to that are gone.

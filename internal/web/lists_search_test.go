@@ -183,9 +183,25 @@ func TestListsThroughMCP(t *testing.T) {
 		}
 	}
 	got, _ = call(t, session, "read_list", map[string]any{"list": listID})
-	if !strings.Contains(got, "added by AI for Anna Berg, not checked yet, "+widerMark) || !strings.Contains(got, "changed by AI for Anna Berg") ||
-		!strings.Contains(got, "2 of them with a change by agents") {
+	if !strings.Contains(got, "2 of them with a change by agents") {
 		t.Errorf("read_list with the hints:\n%s", got)
+	}
+	// Each field and row carries its own hint with the mark of narrower reading (N15 of review round 10): the line that
+	// starts with its ID, not the mark anywhere in the answer.
+	var plug string
+	for _, r := range read.Rows {
+		if r.ID != cable.ID {
+			plug = r.ID
+		}
+	}
+	for id, want := range map[string]string{
+		read.Fields[1].ID: "(added by AI for Anna Berg, not checked yet, " + widerMark + ")",
+		cable.ID:          "(changed by AI for Anna Berg, not checked yet, " + widerMark + ")",
+		plug:              "(added by AI for Anna Berg, not checked yet, " + widerMark + ")",
+	} {
+		if line := lineStarting(got, "- "+id+" "); !strings.HasSuffix(line, want) {
+			t.Errorf("read_list: the line of %s is %q, want it to end in %q", id, line, want)
+		}
 	}
 	// The overview counts the list among the open hints, not while its person hides the module.
 	if got, _ := call(t, session, "context", nil); !strings.Contains(got, "Open hints: 1 pages of human documentation or lists") {
@@ -249,4 +265,14 @@ func TestListsThroughMCP(t *testing.T) {
 	if on, err := session.ListTools(context.Background(), nil); err != nil || !slices.ContainsFunc(on.Tools, func(t *mcp.Tool) bool { return t.Name == "change_list" }) {
 		t.Errorf("with the module on: %v", err)
 	}
+}
+
+// lineStarting is the first line of s that starts with prefix, or "".
+func lineStarting(s, prefix string) string {
+	for line := range strings.Lines(s) {
+		if strings.HasPrefix(line, prefix) {
+			return strings.TrimRight(line, "\n")
+		}
+	}
+	return ""
 }

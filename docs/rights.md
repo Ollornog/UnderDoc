@@ -675,6 +675,12 @@ class `audit` counts from it, not from the time of the entry: **an entry importe
 away at once**, it stays for the days of the class from when it joined. The walk counts the age of a place left and of
 the anchor from it and names a time that goes back (`broken: the time of the chain goes back at place 12`). So an
 entry dated back can no longer stand in for young entries deleted and folded behind it, with or without a head kept.
+Since the time of the chain never goes back, a clock that stood ahead once (a start before NTP synced, or `last_chained`
+set ahead through the pool) hands its time on to every later entry, and the retention holds them that much too long.
+The walk names a time of the chain, of a place, the anchor or the head, more than five minutes after the clock (the later
+of the walk's own and the database's), once, at the first place: `broken: the time of the chain at place 12 is
+2027-12-30T01:00:00Z, ahead of the clock: …`. Five minutes are far above the skew of two clocks kept by NTP and nothing
+against the days of a retention; a step back of the clock within them is carried over without a break.
 
 ```text
 GET  /api/log/settings   {"classes": [{"name": "versions", "days": 365, "default": 365, "min": 30, "max": 3650}, …],
