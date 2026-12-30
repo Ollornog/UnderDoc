@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Both sides of the chain hash leave out the time together
-status: offen
+status: erledigt
 id: T-161
 milestone: M-31
 points: 1
