@@ -24,8 +24,8 @@ window.UDI18n = (() => {
 
   return {
     lang,
-    // For toLocaleString and its kin: German formats with German words, English as the browser does.
-    locale: lang === 'de' ? 'de-DE' : undefined,
+    // For toLocaleString and its kin, so dates and numbers follow the chosen language, not the browser's.
+    locale: lang === 'de' ? 'de-DE' : 'en-US',
     table: (name, source) => (lang === 'de' ? merge(source, window.UD_DE && window.UD_DE[name]) : source),
     set(value) {
       try { localStorage.setItem('ud.lang', value); } catch { return; }

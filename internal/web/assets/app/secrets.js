@@ -253,7 +253,7 @@
   }
 
   const btn = (attrs, label) => `<button class="btn" data-variant="outline" data-size="sm" type="button" ${attrs}>${esc(label)}</button>`;
-  const when = (iso) => (iso ? new Date(iso).toLocaleString() : '');
+  const when = (iso) => (iso ? new Date(iso).toLocaleString(UDI18n.locale) : '');
 
   function readersForm(s) {
     const people = dlg.people || { people: [], groups: [] };

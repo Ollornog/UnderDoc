@@ -269,7 +269,7 @@ const kidsOpen=id=>{const v=S.tog[id];return v!==undefined?v:id.startsWith('dir:
 /* Moments come from the server in UTC (RFC 3339) and show in the time zone of this device (2026-11-09); what is no
    moment, such as "today" or made-up dates, shows as it is. */
 const when=(v,time=true)=>{const t=/^\d{4}-\d\d-\d\dT/.test(v||'')?new Date(v):null;if(!t||isNaN(t))return esc(v||'');
-  return t.toLocaleString('en-US',{month:'short',day:'2-digit',...(time?{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}:{})}).replace(',','');};
+  return t.toLocaleString(UDI18n.locale,{month:'short',day:'2-digit',...(time?{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}:{})}).replace(',','');};
 const chg=d=>String(d.ch).includes(' by ')?d.ch:`${d.ch} by ${d.by||'–'}`;
 /* Tags in the head of a window: square chips of the pack (C22 a.badge). */
 const tagBadges=(tags,act)=>tags.map(t=>`<a href="#" class="badge" data-variant="outline" data-act="${act}" data-tag="${t}" title="All objects tagged ${t}">#${t}</a>`).join('');
@@ -873,7 +873,7 @@ function settingsHtml(sec){
     ${hint('The button left of the title turns a document between reading and editing; this says how it opens. Only pages you may change open for editing.')}`;
   if(sec==='lang') b=ptitle(TLANG.title)+prow(TLANG.row,seg3('lang',[['en','English'],['de','Deutsch']],UDI18n.lang))+hint(TLANG.hint);
   if(sec==='notif') b=ptitle('Notifications')+hint('Mail for mentions and replies comes with M-16.');
-  return panel(`${b}${hint('These belong to you. With the database your account keeps them; without, this browser does.')}`);
+  return panel(`${b}${sec==='lang'?'':hint('These belong to you. With the database your account keeps them; without, this browser does.')}`);
 }
 const ADMINTXT={users:['Users and groups','Who exists, who is in which group, who may administer. Comes with M-5.'],src:['Sources','Connections to outside systems. Switch on the module Sources to set them up.'],store:['Storage and backup','Where documents lie, the share, the export. Comes with M-2.'],signin:['Sign-in','How people sign in. The gate in front decides today.'],audit:['Audit log','Who did what. Comes with M-2 and M-5.']};
 function adminHtml(sec){
@@ -913,7 +913,7 @@ const SORT={todo:TL,cal:CALS,notes:BOARDS,bookmarks:BM};
 const TLANG=UDI18n.table('language', {
     title: 'Language',
     row: 'Interface',
-    hint: 'German covers a first part of the interface so far, the rest stays English. Choosing loads the page again.',
+    hint: 'German covers a first part of the interface so far, the rest stays English. This browser keeps the choice; choosing loads the page again.',
   });
 const PROFSET=[['acct','Account','user'],['look','Appearance','sun'],['navi','Navigation','panel'],['docs','Documents','page'],['lang',TLANG.title,'globe'],['notif','Notifications','mail']];
 const PROFADM=[['mods','Modules','grid'],['users','Users and groups','user'],['src','Sources','db'],['store','Storage and backup','hd'],['signin','Sign-in','lock'],['audit','Audit log','list']];

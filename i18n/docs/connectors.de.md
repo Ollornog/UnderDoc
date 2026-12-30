@@ -168,6 +168,6 @@ Eine Art ist ein Go-Paket, das sich in seinem `init` mit `connector.Register` an
 Wege der Zugangsdaten, die sie nimmt, und `New`, das aus den Einstellungen eine Quelle baut. Sie implementiert `Search`
 und `Read`, dazu `Field` für Datenseiten und `Actions` für handelnde Werkzeuge, wo sie diese hat. Sie erreicht ihr System
 mit `connector.HTTPClient()`, das nur zu [erlaubten Zielen](#erlaubte-ziele) verbindet, und darf eine Adresse beim
-Einrichten mit `connector.CheckTarget` ablehnen; eine Art, die selbst wählt, hält die Liste nicht. Ein eigener Build
+Einrichten mit `connector.CheckTarget` ablehnen; eine Art, die selbst Verbindungen aufbaut, hält die Liste nicht. Ein eigener Build
 importiert das Paket neben `internal/connector/builtin` in `cmd/underdoc`; sonst ändert sich nichts. Nur die Quellen, die
 ein Mandant eingerichtet hat, werden je Aufruf erzeugt; eine Art, die niemand nutzt, tut nichts.

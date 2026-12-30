@@ -108,8 +108,8 @@ Domains haben. TLS für alle ist Aufgabe des vorgelagerten Proxys, der den Heade
 dienen nie dazu, Mandanten auseinanderzuhalten, denn Mandanten auf einem Host würden Cookies und die
 Content-Security-Policy teilen.
 
-- Ein unbekannter Hostname, die nackte Domain und ein archivierter Mandant antworten „Hier ist nichts“ (404).
-- Ein gesperrter Mandant antwortet „Gesperrt“ (403) und behält alles.
+- Ein unbekannter Hostname, die nackte Domain und ein archivierter Mandant antworten „Nothing here“ (404).
+- Ein gesperrter Mandant antwortet „Locked“ (403) und behält alles.
 - Der Mandant `hoster` ist den Hoster-Administratoren vorbehalten und nie ein Arbeitsbereich.
 - Die Mandanten-ID `main` ist ebenfalls vorbehalten: Sie ist der eigene Mandant der Instanz, `main.<UNDERDOC_TENANT_DOMAIN>`
   führt also zu Main, mit der Ordnerquelle. Keine der beiden IDs kann ein neuer Mandant bekommen

@@ -125,8 +125,9 @@ function readable(literal) {
   for (const piece of literal.replace(/<[^<>]*>/g, '\n').split(/[\n\0]/)) {
     const s = piece.trim();
     const word = /^([A-Z][a-z]+)[.…:?!]?$/.exec(s);
-    if (TECHNICAL.has(s)) continue;
-    if ((word && !TECHNICAL.has(word[1])) || /(?:^|[\s“"(])[A-Za-z]{2,} [a-z]{2,}(?=$|[\s.…:?!,)”"])/.test(s)) found.push(s);
+    // A key or header name is one only as a whole literal; between tags the same word is a button.
+    if (s === literal && TECHNICAL.has(s)) continue;
+    if (word ||/(?:^|[\s“"(])[A-Za-z]{2,} [a-z]{2,}(?=$|[\s.…:?!,)”"])/.test(s)) found.push(s);
   }
   return found;
 }

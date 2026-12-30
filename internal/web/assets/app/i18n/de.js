@@ -5,7 +5,7 @@ window.UD_DE = {
   language: {
     title: 'Sprache',
     row: 'Oberfläche',
-    hint: 'Deutsch deckt bisher einen ersten Teil der Oberfläche ab, der Rest bleibt englisch. Die Wahl lädt die Seite neu.',
+    hint: 'Deutsch deckt bisher einen ersten Teil der Oberfläche ab, der Rest bleibt englisch. Dieser Browser behält die Wahl; sie lädt die Seite neu.',
   },
   inbox: {
     view: 'Posteingang',

@@ -19,8 +19,8 @@ window.UDRights = (() => {
   let me = { id: "", admin: false };
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const when = (s) => (s ? new Date(s).toLocaleString() : "");
-  const day = (s) => (s ? new Date(s).toLocaleDateString() : "never");
+  const when = (s) => (s ? new Date(s).toLocaleString(UDI18n.locale) : "");
+  const day = (s) => (s ? new Date(s).toLocaleDateString(UDI18n.locale) : "never");
 
   async function api(method, url, body) {
     const init = { method, credentials: "same-origin", headers: { Accept: "application/json" } };
@@ -172,7 +172,7 @@ window.UDRights = (() => {
   }
   // signinBox shows a sign-in link once, to hand over: UnderDoc keeps it nowhere.
   const signinBox = (l) =>
-    `<div class="flex flex-col gap-1" data-signin-link>${hint(`Hand this sign-in link over yourself; it is shown once and works until ${esc(new Date(l.expires * 1000).toLocaleString())}.${l.warning ? " " + esc(l.warning) : ""}`)}<div class="flex items-center gap-2"><input class="input" readonly value="${esc(l.link)}" aria-label="Sign-in link">${small('data-ract="copy"', "Copy")}</div></div>`;
+    `<div class="flex flex-col gap-1" data-signin-link>${hint(`Hand this sign-in link over yourself; it is shown once and works until ${esc(new Date(l.expires * 1000).toLocaleString(UDI18n.locale))}.${l.warning ? " " + esc(l.warning) : ""}`)}<div class="flex items-center gap-2"><input class="input" readonly value="${esc(l.link)}" aria-label="Sign-in link">${small('data-ract="copy"', "Copy")}</div></div>`;
   const signinFor = (key) => (st.signin && st.signin.for === key ? signinBox(st.signin) : "");
   function resetFor(id) {
     const r = st.reset;
