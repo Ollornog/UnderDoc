@@ -216,17 +216,17 @@ func (db *DB) AIFiles(ctx context.Context, wants []AIFileWant, viewer string) ([
 	}
 	rows, err := db.pool.Query(ctx, `WITH want AS (SELECT * FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS x(id, name, n)),
 		found AS (
-			SELECT x.n, o.id, ''::text AS attachment, o.title, ''::text AS name, v.blob, o.id AS file
+			SELECT x.n, o.id, ''::text AS attachment, o.title, ''::text AS name, v.blob, o.id AS file, ''::text AS ct
 			FROM want x JOIN objects o ON o.id = x.id
 			CROSS JOIN LATERAL (SELECT blob FROM file_versions WHERE file = o.id ORDER BY number DESC LIMIT 1) v
 			WHERE o.kind = 'file' AND `+alive+` AND (object_decide(o.id, $3, 'read', true, true)).allowed
 			UNION ALL
-			SELECT x.n, o.id, a.id, o.title, a.name, a.blob, NULL::text
+			SELECT x.n, o.id, a.id, o.title, a.name, a.blob, NULL::text, a.content_type
 			FROM want x JOIN objects o ON o.id = x.id JOIN attachments a ON a.page = o.id AND a.name = x.name
 			WHERE o.kind = 'page' AND `+alive+` AND (object_decide(o.id, $3, 'read', true, true)).allowed AND `+attachmentSeen3+`)
 		SELECT f.id, f.attachment, f.title, f.name, t.text
 		FROM found f
-		CROSS JOIN LATERAL (SELECT file_text_best(f.blob, f.file) AS text) t
+		CROSS JOIN LATERAL (SELECT file_text_best(f.blob, f.file, f.ct) AS text) t
 		WHERE t.text IS NOT NULL
 		ORDER BY f.n, length(f.attachment), f.attachment`, ids, names, viewer)
 	if err != nil {

@@ -196,9 +196,10 @@ func (db *DB) SaveFileText(ctx context.Context, fileID, viewer, source, text str
 	return err
 }
 
-// textsOf reads the texts of a blob, of the file f (empty for an attachment), the best first (file_texts_of).
-func (db *DB) textsOf(ctx context.Context, blob, file string) ([]FileText, error) {
-	rows, err := db.pool.Query(ctx, `SELECT source, text, at FROM file_texts_of($1, $2) ORDER BY rank`, blob, file)
+// textsOf reads the texts of a blob, of the file f, or of an attachment (file empty) of the type contentType, the best
+// first (file_texts_of).
+func (db *DB) textsOf(ctx context.Context, blob, file, contentType string) ([]FileText, error) {
+	rows, err := db.pool.Query(ctx, `SELECT source, text, at FROM file_texts_of($1, $2, $3) ORDER BY rank`, blob, file, contentType)
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +217,7 @@ func (db *DB) FileTexts(ctx context.Context, fileID, viewer string) ([]FileText,
 	if err != nil {
 		return nil, err
 	}
-	return db.textsOf(ctx, f.Blob, f.ID)
+	return db.textsOf(ctx, f.Blob, f.ID, "")
 }
 
 // UseAIPages counts pages a model for OCR read for an account this month, refused with ErrQuota if that passes the

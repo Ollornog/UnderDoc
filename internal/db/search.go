@@ -236,22 +236,22 @@ func (s objectSource) Docs(ctx context.Context, objectID string) ([]search.Doc, 
 	// the sections of the page, each under its own name. Only those of what stands now, which its text shows today or no
 	// version ever showed (attachmentNow): one index serves every reader, and one that only old versions showed is
 	// history, which a later reader does not see (T-67), as the text of old versions is not found either.
-	attachments, err := s.db.pool.Query(ctx, `SELECT id, name, blob FROM attachments a
+	attachments, err := s.db.pool.Query(ctx, `SELECT id, name, blob, content_type FROM attachments a
 		WHERE page = $1 AND `+attachmentNow+` ORDER BY at, id`, objectID)
 	if err != nil {
 		return nil, err
 	}
-	type attachment struct{ id, name, blob string }
+	type attachment struct{ id, name, blob, contentType string }
 	list, err := pgx.CollectRows(attachments, func(row pgx.CollectableRow) (attachment, error) {
 		var a attachment
-		err := row.Scan(&a.id, &a.name, &a.blob)
+		err := row.Scan(&a.id, &a.name, &a.blob, &a.contentType)
 		return a, err
 	})
 	if err != nil {
 		return nil, err
 	}
 	for _, a := range list {
-		text, origin, err := s.bestText(ctx, a.blob, "")
+		text, origin, err := s.bestText(ctx, a.blob, "", a.contentType)
 		if err != nil {
 			return nil, err
 		}
@@ -289,7 +289,7 @@ func (s objectSource) fileDocs(ctx context.Context, base search.Doc, objectID st
 	if docs, ok := s.sheetDocs(ctx, base, blob, contentType, name); ok {
 		return docs, nil
 	}
-	text, origin, err := s.bestText(ctx, blob, objectID)
+	text, origin, err := s.bestText(ctx, blob, objectID, "")
 	if err != nil {
 		return nil, err
 	}
@@ -347,11 +347,12 @@ func (s objectSource) sheetDocs(ctx context.Context, base search.Doc, blob, cont
 
 // bestText returns the text of a blob the search takes, and where it came from: what the content says itself (server,
 // browser) before what was recognised in pixels (ai, ocr), as FileTexts orders them. file is the file whose version the
-// blob is, empty for an attachment: the text a browser read belongs to its file alone (M14). None is "".
-func (s objectSource) bestText(ctx context.Context, blob, file string) (string, string, error) {
+// blob is, empty for an attachment: the text a browser read belongs to its file alone (M14). contentType is the type of
+// an attachment, which its server's text is read as (migration 138); a file reads its version's. None is "".
+func (s objectSource) bestText(ctx context.Context, blob, file, contentType string) (string, string, error) {
 	var text, origin string
-	err := s.db.pool.QueryRow(ctx, `SELECT text, source FROM file_texts_of($1, $2) WHERE text <> '' ORDER BY rank LIMIT 1`,
-		blob, file).Scan(&text, &origin)
+	err := s.db.pool.QueryRow(ctx, `SELECT text, source FROM file_texts_of($1, $2, $3) WHERE text <> '' ORDER BY rank LIMIT 1`,
+		blob, file, contentType).Scan(&text, &origin)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", nil
 	}

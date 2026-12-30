@@ -183,6 +183,6 @@ func (db *DB) AttachmentTexts(ctx context.Context, pageID, attachmentID, viewer 
 	if err != nil {
 		return Attachment{}, nil, err
 	}
-	texts, err := db.textsOf(ctx, a.Blob, "")
+	texts, err := db.textsOf(ctx, a.Blob, "", a.ContentType)
 	return a, texts, err
 }

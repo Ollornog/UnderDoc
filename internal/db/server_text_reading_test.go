@@ -225,9 +225,10 @@ func TestTheSameImageIsReadOnce(t *testing.T) {
 	}
 }
 
-// TestAnAttachmentOfTwoTypesHasNoServerText: an attachment reads the texts of its type; where attachments hold the same
-// bytes as two types, none, so no reading of the one shows for the other.
-func TestAnAttachmentOfTwoTypesHasNoServerText(t *testing.T) {
+// TestEachAttachmentReadsItsOwnType: an attachment reads the server's texts of its own type, in its texts, the search
+// and for the AI. The same bytes attached elsewhere as another type, by whoever may write there (a reader of the first
+// page who attaches a DOCX as a ZIP), take nothing from it and show no text of its reading.
+func TestEachAttachmentReadsItsOwnType(t *testing.T) {
 	db, _ := setup(t)
 	ctx := inMain()
 	team, err := db.createShared(ctx, anna, "Team")
@@ -250,12 +251,27 @@ func TestAnAttachmentOfTwoTypesHasNoServerText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	upload(t, db, anna.ID, UploadTarget{Page: other.ID}, "plan.txt", 10, sha(13))
-	if _, err := db.pool.Exec(ctx, "UPDATE attachments SET content_type = 'text/plain' WHERE page = $1", other.ID); err != nil {
+	zipped := upload(t, db, anna.ID, UploadTarget{Page: other.ID}, "plan.zip", 10, sha(13)).Attachment
+	if _, err := db.pool.Exec(ctx, "UPDATE attachments SET content_type = 'application/zip' WHERE page = $1", other.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, got, err := db.AttachmentTexts(ctx, page.ID, att, anna.ID); err != nil || len(got) != 0 {
-		t.Errorf("an attachment of bytes held as two types shows a text: %+v %v", got, err)
+	if _, got, err := db.AttachmentTexts(ctx, page.ID, att, anna.ID); err != nil || len(got) != 1 || got[0].Text != "The plan." {
+		t.Errorf("the attachment lost its text to the same bytes attached as another type: %+v %v", got, err)
+	}
+	if !found(t, db, page.ID, "The plan.") {
+		t.Error("the search does not find the attachment by its text")
+	}
+	if got, err := db.AIFiles(ctx, []AIFileWant{{Object: page.ID, Name: "plan.pdf"}}, anna.ID); err != nil || len(got) != 1 || got[0].Text != "The plan." {
+		t.Errorf("the AI reads no text of the attachment: %+v %v", got, err)
+	}
+	if _, got, err := db.AttachmentTexts(ctx, other.ID, zipped, anna.ID); err != nil || len(got) != 0 {
+		t.Errorf("the ZIP shows the text of the bytes read as a PDF: %+v %v", got, err)
+	}
+	if found(t, db, other.ID, "The plan.") {
+		t.Error("the search finds the ZIP by the text of the bytes read as a PDF")
+	}
+	if got, err := db.AIFiles(ctx, []AIFileWant{{Object: other.ID, Name: "plan.zip"}}, anna.ID); err != nil || len(got) != 0 {
+		t.Errorf("the AI reads the ZIP as a PDF: %+v %v", got, err)
 	}
 }
 

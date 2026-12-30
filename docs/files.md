@@ -138,8 +138,8 @@ The text of files reaches the search three ways (ADR-24), each switched on in la
 
 **Whose text it is.** What the server reads (server, OCR, AI) comes from the bytes and the type it read them as, and is
 kept by both (`file_texts`, migration 138): equal content of one type is read once, by each way once, also by OCR and
-a model where they found nothing, and holds for every file whose version has those bytes as that type, and for an
-attachment where every attachment with those bytes has the same type. The type goes by the name where the bytes do not
+a model where they found nothing, and holds for every file whose version has those bytes as that type and every
+attachment of that type with them; the same bytes attached as another type take nothing from it. The type goes by the name where the bytes do not
 tell (a ZIP is a DOCX or an ODT by its extension), so until migration 138 the same bytes uploaded under another name were
 read anew as that type and replaced the text of every file with them: a ZIP that is a DOCX and an ODT at once showed
 Word one text and the server another, and whoever only read a file in a reviewed place set what its search, MCP and
