@@ -6,6 +6,7 @@ package browsertest
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/Ollornog/UnderDoc/internal/db"
@@ -95,6 +96,65 @@ func TestTheLanguageIsChosenInTheProfile(t *testing.T) {
 		t.Fatalf("nav2: %s", b.eval(`document.querySelector('[aria-label=Nav2]')?.textContent`))
 	}
 	choose("en", "en English")
+}
+
+// The phone in German: the bar, the sheet of New and of More, and nothing cut off by the longer words.
+func TestThePhoneInGerman(t *testing.T) {
+	b, base := setupWithDatabase(t)
+	b.phone(360, 740)
+	b.open(base + "/o/plan")
+	b.ready("Network plan")
+	speakGerman(b)
+	clean(t, "a page on a phone in German", b.open(base+"/o/plan"))
+	b.ready("Network plan")
+	bar := `(document.querySelector('.tab-bar')?.textContent || '')`
+	if !b.waitFor(bar + `.includes('Offen 1') && ` + bar + `.includes('Mehr')`) {
+		t.Fatalf("the bar: %s", b.eval(bar))
+	}
+	reached := func(what string) {
+		t.Helper()
+		if bad := b.eval(unreachable); bad != "[]" {
+			t.Errorf("%s: %s", what, bad)
+		}
+	}
+	reached("the page")
+	b.tap(`.tab-bar [data-id="open"]`)
+	sheet := `(document.querySelector('[data-cm-panel]')?.textContent || '')`
+	if !b.waitFor(sheet + `.includes('Offene Dokumente') && ` + sheet + `.includes('Ein Handy hat ein Fenster.')`) {
+		t.Fatalf("the open documents: %s", b.eval(sheet))
+	}
+	b.settled()
+	reached("the open documents")
+	b.press("Escape", "Escape", 27, 0)
+	b.tap(`[data-fab]`)
+	if !b.waitFor(sheet + `.includes('Schnellnotizen') && ` + sheet + `.includes('Speichern')`) {
+		t.Fatalf("New: %s", b.eval(sheet))
+	}
+	b.settled()
+	reached("New")
+	if _, errors := b.drain(); len(errors) != 0 {
+		t.Errorf("the page: %v", errors)
+	}
+}
+
+// The cases of the log of reads in German: the server names them in English, the workspace has its own words by key.
+func TestTheLogCasesInGerman(t *testing.T) {
+	b, base := setupAsAdmin(t)
+	b.open(base + "/o/plan")
+	b.ready("Network plan")
+	speakGerman(b)
+	clean(t, "a page in German", b.open(base+"/o/plan"))
+	b.ready("Network plan")
+	b.clickOn(`[data-act="view"][data-id="rights"]`, 1)
+	b.clickOn(`[data-act="sec"][data-id="log"]`, 1)
+	form := `[data-rights="log"] form[data-rform="keep"]`
+	if !b.waitFor(`!!document.querySelector('` + form + ` select[data-log-case]')`) {
+		t.Fatalf("no settings of the log: %s", b.eval(`document.querySelector('[aria-label=Nav3] aside.card')?.innerText`))
+	}
+	got := b.eval(`(() => { const f = document.querySelector('` + form + `'); f.elements.case.value = 'de-council'; f.elements.case.dispatchEvent(new Event('change', {bubbles: true})); return f.elements.case.selectedOptions[0].textContent + ' | ' + f.querySelector('[data-confirm-text]').textContent; })()`)
+	if !strings.HasPrefix(got, "Deutschland, mit Betriebsrat | Eine Betriebsvereinbarung") {
+		t.Errorf("the case in German: %q", got)
+	}
 }
 
 // The inbox and the head of a reviewed page in German: what waits is named in German.

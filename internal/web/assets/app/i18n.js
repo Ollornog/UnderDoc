@@ -3,7 +3,7 @@
 // The language of the interface (T-32). English is the source and stands in the T tables of the scripts; the German
 // words stand in i18n/de.js under the same names. A script asks for its table once, as UDI18n.table('name', {...}),
 // and gets it in the language chosen in the profile. German is chosen by the person only, not by the browser, as long as
-// parts of the interface are not translated yet (web/editor/test/i18n.test.mjs lists them). A change of the language
+// parts of the interface are not translated yet (tests/i18n-pending.json counts them). A change of the language
 // loads the page again. It is loaded after i18n/de.js and before every other script of the workspace.
 window.UDI18n = (() => {
   'use strict';

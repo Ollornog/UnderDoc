@@ -9,6 +9,13 @@
   'use strict';
   let shown = null;
 
+  const T = UDI18n.table('parts', {
+    used: (n) => `Used in ${n} ${n === 1 ? 'place' : 'places'}`,
+    unused: 'Not used elsewhere',
+    value: (name) => `Value ${name}`,
+    changes: (where) => `Changes here show there too: ${where}`,
+  });
+
   function clear() {
     if (!shown) return;
     for (const n of shown.nodes) n.remove();
@@ -42,8 +49,8 @@
     }
     const p = parts.find((x) => x.id === id) || { usedIn: [] };
     const n = (p.usedIn || []).length;
-    const used = n ? `Used in ${n} ${n === 1 ? 'place' : 'places'}` : 'Not used elsewhere';
-    return { text: (p.name ? `Value ${p.name} · ` : '') + used, title: n ? `Changes here show there too: ${p.usedIn.join(', ')}` : '' };
+    const used = n ? T.used(n) : T.unused;
+    return { text: (p.name ? `${T.value(p.name)} · ` : '') + used, title: n ? T.changes(p.usedIn.join(', ')) : '' };
   }
 
   function show(block, part) {

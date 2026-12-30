@@ -322,25 +322,43 @@ window.UDRights = (() => {
   // keepHtml says how long each class of the log keeps an entry and whether reads are logged; administrators change it
   // (ADR-29, T-44). Reads go on only with the confirmation that their requirements are met (docs/rights.md#the-log):
   // information alone never replaces co-determination.
-  const CLASSWORD = { versions: "Changes", audit: "Audit", access: "Reads", ai: "AI", feeds: "Feeds fetched" };
+  const K = UDI18n.table('logkeep', {
+    classes: { versions: "Changes", audit: "Audit", access: "Reads", ai: "AI", feeds: "Feeds fetched" },
+    days: (name, days) => `${name} ${days} days`,
+    daysOf: (name) => `Days the log keeps ${name}`,
+    unit: "days",
+    readsOn: "Reads are logged.",
+    readsOff: "Reads are not logged.",
+    logReads: "Log who read what",
+    confirmedBy: (who) => `Reads confirmed by ${who}.`,
+    save: "Save",
+    whichCase: "Where, and with a works council?",
+    caseLabel: "Case",
+    chooseFirst: "Choose the case first.",
+    neverReplaces: "Information alone never replaces co-determination.",
+    // The server names each case and what it confirms in English; another language has its own words here, by the key.
+    cases: {},
+  });
+  const caseWords = (c) => K.cases[c.key] || c;
+  const CLASSWORD = K.classes;
   function keepHtml() {
     load("keep", "/api/log/settings");
     if (st.keep === null) return "";
     const k = st.keep;
-    const reads = k.accessOn ? "Reads are logged." : "Reads are not logged.";
-    if (!me.admin) return hint(`${k.classes.map((c) => `${CLASSWORD[c.name] || esc(c.name)} ${c.days} days`).join(" · ")}. ${reads}`, " data-keep");
+    const reads = k.accessOn ? K.readsOn : K.readsOff;
+    if (!me.admin) return hint(`${k.classes.map((c) => K.days(CLASSWORD[c.name] || esc(c.name), c.days)).join(" · ")}. ${reads}`, " data-keep");
     // A number with its unit is C22's input group.
     const day = (c) =>
-      `<label class="text-sm" for="udkeep-${esc(c.name)}">${CLASSWORD[c.name] || esc(c.name)}</label><div class="input-group w-28"><input class="input" id="udkeep-${esc(c.name)}" type="number" name="${esc(c.name)}" min="${c.min}" max="${c.max}" value="${c.days}" required aria-label="Days the log keeps ${esc(c.name)}"><span data-align="inline-end">days</span></div>`;
-    return `<form class="flex flex-col gap-2" data-rform="keep" data-keep><div class="flex flex-wrap items-center gap-2">${k.classes.map(day).join("")}</div><label class="label"><input class="input" type="checkbox" name="accessOn"${k.accessOn ? " checked" : ""}> Log who read what</label>${k.accessOn ? "" : caseHtml(k)}${k.accessOn && k.accessConfirmed ? hint(`Reads confirmed by ${named(k.accessConfirmed)}.`) : ""}<div>${submit("Save")}</div></form>`;
+      `<label class="text-sm" for="udkeep-${esc(c.name)}">${CLASSWORD[c.name] || esc(c.name)}</label><div class="input-group w-28"><input class="input" id="udkeep-${esc(c.name)}" type="number" name="${esc(c.name)}" min="${c.min}" max="${c.max}" value="${c.days}" required aria-label="${K.daysOf(CLASSWORD[c.name] || esc(c.name))}"><span data-align="inline-end">${K.unit}</span></div>`;
+    return `<form class="flex flex-col gap-2" data-rform="keep" data-keep><div class="flex flex-wrap items-center gap-2">${k.classes.map(day).join("")}</div><label class="label"><input class="input" type="checkbox" name="accessOn"${k.accessOn ? " checked" : ""}> ${K.logReads}</label>${k.accessOn ? "" : caseHtml(k)}${k.accessOn && k.accessConfirmed ? hint(K.confirmedBy(named(k.accessConfirmed))) : ""}<div>${submit(K.save)}</div></form>`;
   }
 
   // caseHtml asks in which case reads go on (T-136), Germany or Austria, with or without a works council, and names what
   // the administrator confirms for it; nothing is confirmed before a case is chosen.
   function caseHtml(k) {
     const c = k.cases.find((x) => x.key === st.logCase);
-    const options = `<option value="">Where, and with a works council?</option>${k.cases.map((x) => `<option value="${esc(x.key)}"${x.key === st.logCase ? " selected" : ""}>${esc(x.where)}</option>`).join("")}`;
-    return `<label class="text-sm" for="udkeep-case">Case</label><select class="select" id="udkeep-case" name="case" data-log-case>${options}</select><label class="label"><input class="input" type="checkbox" name="confirm"${c ? "" : " disabled"}> <span data-confirm-text>${c ? esc(c.confirm) : "Choose the case first."}</span></label>${hint("Information alone never replaces co-determination.", " data-confirm-hint")}`;
+    const options = `<option value="">${K.whichCase}</option>${k.cases.map((x) => `<option value="${esc(x.key)}"${x.key === st.logCase ? " selected" : ""}>${esc(caseWords(x).where)}</option>`).join("")}`;
+    return `<label class="text-sm" for="udkeep-case">${K.caseLabel}</label><select class="select" id="udkeep-case" name="case" data-log-case>${options}</select><label class="label"><input class="input" type="checkbox" name="confirm"${c ? "" : " disabled"}> <span data-confirm-text>${c ? esc(caseWords(c).confirm) : K.chooseFirst}</span></label>${hint(K.neverReplaces, " data-confirm-hint")}`;
   }
 
   function logHtml() {
@@ -906,7 +924,7 @@ window.UDRights = (() => {
       st.logCase = logCase.value;
       const c = (st.keep?.cases || []).find((x) => x.key === st.logCase);
       const form = logCase.form;
-      form.querySelector("[data-confirm-text]").textContent = c ? c.confirm : "Choose the case first.";
+      form.querySelector("[data-confirm-text]").textContent = c ? caseWords(c).confirm : K.chooseFirst;
       form.elements.confirm.checked = false;
       form.elements.confirm.disabled = !c;
       return;

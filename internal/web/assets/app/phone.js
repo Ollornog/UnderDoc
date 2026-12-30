@@ -7,7 +7,58 @@
    - A sheet is a context menu (S.ctx) of a kind of its own (ph…), so a click elsewhere and Escape close it as any menu.
    - Sort this list (S.phSort, the container) puts arrows on the rows of that list; Done ends it. */
 window.UDPhone = (() => {
-  const btn = (attrs, ico) => `<button type="button" class="btn" data-variant="ghost" data-size="icon" ${attrs}>${icon(ico)}</button>`;
+  const T = UDI18n.table('phone', {
+    empty: 'Empty',
+    back: 'Back',
+    backHint: 'Back: one level up',
+    search: 'Search',
+    done: 'Done',
+    more: 'More',
+    moreHint: 'Width, find, source, comments, metadata, edit',
+    newLabel: 'New',
+    newHint: 'New: type a note or pick a type',
+    openHint: 'The open documents',
+    open: (n) => `Open ${n}`,
+    allViews: 'All views',
+    openDocuments: 'Open documents',
+    close: 'Close',
+    closeDoc: (name) => `Close ${name}`,
+    nothingOpen: 'Nothing is open.',
+    openedBefore: 'Opened here before',
+    oneWindow: 'A phone has one window. What the desktop keeps as tabs is this list.',
+    width: 'Width',
+    widths: { slim: 'slim', wide: 'wide', full: 'full' },
+    trying: (tried, stored) => `trying ${tried}, stored: ${stored}`,
+    metadata: (stored) => `metadata: ${stored}`,
+    find: 'Find on this page',
+    source: 'Source view',
+    comments: 'Comments',
+    settings: 'Metadata and settings',
+    copyPath: 'Copy path',
+    assistant: 'AI assistant',
+    read: 'Read',
+    edit: 'Edit',
+    readOnly: 'Read only',
+    noPlace: 'There is no other place it may go.',
+    landsTop: 'It lands at the top there. Sort this list puts it in its place.',
+    moveTitle: (name) => `Move ${name}`,
+    moveTo: (name) => `Move “${name}” to`,
+    quickNotes: 'Quick notes',
+    note: 'Note',
+    notePlaceholder: (where) => `Type a note. It lands in ${where}.`,
+    into: 'In',
+    where: 'Where it lands',
+    save: 'Save',
+    pickCollection: 'Pick a collection for the other types.',
+    pageMarkdown: 'Page, Markdown',
+    moveToItem: 'Move to …',
+    sortList: 'Sort this list',
+    moveUp: (name) => `Move ${name} up`,
+    moveDown: (name) => `Move ${name} down`,
+    movedTo: (name) => `Moved to ${name}.`,
+    typeFirst: 'Type the note first.',
+  });
+  const btn =(attrs, ico) => `<button type="button" class="btn" data-variant="ghost" data-size="icon" ${attrs}>${icon(ico)}</button>`;
   const item = (attrs, ico, label) => `<button type="button" role="menuitem" ${attrs}>${icon(ico)}<span>${label}</span></button>`;
   /* Which screen shows. A view of its own starts at its top: nav2, or the field and hits for the search. */
   function screen() {
@@ -36,14 +87,14 @@ window.UDPhone = (() => {
   function head(vs) {
     const sc = screen(), t = at(S.focus), doc = t && t.d && D[t.d];
     const name = (vs.find(v => v.id === S.view) || { name: 'UnderDoc' }).name;
-    const title = sc === 'window' ? (doc ? doc.n : 'Empty') : sc === 'nav3' && S.view === 'workspace' && D[S.phc] ? D[S.phc].n : name;
-    const back = sc !== 'nav2' ? btn('data-act="phback" aria-label="Back" title="Back: one level up"', 'back') : '';
+    const title = sc === 'window' ? (doc ? doc.n : T.empty) : sc === 'nav3' && S.view === 'workspace' && D[S.phc] ? D[S.phc].n : name;
+    const back = sc !== 'nav2' ? btn(`data-act="phback" aria-label="${T.back}" title="${T.backHint}"`, 'back') : '';
     const mid = sc === 'nav3' && S.view === 'search'
-      ? `<form role="search"><input class="input" type="search" id="search" value="${esc(S.sq)}" placeholder="Search" aria-label="Search"></form>`
+      ? `<form role="search"><input class="input" type="search" id="search" value="${esc(S.sq)}" placeholder="${T.search}" aria-label="${T.search}"></form>`
       : `<h2>${title}</h2>`;
-    const end = S.phSort ? `<button type="button" class="btn" data-variant="outline" data-size="sm" data-act="phsortdone">Done</button>`
-      : sc === 'window' ? (doc ? btn(`data-act="phsheet" data-id="more" aria-haspopup="menu" aria-expanded="${S.ctx?.kind === 'phmore'}" aria-label="More" title="Width, find, source, comments, metadata, edit"`, 'more') : '')
-      : S.view === 'search' ? '' : btn('data-act="view" data-id="search" aria-label="Search"', 'search');
+    const end = S.phSort ? `<button type="button" class="btn" data-variant="outline" data-size="sm" data-act="phsortdone">${T.done}</button>`
+      : sc === 'window' ? (doc ? btn(`data-act="phsheet" data-id="more" aria-haspopup="menu" aria-expanded="${S.ctx?.kind === 'phmore'}" aria-label="${T.more}" title="${T.moreHint}"`, 'more') : '')
+      : S.view === 'search' ? '' : btn(`data-act="view" data-id="search" aria-label="${T.search}"`, 'search');
     return `<header class="workspace-top">${back}${mid}${end}</header>`;
   }
   /* The bar at the bottom: three views of nav1, the open documents and the rest of nav1; the plus above it. */
@@ -54,17 +105,17 @@ window.UDPhone = (() => {
     const inBar = vs.filter(v => BAR.includes(v.id)), rest = vs.filter(v => !BAR.includes(v.id)), n = openTabs().length;
     const more = rest.some(v => v.id === S.view) && S.rail;
     const t = at(S.focus), hide = S.phSort || (!S.rail && t && editing(t));
-    return `${hide ? '' : `<button type="button" class="btn" data-fab data-act="phsheet" data-id="new" aria-label="New" title="New: type a note or pick a type">${icon('plus')}</button>`}
-      <nav class="tab-bar" aria-label="Nav1">${inBar.map(tab).join('')}<button type="button" data-act="phsheet" data-id="open" aria-haspopup="menu" aria-expanded="${S.ctx?.kind === 'phopen'}" title="The open documents">${icon('win')}<span>Open ${n}</span></button><button type="button" data-act="phsheet" data-id="views" aria-haspopup="menu" aria-expanded="${S.ctx?.kind === 'phviews'}"${more ? ' aria-current="page"' : ''} title="All views">${icon('more')}<span>More</span></button></nav>`;
+    return `${hide ? '' : `<button type="button" class="btn" data-fab data-act="phsheet" data-id="new" aria-label="${T.newLabel}" title="${T.newHint}">${icon('plus')}</button>`}
+      <nav class="tab-bar" aria-label="Nav1">${inBar.map(tab).join('')}<button type="button" data-act="phsheet" data-id="open" aria-haspopup="menu" aria-expanded="${S.ctx?.kind === 'phopen'}" title="${T.openHint}">${icon('win')}<span>${T.open(n)}</span></button><button type="button" data-act="phsheet" data-id="views" aria-haspopup="menu" aria-expanded="${S.ctx?.kind === 'phviews'}"${more ? ' aria-current="page"' : ''} title="${T.allViews}">${icon('more')}<span>${T.more}</span></button></nav>`;
   }
   /* The sheets. */
   function sheet(c) {
     const t = at(S.focus), d = t && t.d && D[t.d], i = S.focus;
     if (c.kind === 'phopen') {
       const open = openTabs(), w = S.wins[S.focus], older = olderOf(w);
-      return ctxMenu('Open documents', `<div role="heading">Open documents</div>${open.map(o => `<div class="flex items-center">${item(`data-act="sel" data-w="${o.i}" data-t="${o.k}"${o.i === S.focus && o.k === S.wins[o.i].a ? ' aria-current="true"' : ''}`, TYPE[D[o.x.d].t][0], D[o.x.d].n)}${btn(`data-act="close" data-w="${o.i}" data-t="${o.k}" aria-label="Close ${D[o.x.d].n}" title="Close"`, 'x')}</div>`).join('') || hint('Nothing is open.')}
-        ${older.length ? `<hr role="separator"><div role="heading">Opened here before</div>${older.map(x => item(`data-act="open" data-id="${x}"`, TYPE[D[x].t][0], D[x].n)).join('')}` : ''}
-        <section>${hint('A phone has one window. What the desktop keeps as tabs is this list.')}</section>`, 0, 0);
+      return ctxMenu(T.openDocuments, `<div role="heading">${T.openDocuments}</div>${open.map(o => `<div class="flex items-center">${item(`data-act="sel" data-w="${o.i}" data-t="${o.k}"${o.i === S.focus && o.k === S.wins[o.i].a ? ' aria-current="true"' : ''}`, TYPE[D[o.x.d].t][0], D[o.x.d].n)}${btn(`data-act="close" data-w="${o.i}" data-t="${o.k}" aria-label="${T.closeDoc(D[o.x.d].n)}" title="${T.close}"`, 'x')}</div>`).join('') || hint(T.nothingOpen)}
+        ${older.length ? `<hr role="separator"><div role="heading">${T.openedBefore}</div>${older.map(x => item(`data-act="open" data-id="${x}"`, TYPE[D[x].t][0], D[x].n)).join('')}` : ''}
+        <section>${hint(T.oneWindow)}</section>`, 0, 0);
     }
     if (c.kind === 'phviews') {
       const vs = lastViews, rest = vs.filter(v => !BAR.includes(v.id));
@@ -73,20 +124,20 @@ window.UDPhone = (() => {
         if (v.group !== g) { out += '<hr role="separator">' + (v.group && v.group !== 'profile' ? `<div role="heading">${v.group}</div>` : ''); g = v.group; }
         out += `<button type="button" role="menuitem" data-act="view" data-id="${v.id}"${S.view === v.id ? ' aria-current="true"' : ''}${v.off ? ' disabled aria-disabled="true"' : ''} title="${v.title}">${v.svg}<span>${v.name}</span>${v.badge ? `<span class="badge" data-variant="secondary">${v.badge}</span>` : ''}</button>`;
       }
-      return ctxMenu('All views', `<div role="heading">All views</div>${out.replace(/^<hr role="separator">/, '')}`, 0, 0);
+      return ctxMenu(T.allViews, `<div role="heading">${T.allViews}</div>${out.replace(/^<hr role="separator">/, '')}`, 0, 0);
     }
     if (c.kind === 'phmore' && d) {
       const tried = S.tryW[t.d], w = widthOf(t.d), stored = d.w || 'slim';
-      const width = !d.view && !t.src ? `<section class="flex flex-col gap-2"><span class="text-sm">Width <span class="text-muted-foreground text-xs">(${tried ? `trying ${tried}, stored: ${stored}` : 'metadata: ' + stored})</span></span>${segs('setw', [['slim', 'slim'], ['wide', 'wide'], ['full', 'full']], w, `data-w="${i}"`, 'Width')}</section><hr role="separator">` : '';
+      const width = !d.view && !t.src ? `<section class="flex flex-col gap-2"><span class="text-sm">${T.width} <span class="text-muted-foreground text-xs">(${tried ? T.trying(T.widths[tried], T.widths[stored]) : T.metadata(T.widths[stored])})</span></span>${segs('setw', Object.entries(T.widths), w, `data-w="${i}"`, T.width)}</section><hr role="separator">` : '';
       const B = (act, ico, label, extra = '') => item(`data-act="${act}" data-w="${i}" ${extra}`, ico, label);
       return ctxMenu(d.n, `<div role="heading">${d.n}</div>${width}
-        ${B('find', 'search', 'Find on this page', `aria-pressed="${!!t.find}"`)}
-        ${d.doc ? B('src', 'code', 'Source view', `aria-pressed="${!!t.src}"`) : ''}
-        ${cmtShown(t.d) ? B('cmt', 'chat', 'Comments', `aria-pressed="${!!t.cmt}"`) : ''}
-        ${B('gear', 'info', 'Metadata and settings', `aria-pressed="${!!t.gear}"`)}
-        ${B('copypath', 'link', 'Copy path', `data-t="${S.wins[i].a}"`)}
-        ${S.mods.ai ? B('aid', 'ai', 'AI assistant', `aria-pressed="${!!S.aid}"${off('tool', 'aid')}`) : ''}
-        ${d.blocks && d.canEdit ? B('edit', editing(t) ? 'book' : 'pencil', editing(t) ? 'Read' : 'Edit') : d.blocks || d.doc ? `<button type="button" role="menuitem" disabled title="${noEdit(t.d)}">${icon('lock')}<span>Read only</span></button>` : ''}`, 0, 0);
+        ${B('find', 'search', T.find, `aria-pressed="${!!t.find}"`)}
+        ${d.doc ? B('src', 'code', T.source, `aria-pressed="${!!t.src}"`) : ''}
+        ${cmtShown(t.d) ? B('cmt', 'chat', T.comments, `aria-pressed="${!!t.cmt}"`) : ''}
+        ${B('gear', 'info', T.settings, `aria-pressed="${!!t.gear}"`)}
+        ${B('copypath', 'link', T.copyPath, `data-t="${S.wins[i].a}"`)}
+        ${S.mods.ai ? B('aid', 'ai', T.assistant, `aria-pressed="${!!S.aid}"${off('tool', 'aid')}`) : ''}
+        ${d.blocks && d.canEdit ? B('edit', editing(t) ? 'book' : 'pencil', editing(t) ? T.read : T.edit) : d.blocks || d.doc ? `<button type="button" role="menuitem" disabled title="${noEdit(t.d)}">${icon('lock')}<span>${T.readOnly}</span></button>` : ''}`, 0, 0);
     }
     if (c.kind === 'phmove') return moveSheet(c.id);
     if (c.kind === 'phnew') return newSheet();
@@ -105,30 +156,30 @@ window.UDPhone = (() => {
   }
   function moveSheet(id) {
     const ts = targets(id);
-    return ctxMenu('Move ' + D[id].n, `<div role="heading">Move “${D[id].n}” to</div>${ts.map(([x, label]) => item(`data-act="phmoveto" data-id="${id}" data-to="${x}"`, TYPE[D[x].t][0], label)).join('') || `<section>${hint('There is no other place it may go.')}</section>`}
-      <section>${hint('It lands at the top there. Sort this list puts it in its place.')}</section>`, 0, 0);
+    return ctxMenu(T.moveTitle(D[id].n), `<div role="heading">${T.moveTo(D[id].n)}</div>${ts.map(([x, label]) => item(`data-act="phmoveto" data-id="${id}" data-to="${x}"`, TYPE[D[x].t][0], label)).join('') || `<section>${hint(T.noPlace)}</section>`}
+      <section>${hint(T.landsTop)}</section>`, 0, 0);
   }
   /* New: a note field that has the focus at once, where it lands (Quick notes by default), and the types below. */
   function newSheet() {
-    const into = S.into, q = into === 'qn', where = q ? 'Quick notes' : (C.find(c => c.id === into) || { n: 'Quick notes' }).n;
-    const opts = [['qn', 'Quick notes'], ...C.filter(c => !isDeco(c.id) && !c.alias && !c.arch).map(c => [c.id, c.n])];
-    return `<div class="context-menu"><div data-cm-panel role="dialog" aria-label="New"><div role="heading">New</div>
-      <section class="flex flex-col gap-2"><textarea class="textarea" rows="3" data-phnote data-keep="phnote" placeholder="Type a note. It lands in ${esc(plain(where))}." aria-label="Note">${esc(S.phNote || '')}</textarea>
-      <div class="flex flex-wrap items-center justify-between gap-2"><label class="flex items-center gap-2 text-sm"><span class="text-muted-foreground">In</span><select class="select" data-size="sm" data-phinto aria-label="Where it lands">${opts.map(([v, n]) => `<option value="${v}"${v === into ? ' selected' : ''}${v === 'qn' && later('tool', 'qn') ? ' disabled' : ''}>${n}</option>`).join('')}</select></label>
-      <button type="button" class="btn" data-size="sm" data-act="phsave">${icon('send')}Save</button></div></section><hr role="separator">
-      ${q ? `<section>${hint('Pick a collection for the other types.')}</section>` : ''}
-      ${addTypes().map(k => { const l = q || later('add', k); return `<button type="button" role="menuitem" data-act="newdoc" data-id="${k}"${l ? ' disabled aria-disabled="true"' : ''}>${icon(TYPE[k][0])}<span>${k === 'page' ? 'Page, Markdown' : TYPE[k][1]}</span></button>`; }).join('')}</div></div>`;
+    const into = S.into, q = into === 'qn', where = q ? T.quickNotes : (C.find(c => c.id === into) || { n: T.quickNotes }).n;
+    const opts = [['qn', T.quickNotes],...C.filter(c => !isDeco(c.id) && !c.alias && !c.arch).map(c => [c.id, c.n])];
+    return `<div class="context-menu"><div data-cm-panel role="dialog" aria-label="${T.newLabel}"><div role="heading">${T.newLabel}</div>
+      <section class="flex flex-col gap-2"><textarea class="textarea" rows="3" data-phnote data-keep="phnote" placeholder="${esc(T.notePlaceholder(plain(where)))}" aria-label="${T.note}">${esc(S.phNote || '')}</textarea>
+      <div class="flex flex-wrap items-center justify-between gap-2"><label class="flex items-center gap-2 text-sm"><span class="text-muted-foreground">${T.into}</span><select class="select" data-size="sm" data-phinto aria-label="${T.where}">${opts.map(([v, n]) => `<option value="${v}"${v === into ? ' selected' : ''}${v === 'qn' && later('tool', 'qn') ? ' disabled' : ''}>${n}</option>`).join('')}</select></label>
+      <button type="button" class="btn" data-size="sm" data-act="phsave">${icon('send')}${T.save}</button></div></section><hr role="separator">
+      ${q ? `<section>${hint(T.pickCollection)}</section>` : ''}
+      ${addTypes().map(k => { const l = q || later('add', k); return `<button type="button" role="menuitem" data-act="newdoc" data-id="${k}"${l ? ' disabled aria-disabled="true"' : ''}>${icon(TYPE[k][0])}<span>${k === 'page' ? T.pageMarkdown : TYPE[k][1]}</span></button>`; }).join('')}</div></div>`;
   }
   /* The menu of a long press gets the two ways that replace dragging. */
   function rowItems(id) {
     const cont = contOf(id), may = !!cont && canPlace(cont);
-    return `<hr role="separator">${item(`data-act="phmove" data-id="${id}"${may && targets(id).length ? '' : ' disabled'}`, 'opennew', 'Move to …')}${item(`data-act="phsort" data-id="${cont || ''}"${may && parentList(id).length > 1 ? '' : ' disabled'}`, 'sort', 'Sort this list')}`;
+    return `<hr role="separator">${item(`data-act="phmove" data-id="${id}"${may && targets(id).length ? '' : ' disabled'}`, 'opennew', T.moveToItem)}${item(`data-act="phsort" data-id="${cont || ''}"${may && parentList(id).length > 1 ? '' : ' disabled'}`, 'sort', T.sortList)}`;
   }
   /* Arrows on a row of the list being sorted. */
   function arrows(id) {
     if (!S.phSort || contOf(id) !== S.phSort) return '';
     const L = parentList(id), k = L.indexOf(id);
-    return `<span class="flex">${btn(`data-act="phup" data-id="${id}" aria-label="Move ${D[id].n} up"${k > 0 ? '' : ' disabled'}`, 'up')}${btn(`data-act="phdown" data-id="${id}" aria-label="Move ${D[id].n} down"${k < L.length - 1 ? '' : ' disabled'}`, 'down')}</span>`;
+    return `<span class="flex">${btn(`data-act="phup" data-id="${id}" aria-label="${T.moveUp(D[id].n)}"${k > 0 ? '' : ' disabled'}`, 'up')}${btn(`data-act="phdown" data-id="${id}" aria-label="${T.moveDown(D[id].n)}"${k < L.length - 1 ? '' : ' disabled'}`, 'down')}</span>`;
   }
   /* One step of the arrows: the entry goes before the one above it or after the one below it, the way a drop puts it. */
   function step(id, dir) {
@@ -162,13 +213,13 @@ window.UDPhone = (() => {
         if (a.id === 'new') { const f = document.querySelector('[data-phnote]'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }
         return true;
       case 'phmove': S.ctx = { kind: 'phmove', id: a.id, x: 0, y: 0 }; render(); return true;
-      case 'phmoveto': { const to = a.to; applyDrop({ kind: 'row', ids: [a.id], id: a.id }, { zone: { key: 'n3' }, p: to, after: '' }); toast('Moved to ' + plain(D[to].n) + '.'); render(); return true; }
+      case 'phmoveto': { const to = a.to; applyDrop({ kind: 'row', ids: [a.id], id: a.id }, { zone: { key: 'n3' }, p: to, after: '' }); toast(T.movedTo(plain(D[to].n))); render(); return true; }
       case 'phsort': if (a.id) { S.phSort = a.id; S.rail = true; } render(); return true;
       case 'phsortdone': S.phSort = null; render(); return true;
       case 'phup': case 'phdown': step(a.id, act === 'phup' ? -1 : 1); render(); return true;
       case 'phsave': {
         const v = (S.phNote || '').trim();
-        if (!v) { S.ctx = ctx0; render(); toast('Type the note first.'); return true; }
+        if (!v) { S.ctx = ctx0; render(); toast(T.typeFirst); return true; }
         S.phNote = ''; keepTyped(v); render(); return true;
       }
     }

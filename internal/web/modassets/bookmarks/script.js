@@ -5,6 +5,20 @@
 (function () {
   'use strict';
 
+  const T = UDI18n.table('bookmarks', {
+    loading: 'Loading the bookmark…',
+    noAddress: 'This bookmark has no address yet.',
+    address: 'Address',
+    description: 'Description',
+    save: 'Save',
+    saved: 'Saved.',
+    notSaved: 'It could not be saved.',
+    title: 'Bookmarks',
+    exportAll: 'Export the bookmarks for a browser',
+    importAll: 'Import bookmarks from a browser',
+    notImported: 'Nothing was imported.',
+  });
+
   const cache = {};       // the bookmarks by their ID, as GET /api/bookmarks/{id} gave them
   const asked = {};       // the IDs already asked for
   const said = {};        // what the last save or import said, by ID
@@ -21,16 +35,16 @@
   function body(d, H) {
     if (d.t !== 'bookmark') return '';
     const b = cache[d.sid];
-    if (!b) return '<p data-bookmark-loading>Loading the bookmark…</p>';
+    if (!b) return '<p data-bookmark-loading>' + T.loading + '</p>';
     const link = web(b.url)
       ? '<p><a data-bookmark-link href="' + H.esc(b.url) + '" target="_blank" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer">' + H.esc(b.url) + '</a></p>'
-      : '<p data-bookmark-none>This bookmark has no address yet.</p>';
+      : '<p data-bookmark-none>' + T.noAddress + '</p>';
     const note = b.note ? '<p data-bookmark-note>' + H.esc(b.note) + '</p>' : '';
     const key = H.esc(d.sid);
     return '<div data-bookmark="' + key + '">' + link + note +
-      '<form data-bookmark-form><label>Address <input type="url" name="url" required maxlength="4096" data-keep id="bm-url-' + key + '" value="' + H.esc(b.url || '') + '"></label>' +
-      '<label>Description <textarea name="note" maxlength="4000" data-keep id="bm-note-' + key + '">' + H.esc(b.note || '') + '</textarea></label>' +
-      '<button type="submit" class="btn" data-variant="secondary">Save</button>' +
+      '<form data-bookmark-form><label>' + T.address + ' <input type="url" name="url" required maxlength="4096" data-keep id="bm-url-' + key + '" value="' + H.esc(b.url || '') + '"></label>' +
+      '<label>' + T.description + ' <textarea name="note" maxlength="4000" data-keep id="bm-note-' + key + '">' + H.esc(b.note || '') + '</textarea></label>' +
+      '<button type="submit" class="btn" data-variant="secondary">' + T.save + '</button>' +
       (said[d.sid] ? '<p role="status" data-bookmark-said>' + H.esc(said[d.sid]) + '</p>' : '') + '</form></div>';
   }
 
@@ -46,7 +60,7 @@
         body: JSON.stringify({url: String(data.get('url') || ''), note: String(data.get('note') || '')})})
         .then(r => r.json().then(x => ({ok: r.ok, x})))
         .then(({ok, x}) => {
-          if (ok) { cache[d.sid] = x; said[d.sid] = 'Saved.'; } else { said[d.sid] = x && x.error ? x.error : 'It could not be saved.'; }
+          if (ok) { cache[d.sid] = x; said[d.sid] = T.saved; } else { said[d.sid] = x && x.error ? x.error : T.notSaved; }
           H.render();
         });
     });
@@ -56,9 +70,9 @@
   function facts(d, H) {
     if (!d.db || !d.sid || !['collection', 'coll', 'folder', 'page'].includes(d.t)) return '';
     const id = H.esc(d.sid);
-    return '<section data-bookmarks-facts><h3>Bookmarks</h3>' +
-      '<p><a data-bookmarks-export href="/api/objects/' + encodeURIComponent(d.sid) + '/bookmarks" download="bookmarks.html">Export the bookmarks for a browser</a></p>' +
-      '<label>Import bookmarks from a browser <input type="file" accept=".html,.htm,text/html" data-bookmarks-import="' + id + '"></label>' +
+    return '<section data-bookmarks-facts><h3>' + T.title + '</h3>' +
+      '<p><a data-bookmarks-export href="/api/objects/' + encodeURIComponent(d.sid) + '/bookmarks" download="bookmarks.html">' + T.exportAll + '</a></p>' +
+      '<label>' + T.importAll + ' <input type="file" accept=".html,.htm,text/html" data-bookmarks-import="' + id + '"></label>' +
       (said['import:' + d.sid] ? '<p role="status" data-bookmarks-said>' + H.esc(said['import:' + d.sid]) + '</p>' : '') + '</section>';
   }
 
@@ -72,7 +86,7 @@
     helpers.api('/api/objects/' + encodeURIComponent(into) + '/import-bookmarks', {method: 'POST', body: form, headers: {Accept: 'application/json'}})
       .then(r => r.json().then(x => ({ok: r.ok, x})))
       .then(({ok, x}) => {
-        if (!ok) { said['import:' + into] = x && x.error ? x.error : 'Nothing was imported.'; helpers.render(); return; }
+        if (!ok) { said['import:' + into] = x && x.error ? x.error : T.notImported; helpers.render(); return; }
         // The folder the import made: its tree comes with the page that opens it.
         helpers.open(x.node.id);
       });

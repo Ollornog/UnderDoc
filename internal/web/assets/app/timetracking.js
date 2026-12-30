@@ -7,21 +7,31 @@ window.UnderDocTime = (() => {
   const frames = new Map(); // window index → frame
   let watching = false;
 
+  const T = UDI18n.table('time', {
+    sheet: 'Sheet',
+    week: 'Week by mode',
+    all: 'All employers',
+    reports: 'Reports and export',
+    orgs: 'Organizations',
+    leave: 'Leave planning',
+    frame: 'Time tracking',
+  });
+
   // The pages of the time tracking a list offers, with the path below /time.
   const pages = [
-    { path: "/", name: "Sheet", icon: "list" },
-    { path: "/week", name: "Week by mode", icon: "clock" },
-    { path: "/all", name: "All employers", icon: "grid" },
-    { path: "/reports", name: "Reports and export", icon: "table" },
-    { path: "/orgs", name: "Organizations", icon: "user" },
+    { path: "/", name: T.sheet, icon: "list" },
+    { path: "/week", name: T.week, icon: "clock" },
+    { path: "/all", name: T.all, icon: "grid" },
+    { path: "/reports", name: T.reports, icon: "table" },
+    { path: "/orgs", name: T.orgs, icon: "user" },
   ];
-  const leave = [{ path: "/leave", name: "Leave planning", icon: "sun" }];
+  const leave = [{ path: "/leave", name: T.leave, icon: "sun" }];
 
   function frameFor(win, src) {
     let frame = frames.get(win);
     if (!frame) {
       frame = document.createElement("iframe");
-      frame.title = "Time tracking";
+      frame.title = T.frame;
       frame.dataset.timeFrame = win;
       frame.style.position = "fixed";
       frame.style.border = "0";

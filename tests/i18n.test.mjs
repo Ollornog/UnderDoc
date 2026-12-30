@@ -46,6 +46,8 @@ const kind = (v) => (Array.isArray(v) ? 'array' : typeof v);
 
 // What differs in shape between the English table and the German words.
 function differences(en, de, path, out = []) {
+  // An empty English map is filled by key in German only: the server sends the English words.
+  if (kind(en) === 'object' && kind(de) === 'object' && Object.keys(en).length === 0) return out;
   if (de === undefined) out.push(`${path}: no German entry`);
   else if (en === undefined) out.push(`${path}: German entry without an English source`);
   else if (kind(en) !== kind(de)) out.push(`${path}: ${kind(en)} in English, ${kind(de)} in German`);
