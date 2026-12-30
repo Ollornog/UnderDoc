@@ -315,7 +315,10 @@ entschieden wurde, nie nach dem Umschalten.
   eine Art den Text der Seite, Titel, Tags, Beschreibung, Felder und eine Verschiebung den Wert, wie er stand (`was`),
   eine neue Datei, dass ihr Name frei ist, eine Version die letzte Version, ein Anhang seine ID, Notizen ihre letzte
   Änderung, eine Verschiebung in den Ort hinein, was sie enthält, ein verschobener Block seine Version; sonst ist er `stale`, und Annehmen wird abgelehnt (409). Ein Papierkorb und eine neue Seite haben nichts zum
-  Vergleichen. Vorschläge von vor T-124 haben kein `was` und werden nicht geprüft.
+  Vergleichen. Vorschläge von vor T-124 haben kein `was` und werden nicht geprüft. Titel, Tags, Beschreibung, Felder,
+  Suchbegriffe und eine Art werden zweimal geprüft: vorher und in der Transaktion der Tür, die die Änderung macht, mit
+  gesperrter Zeile der Seite, damit eine Änderung, die eine Person im Moment dazwischen festschreibt, nicht blind
+  überschrieben wird (N8 der Prüfrunde 8); der Vorschlag ist dann `stale` und zurück.
 - Über die Samba-Freigabe gespeicherte Dateien (ADR-30, T-125) kommen als die Person herein, die sie gespeichert hat,
   denn die Freigabe benutzen Menschen: Ein geprüfter Ort nimmt sie sofort. Ein Dienstkonto ist überall ein Agent, wo es
   schreibt; an einem geprüften Ort werden seine Änderungen über SMB abgelehnt, nicht vorgeschlagen: Speichern,
