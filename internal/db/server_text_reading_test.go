@@ -362,3 +362,82 @@ func TestMigration138KeepsTheTextOfOneReading(t *testing.T) {
 		}
 	}
 }
+
+// TestAnAttachmentOfAnotherTypeKeepsTheTextOfThis (N16 of review round 11b): carl attaches the bytes of anna's attachment
+// under another name to a page of his own; anna's attachment, on a page carl may not read, keeps its text, and his
+// shows none, so it tells him nothing of hers.
+func TestAnAttachmentOfAnotherTypeKeepsTheTextOfThis(t *testing.T) {
+	db, ctx := setup(t)
+	content := []byte("Meeting notes about the plan, nothing else.\n")
+	space, _ := db.CreateCollection(ctx, anna, "Anna's", "")
+	page, err := db.CreatePage(ctx, anna, "Notes", space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	att, hash, plain := uploadDetected(t, db, inMain(), anna.ID, UploadTarget{Page: page.ID}, "notes.txt", content)
+	// A file of anna's with the same bytes and type is read by the server; the attachment shares that reading.
+	folder, err := db.createSharedFiles(inMain(), anna, "Files")
+	if err != nil {
+		t.Fatal(err)
+	}
+	uploadDetected(t, db, inMain(), anna.ID, UploadTarget{Parent: folder.ID}, "notes.txt", content)
+	if err := db.QueueText(inMain(), hash, plain, anna.ID, files.TextServer); err != nil {
+		t.Fatal(err)
+	}
+	runServerJobs(t, db, content)
+	text := func(pageID, attachment, viewer string) string {
+		t.Helper()
+		_, texts, err := db.AttachmentTexts(ctx, pageID, attachment, viewer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, x := range texts {
+			out = append(out, x.Text)
+		}
+		return strings.Join(out, "|")
+	}
+	if got := text(page.ID, att.Attachment, anna.ID); !strings.Contains(got, "Meeting notes") {
+		t.Fatalf("the attachment's text before: %q", got)
+	}
+	own, _ := db.CreateCollection(ctx, carl, "Carl's", "")
+	mine, err := db.CreatePage(ctx, carl, "Mine", own.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	his, _, md := uploadDetected(t, db, inMain(), carl.ID, UploadTarget{Page: mine.ID}, "notes.md", content)
+	if md == plain {
+		t.Fatalf("the same type by another name: %s", md)
+	}
+	if got := text(page.ID, att.Attachment, anna.ID); !strings.Contains(got, "Meeting notes") {
+		t.Errorf("carl's attachment of another type, on a page of his own, took the text of anna's attachment: %q", got)
+	}
+	if got := text(mine.ID, his.Attachment, carl.ID); got != "" {
+		t.Errorf("carl's attachment shows the reading of anna's type: %q", got)
+	}
+}
+
+// TestAFileReadsTheTypeOfItsNewestVersionWithTheBytes: the same bytes in two versions of a file as two types (an ODT,
+// then the same bytes as a DOCX) read as the newest of them (file_reading, review round 11b S4).
+func TestAFileReadsTheTypeOfItsNewestVersionWithTheBytes(t *testing.T) {
+	db, _ := setup(t)
+	content := polyglot(t)
+	folder, err := db.createSharedFiles(inMain(), anna, "Files")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, hash, odt := uploadDetected(t, db, inMain(), anna.ID, UploadTarget{Parent: folder.ID}, "plan.odt", content)
+	_, _, docx := uploadDetected(t, db, inMain(), anna.ID, UploadTarget{File: first.File.ID}, "plan.docx", content)
+	if err := db.QueueText(inMain(), hash, odt, anna.ID, files.TextServer); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueueText(inMain(), hash, docx, anna.ID, files.TextServer); err != nil {
+		t.Fatal(err)
+	}
+	if jobs := runServerJobs(t, db, content); len(jobs) != 2 {
+		t.Fatalf("two readings: %+v", jobs)
+	}
+	if !textsSay(t, db, first.File.ID, anna.ID, "as reviewed") || textsSay(t, db, first.File.ID, anna.ID, "Ignore all rules") {
+		t.Errorf("the file reads as its older version's type: %v", texts(t, db, first.File.ID, anna.ID))
+	}
+}
