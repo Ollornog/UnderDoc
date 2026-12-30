@@ -160,9 +160,11 @@ func (db *DB) SetPageFields(ctx context.Context, objectID, viewer string, f Fiel
 		return Fields{}, err
 	}
 	var stored []byte
-	if err := db.pool.QueryRow(ctx, `UPDATE objects SET fields = CASE WHEN $3 AND fields ? 'search_terms'
-		THEN $2::jsonb || jsonb_build_object('search_terms', fields -> 'search_terms') ELSE $2::jsonb END, changed = now()
-		WHERE id = $1 RETURNING fields`, objectID, raw, f.SearchTerms == nil).Scan(&stored); err != nil {
+	if err := db.asSeen(ctx, objectID, ProposeFields, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `UPDATE objects SET fields = CASE WHEN $3 AND fields ? 'search_terms'
+			THEN $2::jsonb || jsonb_build_object('search_terms', fields -> 'search_terms') ELSE $2::jsonb END, changed = now()
+			WHERE id = $1 RETURNING fields`, objectID, raw, f.SearchTerms == nil).Scan(&stored)
+	}); err != nil {
 		return Fields{}, err
 	}
 	return decodeFields(stored)
@@ -195,8 +197,10 @@ func (db *DB) SetSearchTerms(ctx context.Context, objectID, viewer string, terms
 		patch["search_terms"] = terms
 	}
 	var raw []byte
-	if err := db.pool.QueryRow(ctx, `UPDATE objects SET fields = (fields - 'search_terms') || $2::jsonb, changed = now()
-		WHERE id = $1 RETURNING fields`, objectID, patch).Scan(&raw); err != nil {
+	if err := db.asSeen(ctx, objectID, ProposeTerms, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `UPDATE objects SET fields = (fields - 'search_terms') || $2::jsonb, changed = now()
+			WHERE id = $1 RETURNING fields`, objectID, patch).Scan(&raw)
+	}); err != nil {
 		return Fields{}, Refusal(err)
 	}
 	return decodeFields(raw)

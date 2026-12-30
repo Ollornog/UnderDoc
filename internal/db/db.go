@@ -753,6 +753,9 @@ func (db *DB) Rename(ctx context.Context, objectID, viewer, title string) (Objec
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR NO KEY UPDATE", objectID); err != nil {
 			return err
 		}
+		if err := stillAsSeen(ctx, tx, objectID, ProposeTitle); err != nil {
+			return err
+		}
 		if err := holdSpace(ctx, tx, objectID); err != nil {
 			return err
 		}

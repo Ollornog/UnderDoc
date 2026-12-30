@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // MaxTags is how many tags an object carries at most; a tag is at most MaxTag characters.
@@ -74,5 +76,10 @@ func (db *DB) SetTags(ctx context.Context, objectID, viewer string, tags []strin
 	if err := db.mayDo(ctx, o, viewer, ActWrite); err != nil {
 		return Object{}, err
 	}
-	return scan(db.pool.QueryRow(ctx, "UPDATE objects SET tags = $2, changed = now() WHERE id = $1 RETURNING "+columns, objectID, clean))
+	var tagged Object
+	err = db.asSeen(ctx, objectID, ProposeTags, func(tx pgx.Tx) error {
+		tagged, err = scan(tx.QueryRow(ctx, "UPDATE objects SET tags = $2, changed = now() WHERE id = $1 RETURNING "+columns, objectID, clean))
+		return err
+	})
+	return tagged, err
 }

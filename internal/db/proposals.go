@@ -305,34 +305,109 @@ func (db *DB) keepProposal(ctx context.Context, o Object, viewer, op string, val
 // wasOf is what a proposal of op changes on o as it stands now, as JSON, for the check that it is still so when a person
 // accepts it (T-124): nil where the op has its own check (a block, a kind) or changes nothing that could change meanwhile.
 func (db *DB) wasOf(ctx context.Context, o Object, viewer, op string) ([]byte, error) {
-	var v any
 	switch op {
-	case ProposeTitle:
-		v = o.Title
-	case ProposeTags:
-		v = nonNil(o.Tags)
-	case ProposeDescription:
-		v = o.Description
+	case ProposeTitle, ProposeTags, ProposeDescription:
+		return wasValue(op, o.Title, o.Tags, o.Description, Fields{})
 	case ProposeMove:
 		w, err := wasOfMove(ctx, db.pool, o)
 		if err != nil {
 			return nil, err
 		}
-		v = w
+		return json.Marshal(w)
 	case ProposeFields, ProposeTerms:
 		f, err := db.PageFields(ctx, o.ID, viewer)
 		if err != nil {
 			return nil, err
 		}
-		if op == ProposeTerms {
-			v = nonNil(f.SearchTerms)
-		} else {
-			v = f
-		}
+		return wasValue(op, "", nil, "", f)
+	}
+	return nil, nil
+}
+
+// wasValue is what a proposal of op on the title, the tags, the description or the fields remembers of them, as JSON:
+// wasOf when it is made, and the door that makes it when it is accepted (stillAsSeen).
+func wasValue(op, title string, tags []string, description string, f Fields) ([]byte, error) {
+	var v any
+	switch op {
+	case ProposeTitle:
+		v = title
+	case ProposeTags:
+		v = nonNil(tags)
+	case ProposeDescription:
+		v = description
+	case ProposeFields:
+		v = f
+	case ProposeTerms:
+		v = nonNil(f.SearchTerms)
 	default:
 		return nil, nil
 	}
 	return json.Marshal(v)
+}
+
+// seenKey carries into the door that makes an accepted proposal what the proposal remembers of its object (N8 of review
+// round 8): Accept checks it before, the door again in its own transaction with the row of the object locked, so a
+// change made in between is not set over blindly.
+type seenKey struct{}
+
+// proposalSeen is what a proposal of op on object remembers: was (a title, the tags, the description, the fields, the
+// terms) or, for a kind, the time it was made at, against which the text must not have changed.
+type proposalSeen struct {
+	object, op string
+	was        []byte
+	at         time.Time
+}
+
+// withSeen gives ctx what the proposal p on o remembers, for the door that makes it.
+func withSeen(ctx context.Context, p proposalRow, o Object) context.Context {
+	return context.WithValue(ctx, seenKey{}, proposalSeen{object: o.ID, op: p.op, was: p.was, at: p.at})
+}
+
+// stillAsSeen locks the row of objectID in tx and checks that what the proposal of op that ctx carries remembers of it
+// is still so, else ErrProposalStale. Without a proposal of this object and op in ctx (a person's own change), it does
+// nothing; a proposal from before T-124 remembers nothing and is not checked either.
+func stillAsSeen(ctx context.Context, tx pgx.Tx, objectID, op string) error {
+	s, ok := ctx.Value(seenKey{}).(proposalSeen)
+	if !ok || s.object != objectID || s.op != op || (op != ProposeKind && len(s.was) == 0) {
+		return nil
+	}
+	var title, description string
+	var tags []string
+	var raw []byte
+	if err := tx.QueryRow(ctx, "SELECT title, tags, description, fields FROM objects WHERE id = $1 FOR NO KEY UPDATE", objectID).
+		Scan(&title, &tags, &description, &raw); err != nil {
+		return err
+	}
+	if op == ProposeKind {
+		// A statement after the lock, so it sees what committed while it waited.
+		stale, err := changedSince(ctx, tx, objectID, s.at)
+		if err == nil && stale {
+			err = ErrProposalStale
+		}
+		return err
+	}
+	f, err := decodeFields(raw)
+	if err != nil {
+		return err
+	}
+	now, err := wasValue(op, title, tags, description, f)
+	if err != nil {
+		return err
+	}
+	if !sameJSON(s.was, now) {
+		return ErrProposalStale
+	}
+	return nil
+}
+
+// asSeen runs a change of objectID in one transaction, after stillAsSeen.
+func (db *DB) asSeen(ctx context.Context, objectID, op string, change func(tx pgx.Tx) error) error {
+	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if err := stillAsSeen(ctx, tx, objectID, op); err != nil {
+			return err
+		}
+		return change(tx)
+	})
 }
 
 // sameJSON tells whether two JSON values are the same value, whatever their spacing and the order of their keys.
@@ -1191,6 +1266,8 @@ const putBackTime = 30 * time.Second
 
 // applyProposal makes a change of the page that a proposal holds, as the viewer.
 func (db *DB) applyProposal(ctx context.Context, p proposalRow, o Object, viewer string, ways map[string]Way, made *string) error {
+	// The door checks again what the proposal remembers, in its own transaction (stillAsSeen).
+	ctx = withSeen(ctx, p, o)
 	var err error
 	switch p.op {
 	case ProposeTitle:

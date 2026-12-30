@@ -293,7 +293,9 @@ export names those it leaves out ([export.md](export.md#import)).
   free, a version the latest version, an attachment its ID, notes their last change, a move into the place what it
   holds, a block that moves its version; else it is `stale` and accepting
   is refused (409). A trash and a new page have nothing to compare. Proposals made before T-124 have no `was` and are
-  not checked.
+  not checked. A title, tags, a description, fields, search terms and a kind are checked twice: before, and in the
+  transaction of the door that makes the change, with the row of the page locked, so a change a person commits in the
+  moment between is not set over blindly (N8 of review round 8); the proposal is then stale and back.
 - Files saved over the Samba share (ADR-30, T-125) come in as the person who saved them, since people use the share:
   a reviewed place takes them at once. A service account is an agent wherever it writes, so in a reviewed place its
   changes over SMB are refused, not proposed: a save, a rename, a move and a deletion go back on disk, a new file or

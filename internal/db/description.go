@@ -7,6 +7,8 @@ import (
 	"errors"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // MaxDescription is the most characters a description has (ADR-34): one line that says what an object is for, as an
@@ -36,5 +38,10 @@ func (db *DB) SetDescription(ctx context.Context, objectID, viewer, description 
 	if err := db.mayDo(ctx, o, viewer, ActWrite); err != nil {
 		return Object{}, err
 	}
-	return scan(db.pool.QueryRow(ctx, "UPDATE objects SET description = $2, changed = now() WHERE id = $1 RETURNING "+columns, objectID, description))
+	var described Object
+	err = db.asSeen(ctx, objectID, ProposeDescription, func(tx pgx.Tx) error {
+		described, err = scan(tx.QueryRow(ctx, "UPDATE objects SET description = $2, changed = now() WHERE id = $1 RETURNING "+columns, objectID, description))
+		return err
+	})
+	return described, err
 }

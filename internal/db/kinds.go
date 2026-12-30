@@ -78,7 +78,12 @@ func (db *DB) SetPageKind(ctx context.Context, pageID, viewer, kind string) (Obj
 	if err := db.mayLeaveHumanDocs(ctx, o, k); err != nil {
 		return Object{}, err
 	}
-	return scan(db.pool.QueryRow(ctx, "UPDATE objects SET page_kind = $2, changed = now() WHERE id = $1 RETURNING "+columns, pageID, k))
+	var kinded Object
+	err = db.asSeen(ctx, pageID, ProposeKind, func(tx pgx.Tx) error {
+		kinded, err = scan(tx.QueryRow(ctx, "UPDATE objects SET page_kind = $2, changed = now() WHERE id = $1 RETURNING "+columns, pageID, k))
+		return err
+	})
+	return kinded, err
 }
 
 // maxValueBlocks is how many blocks of references and records the check reads for copied values.
