@@ -1,5 +1,7 @@
 # Tenants
 
+<p><b>English</b> · <a href="../i18n/docs/tenants.de.md">Deutsch</a></p>
+
 UnderDoc runs for one person, for a small company, or for a hoster that offers it to many customers in one instance
 ([ADR-23](../backlog/ADR-23-tenants-and-sign-in.md)). Every table carries its tenant, and PostgreSQL keeps the tenants apart by row-level security.
 

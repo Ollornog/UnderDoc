@@ -1,5 +1,7 @@
 # Sources of outside systems
 
+<p><b>English</b> · <a href="../i18n/docs/connectors.de.md">Deutsch</a></p>
+
 UnderDoc reaches outside systems, such as a CRM, a ticket system or a mailbox, as **sources** (module **Sources**,
 [T-31](../backlog/T-31-connectors-to-outside-systems-through-an-extension.md), [ADR-34](../backlog/ADR-34-underdoc-as-an-mcp-server-for-its-documents-and-ot.md)).
 Searching and reading go one way for every source, with one check of rights; a kind of connector may bring actions that

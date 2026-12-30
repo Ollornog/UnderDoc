@@ -26,7 +26,7 @@ MCP-Clients:
   meldet sich dann über das Gate an und registriert sich dort.
 - Mit gültigem Token reicht das Gate die Anfrage mit denselben `Remote-*`-Headern weiter wie für einen Browser, mit
   `Remote-Auth: oauth` und `Remote-Kind: user`. Der Go-Client des Gates prüft sie wie bei jeder Anfrage
-  ([sign-in.md](../../docs/sign-in.md#the-gate)).
+  ([sign-in.de.md](sign-in.de.md#das-gate)).
 
 Eine Anfrage, die `/mcp` ohne das Gate erreicht, bekommt `401`, eine ohne `Remote-Kind` `403`, wie überall.
 
@@ -182,7 +182,7 @@ Host). Eine Adresse wird immer nur über ihre ID nachgeschlagen: Nichts davon er
 | `read_web_tool` | Eine Datei eines Web-Tools als Text, ohne Angabe die Startdatei, mit `version` eine frühere Version, eine lange Datei in Teilen mit `from`; Agenten lesen Web-Tools und machen oder ändern nie eins |
 | `read_list` | Eine Liste: ihre Felder mit ID, Name, Typ und Auswahlen, dann bis zu 20 Zeilen (`offset` für mehr) mit ID, Fassung und Werten nach den IDs der Felder als JSON, jede Zeile und jedes Feld, das ein Agent änderte und niemand prüfte, mit seinem Hinweis; der Inhalt zwischen der Grenze (Modul Listen, [lists.md](../../docs/lists.md#changes-by-agents), T-153) |
 | `change_list` | Felder und Zeilen einer Liste hinzufügen und ändern, die die Person bearbeiten darf, in der Folge `add_fields`, `change_fields`, `add_rows`, `change_rows` (eine Zeile gegen die gelesene Fassung), höchstens 50 je Aufruf; hält beim ersten an, das nicht geht, und nennt, was davor gespeichert ist. Jede Änderung trägt den KI-Hinweis; Löschen und Umordnen bleibt einer Person im Browser; eine Liste an einem geprüften Ort wird abgelehnt, ohne Vorschlag (Modul Listen) |
-| `source_search` | Eine Suche über die als Quellen angebundenen Fremdsysteme, die die Person nutzen darf: „Search for: …“, eine Zeile je Treffer mit seiner Adresse `<quelle>:<ref>`, höchstens 20, und eine Zeile für eine Quelle, die nicht geantwortet hat (Modul Quellen, [connectors.md](../../docs/connectors.md)) |
+| `source_search` | Eine Suche über die als Quellen angebundenen Fremdsysteme, die die Person nutzen darf: „Search for: …“, eine Zeile je Treffer mit seiner Adresse `<quelle>:<ref>`, höchstens 20, und eine Zeile für eine Quelle, die nicht geantwortet hat (Modul Quellen, [connectors.de.md](connectors.de.md)) |
 | `source_read` | Einen Datensatz einer Quelle über seine Adresse, sein Text zwischen der Grenze (Modul Quellen) |
 | `act_<quelle>_<aktion>` | Eine Aktion, die eine Konnektor-Art mitbringt und die in ihrem System etwas ändert; je ein Werkzeug, für wen die Quelle nutzen darf (Modul Quellen) |
 | `ask_ai` | Eine Frage an die KI des Arbeitsbereichs über das, was die Person lesen darf, Seiten, Dateien und Anhänge, beantwortet innerhalb der Grenze mit ihren Quellen nach Nummer und Adresse; jede Quelle zählt für den nächsten Schreibvorgang als gelesen (Modul KI, [ai.md](../../docs/ai.md#for-agents-over-mcp), T-138) |

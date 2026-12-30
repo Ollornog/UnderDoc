@@ -2,7 +2,7 @@
 
 Deutsche Übersetzung von [docs/accounts.md](../../docs/accounts.md); maßgeblich ist das englische Original.
 
-Angemeldet wird über die Anmeldeschranke vor UnderDoc, TinySesam ([sign-in.md](../../docs/sign-in.md),
+Angemeldet wird über die Anmeldeschranke vor UnderDoc, TinySesam ([sign-in.de.md](sign-in.de.md),
 [ADR-32](../../backlog/ADR-32-sign-in-only-through-the-gate.md)). Die Schranke führt die Konten; UnderDoc hält keine
 Zugangsdaten einer Person. Seit T-33 bittet UnderDoc die Schranke selbst über ihre **Konten-API**, eine Kollegin
 einzuladen, einen neuen Anmeldelink zu geben, ein Konto zu sperren und zu entsperren und seinen Zugang zurückzusetzen, und
@@ -133,7 +133,7 @@ die Freigabe den Benutzer abnimmt.
 Die Rechte werden an einer Stelle entschieden (`account.User.Has` mit `PermAccounts`, `PermArchiveGroups`,
 `PermAdminister`). Wer auf welcher Stufe steht, sagen die beiden Rollen oder mit `UNDERDOC_GATE_PERMISSIONS=on`
 stattdessen die Berechtigungen der App in der Schranke, `underdoc.administer` und `underdoc.accounts`
-([sign-in.md](../../docs/sign-in.md#the-levels-from-the-gates-permissions), T-98), ohne dass sich der Rest von UnderDoc
+([sign-in.de.md](sign-in.de.md#die-ebenen-aus-den-berechtigungen-des-gates), T-98), ohne dass sich der Rest von UnderDoc
 ändert. Sie trägt der Betreiber im Panel der Schranke Rollen zu, nie `underdoc-user` oder einer anderen Rolle der
 Allowlist. Ob ein anderes Konto einem Administrator gehört, sagt dann die Berechtigungs-API der Schranke (Scope
 `permissions:read`); was die letzte Anmeldung aus ihm machte, bleibt als Hinweis, falls die Schranke nicht antwortet. Aus
@@ -227,7 +227,7 @@ Neustart weiter. Offen bleibt nur der Augenblick zwischen dieser Abfrage und dem
 Konten und Freigaben brauchen die Datenbank.
 
 **In der Schranke** richtet der Betreiber die App so ein, wie es die Doku der Schranke sagt. Die Schranke, die UnderDoc
-mitbringt ([sign-in.md](../../docs/sign-in.md#the-built-in-gate)), hat das in ihrer Konfigurationsdatei
+mitbringt ([sign-in.de.md](sign-in.de.md#das-eingebaute-gate)), hat das in ihrer Konfigurationsdatei
 [`deploy/gate/tinysesam.toml`](../../deploy/gate/tinysesam.toml), Abschnitt `[apps.underdoc]`: das Dienstkonto
 `svc-underdoc`, die Allowlist `underdoc-user` (nie eine Rolle von Administratoren), die Scopes, die Freigeber-Rolle
 `underdoc-admin` (die Administratoren von UnderDoc, ADR-35), die Rücksprungadresse der Freigaben und die beiden Typen

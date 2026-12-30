@@ -1,7 +1,7 @@
 ---
 type: Task
 title: German pages for tenants and sign-in
-status: offen
+status: erledigt
 id: T-160
 milestone: M-32
 points: 1

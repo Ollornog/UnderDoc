@@ -1,7 +1,7 @@
 ---
 type: Task
 title: German page for the targets of sources
-status: offen
+status: erledigt
 id: T-143
 milestone: M-4
 points: 1

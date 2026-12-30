@@ -1,5 +1,7 @@
 # UnderDoc concept
 
+<p><b>English</b> · <a href="../i18n/docs/concept.de.md">Deutsch</a></p>
+
 Status: proposal. Decisions are recorded in [`backlog/`](../backlog/), which wins if the two disagree.
 
 ## Goal

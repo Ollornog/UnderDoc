@@ -1,5 +1,7 @@
 # News
 
+<p><b>English</b> · <a href="../i18n/docs/news.de.md">Deutsch</a></p>
+
 The module **News** (`news`, off by default) adds the view **News**: feeds (RSS 2, RSS 1 and Atom) each person
 subscribes to for themselves (M-26, T-120, T-121, [ADR-40](../backlog/ADR-40-the-server-fetches-feeds-through-an-allowlist-of-its-own.md)).
 

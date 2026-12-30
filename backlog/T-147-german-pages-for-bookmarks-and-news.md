@@ -1,7 +1,7 @@
 ---
 type: Task
 title: German pages for bookmarks and news
-status: offen
+status: erledigt
 id: T-147
 milestone: M-26
 points: 1

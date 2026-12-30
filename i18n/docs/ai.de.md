@@ -24,7 +24,7 @@ Chat-API von OpenAI spricht, geht: ein gehosteter, Mistral oder einer im eigenen
 | Per workspace | 1 bis 100000 Nutzungen je Tag, Standard 1000 |
 
 **Der Weg nach außen ist die Allowlist des Betreibers.** Das Modell wird nur über denselben Client erreicht wie die
-Quellen (`UNDERDOC_SOURCE_TARGETS`, [docs/connectors.md](../../docs/connectors.md#allowed-targets)): Eine Adresse
+Quellen (`UNDERDOC_SOURCE_TARGETS`, [connectors.de.md](connectors.de.md#erlaubte-ziele)): Eine Adresse
 außerhalb wird beim Einrichten und bei jeder Verbindung abgelehnt; ein Modell im eigenen Netz braucht sein Netz in der
 Liste, und ein anderer Port als 443 oder 80 seinen Port (`192.0.2.7:11434` für ein Ollama). UnderDoc folgt keiner Weiterleitung und liest höchstens 1 MiB einer Antwort. **Remove the model** löscht das
 Modell samt Schlüssel.

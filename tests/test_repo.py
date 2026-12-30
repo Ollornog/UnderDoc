@@ -211,7 +211,13 @@ check("CHANGELOG follows Keep a Changelog", hygiene.pruefe_changelog_kategorien(
 check("translations keep the shape of the original", hygiene.pruefe_uebersetzungs_struktur(str(ROOT), [
     ("README.md", "i18n/README.de.md"), ("SECURITY.md", "i18n/SECURITY.de.md"),
     ("CONTRIBUTING.md", "i18n/CONTRIBUTING.de.md"), ("docs/mcp.md", "i18n/docs/mcp.de.md"),
-    ("docs/page-kinds.md", "i18n/docs/page-kinds.de.md")]))
+    ("docs/page-kinds.md", "i18n/docs/page-kinds.de.md"),
+    ("docs/concept.md", "i18n/docs/concept.de.md"),
+    ("docs/connectors.md", "i18n/docs/connectors.de.md"),
+    ("docs/bookmarks.md", "i18n/docs/bookmarks.de.md"),
+    ("docs/news.md", "i18n/docs/news.de.md"),
+    ("docs/tenants.md", "i18n/docs/tenants.de.md"),
+    ("docs/sign-in.md", "i18n/docs/sign-in.de.md")]))
 
 # GitHub's community detector compares the file with the template and tolerates no foreign content.
 coc = (ROOT / "CODE_OF_CONDUCT.md").read_text(encoding="utf-8")

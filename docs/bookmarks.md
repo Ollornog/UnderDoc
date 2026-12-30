@@ -1,5 +1,7 @@
 # Bookmarks
 
+<p><b>English</b> · <a href="../i18n/docs/bookmarks.de.md">Deutsch</a></p>
+
 The module **Bookmarks** (`bookmarks`, off by default, [ADR-38](../backlog/ADR-38-one-small-interface-for-modules.md))
 adds the kind of object **bookmark** to the documents (M-25, T-118, T-119). A bookmark is an object of the tree as a page
 is: it has a title, tags and a place, is shared, moved and deleted as any object, and lies in a collection, a folder or

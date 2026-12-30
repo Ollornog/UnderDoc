@@ -17,7 +17,7 @@ neue Fassung des Tools mit diesem Namen. Ein Tool startet in einem Dialog. Schli
 | | |
 |---|---|
 | Name | Buchstaben, Ziffern, `.`, `_` und `-`, höchstens 121 Zeichen; eindeutig an seinem Ort |
-| Dateien | 1 bis 200, Pfade relativ zum Tool (`index.html`, `lib/app.js`), jedes Pfadstück wie ein Name; höchstens 10 MiB je Datei, 25 MiB insgesamt; jede behaltene Version zählt zum Speicher des Mandanten ([tenants.md](../../docs/tenants.md)), und ein Hochladen oder Kopieren über dessen Grenze wird abgelehnt |
+| Dateien | 1 bis 200, Pfade relativ zum Tool (`index.html`, `lib/app.js`), jedes Pfadstück wie ein Name; höchstens 10 MiB je Datei, 25 MiB insgesamt; jede behaltene Version zählt zum Speicher des Mandanten ([tenants.de.md](tenants.de.md)), und ein Hochladen oder Kopieren über dessen Grenze wird abgelehnt |
 | Start | eine HTML-Datei des Tools, `index.html`, wenn keine andere genannt ist |
 | Titel, Beschreibung | ein Titel mit 1 bis 200 Zeichen (ohne Angabe der Name), eine Beschreibung in einer Zeile mit höchstens 120 Zeichen |
 

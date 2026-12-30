@@ -1,5 +1,7 @@
 # Sign-in
 
+<p><b>English</b> · <a href="../i18n/docs/sign-in.de.md">Deutsch</a></p>
+
 UnderDoc signs in only through the gate in front of it, TinySesam
 ([ADR-32](../backlog/ADR-32-sign-in-only-through-the-gate.md)). The gate keeps the ways in (passkeys, passwords with
 TOTP, OIDC, LDAP, app passwords, API keys, OAuth for programs), the sessions, sign-out, the account lifecycle and
