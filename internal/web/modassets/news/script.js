@@ -5,6 +5,23 @@
 (function () {
   'use strict';
 
+  const T = UDI18n.table('news', {
+    subscribeFeed: 'Subscribe to a feed',
+    untitled: 'Untitled',
+    entry: 'Entry',
+    markAll: 'Mark all as read',
+    unsubscribe: 'Unsubscribe',
+    unsubscribeAgain: 'Click again to unsubscribe, with its entries',
+    address: 'Address of the feed',
+    titleField: 'Title (optional)',
+    subscribe: 'Subscribe',
+    gone: 'This entry is no longer there.',
+    openSite: 'Open on its site',
+    unread: 'Mark as unread',
+    subscribed: 'Subscribed. The server fetches it within a minute.',
+    failed: 'It could not be subscribed.',
+  });
+
   let subs = null, asked = false;
   const entries = {};      // the entries of each feed by its ID, as GET /api/feeds/{feed}/entries gave them
   const loading = {};
@@ -38,49 +55,49 @@
   function sections(view, H) {
     if (!asked) loadFeeds(H);
     return (subs || []).map(s => ({id: s.id, name: s.title + (s.unread ? ' (' + s.unread + ')' : ''), icon: s.problem ? 'info' : 'list'}))
-      .concat([{id: 'subscribe', name: 'Subscribe to a feed', icon: 'plus', act: 1}]);
+      .concat([{id: 'subscribe', name: T.subscribeFeed, icon: 'plus', act: 1}]);
   }
 
   function list(view, sec, H) {
-    if (sec === 'subscribe' || !sec) return [{act: 'subscribe', name: 'Subscribe to a feed', icon: 'plus'}];
+    if (sec === 'subscribe' || !sec) return [{act: 'subscribe', name: T.subscribeFeed, icon: 'plus'}];
     const s = (subs || []).find(x => x.id === sec);
     if (!s) return [];
     if (!entries[sec]) { loadEntries(sec, H); return []; }
-    const rows = entries[sec].map(e => ({node: {id: keyOf(sec, e.id), t: 'feedentry', n: (e.read ? '' : '• ') + (e.title || e.link || 'Untitled')}}));
+    const rows = entries[sec].map(e => ({node: {id: keyOf(sec, e.id), t: 'feedentry', n: (e.read ? '' : '• ') + (e.title || e.link || T.untitled)}}));
     return rows.concat([
-      {act: 'allread', arg: sec, name: 'Mark all as read', icon: 'list'},
-      {act: 'unsubscribe', arg: sec, name: leaving[sec] ? 'Click again to unsubscribe, with its entries' : 'Unsubscribe', icon: 'x'},
+      {act: 'allread', arg: sec, name: T.markAll, icon: 'list'},
+      {act: 'unsubscribe', arg: sec, name: leaving[sec] ? T.unsubscribeAgain : T.unsubscribe, icon: 'x'},
     ]);
   }
 
   function body(d, H) {
     if (d.t === 'feedform') {
-      return '<form data-feed-form><label>Address of the feed <input type="url" name="url" required maxlength="4096" data-keep id="feed-url"></label>' +
-        '<label>Title (optional) <input type="text" name="title" maxlength="200" data-keep id="feed-title"></label>' +
-        '<button type="submit" class="btn" data-variant="primary">Subscribe</button>' +
+      return '<form data-feed-form><label>' + H.esc(T.address) + ' <input type="url" name="url" required maxlength="4096" data-keep id="feed-url"></label>' +
+        '<label>' + H.esc(T.titleField) + ' <input type="text" name="title" maxlength="200" data-keep id="feed-title"></label>' +
+        '<button type="submit" class="btn" data-variant="primary">' + H.esc(T.subscribe) + '</button>' +
         (said ? '<p role="status" data-feed-said>' + H.esc(said) + '</p>' : '') + '</form>';
     }
     if (d.t !== 'feedentry') return '';
     const e = find(parse(d.sid));
-    if (!e) return '<p data-feed-gone>This entry is no longer there.</p>';
+    if (!e) return '<p data-feed-gone>' + H.esc(T.gone) + '</p>';
     const when = e.published ? new Date(e.published) : null;
-    return '<article data-feed-entry><p><time datetime="' + H.esc(e.published || '') + '">' + H.esc(when && !isNaN(when) ? when.toLocaleString() : '') + '</time></p>' +
+    return '<article data-feed-entry><p><time datetime="' + H.esc(e.published || '') + '">' + H.esc(when && !isNaN(when) ? when.toLocaleString(UDI18n.locale) : '') + '</time></p>' +
       (e.summary ? '<p data-feed-summary>' + H.esc(e.summary) + '</p>' : '') +
-      (web(e.link) ? '<p><a data-feed-link href="' + H.esc(e.link) + '" target="_blank" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer">Open on its site</a></p>' : '') +
-      '<p><button type="button" class="btn" data-variant="secondary" data-feed-unread>Mark as unread</button></p></article>';
+      (web(e.link) ? '<p><a data-feed-link href="' + H.esc(e.link) + '" target="_blank" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer">' + H.esc(T.openSite) + '</a></p>' : '') +
+      '<p><button type="button" class="btn" data-variant="secondary" data-feed-unread>' + H.esc(T.unread) + '</button></p></article>';
   }
 
   /* The key of an entry or of the form after a reload (T-146). The most entries the server keeps of a feed, not only
      the newest hundred, so an older one is found too. */
   function resolve(sid, H) {
-    if (sid === FORM) return Promise.resolve({node: {id: FORM, t: 'feedform', n: 'Subscribe to a feed'}, view: 'news', sec: 'subscribe'});
+    if (sid === FORM) return Promise.resolve({node: {id: FORM, t: 'feedform', n: T.subscribeFeed}, view: 'news', sec: 'subscribe'});
     const p = parse(sid);
     if (!p) return null;
     return H.api('/api/feeds/' + encodeURIComponent(p.feed) + '/entries?limit=100000').then(r => r.ok ? r.json() : null).then(x => {
       if (!Array.isArray(x)) return null;
       entries[p.feed] = x;
       const e = find(p);
-      return e ? {node: {id: sid, t: 'feedentry', n: e.title || e.link || 'Untitled'}, view: 'news', sec: p.feed} : null;
+      return e ? {node: {id: sid, t: 'feedentry', n: e.title || e.link || T.untitled}, view: 'news', sec: p.feed} : null;
     });
   }
 
@@ -104,7 +121,7 @@
         H.api('/api/feeds', {method: 'POST', body: JSON.stringify({url: String(data.get('url') || ''), title: String(data.get('title') || '')})})
           .then(r => r.json().then(x => ({ok: r.ok, x})))
           .then(({ok, x}) => {
-            said = ok ? 'Subscribed. The server fetches it within a minute.' : (x && x.error ? x.error : 'It could not be subscribed.');
+            said = ok ? T.subscribed : (x && x.error ? x.error : T.failed);
             if (ok) form.reset();
             loadFeeds(H);
           });
@@ -121,7 +138,7 @@
 
   UDModules.register({
     id: 'news',
-    kinds: [{id: 'feedentry', name: 'Entry', icon: 'list'}, {id: 'feedform', name: 'Subscribe to a feed', icon: 'plus'}],
+    kinds: [{id: 'feedentry', name: T.entry, icon: 'list'}, {id: 'feedform', name: T.subscribeFeed, icon: 'plus'}],
     sections,
     list,
     body,
@@ -129,7 +146,7 @@
     resolve,
     badge: () => (subs || []).reduce((n, s) => n + (s.unread || 0), 0),
     actions: {
-      subscribe: (arg, H) => { said = ''; H.open(H.addNode({id: FORM, t: 'feedform', n: 'Subscribe to a feed'})); },
+      subscribe: (arg, H) => { said = ''; H.open(H.addNode({id: FORM, t: 'feedform', n: T.subscribeFeed})); },
       allread: (feed, H) => { if (entries[feed]) mark(feed, [], true, true, H); },
       unsubscribe: (feed, H) => {
         if (!leaving[feed]) { leaving[feed] = true; H.render(); return; }
