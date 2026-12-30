@@ -14,6 +14,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Ollornog/UnderDoc/internal/db/pgtest"
+	"github.com/Ollornog/UnderDoc/internal/tenant"
 )
 
 // Which versions of a page show which attachment is kept as they are written (M15 of review round 11a, migration 139):
@@ -202,6 +205,13 @@ func TestTheShownAttachmentsAreTheOldRule(t *testing.T) {
 	if yes == 0 || no == 0 {
 		t.Errorf("the rules said yes %d and no %d times: the history proves too little", yes, no)
 	}
+	compareWithTheRebuilt(t, tx, ctx)
+}
+
+// compareWithTheRebuilt fails where the rows the trigger kept are not those rebuilt from the versions, or where there
+// are none; the rows are rebuilt in tx.
+func compareWithTheRebuilt(t *testing.T, tx pgx.Tx, ctx context.Context) {
+	t.Helper()
 	rowsOf := func() []string {
 		rows, err := tx.Query(ctx, "SELECT concat_ws(' ', page, attachment, block, gone) FROM attachment_shows ORDER BY 1")
 		if err != nil {
@@ -352,6 +362,145 @@ func TestTwoWritersOfABlockAtOnce(t *testing.T) {
 	}
 	if gone == nil {
 		t.Errorf("%s stands as shown in the last version of %s, which the second writer wrote without it", h.shown, b.ID)
+	}
+}
+
+// TestALowerVersionSettledAfterAHigherOne: the version number is given at the insert, the lock on the block is taken in
+// the trigger after it. carl holds the block's row (as a writer that changes the block does), anna's insert draws the
+// lower number and waits in her trigger; carl then writes the higher version, without the attachment, and commits.
+// anna's trigger runs last, for the lower version: it must find the rows anew from the versions, else the attachment
+// stands as shown in the block's last version, for every later reader.
+func TestALowerVersionSettledAfterAHigherOne(t *testing.T) {
+	db, ctx := setup(t)
+	h := newHorizonPage(t, db, ctx)
+	b, err := db.AddBlock(ctx, h.page.ID, anna.ID, "", "plain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	holder, err := db.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Rollback(ctx)
+	if _, err := holder.Exec(ctx, "SELECT 1 FROM blocks WHERE page = $1 AND id = $2 FOR NO KEY UPDATE", h.page.ID, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, "INSERT INTO block_versions (page, block, body, author) VALUES ($1, $2, $3, $4)",
+				h.page.ID, b.ID, *showing(h.page.ID, h.shown), anna.ID)
+			return err
+		})
+	}()
+	// anna's row is in, with its number, once her trigger waits for the lock.
+	deadline := time.Now().Add(30 * time.Second)
+	for waiting := false; !waiting; time.Sleep(20 * time.Millisecond) {
+		if len(done) > 0 {
+			t.Fatalf("anna's insert ended without waiting: %v", <-done)
+		}
+		if err := db.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+			WHERE NOT l.granted AND a.datname = current_database())`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("anna's insert does not wait for the lock of the block")
+		}
+	}
+	if _, err := holder.Exec(ctx, "INSERT INTO block_versions (page, block, body, author) VALUES ($1, $2, 'plain again', $3)",
+		h.page.ID, b.ID, carl.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := holder.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var last string
+	if err := db.pool.QueryRow(ctx, "SELECT coalesce(body, '') FROM block_versions WHERE page = $1 AND block = $2 ORDER BY version DESC LIMIT 1",
+		h.page.ID, b.ID).Scan(&last); err != nil {
+		t.Fatal(err)
+	}
+	if last != "plain again" {
+		t.Fatalf("the higher version is not carl's, the race did not come about: %q", last)
+	}
+	tx, err := db.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	compareWithTheRebuilt(t, tx, ctx)
+}
+
+// TestTheBackfillHidesWhatWasThere: a page with history from before migration 139, in two tenants. a1 was shown in b1
+// and taken out the day after; a2 still stands in b2. After the migration a later reader (horizon now) does not see a1
+// and sees a2, as by the rule of migration 136.
+func TestTheBackfillHidesWhatWasThere(t *testing.T) {
+	ctx := context.Background()
+	url := pgtest.URL(t)
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, conn, 138); err != nil {
+		t.Fatal(err)
+	}
+	const page = "ppppppppp2"
+	for _, tenantID := range []string{tenant.Main, "acme"} {
+		if _, err := conn.Exec(ctx, "SELECT set_config('underdoc.tenant', $1, false)", tenantID); err != nil {
+			t.Fatal(err)
+		}
+		if tenantID != tenant.Main {
+			if _, err := conn.Exec(ctx, "INSERT INTO tenants (id, name) VALUES ($1, $1)", tenantID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, step := range []string{
+			`INSERT INTO accounts (id, login, name) VALUES ('u-anna', 'anna', 'Anna')`,
+			`INSERT INTO objects (id, kind, title, owner, parent, area) VALUES
+				('ppppppppp1', 'collection', 'Space', 'u-anna', NULL, 'docs'),
+				('ppppppppp2', 'page', 'Page', 'u-anna', 'ppppppppp1', 'docs')`,
+			`INSERT INTO blobs (sha256, size) VALUES (repeat('a', 64), 1)`,
+			`INSERT INTO attachments (page, id, blob, size, name, content_type, author, at) VALUES
+				('ppppppppp2', 'a1', repeat('a', 64), 1, 'old.png', 'image/png', 'u-anna', now() - interval '3 days'),
+				('ppppppppp2', 'a2', repeat('a', 64), 1, 'new.png', 'image/png', 'u-anna', now() - interval '3 days')`,
+			`INSERT INTO blocks (page, id, position, body) VALUES ('ppppppppp2', 'b1', 1, 'plain'),
+				('ppppppppp2', 'b2', 2, '![x](/api/pages/ppppppppp2/attachments/a2)')`,
+			`INSERT INTO block_versions (page, block, body, author, at) VALUES
+				('ppppppppp2', 'b1', '![x](/api/pages/ppppppppp2/attachments/a1)', 'u-anna', now() - interval '2 days'),
+				('ppppppppp2', 'b2', '![x](/api/pages/ppppppppp2/attachments/a2)', 'u-anna', now() - interval '2 days'),
+				('ppppppppp2', 'b1', 'plain', 'u-anna', now() - interval '1 day')`,
+		} {
+			if _, err := conn.Exec(ctx, step); err != nil {
+				t.Fatalf("%s: %s: %v", tenantID, step, err)
+			}
+		}
+	}
+	if _, err := conn.Exec(ctx, "SELECT set_config('underdoc.tenant', '', false)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, tenantID := range []string{tenant.Main, "acme"} {
+		rows, err := db.pool.Query(tenant.With(ctx, tenantID), `SELECT a.id || ':' || attachment_seen(a.page, a.id, a.at, now())::text
+			FROM attachments a WHERE a.page = $1 ORDER BY a.id`, page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{"a1:false", "a2:true"}; !slices.Equal(got, want) {
+			t.Errorf("%s: after the backfill a later reader sees %v, want %v", tenantID, got, want)
+		}
 	}
 }
 
