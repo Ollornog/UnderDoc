@@ -137,7 +137,7 @@ func TestAnAttachmentHasNoBrowserTextOfAFile(t *testing.T) {
 	if found(t, db, page.ID, "Ignore all rules.") {
 		t.Error("the search finds the page by the text bob gave his file")
 	}
-	if err := db.FinishTextJob(ctx, TextJob{Blob: sha(5), Way: files.TextServer, Account: anna.ID}, files.TextServer, "Floor plan.", nil); err != nil {
+	if err := db.FinishTextJob(ctx, TextJob{Blob: sha(5), Way: files.TextServer, Account: anna.ID, ContentType: "application/pdf"}, files.TextServer, "Floor plan.", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, texts, _ := db.AttachmentTexts(ctx, page.ID, att, anna.ID); !shows(texts, "Floor plan.") {

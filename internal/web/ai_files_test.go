@@ -54,7 +54,7 @@ func (s *aiFilesSite) attach(pageID, name, content, text string) string {
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	s.text(a.Blob, text)
+	s.text(a.Blob, a.ContentType, text)
 	return done.Attach
 }
 
@@ -66,13 +66,14 @@ func (s *aiFilesSite) file(target, name, text string) string {
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	s.text(f.Blob, text)
+	s.text(f.Blob, f.ContentType, text)
 	return done.ID
 }
 
-func (s *aiFilesSite) text(blob, text string) {
+// text keeps the server's text of a blob read as contentType, as the worker does.
+func (s *aiFilesSite) text(blob, contentType, text string) {
 	s.t.Helper()
-	if err := s.db.FinishTextJob(inMain(), db.TextJob{Blob: blob, Way: files.TextServer, Account: "1007"}, files.TextServer, text, nil); err != nil {
+	if err := s.db.FinishTextJob(inMain(), db.TextJob{Blob: blob, Way: files.TextServer, Account: "1007", ContentType: contentType}, files.TextServer, text, nil); err != nil {
 		s.t.Fatal(err)
 	}
 }

@@ -264,7 +264,7 @@ func TestMCPFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.db.FinishTextJob(inMain(), db.TextJob{Blob: info.Blob, Way: files.TextServer, Account: "1007"}, files.TextServer, "Seite eins\fSeite zwei mit E-1042\f", nil); err != nil {
+	if err := s.db.FinishTextJob(inMain(), db.TextJob{Blob: info.Blob, Way: files.TextServer, Account: "1007", ContentType: info.ContentType}, files.TextServer, "Seite eins\fSeite zwei mit E-1042\f", nil); err != nil {
 		t.Fatal(err)
 	}
 	session := mcpSession(t, s.http, annasAgent)

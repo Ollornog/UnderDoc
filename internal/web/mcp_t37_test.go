@@ -226,7 +226,7 @@ func TestMCPAttachmentText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.FinishTextJob(inMain(), db.TextJob{Blob: a.Blob, Way: files.TextServer, Account: "1007"}, files.TextServer,
+	if err := f.db.FinishTextJob(inMain(), db.TextJob{Blob: a.Blob, Way: files.TextServer, Account: "1007", ContentType: a.ContentType}, files.TextServer,
 		"Deckblatt\fSchranke Nord meldet E-3301.\fAnhang", nil); err != nil {
 		t.Fatal(err)
 	}

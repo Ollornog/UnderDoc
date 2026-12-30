@@ -15,8 +15,9 @@ import (
 )
 
 // The text of files for the search (ADR-24): three ways, each switched on by the hoster, the tenant and the user in turn.
-// What the server reads (server, ocr, ai) belongs to the content of a version, a blob: it comes from the bytes alone, so
-// equal content is read once. What a browser sends belongs to the file it was sent for and the bytes of its version
+// What the server reads (server, ocr, ai) belongs to the content of a version, a blob, and to the type it read it as
+// (migration 138, N13 of review round 10): it comes from the bytes and that type alone, so equal content of one type is
+// read once, and a reading as another type, the bytes uploaded under another name, never stands for this one. What a browser sends belongs to the file it was sent for and the bytes of its version
 // (file_browser_texts, migration 134, M14 of review round 8): it is a person's claim, checked against the right to change
 // that one file, and so holds for no other file and no attachment with the same bytes. Each way keeps its own, so the
 // search knows where it came from.
@@ -81,11 +82,15 @@ func (db *DB) TextWays(ctx context.Context, hoster Ways, user string) (Ways, err
 		AI: on(hoster.AI, tenant.AI, own.AI)}, nil
 }
 
-// QueueText puts work for the server on the queue for a blob: one job per way, once.
+// QueueText puts work for the server on the queue for a blob read as contentType: one job per way, once, and none for a
+// way that read the blob as that type already (N13 of review round 10, migration 138). The same bytes uploaded again
+// are not read again, by OCR or a model neither, and a reading as another type is a text of its own: it never replaces
+// the text of a file whose version has the bytes as this type.
 func (db *DB) QueueText(ctx context.Context, sha, contentType, account string, ways ...string) error {
 	for _, way := range ways {
-		if _, err := db.pool.Exec(ctx, `INSERT INTO text_jobs (blob, way, account, content_type) VALUES ($1, $2, $3, $4)
-			ON CONFLICT (tenant, blob, way) DO NOTHING`, sha, way, account, contentType); err != nil {
+		if _, err := db.pool.Exec(ctx, `INSERT INTO text_jobs (blob, way, account, content_type) SELECT $1, $2, $3, $4
+			WHERE NOT EXISTS (SELECT 1 FROM file_texts WHERE blob = $1 AND source = $2 AND content_type = $4)
+			ON CONFLICT (tenant, blob, way, content_type) DO NOTHING`, sha, way, account, contentType); err != nil {
 			return err
 		}
 	}
@@ -106,7 +111,7 @@ const MaxTextTries = 3
 func (db *DB) ClaimTextJob(ctx context.Context, hold time.Duration) (TextJob, error) {
 	var j TextJob
 	err := db.pool.QueryRow(ctx, `UPDATE text_jobs SET tries = tries + 1, due = now() + $2 * interval '1 second'
-		WHERE (blob, way) = (SELECT blob, way FROM text_jobs WHERE due <= now() AND tries < $1 ORDER BY due LIMIT 1 FOR UPDATE SKIP LOCKED)
+		WHERE (blob, way, content_type) = (SELECT blob, way, content_type FROM text_jobs WHERE due <= now() AND tries < $1 ORDER BY due LIMIT 1 FOR UPDATE SKIP LOCKED)
 		RETURNING blob, way, account, content_type, tries`, MaxTextTries, hold.Seconds()).Scan(&j.Blob, &j.Way, &j.Account, &j.ContentType, &j.Tries)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TextJob{}, ErrNotFound
@@ -115,32 +120,38 @@ func (db *DB) ClaimTextJob(ctx context.Context, hold time.Duration) (TextJob, er
 }
 
 // FinishTextJob ends a job: with its text kept, or failed with why; a failure is tried again later until MaxTextTries.
+// source is the way that read, empty where none did (a blob too large, a way switched off). What OCR or a model read and
+// found nothing in is kept as an empty text, so the next upload of the bytes does not read them again; the readers pass
+// it by (file_texts_of). The server's own reading is cheap and leads a PDF without text on to OCR by the ways of whoever
+// uploads it, so its empty result is not kept.
 func (db *DB) FinishTextJob(ctx context.Context, j TextJob, source, text string, failure error) error {
 	if failure != nil {
-		_, err := db.pool.Exec(ctx, `UPDATE text_jobs SET failed = $3, due = now() + interval '10 minutes' * tries WHERE blob = $1 AND way = $2`,
-			j.Blob, j.Way, failure.Error())
+		_, err := db.pool.Exec(ctx, `UPDATE text_jobs SET failed = $4, due = now() + interval '10 minutes' * tries
+			WHERE blob = $1 AND way = $2 AND content_type = $3`, j.Blob, j.Way, j.ContentType, failure.Error())
 		return err
 	}
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
-		if text != "" {
-			if err := saveText(ctx, tx, j.Blob, source, text, j.Account); err != nil {
+		if text != "" || source == files.TextOCR || source == files.TextAI {
+			if err := saveText(ctx, tx, j.Blob, j.ContentType, source, text, j.Account); err != nil {
 				return err
 			}
 		}
-		_, err := tx.Exec(ctx, "DELETE FROM text_jobs WHERE blob = $1 AND way = $2", j.Blob, j.Way)
+		_, err := tx.Exec(ctx, "DELETE FROM text_jobs WHERE blob = $1 AND way = $2 AND content_type = $3", j.Blob, j.Way, j.ContentType)
 		return err
 	})
 }
 
-// saveText keeps a text the server read of a blob from one source, replacing what that source said before. The same
-// bytes give the same text, whoever uploaded them, so it holds for every file and attachment with them.
-func saveText(ctx context.Context, tx pgx.Tx, sha, source, text, author string) error {
+// saveText keeps a text the server read of a blob as contentType from one source, replacing what that source said of
+// that reading before. The same bytes read as the same type give the same text, whoever uploaded them, so it holds for
+// every file and attachment with them as that type (file_reading, migration 138).
+func saveText(ctx context.Context, tx pgx.Tx, sha, contentType, source, text, author string) error {
 	if !textSources[source] {
 		return ErrText
 	}
 	text = cutText(text)
-	_, err := tx.Exec(ctx, `INSERT INTO file_texts (blob, source, text, author) VALUES ($1, $2, $3, nullif($4, ''))
-		ON CONFLICT (tenant, blob, source) DO UPDATE SET text = EXCLUDED.text, author = EXCLUDED.author, at = now()`, sha, source, text, author)
+	_, err := tx.Exec(ctx, `INSERT INTO file_texts (blob, content_type, source, text, author) VALUES ($1, $2, $3, $4, nullif($5, ''))
+		ON CONFLICT (tenant, blob, source, content_type) DO UPDATE SET text = EXCLUDED.text, author = EXCLUDED.author, at = now()`,
+		sha, contentType, source, text, author)
 	return err
 }
 

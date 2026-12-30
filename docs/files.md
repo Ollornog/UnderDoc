@@ -136,8 +136,15 @@ The text of files reaches the search three ways (ADR-24), each switched on in la
 - **AI:** a model for OCR of difficult scans comes with M-13; the interface is there. A scanned PDF goes to it when the
   uploader has this way on, and the pages it reads count against a quota per user and per tenant and month.
 
-**Whose text it is.** What the server reads (server, OCR, AI) comes from the bytes alone and is kept by them
-(`file_texts`), so equal content is read once and holds for every file and attachment with it. What a browser sends
+**Whose text it is.** What the server reads (server, OCR, AI) comes from the bytes and the type it read them as, and is
+kept by both (`file_texts`, migration 138): equal content of one type is read once, by each way once, also by OCR and
+a model where they found nothing, and holds for every file whose version has those bytes as that type, and for an
+attachment where every attachment with those bytes has the same type. The type goes by the name where the bytes do not
+tell (a ZIP is a DOCX or an ODT by its extension), so until migration 138 the same bytes uploaded under another name were
+read anew as that type and replaced the text of every file with them: a ZIP that is a DOCX and an ODT at once showed
+Word one text and the server another, and whoever only read a file in a reviewed place set what its search, MCP and
+the AI read through a copy (review round 10, N13); an image went through OCR of a model at every upload. The migration
+gives a text whose bytes are held as one type that type, and reads the others anew, once per type. What a browser sends
 is a claim of a person, taken from who may change the file (`PUT /api/files/<id>/text`), and is kept for that file and
 the bytes of its version alone (`file_browser_texts`, migration 134): it shows again when a version with those bytes is
 brought back, a copy of the file takes it along, and it goes with the file or with its last version with those bytes.

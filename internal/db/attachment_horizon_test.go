@@ -46,7 +46,7 @@ func newHorizonPage(t *testing.T, db *DB, ctx context.Context) horizonPage {
 		t.Fatal(err)
 	}
 	for blob, text := range map[string]string{h.oldBlob: "Salaries markerold", h.blob: "Plan markernew"} {
-		if err := db.FinishTextJob(ctx, TextJob{Blob: blob, Way: files.TextServer, Account: anna.ID}, files.TextServer, text, nil); err != nil {
+		if err := db.FinishTextJob(ctx, TextJob{Blob: blob, Way: files.TextServer, Account: anna.ID, ContentType: "application/pdf"}, files.TextServer, text, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

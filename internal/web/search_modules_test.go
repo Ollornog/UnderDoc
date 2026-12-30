@@ -143,7 +143,7 @@ func TestSearchThroughTheServiceOfAModuleThatIsOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.FinishTextJob(inMain(), db.TextJob{Blob: a.Blob, Way: files.TextServer, Account: anna}, files.TextServer, "Zettel zur Zentrale.", nil); err != nil {
+	if err := f.db.FinishTextJob(inMain(), db.TextJob{Blob: a.Blob, Way: files.TextServer, Account: anna, ContentType: a.ContentType}, files.TextServer, "Zettel zur Zentrale.", nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := indexer.Drain(ctx); err != nil {

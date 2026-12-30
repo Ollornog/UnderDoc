@@ -285,7 +285,7 @@ func TestFilesAreFoundByTheirText(t *testing.T) {
 		t.Fatalf("the text is found, split where it is long, and says where it came from: %d %v", len(docs), err)
 	}
 	// What the content says itself comes before what was seen in pixels.
-	if err := db.FinishTextJob(ctx, TextJob{Blob: job.Blob, Way: "ocr", Account: anna.ID}, "ocr", "Fehler E-9999 erkannt", nil); err != nil {
+	if err := db.FinishTextJob(ctx, TextJob{Blob: job.Blob, Way: "ocr", Account: anna.ID, ContentType: job.ContentType}, "ocr", "Fehler E-9999 erkannt", nil); err != nil {
 		t.Fatal(err)
 	}
 	if docs, _ := db.SearchSource().Docs(ctx, done.File.ID); strings.Contains(docs[0].Body, "E-9999") {
@@ -330,7 +330,9 @@ func TestFilesAreFoundByTheirText(t *testing.T) {
 		t.Fatal(err)
 	}
 	claimAll(t, db)
-	if err := db.QueueText(ctx, sha(43), "image/png", anna.ID, "server"); err != nil {
+	// The type the attachment was uploaded as (upload keeps application/pdf): the text of a reading as another type is
+	// not its text (migration 138).
+	if err := db.QueueText(ctx, sha(43), "application/pdf", anna.ID, "server"); err != nil {
 		t.Fatal(err)
 	}
 	job, _ = db.ClaimTextJob(ctx, time.Minute)

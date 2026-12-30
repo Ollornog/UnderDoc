@@ -33,7 +33,7 @@ func TestFilesCountAndFrontMatterNamesReaders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.db.FinishTextJob(inMain(), db.TextJob{Blob: info.Blob, Way: files.TextServer, Account: "1007"}, files.TextServer, "Gehaltsliste: Anna 5000\f", nil); err != nil {
+	if err := s.db.FinishTextJob(inMain(), db.TextJob{Blob: info.Blob, Way: files.TextServer, Account: "1007", ContentType: info.ContentType}, files.TextServer, "Gehaltsliste: Anna 5000\f", nil); err != nil {
 		t.Fatal(err)
 	}
 	team := s.sharedCollection(`{"title":"Team"}`, sameSite).ID
