@@ -5,7 +5,7 @@ status: offen
 id: T-157
 milestone: M-31
 points: 8
-sprint: später
+sprint: S1
 created: '2026-12-29'
 ---
 # T-157 — The pool connects with its own login role

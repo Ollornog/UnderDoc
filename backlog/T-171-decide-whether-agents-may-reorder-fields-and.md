@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Decide whether agents may reorder fields and delete rows and fields of a list
-status: offen
+status: erledigt
 id: T-171
 milestone: M-6
 points: 1
