@@ -152,6 +152,7 @@ All notable changes to this project are documented in this file. The format foll
   a cell such as Password too. Both use one rule for a cell (`plain.Cell`); the row of heads names columns, so a head
   after the head Password is no longer taken for a value.
 - The CI takes its Node version from the `node` image of the `Dockerfile` instead of a pin of its own.
+- Test kit synced to 0.102.0: the pre-push hook gives `go test` a limit of 30 minutes (`GO_PRUEF_TIMEOUT`, the same for `scripts/check.sh`) instead of Go's 10, takes the changed files since the state of the remote branch, not since the default branch, finds more tests by the name of a changed file, and the hygiene check allows `/home/nonroot` of the distroless images.
 - Renovate takes the shared settings from `renovate/base.json` of repokit-workflows 1.5.1 (`extends`, pinned by tag); the Debian package pins still do not wait for a release date.
 - Dependencies: TinySesam client 0.38.1, goldmark 1.8.8, `golang.org/x/crypto` 0.62.0 and `@codemirror/view` 6.44.3.
 - Dependencies: the base images move (Node 26.15.1, the Debian trixie-slim digest) and the services of `deploy/compose.yml` (Meilisearch 1.60.2, Gotenberg 9.16.0, Mailpit 1.35.1, a rebuilt OpenSearch 3.10.1 image).
