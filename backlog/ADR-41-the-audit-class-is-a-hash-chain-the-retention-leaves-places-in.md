@@ -93,8 +93,9 @@ import). The chain must survive that deletion and still show any other.
 - **Addendum 2026-12-30 (N14 of review round 10): a time of the chain ahead.** Because it never goes back, a clock that
   stood ahead once, or `last_chained` set ahead through the pool, hands that time on to every later entry: the
   retention of the class holds them that much too long, personal data past the days set. The walk names a time of the
-  chain (of a place, the anchor or the head) more than five minutes (`chainAhead`) after the later of its own now and
-  the clock of the database, once; five minutes are far above the skew of two clocks kept by NTP and nothing against
+  chain (of a place, the anchor or the head) more than five minutes (`chainAhead`) after its own now, once, never by
+  the clock of the database: that clock stamped the time, and while it still stands ahead it would hide itself (the
+  walk's host is the independent clock). Five minutes are far above the skew of two clocks kept by NTP and nothing against
   the days of a retention. **Known limit:** the chain stays monotone, so the entries stamped ahead are kept until the
   clock reaches their time; what the walk gives is that the operator learns of it. Letting the time of the chain follow
   the clock again past a larger step (and the walk name the step back) would end the retention's standstill, at the

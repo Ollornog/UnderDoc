@@ -136,12 +136,9 @@ func (db *DB) CheckLogChain(ctx context.Context, now time.Time, kept *ChainHead)
 		}
 		out.HeadSeq, out.HeadHash = lastSeq, hex.EncodeToString(lastHash)
 		// A time of the chain ahead of the clock (N14 of review round 10): every later entry takes it, so the retention
-		// of the class holds them that much too long. The clock is the later of now and the database's own.
-		var clock time.Time
-		if err := tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&clock); err != nil {
-			return err
-		}
-		ahead := aheadOf(now, clock)
+		// of the class holds them that much too long. The clock is now of whoever walks, never the database's own: that
+		// stamped the time of the chain, and while it still stands ahead it would hide itself.
+		ahead := now.Add(chainAhead)
 		aheadNamed := false
 		nameAhead := func(where string, at time.Time) {
 			if !aheadNamed && at.After(ahead) {
@@ -280,19 +277,10 @@ func (db *DB) CheckLogChain(ctx context.Context, now time.Time, kept *ChainHead)
 
 // chainAhead is how far a time of the chain may lie after the clock before the walk names it (N14 of review round 10).
 // The time of the chain is the clock of the database at the commit, the walk compares it with now of whoever walks, the
-// application on another host maybe, and the later of the two counts. Two clocks kept by NTP stay well within a second
-// of each other: five minutes name no skew of two synced hosts as a break, only a clock that stood ahead, and are
-// nothing against the days of a retention.
+// application on another host maybe. Two clocks kept by NTP stay well within a second of each other: five minutes name
+// no skew of two synced hosts as a break, only a clock that stands or stood ahead, and are nothing against the days of a
+// retention.
 const chainAhead = 5 * time.Minute
-
-// aheadOf is the time after which a time of the chain stands ahead: the later of now and the clock of the database, and
-// chainAhead.
-func aheadOf(now, clock time.Time) time.Time {
-	if clock.After(now) {
-		now = clock
-	}
-	return now.Add(chainAhead)
-}
 
 // gap names the places from to that are gone.
 func gap(from, to int64) string {

@@ -68,8 +68,18 @@ func TestATimeOfTheChainALittleAheadIsNoBreak(t *testing.T) {
 	if got := checkChain(t, db, ctx); len(got.Problems) != 0 {
 		t.Errorf("a time of the chain %v ahead is a break: %+v", chainAhead/2, got.Problems)
 	}
-	// The clock of the database counts too: a walk with now an hour back is no break either.
-	if got := checkChainAt(t, db, ctx, time.Now().Add(-time.Hour)); len(got.Problems) != 0 {
-		t.Errorf("a walk with now behind the database's clock names a break: %+v", got.Problems)
+}
+
+// TestADatabaseClockStillAheadIsNamed: while the clock of the database stands ahead, it stamps every entry ahead and would
+// hide itself as the measure; the walk measures by now of whoever walks alone. A walk an hour behind the database's
+// clock is what a database clock an hour ahead looks like, and it is named.
+func TestADatabaseClockStillAheadIsNamed(t *testing.T) {
+	db := open(t)
+	ctx := inMain()
+	if err := db.Log(ctx, bob.ID, LogGrant, "", "stamped by the clock of the database"); err != nil {
+		t.Fatal(err)
+	}
+	if got := checkChainAt(t, db, ctx, time.Now().Add(-time.Hour)); len(got.Problems) != 1 || !strings.Contains(got.Problems[0], "ahead of the clock") {
+		t.Errorf("a database clock an hour ahead of the walk is not named: %+v", got.Problems)
 	}
 }
