@@ -2,6 +2,11 @@
 
 // German words of the interface (T-32), per script under the names of its English table (i18n.js).
 window.UD_DE = {
+  language: {
+    title: 'Sprache',
+    row: 'Oberfläche',
+    hint: 'Deutsch deckt bisher einen ersten Teil der Oberfläche ab, der Rest bleibt englisch. Die Wahl lädt die Seite neu.',
+  },
   inbox: {
     view: 'Posteingang',
     proposals: 'Vorschläge',

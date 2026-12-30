@@ -296,7 +296,7 @@ function rowHtml(id){
 }
 const ADDTYPES=['page','folder','bookmark','search','table','todo','kanban','notes','excel','slides','video','images','view','db','ipnet','devices'];
 /* The first build: switched-off modules disappear, but what is not built yet stays in sight, greyed out. */
-const LATER={view:['files','resources','bookmarks','news','mail','todo','cal','time','vac','notes'],add:ADDTYPES.filter(k=>!['page','folder'].includes(k)),prof:['lang','notif','src','store'],tool:['split','opencol','newwin','aid','qn']};
+const LATER={view:['files','resources','bookmarks','news','mail','todo','cal','time','vac','notes'],add:ADDTYPES.filter(k=>!['page','folder'].includes(k)),prof:['notif','src','store'],tool:['split','opencol','newwin','aid','qn']};
 /* A view a module on brings is built, whatever the mockup had under that name (News, Bookmarks): modView, below. */
 const later=(kind,id)=>!(kind==='view'&&modView(id))&&(S.first&&LATER[kind].includes(id)&&!(kind==='prof'&&id==='src'&&window.UDSources&&UDSources.on())||notBuilt(kind,id));
 /* What the real app does not have yet is greyed out, never made up (T-106): views and kinds of the mockup only show their
@@ -871,7 +871,7 @@ function settingsHtml(sec){
     ${prow('Nav3',pbtn('data-act="w3reset" title="Back to the default"',`${S.w3} px, reset`))}`;
   if(sec==='docs') b=`${ptitle('Documents')}${prow('Open documents for',seg3('openedit',[['false','Reading'],['true','Editing']],!!S.openEdit))}
     ${hint('The button left of the title turns a document between reading and editing; this says how it opens. Only pages you may change open for editing.')}`;
-  if(sec==='lang') b=ptitle('Language')+hint('English for now. German comes as a translation of the interface.');
+  if(sec==='lang') b=ptitle(TLANG.title)+prow(TLANG.row,seg3('lang',[['en','English'],['de','Deutsch']],UDI18n.lang))+hint(TLANG.hint);
   if(sec==='notif') b=ptitle('Notifications')+hint('Mail for mentions and replies comes with M-16.');
   return panel(`${b}${hint('These belong to you. With the database your account keeps them; without, this browser does.')}`);
 }
@@ -909,7 +909,13 @@ const TL=[{id:'mine',n:'My to-dos',i:'check',items:[{t:'Renew the first aid cour
 const CALS=[{id:'me',n:'Personal',i:'cal',ev:{3:'Dentist',12:'Review',24:'Vacation',25:'Vacation'}},{id:'team',n:'Team',i:'user',ev:{7:'Crane call',18:'Team lunch'},src:'Shared by the project team'},{id:'hol',n:'Holidays',i:'globe',ev:{1:'Public holiday'},src:'Imported from a calendar file'}];
 const BOARDS=[{id:'quick',n:'Quick notes',i:'note',doc:'qn'},{id:'ideas',n:'Ideas',i:'spark',doc:'nb:ideas'}];
 const SORT={todo:TL,cal:CALS,notes:BOARDS,bookmarks:BM};
-const PROFSET=[['acct','Account','user'],['look','Appearance','sun'],['navi','Navigation','panel'],['docs','Documents','page'],['lang','Language','globe'],['notif','Notifications','mail']];
+/* The choice of the language (T-32), kept in this browser (i18n.js); a change loads the page again. */
+const TLANG=UDI18n.table('language', {
+    title: 'Language',
+    row: 'Interface',
+    hint: 'German covers a first part of the interface so far, the rest stays English. Choosing loads the page again.',
+  });
+const PROFSET=[['acct','Account','user'],['look','Appearance','sun'],['navi','Navigation','panel'],['docs','Documents','page'],['lang',TLANG.title,'globe'],['notif','Notifications','mail']];
 const PROFADM=[['mods','Modules','grid'],['users','Users and groups','user'],['src','Sources','db'],['store','Storage and backup','hd'],['signin','Sign-in','lock'],['audit','Audit log','list']];
 /* A to-do in nav3 is C22's small entry with its checkbox (done is checked and struck through); its title opens it. */
 const tickRow=(l,k,x)=>{const t=at(S.focus),id=`ti:${l.id}/${k}`;return `<label class="item" data-size="xs" role="listitem"${t&&t.d===id?' aria-current="page"':''}><input class="input" type="checkbox" data-act="tick" data-l="${l.id}" data-id="${k}" aria-label="Done: ${esc(x.t)}"${x.done?' checked':''}><section><h4><button type="button" data-act="open" data-id="${id}" title="${esc(x.t)}">${esc(x.t)}</button></h4></section>${x.due?`<aside><time>${x.due}</time></aside>`:''}</label>`;};
@@ -1360,6 +1366,7 @@ document.addEventListener('click',e=>{
     case 's2':S.s2=+a.id;break;
     case 'w3reset':S.w3=W3;break;
     case 'theme':S.theme=a.id;break;
+    case 'lang':UDI18n.set(a.id);break;
     case 'openedit':S.openEdit=a.id==='true';break;
     case 'scale':S.scale=+a.id===0?100:Math.min(150,Math.max(70,S.scale+ +a.id));break;
     case 'mod':S.mods[a.id]=!S.mods[a.id];break;

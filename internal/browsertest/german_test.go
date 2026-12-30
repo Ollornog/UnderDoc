@@ -64,6 +64,39 @@ func TestTheListGridInGerman(t *testing.T) {
 	}
 }
 
+// The language is chosen in the profile: the page loads again in it, and keeps it.
+func TestTheLanguageIsChosenInTheProfile(t *testing.T) {
+	b, base := setupWithDatabase(t)
+	clean(t, "the workspace", b.open(base+"/"))
+	b.ready("")
+	openLanguage := func() {
+		b.clickOn(`[data-act="view"][data-id="profile"]`, 1)
+		b.clickOn(`[aria-label=Nav2] [data-act="sec"][data-id="lang"]`, 1)
+	}
+	openLanguage()
+	chosen := `document.documentElement.lang + ' ' + (document.querySelector('[data-act="lang"][aria-pressed="true"]')?.textContent || '')`
+	if !b.waitFor(chosen + ` === 'en English'`) {
+		t.Fatalf("English at the start: %s", b.eval(chosen))
+	}
+	// The choice loads the page again, in the chosen language, and it stays chosen.
+	choose := func(id, want string) {
+		b.clickOn(`[data-act="lang"][data-id="`+id+`"]`, 1)
+		if !b.waitFor(`document.documentElement.lang === '` + id + `' && !document.querySelector('[data-act="lang"]')`) {
+			t.Fatalf("the page does not load again in %s: %s", id, b.eval(chosen))
+		}
+		b.ready("")
+		openLanguage()
+		if !b.waitFor(chosen + ` === '` + want + `'`) {
+			t.Fatalf("after the choice: %s", b.eval(chosen))
+		}
+	}
+	choose("de", "de Deutsch")
+	if !b.waitFor(`(document.querySelector('[aria-label=Nav2]')?.textContent || '').includes('Sprache')`) {
+		t.Fatalf("nav2: %s", b.eval(`document.querySelector('[aria-label=Nav2]')?.textContent`))
+	}
+	choose("en", "en English")
+}
+
 // The inbox and the head of a reviewed page in German: what waits is named in German.
 func TestTheInboxInGerman(t *testing.T) {
 	b, base := setupWithDatabase(t)

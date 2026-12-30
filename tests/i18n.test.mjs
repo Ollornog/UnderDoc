@@ -23,7 +23,7 @@ const scripts = [
   ...readdirSync(join(root, 'web/editor/src')).filter((n) => n.endsWith('.js')).map((n) => join(root, 'web/editor/src', n)),
 ].sort();
 
-const TABLE = /UDI18n\.table\('([a-z]+)', (\{[\s\S]*?\n  \})\)/g;
+const TABLE = /UDI18n\.table\('([a-z]+)', (\{[\s\S]*?\n(?:  )?\})\)/g;
 
 function tables() {
   const out = {};
