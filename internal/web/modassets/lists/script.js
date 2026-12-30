@@ -11,7 +11,7 @@
 (() => {
   'use strict';
 
-  const T = {
+  const T = UDI18n.table('lists', {
     loading: 'Loading…',
     addRow: 'Add a row',
     editRow: 'Edit the row',
@@ -57,9 +57,10 @@
     reallyDelField: 'Really delete? Its values go from every row and every version',
     left: (name) => `Move ${name} to the left`,
     right: (name) => `Move ${name} to the right`,
-  };
-  const TYPES = [['text', 'Text'], ['number', 'Number'], ['date', 'Date'], ['checkbox', 'Check box'], ['rating', 'Rating 0 to 10'],
-    ['select', 'One choice'], ['multiselect', 'Several choices'], ['person', 'Person']];
+    // The types of a field, in the order the form offers them.
+    types: { text: 'Text', number: 'Number', date: 'Date', checkbox: 'Check box', rating: 'Rating 0 to 10', select: 'One choice', multiselect: 'Several choices', person: 'Person' },
+  });
+  const TYPES = Object.entries(T.types);
   const PAGE = 500;
 
   const views = {}; // by the view of a tab, or the ID of the list where the shell names none
@@ -163,7 +164,7 @@
     return `<input class="input" data-size="sm" type="${type}"${type === 'number' ? ' step="any"' : ''} value="${attr(value)}" ${common}>`;
   }
 
-  const moment = (iso) => (iso ? new Date(iso).toLocaleString() : '');
+  const moment = (iso) => (iso ? new Date(iso).toLocaleString(UDI18n.locale) : '');
 
   /* hint is the hint of AI on a row or a field, in words and not only by its look, with Checked and Take back for whoever
      may check. what is "row" or "field", arg names it for the actions. */

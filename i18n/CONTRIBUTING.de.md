@@ -21,6 +21,8 @@ Code, keine Texte, Assets oder Übersetzungen von dort, vor allem nicht aus Proj
   (die Suchmaschinen und die Dienste mit einer echten Anmeldeschranke aus `scripts/check-services.sh`, wie die CI).
 - Doku und `CHANGELOG.md` gehören in **denselben Commit** wie die Änderung, die sie beschreiben.
 - Code, Kommentare, Commits und Doku sind Englisch. Deutsch gibt es nur als Übersetzung.
+- Text der Oberfläche steht in der Tabelle seines Skripts (`UDI18n.table`), die deutschen Wörter dazu in
+  `internal/web/assets/app/i18n/de.js`; `tests/i18n.test.mjs` prüft beides.
 - Beispiele nutzen `example.com` und erfundene Namen, nie echte Firmen, Hosts oder Daten.
 
 ## Was die Suite prüft

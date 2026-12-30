@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const TEXT = {
+  const TEXT = UDI18n.table('filenotes', {
     summary: 'Summary',
     notes: 'Notes',
     noSummary: 'No summary yet.',
@@ -37,7 +37,7 @@
     failed: 'The notes could not be loaded.',
     saveFailed: 'The notes could not be saved.',
     aiDrops: 'A summary changed by hand loses the mark of AI and counts for the current version.',
-  };
+  });
 
   const VIEWS = {};
   const api = id => '/api/files/' + encodeURIComponent(id) + '/notes';
@@ -48,7 +48,7 @@
     return n;
   };
   const say = text => { if (window.UDToast) window.UDToast(text); };
-  const when = iso => { const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString(); };
+  const when = iso => { const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString(UDI18n.locale); };
 
   async function json(url, opts) {
     const r = await fetch(url, Object.assign({ credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' } }, opts || {}));

@@ -10,7 +10,7 @@
 window.UDTools = (() => {
   'use strict';
 
-  const T = {
+  const T = UDI18n.table('tools', {
     gallery: 'Web tools',
     none: 'No web tools here yet.',
     hint: 'HTML tools of this place. Each runs in a sandbox: it reads nothing of your session, but what you type into a tool can leave it.',
@@ -30,7 +30,7 @@ window.UDTools = (() => {
     restore: 'Make it the newest',
     version: (n) => `Version ${n}`,
     meta: (v, size) => `Version ${v} · ${Math.max(1, Math.round(size / 1024))} KB`,
-    versionLine: (v) => `${v.author}, ${new Date(v.at).toLocaleString()} · ${v.files} files`,
+    versionLine: (v) => `${v.author}, ${new Date(v.at).toLocaleString(UDI18n.locale)} · ${v.files} files`,
     confirmDelete: (t) => `Delete the web tool ${t} with all its versions?`,
     added: 'Tool kept.',
     deleted: 'Tool deleted.',
@@ -39,7 +39,7 @@ window.UDTools = (() => {
     notAllowed: 'Only who may write here changes its web tools.',
     failed: 'This did not work.',
     loading: 'Loading…',
-  };
+  });
 
   // The gallery per place, by its ID in the database: undefined not asked, null asked, else the answer.
   const G = {};

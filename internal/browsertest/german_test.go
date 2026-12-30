@@ -1,0 +1,95 @@
+//go:build browser
+
+// SPDX-License-Identifier: MIT
+
+package browsertest
+
+import (
+	"context"
+	"testing"
+
+	"github.com/Ollornog/UnderDoc/internal/db"
+	"github.com/Ollornog/UnderDoc/internal/db/pgtest"
+	"github.com/Ollornog/UnderDoc/internal/module"
+	"github.com/Ollornog/UnderDoc/internal/web"
+)
+
+// speakGerman chooses German for the pages this browser opens from here on (T-32, kept in the browser as the theme is).
+func speakGerman(b *browser) {
+	b.t.Helper()
+	b.eval(`localStorage.setItem('ud.lang', 'de'); 1`)
+}
+
+// The grid of a list in German (T-141): the grid, its form and the types of a field; back to English when chosen.
+func TestTheListGridInGerman(t *testing.T) {
+	database, err := db.Open(context.Background(), pgtest.URL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(database.Close)
+	policy, err := module.ParsePolicy("documents,files,lists")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, base := setupWith(t, web.Options{DB: database, Modules: policy}, nil)
+	clean(t, "workspace", b.open(base+"/o/plan"))
+	b.ready("Network plan")
+	team := makeTeam(b)
+	b.eval(`window.list = null; fetch('/api/objects', {method: 'POST', headers: {'Content-Type': 'application/json'},
+		body: JSON.stringify({kind: 'list', title: 'Inventory', parent: '` + team + `'})}).then(r => r.json()).then(x => { window.list = x.id; })`)
+	if !b.waitFor(`!!window.list`) {
+		t.Fatal("a list")
+	}
+	list := b.eval(`window.list`)
+	speakGerman(b)
+	clean(t, "a list in German", b.open(base+"/o/"+list))
+	b.ready("Inventory")
+	grid := `(document.querySelector('[data-list]')?.textContent || '')`
+	if !b.waitFor(grid + `.includes('Diese Liste hat noch keine Felder.') && ` + grid + `.includes('Feld hinzufügen') && document.documentElement.lang === 'de'`) {
+		t.Fatalf("the grid: %s", b.eval(grid))
+	}
+	b.pressOn(`[data-list] [data-name="addField"]`)
+	if !b.waitFor(`[...document.querySelectorAll('#udlists [data-field-type] option')].map(o => o.textContent).join(',') === 'Text,Zahl,Datum,Kontrollkästchen,Bewertung 0 bis 10,Eine Auswahl,Mehrere Auswahlen,Person'`) {
+		t.Fatalf("the form: %s", b.eval(`document.getElementById('udlists')?.textContent`))
+	}
+
+	b.eval(`localStorage.setItem('ud.lang', 'en'); 1`)
+	clean(t, "a list in English", b.open(base+"/o/"+list))
+	b.ready("Inventory")
+	if !b.waitFor(grid + `.includes('This list has no fields yet.') && document.documentElement.lang === 'en'`) {
+		t.Fatalf("the grid in English: %s", b.eval(grid))
+	}
+	if _, errors := b.drain(); len(errors) != 0 {
+		t.Errorf("the page: %v", errors)
+	}
+}
+
+// The inbox and the head of a reviewed page in German: what waits is named in German.
+func TestTheInboxInGerman(t *testing.T) {
+	b, base := setupWithDatabase(t)
+	b.open(base + "/o/plan")
+	b.ready("Network plan")
+	_, page := reviewedPage(b, "Restore", "This guide brings files back.", "1. Open the backup.")
+	b.agentProposes("PUT", "/api/pages/"+page+"/blocks/b2", `{"md":"1. Open the backup of last night."}`)
+	b.signIn(true)
+	speakGerman(b)
+	clean(t, "the workspace in German", b.open(base+"/"))
+	b.ready("")
+	inbox := `[aria-label=Nav1] [data-act="view"][data-id="inbox"]`
+	if !b.waitFor(`(document.querySelector('` + inbox + `')?.textContent || '').includes('Posteingang')`) {
+		t.Fatalf("the entry of the inbox: %s", b.eval(`document.querySelector('[aria-label=Nav1]')?.innerText`))
+	}
+	b.clickOn(inbox, 1)
+	nav2 := `(document.querySelector('[aria-label=Nav2]')?.textContent || '')`
+	if !b.waitFor(nav2 + `.includes('Vorschläge (1)') && ` + nav2 + `.includes('Zu prüfen (0)')`) {
+		t.Fatalf("the sections: %s", b.eval(nav2))
+	}
+	nav3 := `[aria-label=Nav3] button[data-act="modact"]`
+	b.clickOn(probe(b, nav3, "Restore: vorgeschlagen von Anna Berg"), 1)
+	if !b.waitFor(`(document.querySelector('[data-ud-proposals]')?.textContent || '') === '✦ 1 Vorschlag eines Agenten wartet'`) {
+		t.Fatalf("the head of the page: %s", b.eval(`document.querySelector('[data-ud-proposals]')?.textContent`))
+	}
+	if _, errors := b.drain(); len(errors) != 0 {
+		t.Errorf("the page: %v", errors)
+	}
+}

@@ -15,8 +15,8 @@
 (function () {
   'use strict';
 
-  const TEXT = {
-    ask: q => `Ask the AI about “${q}”`,
+  const TEXT = UDI18n.table('ai', {
+    ask:q => `Ask the AI about “${q}”`,
     asking: 'The AI is reading what you may read…',
     sources: 'From these sources',
     cited: 'cited',
@@ -27,7 +27,7 @@
     suggesting: 'The AI is thinking of other searches…',
     suggested: 'Other searches that find something',
     noSuggestion: 'The AI found no other search that finds something.',
-  };
+  });
 
   /* The module is on for this person: the workspace knows its modules once it has started. */
   const on = () => typeof S !== 'undefined' && S.real && (S.modules || []).some(m => m.id === 'ai' && m.on && !m.hidden);

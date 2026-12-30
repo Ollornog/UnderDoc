@@ -11,7 +11,7 @@
 window.UDKinds = (() => {
   'use strict';
 
-  const T = {
+  const T = UDI18n.table('kinds', {
     kind: 'Kind',
     noKind: 'No kind',
     names: {
@@ -128,13 +128,13 @@ window.UDKinds = (() => {
     propWider: 'The agent read what fewer may read before it proposed this: check who reads it here.',
     propOlder: 'This proposal is older than what you may read of the page: its owner or whoever manages it decides it.',
     propGone: 'The proposal changed or was handled meanwhile. The list is fresh now.',
-  };
+  });
 
   const name = (kind) => (kind ? T.names[kind] || kind : T.noKind);
   const findings = (d) => (Array.isArray(d.findings) ? d.findings : []);
 
-  const day = (iso) => (iso ? new Date(iso).toLocaleDateString() : '');
-  const moment = (iso) => (iso ? new Date(iso).toLocaleString() : '');
+  const day = (iso) => (iso ? new Date(iso).toLocaleDateString(UDI18n.locale) : '');
+  const moment = (iso) => (iso ? new Date(iso).toLocaleString(UDI18n.locale) : '');
 
   /** marks are the kind of a page and its side, as badges under its title, once "maintained by AI" on the agent side,
    * and who checked the page last. */

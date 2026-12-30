@@ -21,6 +21,8 @@ assets or translations from them, in particular not from projects under a source
   engines, and the services with a real sign-in gate of `scripts/check-services.sh`, as the CI runs them).
 - Documentation and `CHANGELOG.md` travel in the **same commit** as the change they describe.
 - Code, comments, commits and docs are in English. German exists as a translation only.
+- Text of the interface goes into the table of its script (`UDI18n.table`), its German words into
+  `internal/web/assets/app/i18n/de.js`; `tests/i18n.test.mjs` checks both.
 - Examples use `example.com` and made-up names, never real companies, hosts or data.
 
 ## What the suite checks

@@ -1,0 +1,17 @@
+{
+  "internal/web/assets/app/demo.js": 1534,
+  "internal/web/assets/app/diagrams.js": 6,
+  "internal/web/assets/app/kinds.js": 1,
+  "internal/web/assets/app/parts.js": 4,
+  "internal/web/assets/app/phone.js": 57,
+  "internal/web/assets/app/rights.js": 317,
+  "internal/web/assets/app/search.js": 36,
+  "internal/web/assets/app/secrets.js": 44,
+  "internal/web/assets/app/sheets.js": 40,
+  "internal/web/assets/app/timetracking.js": 7,
+  "internal/web/modassets/bookmarks/script.js": 10,
+  "internal/web/modassets/lists/script.js": 2,
+  "internal/web/modassets/news/script.js": 16,
+  "web/editor/src/editor.js": 51,
+  "web/editor/src/save.js": 1
+}

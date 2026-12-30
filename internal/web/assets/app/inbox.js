@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const T = {
+  const T = UDI18n.table('inbox', {
     view: 'Inbox',
     proposals: 'Proposals',
     toCheck: 'To check',
@@ -25,7 +25,7 @@
     change: (title, by) => `${title}: changed by an agent for ${by}`,
     deleted: (title, by) => `${title}: a block deleted by an agent for ${by}`,
     unread: '● ',
-  };
+  });
 
   // Reading the list again: once a minute, and right after the person acted (see above).
   const every = 60 * 1000;

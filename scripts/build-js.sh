@@ -46,3 +46,7 @@ for entry in "${packages[@]}"; do
     cp -r "$fresh/out/$dir" "$bundle"
     printf '  built from the lockfile into %s\n' "$bundle"
 done
+
+# The interface in German (T-32): no English table without its German words, no new text outside the tables.
+printf '\n▸ tests/i18n.test.mjs\n'
+node --test --test-reporter=spec tests/i18n.test.mjs || fail "i18n: tests"

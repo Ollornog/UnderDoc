@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The list grid in German
-status: offen
+status: erledigt
 id: T-141
 milestone: M-6
 points: 1

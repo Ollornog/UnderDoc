@@ -9,7 +9,7 @@
 window.UDFields = (() => {
   'use strict';
 
-  const T = {
+  const T = UDI18n.table('fields', {
     fields: 'Fields',
     hint: 'Short facts of the page: the tables of an overview list category, by, plus and status; the files of a network plan show as its plan. Name a file by its address, such as underdoc:<id>.',
     names: {
@@ -27,7 +27,7 @@ window.UDFields = (() => {
     invalid: 'A field is one line: category, by and status at most 80 characters, plus a count from 0, a file by its address, at most 20 search terms of at most 80 characters.',
     notAllowed: 'Only who may change this page sets its fields.',
     failed: 'The fields could not be saved.',
-  };
+  });
 
   // The fields in the order they show; the files of a plan show in its section, not under the title.
   const KEYS = ['category', 'by', 'plus', 'status', 'netplan', 'netplan_target', 'search_terms'];

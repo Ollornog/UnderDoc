@@ -18,7 +18,7 @@
 (function () {
   'use strict';
 
-  const TEXT = {
+  const TEXT = UDI18n.table('exchange', {
     download: 'Download',
     formats: { csv: 'CSV', xlsx: 'XLSX', ods: 'ODS' },
     formatTitle: (format, n) => `This table as ${format}${n ? ` (table ${n + 1} of the block)` : ''}, with what you may read`,
@@ -31,7 +31,7 @@
     cancel: 'Cancel',
     importing: 'Importing…',
     asked: 'These cells look like passwords typed as text. Nothing is imported yet: is this a password?',
-    cell: h => `Sheet ${h.sheet}, row ${h.row}, column ${colName(h.col)}`,
+    cell: (sheet, row, column) => `Sheet ${sheet}, row ${row}, column ${column}`,
     keep: 'Keep it as a password',
     notPassword: 'It is not a password',
     keepHint: 'Keep it as a password: each value becomes a password of the new page, sealed; the table holds only its reference. It is not a password: the values come in as text.',
@@ -48,7 +48,7 @@
     zipLeft: 'Imported. These were left out or changed:',
     zipFailed: 'The zip could not be imported.',
     close: 'Close',
-  };
+  });
 
   const colName = c => { let s = ''; while (c > 0) { c--; s = String.fromCharCode(65 + c % 26) + s; c = Math.floor(c / 26); } return s; };
   const enc = encodeURIComponent;
@@ -184,7 +184,7 @@
       sec.append(text('p', 'text-sm', TEXT.asked));
       const list = document.createElement('ul');
       list.className = 'text-sm';
-      hits.slice(0, 20).forEach(h => list.append(text('li', '', TEXT.cell(h))));
+      hits.slice(0, 20).forEach(h => list.append(text('li', '', TEXT.cell(h.sheet, h.row, colName(h.col)))));
       if (hits.length > 20) list.append(text('li', 'text-muted-foreground', `… ${hits.length - 20}`));
       sec.append(list, text('p', 'text-muted-foreground text-xs', TEXT.keepHint));
       const row = document.createElement('div');

@@ -14,7 +14,7 @@
 (function () {
   'use strict';
 
-  const TEXT = {
+  const TEXT = UDI18n.table('sources', {
     title: 'Sources',
     loading: 'Loading the sources…',
     failed: 'The sources could not be loaded.',
@@ -62,7 +62,7 @@
     open: 'Open',
     close: 'Close',
     reading: 'Reading…',
-  };
+  });
 
   /* The module is on for this person: the workspace knows its modules once it has started. */
   const on = () => typeof S !== 'undefined' && S.real && (S.modules || []).some(m => m.id === 'sources' && m.on && !m.hidden);
