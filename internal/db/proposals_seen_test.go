@@ -5,6 +5,7 @@ package db
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -113,5 +114,32 @@ func TestAPersonsOwnChangeIsNoProposal(t *testing.T) {
 	}
 	if o, err := db.Object(asPerson(anna), guide.ID, anna.ID); err != nil || o.Title != "By the agent" || o.Description != "A person's own" {
 		t.Errorf("accepted: %q %q %v", o.Title, o.Description, err)
+	}
+}
+
+// TestTheDoorOfAKindLocksBeforeItChecks: the door of a kind checks the text since the proposal after it locked the page,
+// so a block a person writes while the door waits is seen. Accept waits elsewhere first in that case, so the door is
+// called here directly, with the proposal in the context as Accept hands it on.
+func TestTheDoorOfAKindLocksBeforeItChecks(t *testing.T) {
+	db, _ := setup(t)
+	_, _, guide, _, _ := reviewedGuide(t, db)
+	var at time.Time
+	if err := db.pool.QueryRow(inMain(), "SELECT now()").Scan(&at); err != nil {
+		t.Fatal(err)
+	}
+	held := begin(t, db)
+	if _, err := held.Exec(inMain(), "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", guide.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := insertAt(inMain(), held, guide.ID, "b77", "", "A step a person adds.", anna.ID, "test"); err != nil {
+		t.Fatal(err)
+	}
+	ctx := withSeen(asPerson(anna), proposalRow{op: ProposeKind, at: at}, guide)
+	err := whileHeld(t, db, held, func() error {
+		_, err := db.SetPageKind(ctx, guide.ID, anna.ID, pagekind.Reference)
+		return err
+	})
+	if !errors.Is(err, ErrProposalStale) {
+		t.Errorf("the kind went over a block written while the door waited: %v", err)
 	}
 }
