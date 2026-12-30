@@ -159,6 +159,11 @@ func TestSpreadsheetInTheWorkspace(t *testing.T) {
 		return [h.getAttribute('aria-current'), String(h.getAttribute('aria-selected')), +a.fontWeight >= 600 && +c.fontWeight < 600, a.backgroundColor !== c.backgroundColor].join(' '); })()`); got != "true null true true" {
 		t.Errorf("the row of the hit is the current row: %q", got)
 	}
+	// The anchor of the address of the file already open goes to its sheet and row, without loading (T-155).
+	b.eval(`location.hash = encodeURIComponent('Budget!A12')`)
+	if !b.waitFor(`document.querySelector('article.typeset [data-sheet-tab][aria-selected="true"]')?.textContent === 'Budget' && document.querySelector('` + grid + ` th[data-row="12"]')?.getAttribute('aria-current') === 'true'`) {
+		t.Errorf("the anchor of the address does not go to the row of the open spreadsheet: %s", b.eval(`document.querySelector('article.typeset')?.innerText.slice(0, 300)`))
+	}
 	if got := b.eval(`performance.getEntriesByType('resource').map(e => e.name).filter(n => !n.startsWith(location.origin)).join(' ')`); got != "" {
 		t.Errorf("loaded from elsewhere: %s", got)
 	}

@@ -709,6 +709,11 @@ func (h *handler) exists(r *http.Request) bool {
 		if _, ok := h.library(r.Context()).Document(document.ID(key)); ok {
 			return true
 		}
+		// An entry of a feed, or the form to subscribe, has a key of its own (news:<feed>/<entry>): the workspace opens
+		// it, reading what the viewer may through the API of the module (T-146).
+		if strings.HasPrefix(key, "news:") {
+			return h.moduleOn(r.Context(), module.News)
+		}
 		if h.options.DB == nil || !id.Valid(key) {
 			return false
 		}

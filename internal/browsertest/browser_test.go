@@ -729,13 +729,45 @@ func (b *browser) found(selector string) string {
 	return `!!document.querySelector(` + strconv.Quote(selector) + `)`
 }
 
+// clickPoint is where clickOn clicks: the middle of an element. It fails for a point outside the window or cut off by
+// a scrolling box around the element, where a click would go into the void and the test would fail far from the cause.
+func (b *browser) clickPoint(selector string) (box, error) {
+	b.t.Helper()
+	r := b.rect(selector)
+	again := ""
+	if b.marked.selector != "" && selector == b.marked.selector+"[data-probe]" {
+		again = `if (!document.querySelector(` + strconv.Quote(selector) + `)) { ` + b.mark() + ` } `
+	}
+	cut := b.eval(`(() => { ` + again + `let e = document.querySelector(` + strconv.Quote(selector) + `);
+		const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+		if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return 'the window of ' + innerWidth + 'x' + innerHeight;
+		/* A box clips what it contains: an absolute element only from its positioned box up, a fixed one by none. */
+		for (let at = getComputedStyle(e).position; e.parentElement && e.parentElement !== document.body && at !== 'fixed';) {
+			e = e.parentElement;
+			const s = getComputedStyle(e);
+			if (at === 'absolute' && s.position === 'static') continue;
+			at = s.position;
+			if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+			const c = e.getBoundingClientRect();
+			if (x < c.left || x > c.right || y < c.top || y > c.bottom) return 'the scrolling box <' + e.tagName.toLowerCase() + ' class="' + e.className + '">';
+		}
+		return ''; })()`)
+	if cut != "" {
+		return r, fmt.Errorf("%s is out of view, the click at (%.0f, %.0f) would miss it: outside %s", selector, r.X, r.Y, cut)
+	}
+	return r, nil
+}
+
 // clickOn clicks the middle of an element with the real mouse.
 func (b *browser) clickOn(selector string, clicks int) {
 	b.t.Helper()
 	if !b.exists(selector) {
 		b.t.Fatalf("%s is not on the page; nav2: %s; nav3: %s", selector, b.eval(`document.querySelector('[aria-label=Nav2]')?.innerText.replace(/\s+/g, ' ')`), b.eval(`[...document.querySelectorAll('[aria-label=Nav3] [data-id]')].map(n => n.dataset.id).join(' ')`))
 	}
-	r := b.rect(selector)
+	r, err := b.clickPoint(selector)
+	if err != nil {
+		b.t.Fatal(err)
+	}
 	b.mouse("mouseMoved", r.X, r.Y, 0, 0)
 	for n := 1; n <= clicks; n++ {
 		b.mouse("mousePressed", r.X, r.Y, n, 0)

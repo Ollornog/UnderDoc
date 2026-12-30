@@ -70,6 +70,20 @@
       '<p><button type="button" class="btn" data-variant="secondary" data-feed-unread>Mark as unread</button></p></article>';
   }
 
+  /* The key of an entry or of the form after a reload (T-146). The most entries the server keeps of a feed, not only
+     the newest hundred, so an older one is found too. */
+  function resolve(sid, H) {
+    if (sid === FORM) return Promise.resolve({node: {id: FORM, t: 'feedform', n: 'Subscribe to a feed'}, view: 'news', sec: 'subscribe'});
+    const p = parse(sid);
+    if (!p) return null;
+    return H.api('/api/feeds/' + encodeURIComponent(p.feed) + '/entries?limit=100000').then(r => r.ok ? r.json() : null).then(x => {
+      if (!Array.isArray(x)) return null;
+      entries[p.feed] = x;
+      const e = find(p);
+      return e ? {node: {id: sid, t: 'feedentry', n: e.title || e.link || 'Untitled'}, view: 'news', sec: p.feed} : null;
+    });
+  }
+
   function mark(feed, ids, all, read, H) {
     return H.api('/api/feeds/' + encodeURIComponent(feed) + '/read', {method: 'POST', body: JSON.stringify({entries: ids, all, read})})
       .then(r => {
@@ -112,6 +126,7 @@
     list,
     body,
     mounted,
+    resolve,
     badge: () => (subs || []).reduce((n, s) => n + (s.unread || 0), 0),
     actions: {
       subscribe: (arg, H) => { said = ''; H.open(H.addNode({id: FORM, t: 'feedform', n: 'Subscribe to a feed'})); },

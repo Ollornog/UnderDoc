@@ -7,7 +7,10 @@ All notable changes to this project are documented in this file. The format foll
 ## [Unreleased]
 
 ### Fixed
-- **An own name of several words stays whole in the self-disclosure (T-148).** Behind a place where an identifier stands (`person Anna Berg (…)`) it was masked in part; a longer name of another that begins with it stays masked.
+- **An own name of several words stays whole in the self-disclosure (T-148).** Behind a place where an identifier stands (`person Anna Berg (…)`) it was masked in part; of a longer name that begins with it, the first word is masked as before.
+- **A link with an anchor into the open document goes to the place (T-155).** A block of the page on screen, a page of the PDF or a range of the spreadsheet already open; a link to a page not loaded yet and a sent address land on their block too. The anchor stays in the address; back and forward go to the place an address with an anchor names (back to the address without one does not scroll).
+- **A reload on an entry of the News opens that entry (T-146).** Its address was a 404. An ID with slashes is one segment of the address now, and entries in other tabs come back with it. A module answers for its own IDs through `resolve` in the register.
+- **The browser test's click fails loudly when the target is out of view (T-145)**, outside the window or cut off by a scrolling box, instead of clicking into the void.
 - **The ZIP import takes pictures in reference and HTML notation (T-144).** `![a][1]`, `![a][]`, `![a]` and `<img>` come in as inline pictures, so a definition under another heading works and the picture shows.
 
 ### Added

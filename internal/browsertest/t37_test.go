@@ -74,7 +74,7 @@ func TestPDFOpensAtThePageOfAHit(t *testing.T) {
 		t.Fatalf("the file: %q", id)
 	}
 	// The address of the hit opens afresh, as a link from elsewhere does: the file is in the address already (T-154), and
-	// the same address with an anchor only would not load the page again.
+	// the same address with an anchor only loads nothing (the workspace goes there itself, anchor_test.go).
 	b.open(base + "/")
 	b.ready("")
 	b.open(base + "/o/" + id + "#page%3D31")

@@ -173,3 +173,20 @@ func TestTheRightsOfFeeds(t *testing.T) {
 		t.Errorf("without targets: %d %s", got.Code, got.Body.String())
 	}
 }
+
+// TestTheAddressOfAFeedEntryOpensTheWorkspace: an address of the News module, as a reload finds it, is no 404, also with
+// slashes in the entry ID (T-146); any other unknown address stays one.
+func TestTheAddressOfAFeedEntryOpensTheWorkspace(t *testing.T) {
+	s, _ := newsSite(t)
+	anna := newClientWith(t, s, gateHeaders)
+	anna.get("/api/state")
+	for target, want := range map[string]int{
+		"/o/news%3Aabc%2Fhttps%3A%2F%2Fnews.example.com%2Fa%2F%2F1": http.StatusOK,
+		"/o/news%3Asubscribe": http.StatusOK,
+		"/o/other%3Aabc":      http.StatusNotFound,
+	} {
+		if got := anna.get(target); got.Code != want {
+			t.Errorf("%s: %d, want %d", target, got.Code, want)
+		}
+	}
+}

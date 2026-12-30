@@ -1,7 +1,7 @@
 ---
 type: Task
 title: A link with an anchor into the open document jumps to the place
-status: offen
+status: erledigt
 id: T-155
 milestone: M-15
 points: 2

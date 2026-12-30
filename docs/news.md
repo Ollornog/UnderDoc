@@ -24,7 +24,8 @@ The entry News in nav1 counts the unread entries of all feeds. Its nav2 lists th
 Subscribe to a feed, which opens a form; a refused address says why. nav3 lists the entries of a feed, the unread ones
 marked, with Mark all as read and Unsubscribe (clicked twice). An entry opens in a tab as text, its date, summary and a
 link that opens its site in a new tab; opened, it counts as read, and Mark as unread takes that back
-(`internal/web/modassets/news/script.js`).
+(`internal/web/modassets/news/script.js`). The address of an entry (`/o/news:<feed>/<entry>`, percent-encoded as one
+segment) opens it again after a reload, as does a tab of it in the layout of the windows.
 
 ## The API
 

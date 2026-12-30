@@ -95,6 +95,7 @@ UDModules.register({
   badge: (view, H) => 0,                                                     // the count at its view in nav1
   facts: (d, H) => '',                                                       // its sections in the gear
   actions: {name: (arg, H) => {}},                                           // data-act="modact" data-id="cards" data-name="name"
+  resolve: (sid, H) => null,                                                 // an ID of its own, after a reload
 });
 ```
 
@@ -110,6 +111,9 @@ UDModules.register({
   a list keeps its order and filters, T-142) keys it by the view, so one object open in two windows keeps two states.
 - `badge(view, H)` gives a whole number shown at the entry of the view in nav1, 0 for none. It runs with every draw, so
   it answers from memory and never fetches.
+- `resolve(sid, H)` answers for an ID of the module's own that the address holds after a reload: a promise of
+  `{node, view, sec}` (the node for `addNode`, and where it lies), or null. The server has to serve the workspace at
+  that address too; today it does so for the keys of News (`news:…`) only.
 - `H` holds the helpers: `esc`, `icon`, `render()`, `open(id)` (a key of the workspace or the ID of an object; one not
   loaded yet opens by its address), `addNode(node)` (a node of `/api/state`, or one of the module's own with an ID such
   as `news:<feed>/<entry>`, which opens in a tab with its body and is never fetched from `/api/doc`) and `api(url, opt)`

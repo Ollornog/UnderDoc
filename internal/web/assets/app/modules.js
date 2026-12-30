@@ -16,6 +16,8 @@
        mounted(el, d, H, view)                        // after every draw, for each window body of one of its kinds:
                                                       // el is that body, d the object, view as for body; wire
                                                       // listeners or charts here
+       resolve(sid, H)    -> Promise<{node, view, sec} | null>   // an ID of the module's own (not of /api/state) after
+                                                      // a reload: its node, and the view and section it lies in
        badge(view, H)     -> number                   // the count at its entry of nav1 (0: none); from memory, never
                                                       // a fetch, as it runs with every draw
        actions: {name(arg, H)}                        // what data-act="modact" data-id="<module>" data-name="…" runs
@@ -107,6 +109,17 @@
     return on.map(m => call(m.id, 'facts', '', d)).join('');
   }
 
+  /* An ID of a module's own, as a reload finds it in the address: the first module on that knows it answers; none, a
+     failure or one that takes too long leave it unknown, and the workspace starts as without it. */
+  async function resolve(sid) {
+    for (const s of Object.values(registered).filter(live)) {
+      const late = new Promise(done => setTimeout(done, 5000, null));
+      const got = await Promise.race([Promise.resolve(call(s.id, 'resolve', null, sid)).catch(() => null), late]);
+      if (got && got.node) return got;
+    }
+    return null;
+  }
+
   /* The count at the entry of a view in nav1: a whole number above 0, or nothing. */
   function badge(viewID) {
     const v = view(viewID);
@@ -131,5 +144,5 @@
     return true;
   }
 
-  window.UDModules = { register, setup, kinds, views, kind, view, sections, list, body, facts, badge, mounted, act };
+  window.UDModules = { register, setup, kinds, views, kind, view, sections, list, body, facts, resolve, badge, mounted, act };
 })();

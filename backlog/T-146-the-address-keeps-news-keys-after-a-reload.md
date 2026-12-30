@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'The address keeps news: keys after a reload'
-status: offen
+status: erledigt
 id: T-146
 milestone: M-26
 points: 1

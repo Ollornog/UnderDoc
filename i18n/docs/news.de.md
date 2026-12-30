@@ -29,7 +29,8 @@ ungelesener Einträge, und „Feed abonnieren“, das ein Formular öffnet; eine
 Einträge eines Feeds auf, die ungelesenen markiert, mit „Alle als gelesen markieren“ und „Abbestellen“ (zweimal
 geklickt). Ein Eintrag öffnet sich in einem Tab als Text, mit Datum, Zusammenfassung und einem Link, der seine Seite in
 einem neuen Tab öffnet; geöffnet zählt er als gelesen, und „Als ungelesen markieren“ nimmt das zurück
-(`internal/web/modassets/news/script.js`).
+(`internal/web/modassets/news/script.js`). Die Adresse eines Eintrags (`/o/news:<feed>/<entry>`, als ein Segment
+prozentkodiert) öffnet ihn nach einem Neuladen wieder, ebenso ein Tab davon in der Fensteraufteilung.
 
 ## Die API
 

@@ -1,7 +1,7 @@
 ---
 type: Task
 title: clickOn fails loudly when the target is out of view
-status: offen
+status: erledigt
 id: T-145
 milestone: M-14
 points: 1

@@ -1775,7 +1775,9 @@ async function loadDoc(id){
 const SID={};let keyN=0;
 const keyOf=sid=>SID[sid]||(SID[sid]=/[<>"'&`\\]/.test(sid)||sid.length>300||D[sid]?'k'+(++keyN):sid);
 const pathOf=sid=>sid.split('/').map(encodeURIComponent).join('/');
-function addressOf(key){const sid=D[key].sid||key;return sid.startsWith('f:')?'/f/'+pathOf(sid.slice(2)):'/o/'+pathOf(sid);}
+function addressOf(key){const sid=D[key].sid||key;if(sid.startsWith('f:'))return '/f/'+pathOf(sid.slice(2));
+  /* A key of a module's own (news:<feed>/<entry>) is one segment: an entry ID may hold "//" or "..", which a path would lose. */
+  const own=window.UDModules&&UDModules.kind(D[key].t);return '/o/'+(own&&!own.stored?encodeURIComponent(sid):pathOf(sid));}
 function addNode(node){
   const id=keyOf(node.id),kids=(node.kids||[]).map(addNode),n=esc(node.n);
   if(node.t==='line'||node.t==='space'){decoDoc(id,node.t);D[id].real=true;D[id].sid=node.id;D[id].db=true;return id;}
@@ -1823,6 +1825,29 @@ function idFromPath(){
   const m=location.pathname.match(/^\/o\/(.+)$/);if(m)return SID[dec(m[1])];
   const f=location.pathname.match(/^\/f\/(.*)$/);if(f)return SID['f:'+dec(f[1]).replace(/\/$/,'')];
   return null;
+}
+
+/* The IDs of the path and of ?w= that only their module knows (an entry of a feed) get their nodes before the windows
+   of the address are read (T-146). Returns what the module said of each, by ID. */
+async function resolveAddress(){
+  const wanted=new Set(),take=f=>{try{const sid=f();if(sid&&!SID[sid])wanted.add(sid);}catch(e){}};
+  const p=/^\/o\/(.+)$/.exec(location.pathname);if(p)take(()=>p[1].split('/').map(decodeURIComponent).join('/'));
+  const w=/[?&]w=([^&]*)/.exec(location.search);
+  if(w)w[1].split(';').forEach(s=>s.slice(s.indexOf(':')+1).split(',').forEach(x=>take(()=>decodeURIComponent(x))));
+  const got=new Map();if(!window.UDModules)return got;
+  await Promise.all([...wanted].map(async sid=>{const r=await UDModules.resolve(sid);if(r){addNode(r.node);got.set(sid,r);}}));
+  return got;
+}
+/* The anchor of an address, decoded: #<block>, #page=<n> of a PDF, #<sheet>!<range> of a spreadsheet. */
+const anchorOf=hash=>{const a=String(hash||'').replace(/^#/,'');try{return decodeURIComponent(a);}catch(e){return a;}};
+/* Goes to the place an anchor names in the document the active window shows (T-155), on load, by a link and by a change
+   of the address. A page not loaded yet goes there once it is drawn (search.js). */
+function goAnchor(id,anchor){
+  const d=D[id];if(!d||!anchor)return;
+  if(d.t==='file'){const page=/^page=([1-9][0-9]{0,4})$/.exec(anchor);
+    if(page)pdfGoto(d.sid,+page[1]);else if(window.UDSheets)UDSheets.goto(d.sid,anchor);}
+  else{const w=S.wins[S.focus]||S.wins[0],t=w.tabs[w.a];if(t&&t.d===id)t.hl={d:id,anchor,heading:'',terms:[],scroll:true};}
+  render();
 }
 
 /* Collections of the database: made and renamed through the API (ADR-19). */
@@ -2837,7 +2862,9 @@ async function boot(){
   if(window.udTheme)S.theme=window.udTheme();
   rebuildPlaces();
   if(S.into!=='qn'&&!C.some(c=>c.id===S.into&&!isDeco(c.id)))S.into='qn';
+  const own=S.real?await resolveAddress():new Map();
   let start=idFromPath();
+  if(start&&D[start]&&own.has(D[start].sid)){const o=own.get(D[start].sid);S.view=o.view;S.sec[o.view]=o.sec;}
   /* An address inside an archived space (T-34): the archive loads, so the space opens read only. */
   if(!start&&S.real&&/^\/o\/[0-9a-z]{10}$/.test(location.pathname)){await loadArchive(true);start=idFromPath();if(start)fileStart=null;}
   const first=C.find(c=>D[c.id].real&&!c.arch);
@@ -2850,6 +2877,7 @@ async function boot(){
   if(lay){S.wins=lay.wins;S.focus=lay.focus;if(start&&D[start]&&at(S.focus).d!==start)openDoc(start);
     S.wins.forEach(w=>w.tabs.forEach(t=>{if(t.d&&D[t.d].real&&!D[t.d].loaded)loadDoc(t.d);}));}
   fileStarting=!!fileStart;S.booted=true;render();
+  if(!fileStart&&start&&location.hash)goAnchor(start,anchorOf(location.hash));
   /* An address of a file opens the view Files with the file in the window. */
   /* With an anchor <sheet>!<range>, as a hit of the search in a spreadsheet carries it, the table view opens there (ADR-31). */
   if(fileStart)fget('/api/files/'+fileStart).then(f=>{S.view='files';S.rail=true;const at=decodeURIComponent(location.hash.slice(1)),page=/^page=([1-9][0-9]{0,4})$/.exec(at);if(page)pdfGoto(f.id,+page[1]);else if(at&&window.UDSheets)UDSheets.goto(f.id,at);fileStarting=false;openFile(f.id);})
@@ -2858,7 +2886,14 @@ async function boot(){
 /* A link inside a page to another page opens it in the window, as a click in the list does; Ctrl or the middle button
    leave it to the browser. */
 document.addEventListener('click',e=>{const l=e.target.closest&&e.target.closest('article.typeset a[href^="/o/"]');if(!l||e.ctrlKey||e.metaKey||e.shiftKey||e.button!==0)return;
-  const id=SID[l.getAttribute('href').slice(3).split('#')[0].split('/').map(decodeURIComponent).join('/')];if(!id)return;e.preventDefault();e.stopPropagation();openDoc(id);render();},true);
+  const [path,...rest]=l.getAttribute('href').slice(3).split('#'),hash=rest.join('#');
+  const id=SID[path.split('/').map(decodeURIComponent).join('/')];if(!id)return;e.preventDefault();e.stopPropagation();
+  const before=location.pathname;openDoc(id);
+  if(!hash){render();return;}
+  /* The anchor belongs to the address: a step of its own within the document, else part of the step openDoc made. */
+  if(addressed(id)){const a=addressOf(id),to=a+location.search+'#'+hash;
+    if(before!==a)history.replaceState(history.state,'',to);else if(location.hash!=='#'+hash)history.pushState({id},'',to);}
+  render();goAnchor(id,anchorOf(hash));},true);
 /* A long press on a touch screen is the right click (ADR-17): a finger held still for half a second opens the same menu
    as the right mouse button, so what only the right click offers (Trash, Problems, Delete …) is in reach on a phone too.
    Where the browser opens a menu of its own on a long press, its event comes first and this one stays away, or it comes
@@ -2879,4 +2914,7 @@ longPress();
 /* Turned on its side a phone may be wider than 48rem: the form changes with the width, so the workspace is drawn anew. */
 matchMedia('(width < 48rem)').addEventListener('change',()=>{if(S.booted)render();});
 window.addEventListener('popstate',()=>{const id=idFromPath();if(id&&D[id]){if(phone())S.rail=false;const w=S.wins[S.focus];const k=w.tabs.findIndex(t=>t.d===id);if(k<0){w.tabs[0]=newTab(id,true);w.a=0;}else w.a=k;if(D[id].real&&!D[id].loaded)loadDoc(id);render();}});
+/* A change of the anchor alone (the address bar, back and forward, a link "#…") loads nothing: the workspace goes there
+   itself. popstate has chosen the document by then. */
+window.addEventListener('hashchange',()=>{const id=idFromPath();if(id&&S.booted)goAnchor(id,anchorOf(location.hash));});
 boot();
