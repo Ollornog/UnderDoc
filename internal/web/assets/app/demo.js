@@ -208,7 +208,7 @@ function collDoc(id,n,kids,i){D[id]={t:'coll',n,i,kids,w:'wide',toc:'marker',tag
   /* The overview holds the settings of the collection too, for whoever may change them (the maintainer, 2026-11-09). */
   get html(){const ac=accOf(id),may=this.db?ac==='edit'||!!this.mine:!this.real&&ac==='edit',top=C.some(c=>c.id===id&&!c.alias),owner=isOwner(id);
     const facts=`<dl><dt>Owner</dt><dd>${this.owner||'A. Keller'}</dd>${may?'':`<dt>Others can</dt><dd>${ACC[othersOf(id)].toLowerCase()}${this.acc?'':' (the default)'}</dd>`}${this.db&&!this.private?'':`<dt>Visible to</dt><dd>${id==='me'||this.private?'only you':'everyone signed in'}</dd>`}<dt>Entries</dt><dd>${this.kids.length}</dd></dl>`;
-    const set=may?`<h2>Settings</h2><div class="flex max-w-sm flex-col gap-2"><label class="label" for="cname">Name</label><input id="cname" class="input" data-cname="${id}" value="${this.n}" aria-label="Name of the collection">
+    const set=may?`<h2>Settings</h2><div class="flex max-w-sm flex-col gap-2"><label class="label" for="cname">Name</label><input id="cname" class="input" data-cname="${id}" data-keep="cname:${id}" value="${this.n}" aria-label="Name of the collection">
       <span class="label">Others can</span>${segs('cacc',(top?(this.db?[['none','Nobody']]:[]):[['inherit','As above']]).concat([['edit','Edit'],['comment','Comment'],['read','Read']]),this.acc||(top?(this.db?'none':'edit'):'inherit'),`data-c="${id}"`+(owner?'':' disabled title="Only the owner sets this"'),'Others can')}
       <p class="text-muted-foreground text-sm">Everyone in this workspace. Inherited by everything in it, unless something sets its own. The owner can always edit, and only the owner sets this; groups and people get roles in its rights.</p></div>`:'';
     const rights=this.db?`<p>${pbtn(`data-act="rights" data-id="${id}"`,'Rights and sharing')}</p>`:'';
@@ -1455,7 +1455,8 @@ document.addEventListener('change',e=>{
   if(x.dataset.wsame!==undefined&&S.ways){S.ways.same=x.checked;const f=S.ways.items[0];if(x.checked&&f.way)setWay(0,f.way,f.master);else render();return;}
   if(x.id==='limit'){S.limit=Math.max(0,+x.value||0);S.tog={};render();}
   if(x.id==='stype'){S.ftype=x.value;render();}
-  if(x.dataset.cname!==undefined){const v=x.value.trim(),cid=x.dataset.cname;if(v){D[cid].n=esc(v);if(D[cid].real)renameObject(cid,v);}render();}
+  /* A redraw that removes the field while it is edited fires a change too: not the person's, and no draw inside a draw. */
+  if(x.dataset.cname!==undefined&&!rendering){nameDone(x);render();}
 });
 document.addEventListener('contextmenu',e=>{const tb=e.target.closest&&e.target.closest('.workspace-tab[data-dw]');
   if(tb){e.preventDefault();const i=+tb.dataset.dw,z=S.scale/100,r=tb.getBoundingClientRect();S.ctx=null;S.menu=null;S.newAt=null;S.hist=null;S.tlist=null;S.focus=i;S.tmenu={w:i,t:+tb.dataset.dt,x:Math.round(r.left/z),y:Math.round(r.bottom/z)+2};render();return;}
@@ -1486,6 +1487,7 @@ document.addEventListener('keydown',e=>{
   if(x.dataset&&x.dataset.grip&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){const n=x.dataset.grip,dir=e.key==='ArrowLeft'?-1:1;if(n==='3')S.w3=clampW3(S.w3+dir*20);else{const k='s'+n;S[k]=Math.min(3,Math.max(0,S[k]+dir));}render();const g=document.querySelector(`[data-grip="${n}"]`);if(g)g.focus();e.preventDefault();return;}
   if(e.key==='/'&&!x.closest('input,select,textarea,[contenteditable]')){e.preventDefault();if(!document.getElementById('search')){S.view='search';S.rail=true;render();}document.getElementById('search').focus();return;}
   if(x.dataset&&x.dataset.nfilter!==undefined&&['ArrowDown','ArrowUp','Enter'].includes(e.key)){e.preventDefault();if(e.key==='Enter'){const n=document.querySelector('[data-menu="new"] [role="menuitem"].active')||[...document.querySelectorAll('[data-menu="new"] [role="menuitem"]')].find(n=>n.getAttribute('aria-hidden')!=='true'&&!n.disabled);if(n)n.click();}else stepNew(e.key==='ArrowDown'?1:-1);return;}
+  if(x.dataset&&x.dataset.cname!==undefined&&e.key==='Enter'){e.preventDefault();if(nameDone(x))render();return;}
   if(x.dataset&&x.dataset.ren!==undefined&&(e.key==='Enter'||e.key==='Escape')){e.preventDefault();if(e.key==='Escape')x.value=x.defaultValue;x.blur();return;}
   if(e.key==='Escape'&&S.ways){endWays(false);return;}
   if(e.key==='Escape'&&(S.newAt!==null||S.ctx||S.addIn||S.tmenu||S.hist!==null||S.tlist!==null)){S.newAt=null;S.ctx=null;S.addIn=null;S.tmenu=null;S.hist=null;S.tlist=null;render();return;}
@@ -1924,6 +1926,10 @@ function placeCollection(node,parent,rename){
 /* The name of something new is written where it appears, in nav2 or in nav3: Enter or leaving the field keeps it,
    Escape keeps the name it got. */
 function renameHere(id){S.ren=id;render();const f=document.querySelector('[data-ren]');if(f){f.focus();f.select();}}
+/* The name in the settings of a collection. Enter and leaving the field take it too: a redraw while it is typed puts the
+   text back (data-keep), and the browser then tells no change of what a script put there. */
+function nameDone(x){const v=x.value.trim(),cid=x.dataset.cname;if(!v||!D[cid]||esc(v)===D[cid].n)return false;D[cid].n=esc(v);if(D[cid].real)renameObject(cid,v);return true;}
+document.addEventListener('focusout',e=>{const x=e.target;if(!rendering&&x.dataset&&x.dataset.cname!==undefined&&nameDone(x))setTimeout(render);});
 function renameDone(x){const id=x.dataset.ren,v=x.value.trim();if(S.ren!==id)return;S.ren=null;
   if(v&&v!==plain(D[id].n)){D[id].n=esc(v);if(D[id].real)renameObject(id,v);}render();}
 async function renameObject(id,title){

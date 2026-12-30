@@ -973,12 +973,24 @@ func TestSettingsInTheOverview(t *testing.T) {
 		t.Error("nav3 keeps its tree, and the settings are in the overview")
 	}
 	b.shot("settings-in-overview")
-	b.typeText("Team space")
-	b.press("Enter", "Enter", 13, 0)
-	b.eval(`document.activeElement.blur()`)
-	if !b.waitFor(`[...document.querySelectorAll('[aria-label=Nav2] .workspace-item > span')].some(n => n.textContent === 'Team space')`) {
-		t.Errorf("the new name shows in nav2: %s", b.eval(`document.querySelector('[aria-label=Nav2]').innerText.replace(/\\s+/g, ' ')`))
+	// A late answer may redraw at any moment, such as the review state of the collection: the field keeps the focus and
+	// what is typed, and Enter or leaving the field takes it (the redraws here make that certain, not a matter of load).
+	named := func(name, how string) {
+		t.Helper()
+		if !b.waitFor(`[...document.querySelectorAll('[aria-label=Nav2] .workspace-item > span')].some(n => n.textContent === '` + name + `')`) {
+			t.Fatalf("%s does not take the new name: %s", how, b.eval(`document.querySelector('[aria-label=Nav2]').innerText.replace(/\\s+/g, ' ')`))
+		}
 	}
+	b.eval(`render(); 'drawn'`)
+	b.typeText("Team room")
+	b.eval(`render(); 'drawn'`)
+	b.press("Enter", "Enter", 13, 0)
+	named("Team room", "Enter")
+	b.eval(`document.getElementById('cname').select(); 'selected'`)
+	b.typeText("Team space")
+	b.eval(`render(); 'drawn'`)
+	b.eval(`document.activeElement.blur()`)
+	named("Team space", "leaving the field")
 	b.clickOn(`article.typeset [data-act="cacc"][data-id="comment"]`, 1)
 	if got := b.eval(`document.querySelector('article.typeset [data-act="cacc"][data-id="comment"]').getAttribute('aria-pressed')`); got != "true" {
 		t.Errorf("others may comment now: %q", got)
