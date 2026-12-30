@@ -1,6 +1,6 @@
 {
   "extends": [
-    "github>Ollornog/repokit-workflows//renovate/base#v1.5.1"
+    "github>Ollornog/repokit-workflows//renovate/base#v1.6.1"
   ],
   "description": [
     "Renovate moves only what Dependabot cannot read: the Debian package pins of the Samba companion (ARG SAMBA_VERSION in",
