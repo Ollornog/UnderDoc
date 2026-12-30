@@ -65,7 +65,8 @@ func TestTextWorker(t *testing.T) {
 	}
 	roots, _ := d.FileRoots(ctx, anna.ID)
 	put := func(name, content, contentType string, ways ...string) db.Finished {
-		done := putFile(t, d, s, anna.ID, db.UploadTarget{Parent: roots[0].ID}, name, content)
+		// The type the upload kept is the one its text is read as (migration 138).
+		done := putFileAs(t, d, s, anna.ID, db.UploadTarget{Parent: roots[0].ID}, name, content, contentType)
 		v, _ := d.FileVersion(ctx, done.File.ID, anna.ID, 0)
 		if err := d.QueueText(ctx, v.Blob, contentType, anna.ID, ways...); err != nil {
 			t.Fatal(err)

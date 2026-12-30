@@ -45,6 +45,12 @@ func TestFilesConfig(t *testing.T) {
 // putFile stores content and records it as a new file, or a new version, through the same steps as an upload.
 func putFile(t *testing.T, d *db.DB, s *store.Store, viewer string, target db.UploadTarget, name, content string) db.Finished {
 	t.Helper()
+	return putFileAs(t, d, s, viewer, target, name, content, "text/plain")
+}
+
+// putFileAs is putFile with the type the upload detected.
+func putFileAs(t *testing.T, d *db.DB, s *store.Store, viewer string, target db.UploadTarget, name, content, contentType string) db.Finished {
+	t.Helper()
 	ctx := inMain()
 	u, err := d.StartUpload(ctx, viewer, target, name, int64(len(content)))
 	if err != nil {
@@ -57,7 +63,7 @@ func putFile(t *testing.T, d *db.DB, s *store.Store, viewer string, target db.Up
 	if err != nil {
 		t.Fatal(err)
 	}
-	done, err := d.FinishUpload(ctx, u.ID, viewer, sha, u.Size, "text/plain", func() error { return nil })
+	done, err := d.FinishUpload(ctx, u.ID, viewer, sha, u.Size, contentType, func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
