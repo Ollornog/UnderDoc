@@ -7,6 +7,7 @@
 # Umgebung:
 #   GO_PRUEF_TAGS   additional build tags, one separate vet/staticcheck pass per tag (e.g. "embedsite browser"),
 #                   so code behind a tag does not go unchecked
+#   GO_PRUEF_TIMEOUT  limit of `go test` per package (Go duration, default 30m; Go's own default is 10m)
 #   CI_KERNE        packages in parallel (default 2) — the runner's core count, not GOMAXPROCS
 #
 # Tools: `audit/go.mod` pins staticcheck and govulncheck (a separate module, so their dependencies
@@ -35,6 +36,9 @@ fi
 KERNE="${CI_KERNE:-2}"
 [[ "$KERNE" =~ ^[1-9][0-9]*$ ]] || fail "CI_KERNE=$KERNE — expected an integer ≥ 1"
 read -r -a TAGS <<<"${GO_PRUEF_TAGS:-}"
+# `go test` stops a package after 10 minutes by default; the same limit as the pre-push hook (kit 0.102.0).
+GO_TIMEOUT="${GO_PRUEF_TIMEOUT:-30m}"
+[[ "$GO_TIMEOUT" =~ ^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$ || "$GO_TIMEOUT" == 0 ]] || fail "GO_PRUEF_TIMEOUT=$GO_TIMEOUT — expected a Go duration (e.g. 30m)"
 
 WZ="$(mktemp -d)"
 trap 'rm -rf "$WZ"' EXIT
@@ -87,9 +91,9 @@ fi
 # -count=1: no test cache, otherwise the second run checks nothing.
 if [[ $FAST -eq 1 ]]; then
     step "go test (short, --fast)"
-    go test -p "$KERNE" -count=1 -short ./... || fail "go test -short"
+    go test -p "$KERNE" -count=1 -timeout "$GO_TIMEOUT" -short ./... || fail "go test -short"
     printf '\n\033[33m! --fast: govulncheck and race detector skipped. Before pushing, run without --fast.\033[0m\n'
 else
     step "go test — with race detector"
-    go test -p "$KERNE" -count=1 -race ./... || fail "go test -race"
+    go test -p "$KERNE" -count=1 -timeout "$GO_TIMEOUT" -race ./... || fail "go test -race"
 fi
