@@ -6,7 +6,36 @@
 
 const udSearch=(()=>{
   const real=()=>!document.getElementById('root').hasAttribute('data-demo');
-  const TYPES={page:'Page',folder:'Folder',collection:'Collection',notes:'Quick notes',table:'Table',list:'List',file:'File',database:'Database'};
+  const T=UDI18n.table('search', {
+    types: {page:'Page',folder:'Folder',collection:'Collection',notes:'Quick notes',table:'Table',list:'List',file:'File',database:'Database'},
+    noAnswer: 'The search did not answer.',
+    start: 'Type to search titles, headings and text. Error codes are found exactly as written. Ctrl+K opens the quick search anywhere.',
+    searching: 'Searching…',
+    meaning: 'Similar meaning comes with AI (M-13). Until then this is the full text.',
+    also: (words) => `Also searched for ${words}.`,
+    unchecked: ' (learned, not checked)',
+    others: 'Others also searched',
+    hits: (n) => `${n} ${n===1?'hit':'hits'}${n===50?' (the first 50)':''}`,
+    none: 'Nothing found. Fewer words, or another filter, may help.',
+    type: 'Type',
+    allTypes: 'All types',
+    collection: 'Collection',
+    allCollections: 'All collections',
+    author: 'Author',
+    everyone: 'Everyone',
+    from: 'Changed from',
+    until: 'Changed until',
+    aiCheck: 'AI changes to check',
+    filter: (n) => `Filter${n?' ('+n+')':''}`,
+    pages: 'Pages and folders',
+    goTo: 'Go to',
+    inText: 'Found in the text',
+    found: 'Found',
+    all: (q) => `All results for “${q}”`,
+    typeSome: 'Type a title, words or an error code.',
+    quick: 'Quick search',
+    jump: 'Search or jump to…',
+  });
   /* What the results page asks: its query, strategy and filters, and what came back. */
   /* check is the filter "AI changes to check" (ADR-33): pages of human documentation with hints nobody checked. */
   /* archive asks for the archived spaces too (T-34), which the search leaves out unless asked for. */
@@ -49,7 +78,7 @@ const udSearch=(()=>{
     if(!q&&!filtered()){result=null;asked=k;refreshHits();return;}
     if(k===asked&&result)return;
     const n=++seq;timer=setTimeout(async()=>{
-      try{const a=await ask(q,50,F);if(n!==seq)return;result=a;asked=k;settled(q,k);}catch(e){if(n!==seq)return;result={engine:'',notice:'The search did not answer.',hits:[],facets:{}};asked=k;}
+      try{const a=await ask(q,50,F);if(n!==seq)return;result=a;asked=k;settled(q,k);}catch(e){if(n!==seq)return;result={engine:'',notice:T.noAnswer,hits:[],facets:{}};asked=k;}
       refreshHits();},150);
   }
 
@@ -65,18 +94,18 @@ const udSearch=(()=>{
 
   function resultsHtml(){
     const q=S.sq.trim();
-    if(!q&&!filtered())return hint('Type to search titles, headings and text. Error codes are found exactly as written. Ctrl+K opens the quick search anywhere.');
-    if(!result||asked!==key())return hint('Searching…');
+    if(!q&&!filtered())return hint(T.start);
+    if(!result||asked!==key())return hint(T.searching);
     const said=result.notice?note(esc(result.notice),' role="status"'):'';
-    const strat=S.strat==='meaning'?hint('Similar meaning comes with AI (M-13). Until then this is the full text.'):'';
+    const strat=S.strat==='meaning'?hint(T.meaning):'';
     const n=result.hits.length;
     /* The module AI (modassets/ai/script.js) stands above the hits, a button until the person asks: nothing is asked by
        itself. Without a hit it offers other searches instead (T-64). The script is in the page only while the module is on
        and not hidden (ADR-38), so its presence is the switch. */
     /* A learned synonym shows only when it found something here; a related search only when it does (the server checks). */
-    const also=(result.also||[]).length?hint(`Also searched for ${result.also.map(a=>`“${esc(a.q)}”`).join(', ')}${result.also.some(a=>!a.checked)?' (learned, not checked)':''}.`):'';
-    const rel=(result.related||[]).length?`<div class="flex flex-wrap items-center gap-1" data-related><span class="text-muted-foreground text-xs">Others also searched</span>${result.related.map(x=>`<button type="button" class="btn" data-variant="outline" data-size="xs" data-sact="rel" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:'';
-    return `${said}${strat}${also}${rel}${q&&window.UDAI?`<section data-ai-answer="${esc(q)}"${n?'':' data-ai-none'}></section>`:''}${colLabel(`${n} ${n===1?'hit':'hits'}${n===50?' (the first 50)':''}`)}${n?hitList(result.hits.map(h=>hitHtml(h,'go')).join('')):hint('Nothing found. Fewer words, or another filter, may help.')}${q&&window.UDSources&&UDSources.on()?`<section data-source-hits="${esc(q)}"></section>`:''}`;
+    const also=(result.also||[]).length?hint(T.also(result.also.map(a=>`“${esc(a.q)}”`).join(', ')+(result.also.some(a=>!a.checked)?T.unchecked:''))):'';
+    const rel=(result.related||[]).length?`<div class="flex flex-wrap items-center gap-1" data-related><span class="text-muted-foreground text-xs">${T.others}</span>${result.related.map(x=>`<button type="button" class="btn" data-variant="outline" data-size="xs" data-sact="rel" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:'';
+    return `${said}${strat}${also}${rel}${q&&window.UDAI?`<section data-ai-answer="${esc(q)}"${n?'':' data-ai-none'}></section>`:''}${colLabel(T.hits(n))}${n?hitList(result.hits.map(h=>hitHtml(h,'go')).join('')):hint(T.none)}${q&&window.UDSources&&UDSources.on()?`<section data-source-hits="${esc(q)}"></section>`:''}`;
   }
 
   /* The filters of the results page, as in Confluence: type, collection, author, the time of the last change, and tags
@@ -85,18 +114,18 @@ const udSearch=(()=>{
     const fc=(result&&result.facets)||{};
     const opts=(name,list,all,label)=>{const have=list.some(x=>x.value===F[name]);
       return `<select class="select" data-size="sm" data-sf="${name}" aria-label="${label}"><option value="">${all}</option>${list.map(x=>`<option value="${esc(x.value)}"${F[name]===x.value?' selected':''}>${esc(x.label)}</option>`).join('')}${F[name]&&!have?`<option value="${esc(F[name])}" selected>${esc(F[name])}</option>`:''}</select>`;};
-    const types=(fc.type||[]).map(x=>({value:x.value,label:TYPES[x.value]||x.label}));
+    const types=(fc.type||[]).map(x=>({value:x.value,label:T.types[x.value]||x.label}));
     const tags=[...new Set([...F.tags,...(fc.tags||[]).map(x=>x.value)])];
     const day=(k,name)=>prow(name,`<input class="input w-40" data-size="sm" type="date" data-sf="${k}" value="${esc(F[k])}" aria-label="${name}">`);
-    return `<div class="flex flex-col gap-2" data-filters>${opts('type',types,'All types','Type')}${opts('collection',fc.collection||[],'All collections','Collection')}${opts('author',fc.author||[],'Everyone','Author')}
-      ${day('from','Changed from')}${day('to','Changed until')}
-      <div class="flex flex-wrap gap-1"><button type="button" class="btn" data-variant="outline" data-size="xs" data-sact="aicheck" aria-pressed="${!!F.check}">✦ AI changes to check</button><button type="button" class="btn" data-variant="outline" data-size="xs" data-sact="archive" aria-pressed="${!!F.archive}">${icon('box')} ${esc(TA.search)}</button></div>
+    return `<div class="flex flex-col gap-2" data-filters>${opts('type',types,T.allTypes,T.type)}${opts('collection',fc.collection||[],T.allCollections,T.collection)}${opts('author',fc.author||[],T.everyone,T.author)}
+      ${day('from',T.from)}${day('to',T.until)}
+      <div class="flex flex-wrap gap-1"><button type="button" class="btn" data-variant="outline" data-size="xs" data-sact="aicheck" aria-pressed="${!!F.check}">✦ ${T.aiCheck}</button><button type="button" class="btn" data-variant="outline" data-size="xs" data-sact="archive" aria-pressed="${!!F.archive}">${icon('box')} ${esc(TA.search)}</button></div>
       ${tags.length?`<div class="flex flex-wrap gap-1">${tags.map(t=>tagToggle(`data-sact="tag" data-tag="${esc(t)}"`,esc(t),F.tags.includes(t))).join('')}</div>`:''}</div>`;
   }
   function pageHtml(){
     if(asked!==key())results();
     const n=['type','collection','author','from','to','check','archive'].filter(k=>F[k]).length+F.tags.length;
-    return `<div class="flex flex-col gap-2"><div>${pbtn(`data-act="filters" aria-expanded="${S.filters}"`,'Filter'+(n?' ('+n+')':''),'view')}</div>
+    return `<div class="flex flex-col gap-2"><div>${pbtn(`data-act="filters" aria-expanded="${S.filters}"`,T.filter(n),'view')}</div>
       ${S.filters?filtersHtml():''}<div id="sres" class="flex flex-col gap-2">${resultsHtml()}</div></div>`;
   }
 
@@ -114,15 +143,15 @@ const udSearch=(()=>{
     const found=(pal.res&&pal.res.q===q?pal.res.hits:[]).filter(h=>!titles.includes(keyOfHit(h))||h.anchor).slice(0,8);
     const text=found.map(palHit).join('');
     const said=pal.res&&pal.res.q===q&&pal.res.notice?`<p class="text-muted-foreground px-2 py-1 text-xs">${esc(pal.res.notice)}</p>`:'';
-    const all=q?`<button type="button" role="menuitem" data-sact="all">${icon('search')}All results for “${esc(q)}”</button>`:'';
-    const groups=[go?`<div role="group" aria-label="Pages and folders"><span role="heading">Go to</span>${go}</div>`:'',
-      text?`<div role="group" aria-label="Found in the text"><span role="heading">Found</span>${text}</div>`:'',said,all].filter(Boolean);
-    return groups.join('<hr role="separator">')||`<p class="text-muted-foreground px-2 py-1 text-xs">Type a title, words or an error code.</p>`;
+    const all=q?`<button type="button" role="menuitem" data-sact="all">${icon('search')}${T.all(esc(q))}</button>`:'';
+    const groups=[go?`<div role="group" aria-label="${T.pages}"><span role="heading">${T.goTo}</span>${go}</div>`:'',
+      text?`<div role="group" aria-label="${T.inText}"><span role="heading">${T.found}</span>${text}</div>`:'',said,all].filter(Boolean);
+    return groups.join('<hr role="separator">')||`<p class="text-muted-foreground px-2 py-1 text-xs">${T.typeSome}</p>`;
   }
   function palHtml(){
     if(!pal)return '';
     /* C22's command menu, fixed below the search field; udpal is the handle the script finds it by. */
-    return `<div class="command udpal fixed z-50 w-96 border shadow-md" data-style="left:${pal.x}px;top:${pal.y}px" aria-label="Quick search"><header>${icon('search')}<input data-palq value="${esc(pal.q)}" placeholder="Search or jump to…" aria-label="Quick search" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="udpalmenu"></header><div role="menu" class="scrollbar-sm" id="udpalmenu">${palMenu()}</div></div>`;
+    return `<div class="command udpal fixed z-50 w-96 border shadow-md" data-style="left:${pal.x}px;top:${pal.y}px" aria-label="${T.quick}"><header>${icon('search')}<input data-palq value="${esc(pal.q)}" placeholder="${T.jump}" aria-label="${T.quick}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="udpalmenu"></header><div role="menu" class="scrollbar-sm" id="udpalmenu">${palMenu()}</div></div>`;
   }
   function openPalette(){
     const f=document.getElementById('search'),z=S.scale/100,r=f?f.getBoundingClientRect():null;

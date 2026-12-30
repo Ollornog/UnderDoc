@@ -157,6 +157,21 @@ func TestTheLogCasesInGerman(t *testing.T) {
 	}
 }
 
+// The quick search in German: its field and what it says before a word is typed.
+func TestTheQuickSearchInGerman(t *testing.T) {
+	b, base := setupWithDatabase(t)
+	b.open(base + "/o/plan")
+	b.ready("Network plan")
+	speakGerman(b)
+	clean(t, "a page in German", b.open(base+"/o/plan"))
+	b.ready("Network plan")
+	b.press("k", "KeyK", 75, 2)
+	got := `((document.querySelector('[data-palq]')?.placeholder || '') + ' | ' + (document.getElementById('udpalmenu')?.textContent || ''))`
+	if !b.waitFor(got + `.startsWith('Suchen oder springen zu … | Tippe einen Titel')`) {
+		t.Errorf("the quick search: %q", b.eval(got))
+	}
+}
+
 // The inbox and the head of a reviewed page in German: what waits is named in German.
 func TestTheInboxInGerman(t *testing.T) {
 	b, base := setupWithDatabase(t)
