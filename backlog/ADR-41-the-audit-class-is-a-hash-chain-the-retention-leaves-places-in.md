@@ -99,7 +99,9 @@ import). The chain must survive that deletion and still show any other.
   the days of a retention. **Known limit:** the chain stays monotone, so the entries stamped ahead are kept until the
   clock reaches their time; what the walk gives is that the operator learns of it. Letting the time of the chain follow
   the clock again past a larger step (and the walk name the step back) would end the retention's standstill, at the
-  price of a break named for every such step; not decided (`TestATimeOfTheChainAheadIsNamed`).
+  price of a break named for every such step. Decided against for now (sprint of 2026-12-30): whoever can set the time
+  ahead could then end the monotony on purpose, and the walk naming the time ahead is enough
+  (`TestATimeOfTheChainAheadIsNamed`); the maintainer may revisit it.
 - An entry joins the chain at commit, so the row of the chain is the last lock a transaction takes and is held only
   for its commit: a transaction that wrote an entry neither waits on nor deadlocks with another on the chain, and the
   order of the chain is that of the commits. Commits of entries of one tenant are one after the other.
