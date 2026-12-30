@@ -1130,15 +1130,17 @@ func scanAttachment(row pgx.Row) (Attachment, error) {
 	return a, err
 }
 
-// attachmentSeen is the condition that the account $V sees the attachment a of a page it reads (T-67, migration 136):
+// attachmentSeen2 and attachmentSeen3 are the condition that the account sees the attachment a of a page it reads
+// (T-67, migration 136):
 // one that only versions of the page from before it began to read showed is history, for the owner and the managers.
 // Every way to an attachment holds to it: the list, opening it, its text, the MCP access, the AI, a copy and the findings
-// of the page. attachmentSeen2 names the account $2, attachmentSeen3 $3.
-const attachmentSeen = `attachment_seen(a.page, a.id, a.at, version_horizon(a.page, $V))`
-
-var (
-	attachmentSeen2 = strings.ReplaceAll(attachmentSeen, "$V", "$2")
-	attachmentSeen3 = strings.ReplaceAll(attachmentSeen, "$V", "$3")
+// of the page. Which versions show which attachment is kept as they are written (attachment_shows, migration 139), so
+// asking it reads no history (M15 of review round 11a). attachmentSeen2 is for a query of the one page $1 and the
+// account $2: the horizon is found once for the query (a subquery of its own), not for every attachment.
+// attachmentSeen3 is for a query over attachments of several pages and the account $3, with the horizon of each.
+const (
+	attachmentSeen2 = `attachment_seen(a.page, a.id, a.at, (SELECT version_horizon($1, $2)))`
+	attachmentSeen3 = `attachment_seen(a.page, a.id, a.at, version_horizon(a.page, $3))`
 )
 
 // attachmentNow is the condition that the attachment a is of what stands now (T-67): today's text shows it, or no
@@ -1152,13 +1154,16 @@ func (db *DB) Attachments(ctx context.Context, pageID, viewer string) ([]Attachm
 	if _, err := db.page(ctx, pageID, viewer); err != nil {
 		return nil, err
 	}
-	rows, err := db.pool.Query(ctx, `SELECT `+attachmentColumns+` FROM attachments a WHERE page = $1 AND `+attachmentSeen2+`
-		ORDER BY length(id), id`, pageID, viewer)
+	rows, err := db.pool.Query(ctx, attachmentsQuery, pageID, viewer)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Attachment, error) { return scanAttachment(row) })
 }
+
+// attachmentsQuery is the list of Attachments, of the page $1 for the account $2.
+const attachmentsQuery = `SELECT ` + attachmentColumns + ` FROM attachments a WHERE page = $1 AND ` + attachmentSeen2 + `
+	ORDER BY length(id), id`
 
 // GetAttachment returns one attachment of a page the viewer sees; one from before its horizon is not found (T-67).
 func (db *DB) GetAttachment(ctx context.Context, pageID, attachmentID, viewer string) (Attachment, error) {
@@ -1170,12 +1175,10 @@ func (db *DB) GetAttachment(ctx context.Context, pageID, attachmentID, viewer st
 }
 
 // SeenAttachmentNames returns, for each of the objects that is a page, the names of the attachments of it the viewer
-// sees (attachmentSeen), in one query for all (B-14); an object that is no page is not in it. The search checks its hits
-// in attachments by it, as its one index may hold one a later reader does not see for a moment (T-67).
+// sees (attachment_seen), in one query for all (B-14); an object that is no page is not in it. The search checks its
+// hits in attachments by it, as its one index may hold one a later reader does not see for a moment (T-67).
 func (db *DB) SeenAttachmentNames(ctx context.Context, objectIDs []string, viewer string) (map[string][]string, error) {
-	rows, err := db.pool.Query(ctx, `SELECT o.id, coalesce(array_agg(a.name) FILTER (WHERE a.id IS NOT NULL), '{}')
-		FROM objects o LEFT JOIN attachments a ON a.page = o.id AND `+attachmentSeen2+`
-		WHERE o.id = ANY($1) AND o.kind = 'page' GROUP BY o.id`, nonNil(objectIDs), viewer)
+	rows, err := db.pool.Query(ctx, seenNamesQuery, nonNil(objectIDs), viewer)
 	if err != nil {
 		return nil, err
 	}
@@ -1191,6 +1194,14 @@ func (db *DB) SeenAttachmentNames(ctx context.Context, objectIDs []string, viewe
 	})
 	return out, err
 }
+
+// seenNamesQuery is the query of SeenAttachmentNames, for the objects $1 and the account $2: the horizon once per page
+// (materialized, so that it is not asked again for every attachment, M15), every page in it with no attachment too.
+const seenNamesQuery = `WITH h AS MATERIALIZED (SELECT o.id, version_horizon(o.id, $2) AS horizon FROM objects o
+		WHERE o.id = ANY($1) AND o.kind = 'page')
+	SELECT h.id, coalesce(array_agg(a.name) FILTER (WHERE a.id IS NOT NULL), '{}')
+	FROM h LEFT JOIN attachments a ON a.page = h.id AND attachment_seen(a.page, a.id, a.at, h.horizon)
+	GROUP BY h.id`
 
 // CheckAttachment takes the mark of an agent's upload off an attachment (review of T-40 by the team server): a person who
 // may edit its page, in the browser, as CheckFileVersion for a version of a file.

@@ -136,3 +136,56 @@ func TestMeasureReadSince(t *testing.T) {
 	}
 	t.Logf("the horizon of 20 pages for one reader: %v", time.Since(start))
 }
+
+// TestMeasureAttachmentList measures the list of the attachments of a page, one of them, and the names the search
+// checks, for a later reader and for the owner (M15 of review round 11a): a page with one block per attachment, each
+// edited the given number of times, the last edit of every second one dropping the picture. It runs only with
+// UNDERDOC_MEASURE_ATTACHMENTS set to "<attachments>x<edits>" (300x20 is 6,000 versions), under the build tag measure.
+func TestMeasureAttachmentList(t *testing.T) {
+	var attachments, edits int
+	if _, err := fmt.Sscanf(os.Getenv("UNDERDOC_MEASURE_ATTACHMENTS"), "%dx%d", &attachments, &edits); err != nil {
+		t.Skip("set UNDERDOC_MEASURE_ATTACHMENTS to <attachments>x<edits>")
+	}
+	db, ctx := setup(t)
+	space, _ := db.CreateCollection(ctx, anna, "Space", "")
+	page, err := db.CreatePage(ctx, anna, "Big", space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for i := range attachments {
+		ids = append(ids, upload(t, db, anna.ID, UploadTarget{Page: page.ID}, fmt.Sprintf("f%d.pdf", i), 4, sha(7000+i)).Attachment)
+	}
+	if _, err := db.pool.Exec(ctx, `INSERT INTO block_versions (page, block, body, author, at)
+		SELECT $1, 'b' || i, CASE WHEN e = $4 AND i % 2 = 0 THEN 'text ' || repeat('x', 200)
+			ELSE '![p](/api/pages/' || $1 || '/attachments/a' || i || ') ' || repeat('x', 200) || e END, $2,
+			now() - interval '1 day' + e * interval '1 second'
+		FROM generate_series(1, $3) i, generate_series(1, $4) e`, page.ID, anna.ID, attachments, edits); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond)
+	if err := db.SetGrant(ctx, page.ID, admin, ToPerson, carl.ID, RoleRead); err != nil {
+		t.Fatal(err)
+	}
+	for _, who := range []string{carl.ID, anna.ID} {
+		start := time.Now()
+		list, err := db.Attachments(ctx, page.ID, who)
+		took := time.Since(start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		start = time.Now()
+		if _, err := db.GetAttachment(ctx, page.ID, ids[len(ids)-1], who); err != nil && who == anna.ID {
+			t.Fatal(err)
+		}
+		one := time.Since(start)
+		start = time.Now()
+		names, err := db.SeenAttachmentNames(ctx, []string{page.ID}, who)
+		search := time.Since(start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("%s: %d attachments, %d versions: list %d in %s, one in %s, search names %d in %s", who, attachments,
+			attachments*edits, len(list), took, one, len(names[page.ID]), search)
+	}
+}

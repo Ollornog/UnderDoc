@@ -435,7 +435,12 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   attachment one does not see into the page is refused as not found (`UD067`, checked at every version written), which
   tells a writer only that an attachment of that number is there, as the numbers are given in order anyway; a
   version a backup brings back with its own time is not checked again. One rule for all of it, `attachment_seen`, from
-  the one horizon, `version_horizon`. **Managers** are not held by the horizon:
+  the one horizon, `version_horizon`. Which versions show which attachment is kept as they are written
+  (`attachment_shows`, migration 139: per attachment and block that ever showed it, when the block went on without
+  it), so the rule is a lookup and reads no history, and the list, opening an attachment and the names the search
+  checks find the horizon once per page: a list of 300 attachments of a page of 6,000 versions took a later reader
+  seconds before (M15 of review round 11a).
+  **Managers** are not held by the horizon:
   whoever is given Manage later sees the whole history, as a new owner does (a known limit). Measured with 10,000
   accounts on a loaded desktop (`TestMeasureReadSince`, build tag `measure`): the tenant given reading on a space of 220
   objects 3.2 s (10,003 rows, one per new reader), a page moved from that space into one a quarter reads 0.28 s (2,501
