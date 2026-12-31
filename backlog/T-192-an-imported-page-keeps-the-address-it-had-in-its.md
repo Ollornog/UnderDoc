@@ -1,7 +1,7 @@
 ---
 type: Task
 title: An imported page keeps the address it had in its source
-status: offen
+status: erledigt
 id: T-192
 milestone: M-31
 points: 8

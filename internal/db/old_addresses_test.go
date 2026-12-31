@@ -71,6 +71,30 @@ func TestOldAddressFor(t *testing.T) {
 			t.Errorf("%s: %q %v, want %q", c.name, o.Title, err, c.want)
 		}
 	}
+	// In an archive it leads where the object answers: never further than the object itself.
+	archived, err := db.ImportAll(inMain(), anna.Login, ImportSet{
+		Tops: []Top{{Title: "Old", Node: &Node{Object: Object{Kind: KindCollection, Access: RoleRead, Archived: true}, Key: "old",
+			Kids: []*Node{page("Kept", "kept")}}}},
+		Addresses: []OldAddress{{Path: "/old/kept", Object: "kept"}},
+	})
+	if err != nil || archived.Addresses != 1 || !archived.Tops[0].Archived {
+		t.Fatalf("%+v %v", archived, err)
+	}
+	kept, err := db.Children(inMain(), archived.Tops[0].ID, anna.ID)
+	if err != nil || len(kept) != 1 {
+		t.Fatal(kept, err)
+	}
+	for _, viewer := range []string{anna.ID, bob.ID, carl.ID} {
+		_, objectErr := db.Object(inMain(), kept[0].ID, viewer)
+		o, err := db.OldAddressFor(inMain(), "/old/kept", viewer)
+		if (objectErr == nil) != (err == nil) || err == nil && o.ID != kept[0].ID || err != nil && !errors.Is(err, ErrNotFound) {
+			t.Errorf("archived, %s: %q %v where the object answers %v", viewer, o.ID, err, objectErr)
+		}
+	}
+	if _, err := db.OldAddressFor(inMain(), "/old/kept", anna.ID); err != nil {
+		t.Errorf("archived, its owner: %v", err)
+	}
+
 	// In the trash it leads nowhere, as an address nobody knows.
 	kids, err := db.Children(inMain(), done.Tops[0].ID, anna.ID)
 	if err != nil || len(kids) != 1 {
