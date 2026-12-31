@@ -182,8 +182,8 @@ func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry
 	}
 	// The auditor reads the entries of others under a pseudonym (T-133), but those a release they asked for shows; an
 	// administrator who is an auditor too reads by name what an administrator reads. The class access of others shows
-	// only where a release shows names (h.hidden false), in its time span, on the objects kept at its decision (B-30)
-	// and of its pseudonym, and is left out otherwise, in the statement, before the limit, so that no page comes short
+	// only where a release shows names (h.hidden false), in its time span, on the objects kept at its decision (B-30),
+	// which lay below its object at its request too (B-42), and of its pseudonym, and is left out otherwise, in the statement, before the limit, so that no page comes short
 	// (T-201).
 	// The steps of a release show by name: the list of the releases names who asked and who decided, and the same
 	// release under a pseudonym would tell whom it stands for. Whoever manages the object of a release reads none of

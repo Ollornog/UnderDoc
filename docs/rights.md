@@ -704,8 +704,10 @@ entries they read by name, a pseudonym only those under it, so no filter tells w
 An entry under a pseudonym names its actor by none of their identifiers, wherever it stands in the detail, an ID of
 digits too (B-29); who confirmed that reads are logged (`accessConfirmed` of `GET /api/log/settings`, the profile of
 the log) is named to administrators only, everyone else, the auditor too, reads the moment and the case.
-A release: the auditor asks with a reason, a time span and optionally an object (with everything below it at the
-moment of the decision: what is moved below it later stays outside, what is moved out stays inside, B-30) and a
+A release: the auditor asks with a reason, a time span and optionally an object (with everything below it both at
+the request and at the decision: what is moved below it or made there in between stays outside, and so does what is
+moved out in between, B-42; what is moved below it later stays outside, what is moved out later stays inside, B-30;
+migration 174) and a
 pseudonym (`POST /api/log/releases`); a second person, an administrator (not a delegated one) or another auditor,
 releases or refuses it (`POST /api/log/releases/{id}/release|refuse`), never the one who asked and never an agent.
 For 24 hours from the release, on the clock of the database and not to be set, the auditor who asked, and nobody

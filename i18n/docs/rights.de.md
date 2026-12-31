@@ -774,7 +774,10 @@ gebunden, gibt das Pseudonym und nie das Salt; es steht in keiner Antwort der AP
 `?actor=` nimmt auch ein Pseudonym, mit einer Begründung wie jedes Lesen nach Person; für den Auditor trifft ein Name
 oder eine ID nur die Einträge, die er namentlich liest, ein Pseudonym nur die darunter, sodass kein Filter verrät, für
 wen ein Pseudonym steht. Eine Freigabe: Der Auditor fragt mit einer Begründung, einem Zeitraum und wahlweise einem
-Objekt (mit allem darunter) und einem Pseudonym (`POST /api/log/releases`); eine zweite Person, ein Administrator (kein
+Objekt (mit allem, was sowohl beim Antrag als auch bei der Entscheidung darunter lag: Was dazwischen darunter
+verschoben oder dort angelegt wird, bleibt draußen, ebenso, was dazwischen herausgeschoben wird, B-42; was später
+darunter verschoben wird, bleibt draußen, was später herausgeschoben wird, bleibt drin, B-30; Migration 174) und einem
+Pseudonym (`POST /api/log/releases`); eine zweite Person, ein Administrator (kein
 beauftragter) oder ein anderer Auditor, gibt frei oder lehnt ab (`POST /api/log/releases/{id}/release|refuse`), nie, wer
 gefragt hat, und nie ein Agent. 24 Stunden ab der Freigabe, nach der Uhr der Datenbank und nicht zu setzen, liest der
 Auditor, der gefragt hat, und sonst niemand, die Einträge in ihrem Zeitraum, unter ihrem Objekt und ihres Pseudonyms

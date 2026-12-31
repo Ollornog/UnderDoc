@@ -43,7 +43,7 @@ The steps of a release and the readings of the log show by name (the readings wi
 manages the object of a release does not read its steps; a reading by the pseudonym of a person is in their
 self-disclosure. An entry under a pseudonym names its person by none of their identifiers, and who confirmed reads is
 named to administrators only, everyone else reads the moment and the case. A release of an object covers what lay
-below it at the decision. The reads of others show only within a release, never under a pseudonym, so a release is
+below it both at the request and at the decision. The reads of others show only within a release, never under a pseudonym, so a release is
 what an inquiry into reads needs: a reason and a time span, optionally an object. Three limits hold by design: once a
 pseudonym was released, the auditor knows its person beyond the release; where UnderDoc shows a person beside a
 moment (the versions of a page), the moment can tie a pseudonym to them; both concern the other classes only, never

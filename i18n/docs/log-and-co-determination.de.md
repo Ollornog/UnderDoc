@@ -47,7 +47,7 @@ Datenschutzbeauftragte). Die Schritte einer Freigabe und die Lesezugriffe auf da
 Lesezugriffe mit maskiertem Detail), und wer das Objekt einer Freigabe verwaltet, liest ihre Schritte nicht; ein
 Lesezugriff über das Pseudonym einer Person steht in ihrer Selbstauskunft. Ein Eintrag unter Pseudonym nennt seine
 Person mit keiner ihrer Kennungen, und wer die Lesezugriffe bestätigt hat, sehen nur Administratoren, alle anderen
-Zeitpunkt und Fall. Eine Freigabe eines Objekts gilt für das, was bei der Entscheidung darunter lag. Die Lesezugriffe
+Zeitpunkt und Fall. Eine Freigabe eines Objekts gilt für das, was beim Antrag und bei der Entscheidung darunter lag. Die Lesezugriffe
 anderer zeigen sich nur innerhalb einer Freigabe, nie unter Pseudonym; eine Untersuchung von Lesezugriffen braucht also
 eine Freigabe: Grund und Zeitraum, optional ein Objekt. Drei Grenzen gelten bewusst: Ist ein Pseudonym einmal
 freigegeben, kennt der Auditor seine Person auch über die Freigabe hinaus; wo UnderDoc eine Person neben einem

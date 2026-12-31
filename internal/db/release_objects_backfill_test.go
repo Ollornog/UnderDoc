@@ -139,7 +139,7 @@ func TestAnExpiredReleaseOfAnObjectGoesWithItsObjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	var kept int
-	if err := db.pool.QueryRow(ctx, "SELECT count(*) FROM log_release_objects WHERE release = $1", id).Scan(&kept); err != nil || kept != 2 {
+	if err := db.pool.QueryRow(ctx, "SELECT count(*) FROM log_release_objects WHERE release = $1 AND at_decision", id).Scan(&kept); err != nil || kept != 2 {
 		t.Fatalf("the release keeps %d objects (%v), want the team and %s", kept, err, page.ID)
 	}
 	if _, err := asWriter(t, db).pool.Exec(ctx, "UPDATE log_releases SET asked_at = now() - interval '400 days', expires_at = now() - interval '1 day' WHERE id = $1", id); err != nil {

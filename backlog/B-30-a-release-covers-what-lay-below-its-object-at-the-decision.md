@@ -17,3 +17,6 @@ entries by name, though the one who released never saw it there.
 Done when: the objects of a release are kept at its decision (migration 168, a trigger of `log_releases`, the table
 `log_release_objects` that the pool only reads and adds to); a page moved in later stays under its pseudonym, one moved
 out stays released; `TestReviewAReleaseGrowsWithAMove` passes; mutation red.
+
+Since B-42 (migration 174) the decision keeps of what lies below the object only what lay below it at the request too:
+a page moved in or out between the request and the decision is not released.

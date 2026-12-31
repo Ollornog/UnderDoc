@@ -80,7 +80,7 @@ func prepare(ctx context.Context, config *pgx.ConnConfig, app session) error {
 // only to read; the log to read and to add to, never to change or delete; the chain of the class audit only to read
 // (T-157, migration 140); the salts of the pseudonyms of the log not at all (T-133, migration 141), log_pseudonym gives
 // what they make; the objects a release was decided for only to read and to add to (B-30, migration 168), which the
-// trigger of the decision does. What the retention and the deletion of a tenant must change, the functions of logDefiners do.
+// triggers of the request and of the decision do (B-42, migration 174). What the retention and the deletion of a tenant must change, the functions of logDefiners do.
 var appLimits = []string{
 	"REVOKE INSERT, UPDATE, DELETE ON schema_migrations FROM %s",
 	"REVOKE UPDATE, DELETE ON audit_log FROM %s",
