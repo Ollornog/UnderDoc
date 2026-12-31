@@ -92,6 +92,13 @@ func (db *DB) page(ctx context.Context, pageID, viewer string) (Object, error) {
 // change runs a change of the blocks of a page in one transaction, with the page locked, after checking that the viewer
 // sees the page and may change it.
 func (db *DB) change(ctx context.Context, pageID, viewer string, do func(tx pgx.Tx) error) error {
+	return db.changeQuota(ctx, pageID, viewer, false, do)
+}
+
+// changeQuota is change; with quota it takes lockQuota before it locks the page (T-175). Every write of bytes takes the
+// quota before it holds a page, as an upload does (its row in uploads holds its page for key share), so a change that
+// writes bytes and took the page first met an upload into that page in a deadlock.
+func (db *DB) changeQuota(ctx context.Context, pageID, viewer string, quota bool, do func(tx pgx.Tx) error) error {
 	o, err := db.page(ctx, pageID, viewer)
 	if err != nil {
 		return err
@@ -100,6 +107,11 @@ func (db *DB) change(ctx context.Context, pageID, viewer string, do func(tx pgx.
 		return err
 	}
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if quota {
+			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockQuota); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", pageID); err != nil {
 			return err
 		}

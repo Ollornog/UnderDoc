@@ -497,8 +497,10 @@ What the rights do not do, on purpose or not yet (B-6, B-7, B-8):
   (shown today or never shown) and checks each hit in one against the reader; a copy takes along what stands now, as
   no versions go with it, in which an attachment only old versions showed would be in no history and every reader's of
   the copy; a link to read a page sends an attachment only where its maker sees it. A block moved to another page takes
-  the address of its picture along, which stays an attachment of the first page and is history there: who began to
-  read that page after the move does not see the picture, also not on the page it went to (a known limit). Typing the address of an
+  copies of the attachments it shows along, under new IDs of that page, and its text names them (T-175): who reads the
+  page it went to sees them from then on. The attachments stay with the first page as its history, where its old
+  versions show them. A copy shares the bytes and counts against the quota of the tenant as an upload does; without
+  room the move is refused. Typing the address of an
   attachment one does not see into the page is refused as not found (`UD067`, checked at every version written), which
   tells a writer only that an attachment of that number is there, as the numbers are given in order anyway; a
   version a backup brings back with its own time is not checked again. One rule for all of it, `attachment_seen`, from

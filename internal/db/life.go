@@ -1118,8 +1118,12 @@ func (db *DB) moveBlockTo(ctx context.Context, pageID, blockID, viewer, toPage, 
 	if err := db.agentNoWider(ctx, []string{pageID}, toPage, false); err != nil {
 		return "", err
 	}
+	quota, err := db.showsAttachments(ctx, pageID, blockID, false)
+	if err != nil {
+		return "", err
+	}
 	var id string
-	err = db.change(ctx, pageID, viewer, func(tx pgx.Tx) error {
+	err = db.changeQuota(ctx, pageID, viewer, quota, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", toPage); err != nil {
 			return err
 		}
@@ -1129,16 +1133,23 @@ func (db *DB) moveBlockTo(ctx context.Context, pageID, blockID, viewer, toPage, 
 		if err := lockEmbedders(ctx, tx, pageID, []string{blockID}); err != nil {
 			return err
 		}
-		id, err = moveBlockTx(ctx, tx, pageID, blockID, viewer, toPage, after)
+		var body string
+		if err := tx.QueryRow(ctx, "SELECT body FROM blocks WHERE page = $1 AND id = $2", pageID, blockID).Scan(&body); err == nil {
+			if err := quotaTaken(quota, pageID, body); err != nil {
+				return err
+			}
+		}
+		id, err = db.moveBlockTx(ctx, tx, pageID, blockID, viewer, toPage, after)
 		return err
 	})
 	return id, err
 }
 
 // moveBlockTx moves one block into another page inside the transaction of a change, after the block named by after or
-// first, and returns its new ID there: its passwords go with it (ADR-7), the old address redirects (ADR-22), and what an
-// agent takes out of human documentation stays visible (ADR-33). The caller checked the rights and locked both pages.
-func moveBlockTx(ctx context.Context, tx pgx.Tx, pageID, blockID, viewer, toPage, after string) (string, error) {
+// first, and returns its new ID there: its passwords go with it (ADR-7), its attachments as copies (T-175), the old
+// address redirects (ADR-22), and what an agent takes out of human documentation stays visible (ADR-33). The caller
+// checked the rights and locked both pages.
+func (db *DB) moveBlockTx(ctx context.Context, tx pgx.Tx, pageID, blockID, viewer, toPage, after string) (string, error) {
 	var b Block
 	if err := tx.QueryRow(ctx, "SELECT body, coalesce(align, '') FROM blocks WHERE page = $1 AND id = $2", pageID, blockID).Scan(&b.Body, &b.Align); err != nil {
 		return "", ErrNotFound
@@ -1153,6 +1164,12 @@ func moveBlockTx(ctx context.Context, tx pgx.Tx, pageID, blockID, viewer, toPage
 	if err := moveSecrets(ctx, tx, pageID, toPage, b.Body, viewer); err != nil {
 		return "", err
 	}
+	// Its pictures and attachments go along as copies (T-175).
+	body, err := db.takeAttachments(ctx, tx, pageID, toPage, b.Body)
+	if err != nil {
+		return "", err
+	}
+	b.Body = body
 	id, err := insertBlock(ctx, tx, toPage, after, b.Body, viewer, "moved from "+Address{Object: pageID, Block: blockID}.String())
 	if err != nil {
 		return "", err

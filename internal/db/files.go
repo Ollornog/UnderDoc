@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -1276,10 +1277,8 @@ func (db *DB) MoveAttachment(ctx context.Context, pageID, attachmentID, viewer, 
 		return Object{}, err
 	}
 	var file Object
-	err = db.change(ctx, pageID, viewer, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockQuota); err != nil {
-			return err
-		}
+	// The quota before the page, as an upload takes them (T-175).
+	err = db.changeQuota(ctx, pageID, viewer, true, func(tx pgx.Tx) error {
 		// The attachment leaves the count of the tenant as the file comes in, so only the root has to have room.
 		if err := db.checkRootRoom(ctx, tx, root, a.Size); err != nil {
 			return err
@@ -1314,6 +1313,98 @@ func (db *DB) MoveAttachment(ctx context.Context, pageID, attachmentID, viewer, 
 		return relinkBlocks(ctx, tx, pageID, viewer, AttachmentPath(pageID, attachmentID), FilePath(file.ID))
 	})
 	return file, err
+}
+
+// attachmentRef finds the attachments of one page in a text: the page ID is its first group, the attachment its second.
+// The ID ends where its digits end, so a1 is never found in a10.
+var attachmentRef = regexp.MustCompile(`/api/pages/([0-9a-hjkmnp-tv-z]{10})/attachments/(a[1-9][0-9]*)`)
+
+// holdsAttachments tells whether one of the texts shows an attachment of the page.
+func holdsAttachments(pageID string, bodies ...string) bool {
+	for _, body := range bodies {
+		for _, m := range attachmentRef.FindAllStringSubmatch(body, -1) {
+			if m[1] == pageID {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// showsAttachments tells whether the block, or with below any block of the page from it on, shows an attachment of the
+// page, read before the transaction of a move: it then takes lockQuota first (changeQuota), before a page or the counter
+// of the storage, as an upload does (T-175).
+func (db *DB) showsAttachments(ctx context.Context, pageID, blockID string, below bool) (bool, error) {
+	rows, err := db.pool.Query(ctx, `SELECT body FROM blocks b WHERE page = $1 AND (id = $2
+		OR $3 AND position >= (SELECT position FROM blocks WHERE page = $1 AND id = $2))`, pageID, blockID, below)
+	if err != nil {
+		return false, err
+	}
+	bodies, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	return holdsAttachments(pageID, bodies...), err
+}
+
+// quotaTaken fails with ErrTryAgain when one of the texts of a move shows an attachment of the page but the move did not
+// take the quota first: a text changed between the look before the move and the lock (showsAttachments).
+func quotaTaken(quota bool, pageID string, bodies ...string) error {
+	if !quota && holdsAttachments(pageID, bodies...) {
+		return ErrTryAgain
+	}
+	return nil
+}
+
+// takeAttachments copies the attachments of the page from that body shows, as they stand now, to the page to under new
+// IDs, and returns body with their addresses there (T-175). Who reads the page a block moved to sees its pictures from
+// then on; the attachments stay with the first page as its history, where the old versions of the block show them. A
+// copy shares the bytes of its blob and counts against the quota of the tenant as an upload does: no room, no move.
+func (db *DB) takeAttachments(ctx context.Context, tx pgx.Tx, from, to, body string) (string, error) {
+	if !holdsAttachments(from, body) {
+		return body, nil
+	}
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockQuota); err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1)", lockBlobs); err != nil {
+		return "", err
+	}
+	if err := holdSpace(ctx, tx, to); err != nil {
+		return "", err
+	}
+	moved := map[string]string{}
+	for _, m := range attachmentRef.FindAllStringSubmatch(body, -1) {
+		if m[1] != from || moved[m[2]] != "" {
+			continue
+		}
+		a, err := scanAttachment(tx.QueryRow(ctx, "SELECT "+attachmentColumns+" FROM attachments a WHERE page = $1 AND id = $2 AND "+attachmentNow, from, m[2]))
+		if errors.Is(err, ErrNotFound) {
+			// Gone, or no longer what the page shows: the address stays as it was written.
+			moved[m[2]] = m[0]
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		var number int
+		if err := tx.QueryRow(ctx, "UPDATE objects SET next_attachment = next_attachment + 1 WHERE id = $1 RETURNING next_attachment - 1", to).Scan(&number); err != nil {
+			return "", err
+		}
+		id := fmt.Sprintf("a%d", number)
+		if _, err := tx.Exec(ctx, `INSERT INTO attachments (page, id, blob, size, name, content_type, author, wider) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			to, id, a.Blob, a.Size, a.Name, a.ContentType, a.Author, a.Wider); err != nil {
+			return "", err
+		}
+		moved[m[2]] = AttachmentPath(to, id)
+	}
+	if err := db.withinQuota(ctx, tx); err != nil {
+		return "", err
+	}
+	return attachmentRef.ReplaceAllStringFunc(body, func(s string) string {
+		m := attachmentRef.FindStringSubmatch(s)
+		if m[1] != from {
+			return s
+		}
+		return moved[m[2]]
+	}), nil
 }
 
 // freeName returns name, or name with " (2)", " (3)" … before its extension, whichever no entry of the folder has yet.

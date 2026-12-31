@@ -107,8 +107,13 @@ func (db *DB) moveSectionTo(ctx context.Context, pageID, blockID, viewer, toPage
 	if err := db.agentNoWider(ctx, []string{pageID}, toPage, false); err != nil {
 		return nil, err
 	}
+	// With a picture in the section the quota comes first (T-175).
+	quota, err := db.showsAttachments(ctx, pageID, blockID, true)
+	if err != nil {
+		return nil, err
+	}
 	var ids []string
-	err = db.change(ctx, pageID, viewer, func(tx pgx.Tx) error {
+	err = db.changeQuota(ctx, pageID, viewer, quota, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", toPage); err != nil {
 			return err
 		}
@@ -144,9 +149,12 @@ func (db *DB) moveSectionTo(ctx context.Context, pageID, blockID, viewer, toPage
 		if err := lockEmbedders(ctx, tx, pageID, section); err != nil {
 			return err
 		}
+		if err := quotaTaken(quota, pageID, bodies[:end-start]...); err != nil {
+			return err
+		}
 		at := after
 		for _, b := range current[start:end] {
-			id, err := moveBlockTx(ctx, tx, pageID, b.ID, viewer, toPage, at)
+			id, err := db.moveBlockTx(ctx, tx, pageID, b.ID, viewer, toPage, at)
 			if err != nil {
 				return err
 			}

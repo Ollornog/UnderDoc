@@ -1,7 +1,7 @@
 ---
 type: Task
 title: A moved picture block takes its attachment along
-status: offen
+status: erledigt
 id: T-175
 milestone: M-30
 points: 5
