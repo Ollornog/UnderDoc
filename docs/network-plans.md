@@ -15,7 +15,7 @@ section, tables and a diagram, with the target compared against the actual plan.
 | `plus` | who backs an idea: the short names of the people, each counted once however it is written | 500 names of 80 characters |
 | `status` | where it stands | 80 characters |
 | `owner` | who owns the piece of work, such as a code of a person | 80 characters |
-| `progress` | how far it is, in words or as a share | 80 characters |
+| `progress` | how far it is, in words or as a share | 200 characters |
 | `next_step` | what comes next, a sentence | 500 characters |
 | `netplan` | the file of the actual network plan, by its address (`underdoc:<id>`) | 300 characters |
 | `netplan_target` | the file of the target network plan | 300 characters |

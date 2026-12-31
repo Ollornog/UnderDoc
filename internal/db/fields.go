@@ -104,6 +104,8 @@ func (p People) String() string { return strings.Join(p, ", ") }
 const (
 	maxFieldText = 80
 	maxFieldFile = 300
+	// MaxProgress is the longest progress (B-27): how far a piece of work is often takes a few words more than 80.
+	MaxProgress = 200
 	// MaxNextStep is the longest next step, longer than a short field: it says what comes next in a sentence.
 	MaxNextStep = 500
 	// MaxSearchTerms is the most search terms a page has; each is one line of at most 80 characters.
@@ -116,7 +118,7 @@ const (
 const ListsHere = "here"
 
 // ErrFields is a field that is not one line within its limit, or a count of plus out of its range.
-var ErrFields = errors.New("a field is one line: category, by, status, owner and progress of at most 80 characters, next_step of at most 500, a network plan file of at most 300, plus at most 500 names of at most 80 characters, lists here or a folder as underdoc:<id>, lists_sort an order such as status=open, -plus, title, at most 20 search terms of at most 80 characters")
+var ErrFields = errors.New("a field is one line: category, by, status and owner of at most 80 characters, progress of at most 200, next_step of at most 500, a network plan file of at most 300, plus at most 500 names of at most 80 characters, lists here or a folder as underdoc:<id>, lists_sort an order such as status=open, -plus, title, at most 20 search terms of at most 80 characters")
 
 // Empty tells that a page holds no field.
 func (f Fields) Empty() bool {
@@ -132,10 +134,13 @@ func (f Fields) clean() (Fields, error) {
 			return Fields{}, ErrFields
 		}
 	}
-	for _, s := range []string{f.Category, f.By, f.Status, f.Owner, f.Progress} {
+	for _, s := range []string{f.Category, f.By, f.Status, f.Owner} {
 		if utf8.RuneCountInString(s) > maxFieldText {
 			return Fields{}, ErrFields
 		}
+	}
+	if utf8.RuneCountInString(f.Progress) > MaxProgress {
+		return Fields{}, ErrFields
 	}
 	if utf8.RuneCountInString(f.NextStep) > MaxNextStep {
 		return Fields{}, ErrFields

@@ -33,7 +33,7 @@ window.UDFields = (() => {
     terms: 'Other spellings and abbreviations the search finds this page by, apart by commas.',
     save: 'Keep the fields',
     saved: 'Fields kept.',
-    invalid: 'A field is one line: category, by, status, owner and progress at most 80 characters, the next step at most 500, plus at most 500 names, a file or folder by its address, an order of at most 5 columns, at most 20 search terms of at most 80 characters.',
+    invalid: 'A field is one line: category, by, status and owner at most 80 characters, progress at most 200, the next step at most 500, plus at most 500 names, a file or folder by its address, an order of at most 5 columns, at most 20 search terms of at most 80 characters.',
     notAllowed: 'Only who may change this page sets its fields.',
     failed: 'The fields could not be saved.',
   });
@@ -43,7 +43,7 @@ window.UDFields = (() => {
   // The next step shows as a line of its own under the badges: it may be a sentence.
   const KEYS = ['category', 'by', 'plus', 'status', 'owner', 'progress', 'next_step', 'netplan', 'netplan_target', 'lists', 'lists_sort', 'search_terms'];
   const SHOWN = ['category', 'by', 'plus', 'status', 'owner', 'progress'];
-  const LONG = { next_step: 500 };
+  const LONG = { progress: 200, next_step: 500 };
   const LISTS = ['lists', 'lists_sort'];
   // Lists of words, apart by commas; the server checks them word by word.
   const LISTED = ['plus', 'search_terms'];

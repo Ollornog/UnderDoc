@@ -192,7 +192,7 @@ window.UD_DE = {
     terms: 'Weitere Schreibweisen und Abkürzungen, unter denen die Suche diese Seite findet, durch Komma getrennt.',
     save: 'Felder behalten',
     saved: 'Felder gespeichert.',
-    invalid: 'Ein Feld ist eine Zeile: Kategorie, von, Status, Zuständig und Fortschritt höchstens 80 Zeichen, der nächste Schritt höchstens 500, Plus höchstens 500 Namen, eine Datei oder ein Ordner über die Adresse, eine Reihenfolge aus höchstens 5 Spalten, höchstens 20 Suchbegriffe mit je höchstens 80 Zeichen.',
+    invalid: 'Ein Feld ist eine Zeile: Kategorie, von, Status und Zuständig höchstens 80 Zeichen, Fortschritt höchstens 200, der nächste Schritt höchstens 500, Plus höchstens 500 Namen, eine Datei oder ein Ordner über die Adresse, eine Reihenfolge aus höchstens 5 Spalten, höchstens 20 Suchbegriffe mit je höchstens 80 Zeichen.',
     notAllowed: 'Nur wer diese Seite ändern darf, setzt ihre Felder.',
     failed: 'Die Felder konnten nicht gespeichert werden.',
   },

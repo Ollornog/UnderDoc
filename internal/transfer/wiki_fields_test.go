@@ -25,8 +25,12 @@ func fieldsCorpus() map[string]string {
 	files["company/Wiki/ideen/idee-3.md"] = "---\ntype: Thema\nplus: [GH, gh, IJ]\n---\n# Idea 3\n\nText.\n"
 	files["company/Wiki/ideen/idee-4.md"] = "---\ntype: Thema\nlists: Wiki/ideen\n---\n# Idea 4\n\nText.\n"
 	files["company/Wiki/projekte/umbau.md"] = "---\ntype: Thema\nowner: CD\nfortschritt: \"60 %\"\nnaechster-schritt: \"" + nextStep + "\"\nstatus: offen\n---\n# Rebuild\n\nText.\n"
+	files["company/Wiki/projekte/kabel.md"] = "---\ntype: Thema\nfortschritt: \"" + longProgress + "\"\n---\n# Cables\n\nText.\n"
 	return files
 }
+
+// longProgress is a progress of 100 characters, longer than a short field (B-27).
+var longProgress = strings.Repeat("half of the cables are in, ", 4)[:99] + "."
 
 // nextStep is a next step longer than a short field, with a colon, a hash and quotes, as YAML has to quote it.
 const nextStep = `Order the parts: two cables #3 and the 'small' switch, then ask EF whether the rack takes them before the end of the month, and write it down`
@@ -73,6 +77,10 @@ func TestWikiFields(t *testing.T) {
 	rebuild := at["company/Wiki/projekte/umbau.md"]
 	if f := rebuild.Fields; f.Owner != "CD" || f.Progress != "60 %" || f.NextStep != nextStep || f.Status != "offen" || len([]rune(nextStep)) <= 80 {
 		t.Errorf("the project: %+v", f)
+	}
+	// A progress of 100 characters is a field, not kept in the front matter only (B-27).
+	if f := at["company/Wiki/projekte/kabel.md"].Fields; f.Progress != longProgress || len(longProgress) != 100 {
+		t.Errorf("the long progress: %+v", f)
 	}
 	if got := must[db.Fields](t)(database.PageFields(ctx, idea3.ID, anna.ID)); !slices.Equal(got.Plus, db.People{"GH", "IJ"}) {
 		t.Errorf("idea 3 as kept: %+v", got)

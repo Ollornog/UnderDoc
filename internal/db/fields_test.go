@@ -39,7 +39,7 @@ func TestPageFields(t *testing.T) {
 		"a long name": {Plus: People{strings.Repeat("ä", 81)}}, "too many people": {Plus: most}, "a long file": {NetPlan: strings.Repeat("x", 301)},
 		"lists a path": {Lists: "Wiki/ideen"}, "lists no ID": {Lists: "underdoc:x"}, "an order that does not read": {ListsSort: `status="open`},
 		"an order of six": {ListsSort: "a, b, c, d, e, f"}, "a long owner": {Owner: strings.Repeat("x", 81)},
-		"a long progress": {Progress: strings.Repeat("x", 81)}, "a long next step": {NextStep: strings.Repeat("ä", MaxNextStep+1)},
+		"a long progress": {Progress: strings.Repeat("ä", MaxProgress+1)}, "a long next step": {NextStep: strings.Repeat("ä", MaxNextStep+1)},
 		"a next step of two lines": {NextStep: "a\nb"},
 	} {
 		if _, err := db.SetPageFields(ctx, page.ID, anna.ID, f); !errors.Is(err, ErrFields) {
@@ -59,6 +59,11 @@ func TestPageFields(t *testing.T) {
 	}
 	if f := must(db.PageFields(ctx, page.ID, bob.ID)); f.NextStep != long || f.Owner != "AB" {
 		t.Errorf("bob reads who does what: %+v", f)
+	}
+	// Progress has its own limit too (B-27): 200 characters go in, 201 not (above).
+	progress := strings.Repeat("ä", MaxProgress)
+	if f := must(db.SetPageFields(ctx, page.ID, anna.ID, Fields{Progress: progress})); f.Progress != progress {
+		t.Errorf("progress of %d characters: %q", MaxProgress, f.Progress)
 	}
 	// A count of plus kept before B-19 reads as no one, the other fields as they are.
 	if _, err := db.pool.Exec(inMain(), `UPDATE objects SET fields = '{"plus": 4, "status": "old"}' WHERE id = $1`, page.ID); err != nil {
