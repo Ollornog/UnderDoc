@@ -190,6 +190,50 @@ func TestWikiMove(t *testing.T) {
 	}
 }
 
+// TestWikiMoveByOneOfItsPeople: whoever imports may be a person of the wiki whose account the import makes (B-21): on a
+// database without that account the dry run and the import hold, and the import makes it and owns by it; a login
+// nobody has and the wiki does not make still stops both.
+func TestWikiMoveByOneOfItsPeople(t *testing.T) {
+	files := moveWiki()
+	files["underdoc-rights.yaml"] = strings.Replace(files["underdoc-rights.yaml"], `    AB: {id: "301"}`, `    AB: {id: "301", login: ab, name: AB}`, 1)
+	wiki := t.TempDir()
+	writeFiles(t, wiki, files)
+	here, url := database(t)
+	useDatabase(t, url)
+	t.Setenv("UNDERDOC_STORE_DIR", t.TempDir())
+	for _, args := range [][]string{{"import", "--wiki", "--dry-run", "--owner", "nobody", wiki}, {"import", "--wiki", "--owner", "nobody", wiki}} {
+		if code, stdout, errOut := runCommand(t, args...); code != 1 || !strings.Contains(errOut, "no such account") {
+			t.Errorf("%v: exit %d, %q %q", args, code, stdout, errOut)
+		}
+	}
+	if code, stdout, errOut := runCommand(t, "import", "--wiki", "--dry-run", "--owner", "ab", wiki); code != 0 ||
+		!strings.Contains(stdout, "accounts it would make, bound to their ids until the first sign-in (1):\n  ab\n") {
+		t.Fatalf("dry run by ab: exit %d, %q %q", code, stdout, errOut)
+	}
+	if _, err := here.AccountByRemoteID(inMain(), "301"); err == nil {
+		t.Fatal("the dry run made an account")
+	}
+	code, stdout, errOut := runCommand(t, "import", "--wiki", "--owner", "ab", wiki)
+	if code != 0 || !strings.Contains(stdout, "made the accounts ab, bound to their ids until the first sign-in\n") {
+		t.Fatalf("import by ab: exit %d, %q %q", code, stdout, errOut)
+	}
+	ab, err := here.AccountByRemoteID(inMain(), "301")
+	if err != nil || ab.Login != "ab" {
+		t.Fatalf("the account made for AB: %+v, %v", ab, err)
+	}
+	sources, err := here.TopSources(inMain())
+	if err != nil {
+		t.Fatal(err)
+	}
+	company, ok := transfer.WikiHere(sources)["company"]
+	if !ok {
+		t.Fatalf("no space company in %v", sources)
+	}
+	if o, err := here.Object(inMain(), company, ab.ID); err != nil || o.Owner != ab.ID {
+		t.Errorf("company: %+v, %v, want the owner %s", o, err, ab.ID)
+	}
+}
+
 // TestWikiMoveAccounts: persons of the wiki with a login and no account get one in the import itself (T-189), bound to
 // their ids; the dry run names them and makes none; their first sign-in keeps the account, with the login and the name
 // of the gate, and the rights the wiki gave them; a login another account has here stops the import.

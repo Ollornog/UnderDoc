@@ -754,9 +754,15 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 		return Imported{}, err
 	}
 	owner, err := set.Viewer, error(nil)
+	// Whoever imports may be one of the people the import makes the accounts of (B-21): then the owner is found in the
+	// transaction, after makeAccounts, never before.
+	ownerMade := false
 	if set.Into == "" || owner == "" {
 		if owner, err = accountOf(ctx, db.pool, login); err != nil {
-			return Imported{}, err
+			if !errors.Is(err, ErrNoAccount) || set.Into != "" || !slices.ContainsFunc(set.NewAccounts, func(a NewAccount) bool { return a.Login == login }) {
+				return Imported{}, err
+			}
+			ownerMade = true
 		}
 	}
 	if set.Into != "" {
@@ -809,6 +815,11 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 			return err
 		}
 		result.Accounts = accounts
+		if ownerMade {
+			if owner, err = accountOf(ctx, tx, login); err != nil {
+				return err
+			}
+		}
 		if err := ownersOf(tx); err != nil {
 			return err
 		}

@@ -596,7 +596,8 @@ authors:                                    # the authors of the Git history, by
   the import itself where the person has a `login` (T-189): `EF: {id: "1003", login: ef, name: E F}` makes the
   account in the same transaction, bound to the `id` as `account add` binds it, and the dry run names the accounts it
   would make. The login and the name stand in until the first sign-in, which keeps the account and brings the login
-  and the name of the gate. A login another account has here stops the import. The binding holds only for the same
+  and the name of the gate. A login another account has here stops the import. Whoever imports (`--owner`) may be one
+  of these people on a fresh database (B-21): the import makes the account and the spaces belong to it. The binding holds only for the same
   gate: another gate needs a list that maps the IDs, a decision for the move itself. A code without an account and
   without a login gets nothing and is named. `locked` locks the account. `admin` makes nobody an
   administrator: the import names the line `underdoc admin grant <id>` for a person to run, since an administrator
