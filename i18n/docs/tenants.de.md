@@ -135,7 +135,8 @@ mit ihrem Verbrauch auf, und nichts eines Arbeitsbereichs antwortet dort.
 - **Umbenennen** gibt ihm einen anderen Namen; die ID und damit die Subdomain bleiben.
 - **Sperren** lässt niemanden des Mandanten herein; nichts geht verloren. **Archivieren** ist das Löschen des Hosters: Der
   Mandant ist von jedem Host verschwunden, seine Daten bleiben, und **Wiederherstellen** holt ihn ganz zurück.
-- **Endgültig löschen**, nur bei einem archivierten Mandanten und nur mit eingetippter ID: Jede seiner Zeilen in jeder
+- **Endgültig löschen**, nur bei einem Mandanten, der seit mindestens 30 Tagen archiviert ist (die kürzeste Aufbewahrung
+  der Klasse audit, nach der Uhr der Datenbank, B-31), und nur mit eingetippter ID: Jede seiner Zeilen in jeder
   Tabelle, seine Adressen, seine Dateien im Inhaltsspeicher und sein Suchindex gehen, in einer Transaktion, die als dieser
   Mandant arbeitet, sodass die zeilenweise Sicherheit jeden anderen außer Reichweite hält. Jede Tabelle verweist auf
   `tenants`, also würde eine übrig gebliebene Zeile das Löschen stoppen, statt zu bleiben. Danach ist die ID wieder frei.

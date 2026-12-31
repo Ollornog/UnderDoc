@@ -41,6 +41,9 @@ var (
 	ErrReserved    = errors.New("this tenant belongs to the instance and cannot be changed")
 	// ErrNotArchived is a purge of a tenant that is not archived: only what was archived first is deleted for good.
 	ErrNotArchived = errors.New("only an archived tenant can be deleted for good")
+	// ErrArchivedRecently is a purge sooner than 30 days after archiving (B-31): the log of the tenant is kept as
+	// long as the least retention of the class audit.
+	ErrArchivedRecently = errors.New("a tenant can be deleted for good 30 days after it was archived")
 	// ErrConfirm is a purge whose confirmation is not the ID of the tenant.
 	ErrConfirm = errors.New("type the ID of the tenant to delete it for good")
 )
@@ -173,9 +176,18 @@ func (db *DB) PurgeTenant(ctx context.Context, tenantID, confirm string) error {
 	if t.State != TenantArchived {
 		return ErrNotArchived
 	}
+	// The moment of archiving is the database's (migration 169), and so is the clock it is measured by; log_purge holds
+	// the same, this only names it.
+	var ripe bool
+	if err := db.pool.QueryRow(ctx, "SELECT coalesce(archived_at <= now() - interval '30 days', false) FROM tenants WHERE id = $1", tenantID).Scan(&ripe); err != nil {
+		return err
+	}
+	if !ripe {
+		return ErrArchivedRecently
+	}
 	rows, err := db.pool.Query(ctx, `SELECT c.relname FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant'
 		WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
-			AND c.relname NOT IN ('tenants', 'tenant_hosts', 'audit_log', 'audit_chain', 'audit_chain_gone', 'log_salts')
+			AND c.relname NOT IN ('tenants', 'tenant_hosts', 'audit_log', 'audit_chain', 'audit_chain_gone', 'log_salts', 'log_release_objects')
 		ORDER BY c.relname`)
 	if err != nil {
 		return err

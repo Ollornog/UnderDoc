@@ -70,8 +70,14 @@ func TestTheLogProfileFollowsTheSettings(t *testing.T) {
 		t.Fatalf("the profile = %d %v", answer.Code, answer.Header())
 	}
 	if !strings.Contains(body, "# Protokollprofil von UnderDoc") || !strings.Contains(body, "| 730 Tage |") || !strings.Contains(body, "| 30 Tage |") ||
-		!strings.Contains(body, "bestätigt von Anna") || !strings.Contains(body, "Austria, with a works council") || strings.Contains(body, "1007") {
+		!strings.Contains(body, "bestätigt von einer Administratorin oder einem Administrator 20") || !strings.Contains(body, "Austria, with a works council") ||
+		strings.Contains(body, "1007") || strings.Contains(body, "Anna") {
 		t.Errorf("the profile in German:\n%s", body)
+	}
+	// Who confirmed is named to an administrator only (B-29): to the auditor the account would tell whom the pseudonym of
+	// the entry "log kept" of switching reads on stands for.
+	if de := s.send(http.MethodGet, "/api/log/profile?lang=de", "", sameSite).Body.String(); !strings.Contains(de, "bestätigt von Anna") || strings.Contains(de, "1007") {
+		t.Errorf("the profile in German for the administrator:\n%s", de)
 	}
 	if en := s.send(http.MethodGet, "/api/log/profile", "", plain).Body.String(); !strings.Contains(en, "# Log profile of UnderDoc") || !strings.Contains(en, "| 730 days |") {
 		t.Errorf("the profile in English:\n%s", en)

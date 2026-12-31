@@ -78,7 +78,9 @@ no such statement (T-157).
   clock of the database and keeps what is younger than the least retention of its class (30 days for the audit, 7 for
   reads), whatever days it is given; none takes a time or a condition from the caller. `log_purge` refuses a tenant
   that is not archived, or main or the hoster, and deletes the row of the tenant last, so the foreign keys of the log
-  hold the row of a living tenant.
+  hold the row of a living tenant. Since B-31 (migration 169) it also refuses a tenant archived less than 30 days ago,
+  the least retention of the class audit: the moment of archiving is set by a trigger on the clock of the database,
+  and the pool writes neither `archived_at` nor a tenant with it (column rights, `appColumns`).
 - Each has `SET search_path = pg_catalog, public, pg_temp`. Left out, pg_temp is searched first for tables, and
   PostgreSQL lets every role make temporary tables: a temporary `audit_chain` of the pool would stand in for the real
   one inside the function (`TestThePoolChangesNoEntryOfTheLog`).

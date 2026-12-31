@@ -228,6 +228,7 @@ func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry
 	}
 	// Under a pseudonym the entry shows neither who nor whom: the detail names nobody of the tenant but the reader.
 	var mask func(string) string
+	actorMasks := map[string]func(string) string{}
 	for i := range entries {
 		e := &entries[i]
 		if !e.Masked && !named[i] {
@@ -247,6 +248,19 @@ func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry
 			continue
 		}
 		if e.Actor != "" {
+			// maskOthers keeps what is the reader's and masks an ID of digits only where an ID stands: the actor behind
+			// the pseudonym is named nowhere in the detail, by no identifier (B-29).
+			if e.Action != LogExpired {
+				actorMask, ok := actorMasks[e.Actor]
+				if !ok {
+					var err error
+					if actorMask, err = db.maskAccount(ctx, e.Actor); err != nil {
+						return nil, err
+					}
+					actorMasks[e.Actor] = actorMask
+				}
+				e.Detail = actorMask(e.Detail)
+			}
 			e.Actor, e.ActorName = e.Pseudonym, e.Pseudonym
 		} else {
 			// Of nobody (an expiry, a visitor of a link) only a detail that named someone is masked.
@@ -417,10 +431,11 @@ func (db *DB) ExpireLog(ctx context.Context) (int64, error) {
 			}
 		}
 	}
-	// A release closed (refused, withdrawn or run out) goes with the class audit, which holds its steps (T-133): its
-	// reason, who took part and the account behind its pseudonym are kept no longer than they are.
+	// A release goes with the class audit, which holds its steps (T-133): its reason, who took part and the account
+	// behind its pseudonym are kept no longer than they are. That holds for one nobody decided too (B-34); only a
+	// release that shows names now stays until it runs out.
 	if _, err := db.pool.Exec(ctx, `DELETE FROM log_releases WHERE asked_at < now() - make_interval(days => greatest($1, 30))
-		AND (withdrawn_at IS NOT NULL OR decided_at IS NOT NULL AND (NOT released OR expires_at <= now()))`, s.AuditDays); err != nil {
+		AND NOT (released AND withdrawn_at IS NULL AND expires_at > now())`, s.AuditDays); err != nil {
 		return total, err
 	}
 	// The entries of the expiry itself go with the audit class, but never the last one: it says what went before.

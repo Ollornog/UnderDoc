@@ -170,6 +170,19 @@ type apiLogSettings struct {
 	Cases []apiLogCase `json:"cases"`
 }
 
+// confirmationFor is the confirmation of reads ("<account> <moment>, <case>") as a reader gets it: the account only for
+// an administrator, everyone else, the auditor too, reads the moment and the case (B-29). The account beside the moment
+// of its entry "log kept" would tell whom the pseudonym of that entry stands for.
+func confirmationFor(reader db.Actor, confirmed string) string {
+	if reader.Admin || confirmed == "" {
+		return confirmed
+	}
+	if _, rest, ok := strings.Cut(confirmed, " "); ok {
+		return rest
+	}
+	return ""
+}
+
 func logSettingsOut(s db.LogSettings) apiLogSettings {
 	days := map[string]int{db.LogClassVersions: s.VersionsDays, db.LogClassAudit: s.AuditDays, db.LogClassAccess: s.AccessDays, db.LogClassAI: s.AIDays, db.LogClassFeeds: s.FeedsDays}
 	out := apiLogSettings{AccessOn: s.AccessOn, AccessConfirmed: s.AccessConfirmed, Cases: []apiLogCase{}}
@@ -193,7 +206,9 @@ func (h *handler) apiLogSettings(w http.ResponseWriter, r *http.Request) {
 	if h.failed(w, err, "log") {
 		return
 	}
-	writeJSON(w, http.StatusOK, logSettingsOut(s))
+	out := logSettingsOut(s)
+	out.AccessConfirmed = confirmationFor(h.actor(r), out.AccessConfirmed)
+	writeJSON(w, http.StatusOK, out)
 }
 
 // apiSetLogSettings sets the retention of the classes and whether reads are logged; only administrators do, and the change

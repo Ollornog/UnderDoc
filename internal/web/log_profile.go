@@ -19,6 +19,8 @@ import (
 // profileText is what the profile says, per language.
 type profileText struct {
 	Title, Generated, Class, Holds, Readers, Kept, Days, ReadsOff, ReadsOn, Always, Pattern string
+	// AnAdministrator stands for the account that confirmed reads, for whoever is no administrator (B-29).
+	AnAdministrator string
 	// Classes says, per class, what it holds and who reads it.
 	Classes map[string][2]string
 	Notes   []string
@@ -29,9 +31,10 @@ var profileTexts = map[string]profileText{
 		Title:     "Log profile of UnderDoc",
 		Generated: "Generated %s from the settings of this workspace.",
 		Class:     "Class", Holds: "What it holds", Readers: "Who reads it", Kept: "Kept",
-		Days:     "%d days",
-		ReadsOff: "Reads of people are not logged.",
-		ReadsOn:  "Reads of people are logged, confirmed by %s.",
+		Days:            "%d days",
+		ReadsOff:        "Reads of people are not logged.",
+		ReadsOn:         "Reads of people are logged, confirmed by %s.",
+		AnAdministrator: "an administrator",
 		Classes: map[string][2]string{
 			db.LogClassVersions: {"who changed which object when, beside the versions of the content",
 				"the person who acted; administrators and auditors; whoever manages the object"},
@@ -61,9 +64,10 @@ var profileTexts = map[string]profileText{
 		Title:     "Protokollprofil von UnderDoc",
 		Generated: "Erstellt am %s aus den Einstellungen dieses Arbeitsbereichs.",
 		Class:     "Klasse", Holds: "Was sie enthält", Readers: "Wer sie liest", Kept: "Aufbewahrung",
-		Days:     "%d Tage",
-		ReadsOff: "Lesezugriffe von Personen werden nicht protokolliert.",
-		ReadsOn:  "Lesezugriffe von Personen werden protokolliert, bestätigt von %s.",
+		Days:            "%d Tage",
+		ReadsOff:        "Lesezugriffe von Personen werden nicht protokolliert.",
+		ReadsOn:         "Lesezugriffe von Personen werden protokolliert, bestätigt von %s.",
+		AnAdministrator: "einer Administratorin oder einem Administrator",
 		Classes: map[string][2]string{
 			db.LogClassVersions: {"wer welches Objekt wann geändert hat, neben den Versionen der Inhalte",
 				"die handelnde Person; Administratoren und Auditoren; wer das Objekt verwaltet"},
@@ -151,8 +155,13 @@ func (h *handler) apiLogProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	confirmedBy := s.AccessConfirmed
-	// The account in the confirmation is named, as in the tab Rights.
-	if id, rest, ok := strings.Cut(confirmedBy, " "); ok {
+	// The account in the confirmation is named, as in the tab Rights, for an administrator; everyone else reads the moment
+	// and the case without it (B-29).
+	if !h.actor(r).Admin {
+		if rest := confirmationFor(h.actor(r), confirmedBy); rest != "" {
+			confirmedBy = profileTexts[lang].AnAdministrator + " " + rest
+		}
+	} else if id, rest, ok := strings.Cut(confirmedBy, " "); ok {
 		if a, err := h.options.DB.AccountByID(r.Context(), id); err == nil && a.Name != "" {
 			confirmedBy = a.Name + " " + rest
 		}

@@ -546,6 +546,14 @@ func TestRenamingAndPurgingATenant(t *testing.T) {
 			t.Errorf("%s: %v", reserved, err)
 		}
 	}
+	// Its log is kept 30 days from archiving, on the clock of the database (B-31); a role that writes every column sets
+	// the moment back, as the days going by would.
+	if err := db.PurgeTenant(main, "acme", "acme"); !errors.Is(err, ErrArchivedRecently) {
+		t.Errorf("right after archiving: %v", err)
+	}
+	if _, err := asWriter(t, db).pool.Exec(main, "UPDATE tenants SET archived_at = now() - interval '31 days' WHERE id = 'acme'"); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.PurgeTenant(main, "acme", "acme"); err != nil {
 		t.Fatal(err)
 	}

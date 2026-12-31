@@ -182,7 +182,7 @@ func hosterProblem(err error) string {
 	case errors.Is(err, tenant.ErrID):
 		return capital(err.Error()) + "."
 	case errors.Is(err, db.ErrTenantTaken), errors.Is(err, db.ErrHostTaken), errors.Is(err, db.ErrHost), errors.Is(err, db.ErrReserved),
-		errors.Is(err, db.ErrNotArchived), errors.Is(err, db.ErrConfirm):
+		errors.Is(err, db.ErrNotArchived), errors.Is(err, db.ErrArchivedRecently), errors.Is(err, db.ErrConfirm):
 		return capital(err.Error()) + "."
 	case errors.Is(err, db.ErrTitle):
 		return "A name has 1 to 200 characters."

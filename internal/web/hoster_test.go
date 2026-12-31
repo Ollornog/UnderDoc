@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/db/pgtest"
 	"github.com/Ollornog/UnderDoc/internal/module"
@@ -21,6 +23,10 @@ const (
 	betaHost   = "beta.docs.example"
 )
 
+// hosterOwner is the address of the owner of the database of the last hosterSite: only it sets the moment of archiving
+// back, as 30 days going by would (B-31). The tests of this package run one after the other.
+var hosterOwner string
+
 // hosterAdmin is an administrator of the hoster: on the hoster host, the gate gives them the role of the app.
 var hosterAdmin = map[string]string{"Remote-Auth": "session", "Remote-Kind": "user", "Remote-User": "host", "Remote-Id": "9001", "Remote-Name": "Hoster Admin",
 	"Remote-Groups": "underdoc-admin", "Remote-Tenant": tenant.Hoster}
@@ -30,7 +36,9 @@ var hosterAdmin = map[string]string{"Remote-Auth": "session", "Remote-Kind": "us
 // names the tenant.
 func hosterSite(t *testing.T) (*site, *db.DB, *client) {
 	t.Helper()
-	database, err := db.Open(context.Background(), pgtest.URL(t))
+	urls := pgtest.URL(t)
+	hosterOwner = pgtest.As(urls, pgtest.Owner)
+	database, err := db.Open(context.Background(), urls)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,6 +179,18 @@ func TestTheHosterManagesTenants(t *testing.T) {
 	}
 	if got := change("main", url.Values{"do": {"purge"}, "confirm": {"main"}}); got != http.StatusBadRequest {
 		t.Errorf("Main cannot be deleted: %d", got)
+	}
+	// Its log is kept 30 days from archiving, on the clock of the database (B-31).
+	if got := h.form("/hoster/tenants/beta", url.Values{"do": {"purge"}, "confirm": {"beta"}}); got.Code != http.StatusBadRequest || !strings.Contains(got.Body.String(), "30 days after it was archived") {
+		t.Errorf("deleting for good right after archiving: %d", got.Code)
+	}
+	owner, err := pgx.Connect(context.Background(), hosterOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = owner.Close(context.Background()) }()
+	if _, err := owner.Exec(context.Background(), "UPDATE tenants SET archived_at = now() - interval '31 days' WHERE id = 'beta'"); err != nil {
+		t.Fatal(err)
 	}
 	if got := h.form("/hoster/tenants/beta", url.Values{"do": {"purge"}, "confirm": {" beta "}}); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), "Deleted for good: beta") {
 		t.Fatalf("delete for good: %d", got.Code)

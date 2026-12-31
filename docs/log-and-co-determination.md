@@ -40,8 +40,11 @@ optionally of one object or one pseudonym; an administrator or another auditor r
 in the works agreement who releases (for instance a member of the works council and the data protection officer).
 The steps of a release and the readings of the log show by name (the readings with their detail masked), and whoever
 manages the object of a release does not read its steps; a reading by the pseudonym of a person is in their
-self-disclosure. Three limits hold by design: once a pseudonym was released, the auditor knows its person beyond the
-release; where UnderDoc shows a person beside a moment (the versions of a page, who confirmed reads), the moment can tie a pseudonym to them;
+self-disclosure. An entry under a pseudonym names its person by none of their identifiers, and who confirmed reads is
+named to administrators only, everyone else reads the moment and the case. A release of an object covers what lay
+below it at the decision. Three limits hold by design: once a pseudonym was released, the auditor knows its person
+beyond the release; where UnderDoc shows a person beside a moment (the versions of a page), the moment can tie a
+pseudonym to them;
 and in a tenant whose only person is administrator and auditor at once, nobody can release, so the names stay hidden
 there.
 

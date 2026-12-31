@@ -128,7 +128,8 @@ tenants with what they use, and nothing of a workspace answers there.
 - **Rename** gives it another name; its ID, and with it its subdomain, stays.
 - **Lock** lets nobody of the tenant in; nothing is lost. **Archive** is the delete of the hoster: the tenant is gone
   from every host, its data stays, and **Restore** brings it back whole.
-- **Delete for good**, only for an archived tenant and only with its ID typed: every row of it in every table, its
+- **Delete for good**, only for a tenant archived 30 days ago or longer (the least retention of the class audit, on the
+  clock of the database, B-31) and only with its ID typed: every row of it in every table, its
   addresses, its files in the content store and its search index go, in one transaction that works as that tenant, so
   row-level security keeps every other one out of reach. Every table refers to `tenants`, so a row left behind would stop
   the delete instead of staying. Its ID is free again afterwards. Main and the hoster tenant cannot be deleted.

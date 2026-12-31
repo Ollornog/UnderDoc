@@ -686,7 +686,11 @@ no right on `log_salts`, and `log_pseudonym()`, with the rights of its owner and
 connection, gives the pseudonym and never the salt; it is in no answer of the API, no export and no log. `?actor=`
 takes a pseudonym too, with a reason like any reading by person; for the auditor a name or an ID meets only the
 entries they read by name, a pseudonym only those under it, so no filter tells whom a pseudonym stands for.
-A release: the auditor asks with a reason, a time span and optionally an object (with everything below it) and a
+An entry under a pseudonym names its actor by none of their identifiers, wherever it stands in the detail, an ID of
+digits too (B-29); who confirmed that reads are logged (`accessConfirmed` of `GET /api/log/settings`, the profile of
+the log) is named to administrators only, everyone else, the auditor too, reads the moment and the case.
+A release: the auditor asks with a reason, a time span and optionally an object (with everything below it at the
+moment of the decision: what is moved below it later stays outside, what is moved out stays inside, B-30) and a
 pseudonym (`POST /api/log/releases`); a second person, an administrator (not a delegated one) or another auditor,
 releases or refuses it (`POST /api/log/releases/{id}/release|refuse`), never the one who asked and never an agent.
 For 24 hours from the release, on the clock of the database and not to be set, the auditor who asked, and nobody
@@ -697,11 +701,12 @@ Each request, release, refusal and withdrawal is an entry of the class `audit`, 
 asked and who decided: the same step under a pseudonym would tell whom it stands for. For the same reason a reading of
 the log shows by name, with its detail masked (who asks or decides reads the log right before). Whoever manages the
 object of a release reads none of its steps, by person neither, as no reading of the log. A reading by the pseudonym of
-a person is in their self-disclosure as any reading of their entries. A closed release (refused, withdrawn,
-run out) goes with the retention of the class `audit`, at least 30 days after it was asked. Limits, by design: once a
+a person is in their self-disclosure as any reading of their entries. A release (refused, withdrawn,
+run out, or never decided, B-34) goes with the retention of the class `audit`, at least 30 days after it was asked;
+only one that shows names now stays until it runs out. Limits, by design: once a
 pseudonym was released, the auditor knows whom it stands for, also in entries outside the release, as long as the salt
-stays; where UnderDoc itself shows a person beside a moment (the versions of a page, who confirmed that reads are
-logged), the moment can tie a pseudonym to them; and in a tenant whose only person
+stays; where UnderDoc itself shows a person beside a moment (the versions of a page), the moment can tie a pseudonym
+to them; and in a tenant whose only person
 is administrator and auditor at once, nobody can release.
 
 **Self-disclosure** (T-44): `GET /api/log/mine?format=json|csv` (in the tab Rights, section Log) gives whoever asks,
@@ -777,8 +782,9 @@ and adds entries with their content and their own time, never with a place, a ha
 and has no UPDATE or DELETE on `audit_log` and no writing on `audit_chain` and `audit_chain_gone`;
 it cannot switch the trigger off. The retention runs in functions of the owner (`audit_expire`, `log_expire`): only the
 tenant of the connection, and nothing younger than the least retention of the class on the clock of the database (30
-days for the audit, 7 for reads), whatever the settings or the caller say; a tenant's log goes with the tenant, once
-it is archived (`log_purge`). So the application, or whoever takes over its connection, can neither delete young
+days for the audit, 7 for reads), whatever the settings or the caller say; a tenant's log goes with the tenant, 30
+days after it was archived (`log_purge`, B-31): the moment of archiving is set by a trigger on the clock of the
+database, and the pool may write neither the column `archived_at` nor a tenant with it. So the application, or whoever takes over its connection, can neither delete young
 entries nor fold them nor set a time of the chain back. Whoever has the rights of the owner still can, and the process
 of UnderDoc holds them for its migrations: the head kept outside shows what they did to the places up to it. What
 stays unseen (ADR-41): the content of entries written after the head kept, made anew with every hash after it.

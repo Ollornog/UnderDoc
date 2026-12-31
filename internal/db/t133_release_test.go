@@ -428,16 +428,26 @@ func TestTwoPeopleReleaseTheAuditView(t *testing.T) {
 		}
 	}
 
-	// A closed release goes with the retention of the class audit, on the clock of the database; one that shows
-	// names stays.
-	if _, err := asWriter(t, db).pool.Exec(ctx, "UPDATE log_releases SET asked_at = now() - interval '400 days' WHERE id = ANY($1)", []int64{refused, whole}); err != nil {
-		t.Fatal(err)
-	}
-	open, err := db.AskLogRelease(ctx, auditor, LogReleaseAsk{Reason: "still open", Since: ask.Since, Until: ask.Until})
+	// A release goes with the retention of the class audit, on the clock of the database: closed or never decided
+	// (B-34), with its reason and the account behind its pseudonym; one that shows names now stays until it runs out,
+	// and one asked lately stays too.
+	open, err := db.AskLogRelease(ctx, auditor, LogReleaseAsk{Reason: "never decided", Since: ask.Since, Until: ask.Until, Pseudonym: ofAnna})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := asWriter(t, db).pool.Exec(ctx, "UPDATE log_releases SET asked_at = now() - interval '400 days' WHERE id = $1", open); err != nil {
+	young, err := db.AskLogRelease(ctx, auditor, LogReleaseAsk{Reason: "asked lately", Since: ask.Since, Until: ask.Until})
+	if err != nil {
+		t.Fatal(err)
+	}
+	running, err := db.AskLogRelease(ctx, auditor, LogReleaseAsk{Reason: "shows names now", Since: ask.Since, Until: ask.Until})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.DecideLogRelease(ctx, admin, running, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := asWriter(t, db).pool.Exec(ctx, "UPDATE log_releases SET asked_at = now() - interval '400 days' WHERE id = ANY($1)",
+		[]int64{refused, whole, open, running}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExpireLog(ctx); err != nil {
@@ -451,7 +461,12 @@ func TestTwoPeopleReleaseTheAuditView(t *testing.T) {
 	for _, r := range left {
 		ids = append(ids, r.ID)
 	}
-	if slices.Contains(ids, refused) || slices.Contains(ids, whole) || !slices.Contains(ids, open) || !slices.Contains(ids, id) {
-		t.Errorf("after the retention: %v, want %d and %d without %d and %d", ids, open, id, refused, whole)
+	if slices.Contains(ids, refused) || slices.Contains(ids, whole) || slices.Contains(ids, open) || !slices.Contains(ids, young) ||
+		!slices.Contains(ids, running) || !slices.Contains(ids, id) {
+		t.Errorf("after the retention: %v, want %d, %d and %d without %d, %d and %d", ids, young, running, id, refused, whole, open)
+	}
+	var kept int
+	if err := asWriter(t, db).pool.QueryRow(ctx, "SELECT count(*) FROM log_releases WHERE id = $1", open).Scan(&kept); err != nil || kept != 0 {
+		t.Errorf("the account behind the pseudonym of a release never decided is kept: %d, %v", kept, err)
 	}
 }

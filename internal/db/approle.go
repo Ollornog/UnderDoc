@@ -79,12 +79,14 @@ func prepare(ctx context.Context, config *pgx.ConnConfig, app session) error {
 // appLimits are the tables the role of the pool gets less of than reading and writing: the record of the migrations
 // only to read; the log to read and to add to, never to change or delete; the chain of the class audit only to read
 // (T-157, migration 140); the salts of the pseudonyms of the log not at all (T-133, migration 141), log_pseudonym gives
-// what they make. What the retention and the deletion of a tenant must change, the functions of logDefiners do.
+// what they make; the objects a release was decided for only to read and to add to (B-30, migration 168), which the
+// trigger of the decision does. What the retention and the deletion of a tenant must change, the functions of logDefiners do.
 var appLimits = []string{
 	"REVOKE INSERT, UPDATE, DELETE ON schema_migrations FROM %s",
 	"REVOKE UPDATE, DELETE ON audit_log FROM %s",
 	"REVOKE INSERT, UPDATE, DELETE ON audit_chain, audit_chain_gone FROM %s",
 	"REVOKE ALL ON log_salts FROM %s",
+	"REVOKE UPDATE, DELETE ON log_release_objects FROM %s",
 }
 
 // appColumns are the tables the role of the pool writes only some columns of (T-199): the columns the database sets
@@ -96,6 +98,10 @@ var appColumns = []struct {
 	without          []string
 }{
 	{"audit_log", "INSERT", []string{"chain_seq", "chain_hash", "chained_at"}},
+	// The moment a tenant was archived is the trigger's, on the clock of the database (B-31, migration 169): the purge of
+	// its log waits 30 days from it, and a moment set back would delete young entries.
+	{"tenants", "INSERT", []string{"archived_at"}},
+	{"tenants", "UPDATE", []string{"archived_at"}},
 }
 
 // logDefiners are the functions with the rights of their owner that the role of the pool calls (migrations 140, 141): it

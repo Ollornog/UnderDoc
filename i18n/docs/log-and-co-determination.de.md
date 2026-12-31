@@ -43,9 +43,11 @@ optional eines Objekts oder eines Pseudonyms; eine Administratorin oder ein ande
 Stunden, fest. In der Betriebsvereinbarung nennen, wer freigibt (etwa ein Mitglied des Betriebsrats und die
 Datenschutzbeauftragte). Die Schritte einer Freigabe und die Lesezugriffe auf das Protokoll erscheinen mit Namen (die
 Lesezugriffe mit maskiertem Detail), und wer das Objekt einer Freigabe verwaltet, liest ihre Schritte nicht; ein
-Lesezugriff über das Pseudonym einer Person steht in ihrer Selbstauskunft. Drei Grenzen gelten bewusst: Ist ein
-Pseudonym einmal freigegeben, kennt der Auditor seine Person auch über die Freigabe hinaus; wo UnderDoc eine Person
-neben einem Zeitpunkt zeigt (Versionen einer Seite, wer Lesezugriffe bestätigt hat), kann der Zeitpunkt ein Pseudonym zuordnen; und in einem
+Lesezugriff über das Pseudonym einer Person steht in ihrer Selbstauskunft. Ein Eintrag unter Pseudonym nennt seine
+Person mit keiner ihrer Kennungen, und wer die Lesezugriffe bestätigt hat, sehen nur Administratoren, alle anderen
+Zeitpunkt und Fall. Eine Freigabe eines Objekts gilt für das, was bei der Entscheidung darunter lag. Drei Grenzen
+gelten bewusst: Ist ein Pseudonym einmal freigegeben, kennt der Auditor seine Person auch über die Freigabe hinaus; wo
+UnderDoc eine Person neben einem Zeitpunkt zeigt (Versionen einer Seite), kann der Zeitpunkt ein Pseudonym zuordnen; und in einem
 Mandanten, dessen einzige Person zugleich Administrator und Auditor ist, kann niemand freigeben, dort bleiben die Namen
 verborgen.
 

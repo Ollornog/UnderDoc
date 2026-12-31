@@ -132,7 +132,7 @@ func (db *DB) Disclosure(ctx context.Context, accountID string) ([]Entry, error)
 // masked unless it is the person's own, also when no account has it (any more): an invited person who never signed in,
 // an account gone (review round 5 of T-44).
 var idPlaces = []*regexp.Regexp{
-	regexp.MustCompile(`(\(gate |behalf of |person |person:|actor |^to |access of |Samba user |user \S+ of |^new sign-in link for )([^\s,;:()]+)`),
+	regexp.MustCompile(`(\(gate |behalf of |person |person:|actor |^to |access of |Samba user |user \S+ of |^new sign-in link for |confirmed by |groups of )([^\s,;:()]+)`),
 	regexp.MustCompile(`(^)([^\s,;:()]+) (\(gate |locked |unlocked |into |out of |made an administrator|no longer an administrator|taken out of )`),
 }
 
@@ -144,6 +144,34 @@ var namedPerson = regexp.MustCompile(`^([^;]*?) \(([^\s()]+)\)( on |;|$)`)
 // entries: the ID, the login, the name, the e-mail address, the account in the gate and the Samba users, each where it
 // stands as a whole word, in any case, but those of digits only; and whatever stands where an identifier stands
 // (idPlaces), but the person's own.
+// maskAccount masks every identifier of one account wherever it stands as a word, its ID of digits too (B-29): an entry
+// shown under the pseudonym of its actor names them nowhere, or the detail would tell whom the pseudonym stands for.
+func (db *DB) maskAccount(ctx context.Context, accountID string) (func(string) string, error) {
+	rows, err := db.pool.Query(ctx, `SELECT unnest(ARRAY[id, login, name, email, coalesce(remote_id, '')]) FROM accounts WHERE id = $1
+		UNION SELECT name FROM samba_accounts WHERE account = $1`, accountID)
+	if err != nil {
+		return nil, err
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	words := []string{regexp.QuoteMeta(accountID)}
+	for _, n := range names {
+		if n = strings.TrimSpace(n); n != "" && n != accountID {
+			words = append(words, regexp.QuoteMeta(n))
+		}
+	}
+	slices.SortFunc(words, func(a, b string) int { return len(b) - len(a) })
+	word := regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}_@.-])(` + strings.Join(words, "|") + `)($|[^\p{L}\p{N}_@.-])`)
+	return func(detail string) string {
+		for range 2 {
+			detail = word.ReplaceAllString(detail, "${1}"+MaskedSomeone+"${3}")
+		}
+		return detail
+	}, nil
+}
+
 func (db *DB) maskOthers(ctx context.Context, accountID string) (func(string) string, error) {
 	rows, err := db.pool.Query(ctx, `SELECT a.id FROM accounts a WHERE a.id <> $1
 		UNION SELECT a.login FROM accounts a WHERE a.id <> $1
