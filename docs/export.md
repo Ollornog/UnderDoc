@@ -380,9 +380,17 @@ spaces with the name of the space in front (`team:Wiki/x.md`, `abt:<code>:Wiki/x
 underdoc import --wiki --owner anna ./wiki                        # the spaces underdoc-wiki.yaml names
 underdoc import --wiki --ref team --owner anna ./team "Team"      # one repository as one space
 underdoc import --wiki --dry-run --owner anna ./wiki              # what the import would do, nothing changes
+underdoc import --wiki --compare ./wiki                           # what this instance holds of it, against the wiki
 underdoc export --wiki ./out                                      # every space that came from a wiki, as it was
 underdoc export --wiki --history --as anna ./out                  # with the versions as Git commits, as anna may read
 ```
+
+- **Once per database** (T-189): an import only makes new spaces, so a second run would make each space twice. A
+  space of the wiki whose `ref` a space here has already, one that came from a wiki and is not in the trash, stops the
+  import and its dry run before anything changes, with the spaces it found. A move is rehearsed on a fresh database:
+  import, then [compare](#compare-an-import-with-its-source). One repository without `--ref` has no name to be found by.
+- **Timed:** the import and the dry run end with the time they took in all and per step (reading the wiki, the content
+  store, the database), so a move can be planned by it.
 
 - **A dry run** (`--dry-run`, T-22a) runs the whole import with every check in one transaction and rolls it back: it
   names the spaces it would make, the links and embeddings that would break (a page, a file of the store, a part or a
@@ -639,3 +647,27 @@ members and the day of their archive, the locked accounts and the owners of the 
 - A wiki of one space has no manifest, so no file of rights either: rights beyond its owner are named as left out. A
   wiki that came without rights gets no file as long as nothing beyond the owner was granted and one account owns
   every space.
+
+### Compare an import with its source
+
+`underdoc import --wiki --compare <dir>` (T-190) tells whether this instance holds the wiki in `<dir>` as it came. It
+needs no owner and changes nothing. A wiki of one repository is named as for its import, with its title and `--ref`.
+
+- **How:** it writes the spaces of a wiki with `export --wiki` into a directory of its own below the directory for
+  temporary files (`TMPDIR`), with the files of the stores from the content store, and puts that next to `<dir>`; the
+  directories `.git` belong to neither side. Every page is compared with what the import keeps of it, without its
+  automatic sections; every other file of a repository and of a store, every earlier version in `.archiv`, every file of
+  a web tool and every `meta.json` byte for byte by its SHA-256.
+- **The spaces** of both manifests by their directory: one missing here, one only here, and a `ref`, title,
+  description, day of the archive or private mark that differs.
+- **The rights** person by person: the id and the lock of each person of either file, the owner of each space, and what
+  each person may do on each place (the space, each folder and page of its repository, each file of its store), worked
+  out from either file by the reader of the import (`only`, `readonly`, `write`, groups with their subteams,
+  `everyone`). A private or an archived space is its owner's alone on either side. A difference of one person in one
+  space is named once, with the first places it holds for.
+- **What the export names** counts as a difference: it is what the file cannot carry as the instance holds it, a right
+  on an archived space beyond its owner, say, or a deny.
+- **The answer:** the files of each kind per space, how many persons on how many places were compared, every
+  difference by its path (`missing here`, `only here`, `differs` with both hashes, never the content), and the time in
+  all and per step. Any difference makes it fail (exit 1), so a rehearsal stops on it.
+- **A rehearsal of the move:** freeze the wiki, take a fresh database, import, compare, and note the times.

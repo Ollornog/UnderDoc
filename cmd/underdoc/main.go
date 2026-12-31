@@ -99,7 +99,7 @@ import (
 )
 
 const (
-	usage             = "usage: underdoc serve [folder] | underdoc export [--tenant <id>] <dir> | underdoc import [--tenant <id>] [--archived] --owner <login> <dir> <title> | underdoc import [--tenant <id>] --files --owner <login> <dir> | underdoc import [--tenant <id>] --backup --owner <login> <dir> | underdoc export [--tenant <id>] --wiki [--history --as <login>] <dir> | underdoc import [--tenant <id>] --into <object> [--plain] --owner <login> <zip> [<title>] | underdoc import [--tenant <id>] --wiki [--archived] [--dry-run] [--ref <name>] --owner <login> <dir> [<title>] | underdoc tenant add <id> <name> | underdoc account [--tenant <id>] list | underdoc account [--tenant <id>] bind <key|login> <remote-id> | underdoc account [--tenant <id>] add <remote-id> <login> <name> | underdoc account [--tenant <id>] adopt [--dry-run] | underdoc admin [--tenant <id>] grant|revoke <remote-id> | underdoc reindex [--tenant <id>] | underdoc samba-users [--tenant <id>] remove | underdoc trash [--tenant <id>] repair [--dry-run] | underdoc log [--tenant <id>] check [--head <seq>:<hash>] | underdoc rekey | underdoc probe | underdoc version"
+	usage             = "usage: underdoc serve [folder] | underdoc export [--tenant <id>] <dir> | underdoc import [--tenant <id>] [--archived] --owner <login> <dir> <title> | underdoc import [--tenant <id>] --files --owner <login> <dir> | underdoc import [--tenant <id>] --backup --owner <login> <dir> | underdoc export [--tenant <id>] --wiki [--history --as <login>] <dir> | underdoc import [--tenant <id>] --into <object> [--plain] --owner <login> <zip> [<title>] | underdoc import [--tenant <id>] --wiki [--archived] [--dry-run] [--ref <name>] --owner <login> <dir> [<title>] | underdoc import [--tenant <id>] --wiki --compare [--archived] [--ref <name>] <dir> [<title>] | underdoc tenant add <id> <name> | underdoc account [--tenant <id>] list | underdoc account [--tenant <id>] bind <key|login> <remote-id> | underdoc account [--tenant <id>] add <remote-id> <login> <name> | underdoc account [--tenant <id>] adopt [--dry-run] | underdoc admin [--tenant <id>] grant|revoke <remote-id> | underdoc reindex [--tenant <id>] | underdoc samba-users [--tenant <id>] remove | underdoc trash [--tenant <id>] repair [--dry-run] | underdoc log [--tenant <id>] check [--head <seq>:<hash>] | underdoc rekey | underdoc probe | underdoc version"
 	defaultAddr       = "127.0.0.1:8080"
 	defaultHealthAddr = "127.0.0.1:8081"
 )
@@ -152,6 +152,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		err = reindex(ctx, stdout)
+	case args[0] == "import" && slices.Contains(args, "--wiki") && slices.Contains(args, "--compare"):
+		// What this instance holds of a wiki, compared with the wiki (T-190); it needs no owner, it changes nothing.
+		archived := slices.Contains(args, "--archived")
+		ctx, rest, terr := tenantFlag(context.Background(), slices.DeleteFunc(slices.Clone(args[1:]), func(a string) bool {
+			return a == "--wiki" || a == "--compare" || a == "--archived"
+		}))
+		ref, rest, rok := takeFlag(rest, "ref")
+		if terr != nil || !rok || len(rest) < 1 || len(rest) > 2 || slices.ContainsFunc(rest, func(a string) bool { return strings.HasPrefix(a, "-") }) {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		title := ""
+		if len(rest) == 2 {
+			title = rest[1]
+		}
+		err = compareWiki(ctx, rest[0], title, ref, archived, stdout, stderr)
 	case args[0] == "import" && slices.Contains(args, "--wiki"):
 		// A Git Markdown wiki (T-28): one space, or the spaces its manifest names.
 		archived, dry := slices.Contains(args, "--archived"), slices.Contains(args, "--dry-run")

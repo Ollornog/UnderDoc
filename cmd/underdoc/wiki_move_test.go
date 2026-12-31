@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/Ollornog/UnderDoc/internal/db"
+)
+
+// moveWiki is a made-up team wiki of several spaces as the move brings it: a company space, a department, an archived
+// department and a private space, each a repository, a store with a list, an earlier version and a web tool, and the
+// rights with groups inside groups.
+func moveWiki() map[string]string {
+	png := "\x89PNG plan"
+	old := "\x89PNG old plan"
+	return map[string]string{
+		"underdoc-wiki.yaml": "format: 1\nspaces:\n" +
+			"    - dir: company\n      ref: company\n      title: Company\n" +
+			"    - dir: dept-ops\n      ref: dept:OPS\n      title: 'Department: Ops'\n" +
+			"    - dir: dept-old\n      ref: dept:OLD\n      title: Old department\n      archived: \"2026-06-01\"\n" +
+			"    - dir: me-ab\n      ref: me:AB\n      title: Notes of AB\n      private: true\n",
+		"spaces/company/repo/README.md":                                      "Company wiki.\n",
+		"spaces/company/repo/log.md":                                         "# Log\n\n- 2026-12-01 started\n",
+		"spaces/company/repo/open-points.md":                                 "# Open points\n\n- none\n",
+		"spaces/company/repo/Wiki/start.md":                                  "---\ntype: Thema\nart: anleitung\n---\n# Start\n\nSee [the plan](dept:OPS:Wiki/plan.md) and ![plan](datei:plan.png).\n",
+		"spaces/company/repo/Wiki/img/logo.svg":                              "<svg xmlns=\"\"/>\n",
+		"spaces/company/store/meta.json":                                     `[{"ordner":"dateien","name":"plan.png","groesse":9,"sha256":"` + sha(png) + `","von":"AB","erstellt":"2026-12-01 09:05","notizen":"Floor two.","zusammenfassung":"A plan.","zus_ki":true}]`,
+		"spaces/company/store/dateien/plan.png":                              png,
+		"spaces/company/store/.archiv/dateien/20261130-080000-plan.png":      old,
+		"spaces/company/store/.archiv/dateien/20261130-080000-plan.png.json": `{"ordner":"dateien","name":"plan.png","groesse":13,"sha256":"` + sha(old) + `","von":"CD","erstellt":"2026-11-30 08:00"}`,
+		"spaces/company/store/tools/calc/index.html":                         "<!doctype html><title>Calc</title>",
+		"spaces/company/store/tools/.meta/calc.json":                         "{\n  \"name\": \"calc\",\n  \"titel\": \"Calc\",\n  \"version\": 1\n}",
+		"spaces/dept-ops/repo/Wiki/plan.md":                                  "# Plan\n\nBack to [the start](company:Wiki/start.md).\n",
+		"spaces/dept-ops/repo/Wiki/secret/keys.md":                           "# Keys\n\nOnly some.\n",
+		"spaces/dept-old/repo/Wiki/old.md":                                   "# Old\n",
+		"spaces/me-ab/repo/Wiki/mine.md":                                     "# Mine\n",
+		"underdoc-rights.yaml": "format: 1\npeople:\n    AB: {id: \"301\"}\n    CD: {id: \"302\"}\n    EF: {id: \"303\"}\n" +
+			"groups:\n    - {id: all, name: All}\n    - {id: ops, name: Ops, parent: all, leaders: [CD], members: [EF]}\n" +
+			"spaces:\n" +
+			"    company:\n        owner: AB\n        everyone: read\n        groups: [{group: all, role: write, subteams: true}]\n" +
+			"    dept:OPS:\n        owner: CD\n        moderators: [AB]\n        groups: [{group: ops, role: write}]\n" +
+			"        paths:\n            - {path: Wiki/secret, only: [CD], readonly: [CD]}\n" +
+			"    dept:OLD:\n        owner: AB\n        read: [CD, EF]\n" +
+			"    me:AB:\n        owner: AB\n",
+	}
+}
+
+// moveAccounts makes the accounts of the persons of the wiki before anyone signed in.
+func moveAccounts(t *testing.T, database *db.DB) {
+	t.Helper()
+	for _, a := range [][3]string{{"301", "ab", "AB"}, {"302", "cd", "CD"}, {"303", "ef", "EF"}} {
+		if _, _, err := database.AddAccount(inMain(), a[0], a[1], a[2], ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+var tookLine = regexp.MustCompile(`(?m)^took .*\n`)
+
+// TestWikiMove: the rehearsal of a move (T-189, T-190): a wiki of several spaces comes in with its rights, stores and web
+// tools in one run, timed; a second run on the same database is refused, the dry run as well; the comparison finds no
+// difference and names one made afterwards; on a fresh database the same import gives the same comparison.
+func TestWikiMove(t *testing.T) {
+	wiki := t.TempDir()
+	writeFiles(t, wiki, moveWiki())
+	first, url := database(t)
+	moveAccounts(t, first)
+	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	t.Setenv("UNDERDOC_STORE_DIR", t.TempDir())
+	code, stdout, errOut := runCommand(t, "import", "--wiki", "--dry-run", "--owner", "anna", wiki)
+	if code != 0 || !strings.Contains(stdout, "would import 18 objects in 4 spaces, 2 groups and 4 files") || !strings.Contains(stdout, "took ") ||
+		!strings.Contains(stdout, "reading the wiki ") || !strings.Contains(stdout, "the dry run in the database ") {
+		t.Fatalf("dry run: exit %d, %q %q", code, stdout, errOut)
+	}
+	code, stdout, errOut = runCommand(t, "import", "--wiki", "--owner", "anna", wiki)
+	imported := stdout
+	if code != 0 || !strings.Contains(stdout, "imported 18 objects in 4 spaces and 2 groups") || !strings.Contains(stdout, `"Old department" (`) ||
+		!strings.Contains(stdout, ", archived)") || !strings.Contains(stdout, ", private)") || !strings.Contains(stdout, "the content store ") ||
+		!strings.Contains(stdout, "the database ") {
+		t.Fatalf("import: exit %d, %q %q", code, stdout, errOut)
+	}
+	// A second run would make every space twice: refused, and the dry run says the import would fail.
+	for _, args := range [][]string{{"import", "--wiki", "--owner", "anna", wiki}, {"import", "--wiki", "--dry-run", "--owner", "anna", wiki}} {
+		code, stdout, errOut := runCommand(t, args...)
+		if code != 1 || !strings.Contains(errOut, `the spaces "company" (`) || !strings.Contains(errOut, "are here already") {
+			t.Errorf("%v again: exit %d, %q %q", args, code, stdout, errOut)
+		}
+	}
+	shared, _, err := first.Everything(inMain())
+	if err != nil || len(shared) != 3 {
+		t.Errorf("after the second run %d shared spaces, %v", len(shared), err)
+	}
+	code, compared, errOut := runCommand(t, "import", "--wiki", "--compare", wiki)
+	if code != 0 || errOut != "" {
+		t.Fatalf("compare: exit %d, %q %q", code, compared, errOut)
+	}
+	for _, want := range []string{
+		"compared the wiki in " + wiki + " with this instance\n",
+		"space company: pages 4, other files of the repository 1, files of the store 1, earlier versions in the store 2, files of web tools 2, lists of the store 1\n",
+		"space dept-ops (dept:OPS): pages 2\n", "space dept-old (dept:OLD): pages 1\n", "space me-ab (me:AB): pages 1\n",
+		"rights: 3 persons on ", "no differences\n", "took ", "the export of this instance ", "reading and comparing ",
+	} {
+		if !strings.Contains(compared, want) {
+			t.Errorf("the comparison lacks %q:\n%s", want, compared)
+		}
+	}
+	// A difference made after the import is named, and the comparison fails.
+	cd, err := first.AccountByRemoteID(inMain(), "302")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.SetLocked(inMain(), cd.ID, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, errOut = runCommand(t, "import", "--wiki", "--compare", wiki)
+	if code != 1 || !strings.Contains(stdout, "differences (1):\n  rights: person CD is not locked in the source and locked here\n") ||
+		!strings.Contains(errOut, "the instance differs from the wiki in 1 places") {
+		t.Errorf("compare after a lock: exit %d, %q %q", code, stdout, errOut)
+	}
+	// A right on the archived space beyond its owner: the file cannot carry it, the export names it, so it differs too.
+	old := regexp.MustCompile(`"Old department" \(([^,]+), archived\)`).FindStringSubmatch(imported)
+	if old == nil {
+		t.Fatalf("no archived space in %q", imported)
+	}
+	ef, err := first.AccountByRemoteID(inMain(), "303")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.SetGrant(inMain(), old[1], db.Actor{ID: "u-anna", Admin: true}, db.ToPerson, ef.ID, db.RoleRead); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, errOut = runCommand(t, "import", "--wiki", "--compare", wiki)
+	if code != 1 || !strings.Contains(stdout, "  the export names: rights: space Old department is archived, and nobody sees it in the wiki: only its owner goes out\n") {
+		t.Errorf("compare after a grant on the archive: exit %d, %q %q", code, stdout, errOut)
+	}
+	if code, _, errOut := runCommand(t, "import", "--wiki", "--compare", wiki, "Title"); code != 1 || !strings.Contains(errOut, "give no title") {
+		t.Errorf("compare with a title: exit %d, %q", code, errOut)
+	}
+	if code, _, errOut := runCommand(t, "import", "--wiki", "--compare", "--owner", "anna", wiki); code != 2 || !strings.Contains(errOut, "usage:") {
+		t.Errorf("compare with an owner: exit %d, %q", code, errOut)
+	}
+	// The rehearsal again on a fresh database: the same import gives the same comparison.
+	second, secondURL := database(t)
+	moveAccounts(t, second)
+	t.Setenv("UNDERDOC_DATABASE_URL", secondURL)
+	t.Setenv("UNDERDOC_STORE_DIR", t.TempDir())
+	if code, stdout, errOut := runCommand(t, "import", "--wiki", "--owner", "anna", wiki); code != 0 {
+		t.Fatalf("import into a fresh database: exit %d, %q %q", code, stdout, errOut)
+	}
+	code, again, errOut := runCommand(t, "import", "--wiki", "--compare", wiki)
+	if code != 0 || tookLine.ReplaceAllString(again, "") != tookLine.ReplaceAllString(compared, "") {
+		t.Errorf("the second rehearsal: exit %d, %q %q, the first gave %q", code, again, errOut, compared)
+	}
+}

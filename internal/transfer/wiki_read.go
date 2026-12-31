@@ -63,6 +63,12 @@ type WikiImport struct {
 	Broken []string
 	// Blobs are the contents of the stores, which go into the content store before the import.
 	Blobs []Blob
+	// Refs are the names the spaces of the wiki are linked by, where they have one: a space of the same name here
+	// already stops the import (T-189).
+	Refs []string
+	// Expected is each page as the export gives it back after the import, by its path in the file system read: as the
+	// wiki holds it without its automatic sections (T-190, CompareWiki).
+	Expected map[string][]byte
 }
 
 // wikiArea is a space while it is read.
@@ -271,12 +277,19 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 		}
 		out.Set.Tops = append(out.Set.Tops, top)
 	}
+	out.Expected = make(map[string][]byte, len(r.pages))
 	for _, p := range r.pages {
 		source, err := json.Marshal(wikiSource{Name: path.Base(p.path), Path: p.path, Title: p.title, Page: p.src})
 		if err != nil {
 			return out, err
 		}
 		p.node.Source = source
+		out.Expected[path.Join(p.area.repo, p.path)] = encodeWiki(p.text, p.src)
+	}
+	for _, a := range r.areas {
+		if a.meta.Ref != "" {
+			out.Refs = append(out.Refs, a.meta.Ref)
+		}
 	}
 	for _, sha := range slices.Sorted(mapKeys(r.blobs)) {
 		out.Blobs = append(out.Blobs, Blob{SHA256: sha, Path: r.blobs[sha]})

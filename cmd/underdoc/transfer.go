@@ -391,12 +391,26 @@ func importWiki(ctx context.Context, owner, dir, title, ref string, archived, dr
 	// The Git history of each repository comes along as the versions of its pages (T-109): read from its .git, with
 	// no git installed.
 	history := func(repo string) string { return filepath.Join(dir, filepath.FromSlash(repo)) }
+	clock := newPhases()
 	read, err := transfer.ReadWiki(root.FS(), transfer.WikiOptions{Title: title, Ref: ref, Archived: archived, Person: person, Git: history})
 	if err != nil {
 		return err
 	}
+	clock.done("reading the wiki")
+	// An import only makes new spaces: a second run on the same database would double them (T-189).
+	if err := wikiNotHere(ctx, database, read.Refs); err != nil {
+		if dry {
+			return fmt.Errorf("the import would fail: %w", err)
+		}
+		return err
+	}
 	if dry {
-		return dryRunWiki(ctx, database, owner, read, stdout)
+		err := dryRunWiki(ctx, database, owner, read, stdout)
+		if err == nil {
+			clock.done("the dry run in the database")
+			clock.print(stdout)
+		}
+		return err
 	}
 	if len(read.Blobs) > 0 {
 		// The files of the stores go into the content store first, each checked against its hash.
@@ -431,11 +445,13 @@ func importWiki(ctx context.Context, owner, dir, title, ref string, archived, dr
 			}
 		}
 		read.Set.Have = func(sha string) bool { return s.Has(t, sha) }
+		clock.done("the content store")
 	}
 	done, err := database.ImportAll(ctx, owner, read.Set)
 	if err != nil {
 		return err
 	}
+	clock.done("the database")
 	for _, w := range append(slices.Clone(read.Warnings), done.Warnings...) {
 		fmt.Fprintln(stderr, "warning:", w)
 	}
@@ -461,6 +477,7 @@ func importWiki(ctx context.Context, owner, dir, title, ref string, archived, dr
 	if done.Versions > 0 {
 		fmt.Fprintf(stdout, "brought %d versions of the Git history; they belong to %s and name their authors, who get no right from them\n", done.Versions, owner)
 	}
+	clock.print(stdout)
 	return nil
 }
 
