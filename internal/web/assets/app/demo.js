@@ -214,6 +214,140 @@ const TX=UDI18n.table('shell', {
     newList: 'New list',
     allCals: 'All calendars',
     importCal: 'Import a calendar',
+    timeTracking: 'Time tracking',
+    thisWeek: 'This week',
+    lastWeek: 'Last week',
+    october: 'October',
+    export: 'Export',
+    leave: 'Leave planning',
+    planVacation: 'Plan a vacation',
+    newBoard: 'New board',
+    inbox: 'Inbox',
+    sent: 'Sent',
+    archive: 'Archive',
+    import: 'Import',
+    subscribe: 'Subscribe',
+  },
+  search: {
+    recent: 'Recent',
+    tags: 'Tags',
+    mockAnswerTitle: 'AI answer, made up for this mockup',
+    mockAnswer: (sources) => `A real answer would stand here in one or two sentences. Sources: ${sources}.`,
+    mockMeaning: 'In this mockup, this finds the same hits as full text.',
+    hits: (n) => `${n} ${n === 1 ? 'hit' : 'hits'}`,
+    nothing: 'Nothing found. Another strategy may help.',
+    filter: (n) => (n ? `Filter (${n})` : 'Filter'),
+    type: 'Type',
+    allTypes: 'All types',
+  },
+  status: {
+    words: (n) => `${n} words`,
+    characters: (n) => `${n} characters`,
+    lines: (n) => `${n} lines`,
+    minRead: (n) => `${n} min read`,
+    rows: (n) => `${n} rows`,
+    columns: (n) => `${n} columns`,
+    images: '6 images',
+    children: (n) => `${n} children`,
+    label: 'Status of the document',
+  },
+  embedKinds: { part: 'Part', section: 'Section', block: 'Block', page: 'Page' },
+  facts: {
+    external: 'External',
+    internal: 'Internal',
+    data: 'Data',
+    value: 'Value',
+    database: 'Database',
+    metadata: 'Metadata',
+    name: 'Name',
+    type: 'Type',
+    description: 'Description',
+    inWorkspace: 'In workspace',
+    onDisk: 'On disk',
+    created: 'Created',
+    changed: 'Changed',
+    by: (when, who) => `${when} by ${who}`,
+    owner: 'Owner',
+    visibleTo: 'Visible to',
+    onShare: 'On the share',
+    openSamba: (who) => `Open over Samba by ${who}`,
+    uses: 'Uses',
+    nothingYet: 'Nothing yet.',
+    usedIn: 'Used in',
+    noOther: 'No other document.',
+    versions: 'Versions',
+    now: 'now',
+    earlier: 'earlier',
+    mockVersions: '12 versions, with restore',
+    later: 'Later',
+    laterHint: 'Export, save as (M-17) and share (M-5).',
+    closeDrawer: (label) => `Close ${label.toLowerCase()}`,
+  },
+  cmt: {
+    none: 'No comments on this yet.',
+    write: 'Write a comment',
+    writeHint: 'Write a comment, then Enter',
+    belongs: 'A comment belongs to an element of the page. Point at a paragraph, heading, list or table and click its speech bubble.',
+    title: 'Comments',
+    elsewhere: 'Elsewhere on this page',
+    onPage: 'On this page',
+  },
+  gear: {
+    trying: (tried, stored) => `Trying ${tried}, stored: ${stored}`,
+    onlyChange: 'Only who may change this sets it',
+    onlyOwner: 'Only the owner sets this',
+    title: 'Document settings',
+    view: 'View',
+    contents: 'Contents',
+    tocs: { marker: 'marker', side: 'side', hidden: 'hidden' },
+    width: 'Width',
+    widths: { slim: 'slim', wide: 'wide', full: 'full' },
+    pageView: 'Page view',
+    comesLater: 'Comes later',
+    dinLater: 'DIN A4, later',
+    template: 'Template',
+    templates: { off: 'off', offered: 'offered' },
+    others: 'Others can',
+    setHere: 'Set here',
+    inherited: (may) => `Inherited: ${may}`,
+    accs: { inherit: 'inherit', edit: 'edit', comment: 'comment', read: 'read' },
+    keptDb: 'Both are kept with this document, for everyone who opens it.',
+    keptDemo: 'Both belong to this document, in its metadata. The source view shows them. Here a change lasts until you reload.',
+    peopleLinks: 'People, groups and links',
+    rights: 'Rights and sharing',
+    passwordsIn: 'Passwords in the text',
+    passwords: 'Passwords',
+  },
+  tags: {
+    remove: (tag) => `Remove the tag ${tag}`,
+    add: 'Add a tag',
+    addHint: 'Add a tag, then Enter',
+    onlyChange: 'Only who may change this adds tags.',
+    fromFile: 'Tags of the folder source come from the front matter of the file.',
+    title: 'Tags',
+    none: 'No tags yet.',
+    badTag: 'A tag is 1 to 40 letters, digits, - _ or ., and an object has at most 50.',
+    saveFailed: 'The tags could not be saved.',
+  },
+  desc: {
+    title: 'Description',
+    hint: 'What this is for, then Enter',
+    oneLine: 'A description is one line of at most 120 characters.',
+    kept: 'Description kept.',
+    removed: 'Description taken away.',
+    onlyChange: 'Only who may change this sets its description.',
+    failed: 'The description could not be saved.',
+    viewOnly: 'Only who may change this sets it.',
+    viewFailed: 'The view could not be saved.',
+    templateOnly: 'Only who may change this page offers it.',
+    templateFailed: 'The template could not be saved.',
+  },
+  tab: {
+    general: 'General tab: the next document replaces it. Drag it to keep it as a tab.',
+    openedBefore: 'Opened here before',
+    openedBeforeHint: 'Opened here before, up to 15',
+    close: 'Close',
+    closeDoc: (name) => `Close ${name}`,
   },
 });
 const TYPE = new Proxy({folder:['folder',TX.types.folder],page:['page',TX.types.page],table:['table',TX.types.table],excel:['excel',TX.types.excel],images:['images',TX.types.images],view:['view',TX.types.view],db:['db',TX.types.db]},
@@ -660,16 +794,16 @@ const SECTIONS={
     :[['home',TX.nav.myFiles,'user'],['share',TX.nav.share,'hd'],['ext',TX.nav.addSource,'plus',1]],
   todo:()=>[...TL.map(l=>[l.id,l.n,l.i]),['newlist',TX.nav.newList,'plus',1]],
   cal:()=>[['all',TX.nav.allCals,'grid',0,1],...CALS.map(c=>[c.id,c.n,c.i]),['import',TX.nav.importCal,'down',1]],
-  time:()=>timeReal('time')?[['tt','Time tracking','clock']]:[['week','This week','clock'],['last','Last week','clock'],['oct','October','cal'],['export','Export','down',1]],
-  vac:()=>timeReal('vac')?[['tl','Leave planning','sun']]:[['y26','2026','sun'],['y27','2027','sun'],['plan','Plan a vacation','plus',1]],
-  notes:()=>[...BOARDS.map(b=>[b.id,b.n,b.i]),['newboard','New board','plus',1]],
+  time:()=>timeReal('time')?[['tt',TX.nav.timeTracking,'clock']]:[['week',TX.nav.thisWeek,'clock'],['last',TX.nav.lastWeek,'clock'],['oct',TX.nav.october,'cal'],['export',TX.nav.export,'down',1]],
+  vac:()=>timeReal('vac')?[['tl',TX.nav.leave,'sun']]:[['y26','2026','sun'],['y27','2027','sun'],['plan',TX.nav.planVacation,'plus',1]],
+  notes:()=>[...BOARDS.map(b=>[b.id,b.n,b.i]),['newboard',TX.nav.newBoard,'plus',1]],
   /* The real app lists only what is built (T-106); the made-up groups stay for /dev/ui. */
   resources:()=>RES.filter(g=>!S.real||g.real).map(g=>[g.id,g.n,g.i]),
   /* The tab Rights (ADR-29) is drawn by rights.js. */
   rights:()=>window.UDRights?UDRights.SECTIONS:[],
-  mail:()=>[['inbox','Inbox','mail'],['sent','Sent','send'],['archive','Archive','box']],
-  bookmarks:()=>[...BM.map(f=>[f.id,f.n,f.i]),['import','Import','down',1]],
-  news:()=>[...FEEDS.map(f=>[f.id,f.n,f.i]),['sub','Subscribe','plus',1]],
+  mail:()=>[['inbox',TX.nav.inbox,'mail'],['sent',TX.nav.sent,'send'],['archive',TX.nav.archive,'box']],
+  bookmarks:()=>[...BM.map(f=>[f.id,f.n,f.i]),['import',TX.nav.import,'down',1]],
+  news:()=>[...FEEDS.map(f=>[f.id,f.n,f.i]),['sub',TX.nav.subscribe,'plus',1]],
 };
 const docText=d=>[d.n,d.tags.join(' '),d.doc?d.doc.intro:'',d.doc?d.doc.secs.map(s=>s[0]+' '+plain(s[1])).join(' '):'',d.tab?d.tab.rows.flat().join(' '):'',d.html?plain(d.html):''].join(' ');
 function hits(){
@@ -699,18 +833,18 @@ function resultsHtml(){
   if(udSearch.real())return udSearch.resultsHtml();
   const h=hitsWithServer(),q=S.sq.trim();
   const allTags=[...new Set(Object.values(D).flatMap(d=>d.tags))].sort();
-  if(h===null) return `${colLabel('Recent')}<ul class="workspace-tree">${['radio link','tower','on-call'].map(x=>`<li><div><span data-toggle aria-hidden="true"></span><button type="button" data-act="recent" data-id="${x}" title="${x}">${icon('search')}<span>${x}</span></button></div></li>`).join('')}</ul>
-    <hr>${colLabel('Tags')}<div class="flex flex-wrap gap-1">${allTags.map(t=>`<a href="#" class="badge" data-variant="outline" data-act="ftag" data-tag="${t}">#${t}</a>`).join('')}</div>`;
-  const answer=S.ai&&q&&h.length?`<div class="alert" data-answer><h2>AI answer, made up for this mockup</h2><section>A real answer would stand here in one or two sentences. Sources: ${h.slice(0,2).map(x=>D[x].n).join(', ')}.</section></div>`:'';
-  const note=S.strat==='meaning'?hint('In this mockup, this finds the same hits as full text.'):'';
-  return `${answer}${colLabel(`${h.length} ${h.length===1?'hit':'hits'}`)}${note}${h.length?hitList(h.map(x=>hitItem(`data-act="open" data-id="${x}"`,TYPE[D[x].t][0],D[x].n,placeOf(x),q?((S.apiSnip&&S.apiQ===q&&S.apiSnip[x])||snippet(D[x],q)):'')).join('')):hint('Nothing found. Another strategy may help.')}`;
+  if(h===null) return `${colLabel(TX.search.recent)}<ul class="workspace-tree">${['radio link','tower','on-call'].map(x=>`<li><div><span data-toggle aria-hidden="true"></span><button type="button" data-act="recent" data-id="${x}" title="${x}">${icon('search')}<span>${x}</span></button></div></li>`).join('')}</ul>
+    <hr>${colLabel(TX.search.tags)}<div class="flex flex-wrap gap-1">${allTags.map(t=>`<a href="#" class="badge" data-variant="outline" data-act="ftag" data-tag="${t}">#${t}</a>`).join('')}</div>`;
+  const answer=S.ai&&q&&h.length?`<div class="alert" data-answer><h2>${TX.search.mockAnswerTitle}</h2><section>${TX.search.mockAnswer(h.slice(0,2).map(x=>D[x].n).join(', '))}</section></div>`:'';
+  const note=S.strat==='meaning'?hint(TX.search.mockMeaning):'';
+  return `${answer}${colLabel(TX.search.hits(h.length))}${note}${h.length?hitList(h.map(x=>hitItem(`data-act="open" data-id="${x}"`,TYPE[D[x].t][0],D[x].n,placeOf(x),q?((S.apiSnip&&S.apiQ===q&&S.apiSnip[x])||snippet(D[x],q)):'')).join('')):hint(TX.search.nothing)}`;
 }
 /* nav3 of the search: Filter as a small button, its choices below it, then the results. */
 function searchHtml(){
   if(udSearch.real())return udSearch.pageHtml();
   const allTags=[...new Set(Object.values(D).flatMap(d=>d.tags))].sort(),n=S.ftags.length+(S.ftype?1:0);
-  return `<div class="flex flex-col gap-2"><div>${pbtn(`data-act="filters" aria-expanded="${S.filters}"`,'Filter'+(n?' ('+n+')':''),'view')}</div>
-    ${S.filters?`<div class="flex flex-col gap-2" data-filters><select class="select" data-size="sm" id="stype" aria-label="Type"><option value="">All types</option>${Object.keys(TYPE).filter(k=>!['dir','res','mail'].includes(k)).map(k=>`<option value="${k}"${S.ftype===k?' selected':''}>${TYPE[k][1]}</option>`).join('')}</select><div class="flex flex-wrap gap-1">${allTags.map(t=>tagToggle(`data-act="ftag" data-tag="${t}"`,t,S.ftags.includes(t))).join('')}</div></div>`:''}
+  return `<div class="flex flex-col gap-2"><div>${pbtn(`data-act="filters" aria-expanded="${S.filters}"`,TX.search.filter(n),'view')}</div>
+    ${S.filters?`<div class="flex flex-col gap-2" data-filters><select class="select" data-size="sm" id="stype" aria-label="${TX.search.type}"><option value="">${TX.search.allTypes}</option>${Object.keys(TYPE).filter(k=>!['dir','res','mail'].includes(k)).map(k=>`<option value="${k}"${S.ftype===k?' selected':''}>${TYPE[k][1]}</option>`).join('')}</select><div class="flex flex-wrap gap-1">${allTags.map(t=>tagToggle(`data-act="ftag" data-tag="${t}"`,t,S.ftags.includes(t))).join('')}</div></div>`:''}
     <div id="sres" class="flex flex-col gap-2">${resultsHtml()}</div></div>`;
 }
 function sourceOf(d){
@@ -724,58 +858,58 @@ function statusHtml(d){
   let left;
   if(d.doc){const x=sourceOf(d),txt=plain(d.doc.intro)+' '+d.doc.secs.map(s=>s[0]+' '+plain(s[1])).join(' '),w=(txt.match(/\S+/g)||[]).length;
     /* On a phone the status line keeps to one row (C22's window there is narrow): the words and the format. */
-    left=`<span>${w} words</span>`+(phone()?'':`<span>${txt.length} characters</span><span>${x.length} lines</span><span>${Math.max(1,Math.ceil(w/200))} min read</span>`);}
-  else if(d.tab) left=`<span>${d.tab.rows.length} rows</span><span>${d.tab.head.length} columns</span>`;
-  else if(d.t==='images') left='<span>6 images</span>';
+    left=`<span>${TX.status.words(w)}</span>`+(phone()?'':`<span>${TX.status.characters(txt.length)}</span><span>${TX.status.lines(x.length)}</span><span>${TX.status.minRead(Math.max(1,Math.ceil(w/200)))}</span>`);}
+  else if(d.tab) left=`<span>${TX.status.rows(d.tab.rows.length)}</span><span>${TX.status.columns(d.tab.head.length)}</span>`;
+  else if(d.t==='images') left=`<span>${TX.status.images}</span>`;
   else if(d.html) left=`<span>${d.stat}</span>`;
-  else left=`<span>${d.kids.length} children</span>`;
-  return `<footer aria-label="Status of the document">${left}<span data-fill></span><span>${d.doc?'Markdown · UTF-8':TYPE[d.t][1]}</span></footer>`;
+  else left=`<span>${TX.status.children(d.kids.length)}</span>`;
+  return `<footer aria-label="${TX.status.label}">${left}<span data-fill></span><span>${d.doc?'Markdown · UTF-8':TYPE[d.t][1]}</span></footer>`;
 }
-const EMBED_KINDS={part:'Part',section:'Section',block:'Block',page:'Page'};
+const EMBED_KINDS=TX.embedKinds;
 /* The facts in the drawer: C22's drawer lists, a dl of names and values each; where something is used, a plain list. */
 const factList=pairs=>pairs.length?`<dl>${pairs.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`:'';
 function factsHtml(d){
   const u=d.uses||{},rows=(k,l)=>(u[k]||[]).map(x=>[l,x]);
-  const uses=[...rows('ext','External'),...rows('int','Internal'),...rows('data','Data'),...rows('vals','Value'),...rows('db','Database'),...(u.emb||[]).map(e=>[e.l,e.x])];
-  return `<div class="flex flex-col gap-2" data-facts><h3>Metadata</h3><dl><dt>Name</dt><dd>${d.n}</dd><dt>Type</dt><dd>${TYPE[d.t][1]}</dd>
-    ${d.desc?`<dt>Description</dt><dd>${d.desc}</dd>`:''}<dt>In workspace</dt><dd>${placeOf(Object.keys(D).find(k=>D[k]===d))}</dd><dt>On disk</dt><dd>${d.path}</dd>
-    ${d.by?`<dt>Created</dt><dd>${d.created||'Sep 12'} by ${d.cby||d.by}</dd><dt>Changed</dt><dd>${chg(d)}</dd>`:''}${d.db&&d.owner?`<dt>Owner</dt><dd>${d.owner}</dd>`:''}<dt>Visible to</dt><dd data-seen-by>${d.vis}</dd>${d.share?`<dt>On the share</dt><dd><code data-share-path>${esc(d.share.path)}</code>${(d.share.open_by||[]).length?`<br><small data-open-by>Open over Samba by ${esc(d.share.open_by.join(', '))}</small>`:''}</dd>`:''}</dl>${attachmentsHtml(d)}
-    ${d.t!=='folder'&&!d.html?`<h3>Uses</h3>${uses.length?factList(uses):hint('Nothing yet.')}
-    <h3>Used in</h3>${(d.usedIn||[]).length?`<ul class="text-sm">${d.usedIn.map(x=>`<li>${x}</li>`).join('')}</ul>`:hint('No other document.')}
-    <h3>Versions</h3>${d.blocks?versionsHtml(d):factList([['now',d.ch],['earlier','12 versions, with restore']])}`:''}
-    <h3>Later</h3>${hint('Export, save as (M-17) and share (M-5).')}</div>`;
+  const F=TX.facts,uses=[...rows('ext',F.external),...rows('int',F.internal),...rows('data',F.data),...rows('vals',F.value),...rows('db',F.database),...(u.emb||[]).map(e=>[e.l,e.x])];
+  return `<div class="flex flex-col gap-2" data-facts><h3>${F.metadata}</h3><dl><dt>${F.name}</dt><dd>${d.n}</dd><dt>${F.type}</dt><dd>${TYPE[d.t][1]}</dd>
+    ${d.desc?`<dt>${F.description}</dt><dd>${d.desc}</dd>`:''}<dt>${F.inWorkspace}</dt><dd>${placeOf(Object.keys(D).find(k=>D[k]===d))}</dd><dt>${F.onDisk}</dt><dd>${d.path}</dd>
+    ${d.by?`<dt>${F.created}</dt><dd>${F.by(d.created||'Sep 12',d.cby||d.by)}</dd><dt>${F.changed}</dt><dd>${chg(d)}</dd>`:''}${d.db&&d.owner?`<dt>${F.owner}</dt><dd>${d.owner}</dd>`:''}<dt>${F.visibleTo}</dt><dd data-seen-by>${d.vis}</dd>${d.share?`<dt>${F.onShare}</dt><dd><code data-share-path>${esc(d.share.path)}</code>${(d.share.open_by||[]).length?`<br><small data-open-by>${F.openSamba(esc(d.share.open_by.join(', ')))}</small>`:''}</dd>`:''}</dl>${attachmentsHtml(d)}
+    ${d.t!=='folder'&&!d.html?`<h3>${F.uses}</h3>${uses.length?factList(uses):hint(F.nothingYet)}
+    <h3>${F.usedIn}</h3>${(d.usedIn||[]).length?`<ul class="text-sm">${d.usedIn.map(x=>`<li>${x}</li>`).join('')}</ul>`:hint(F.noOther)}
+    <h3>${F.versions}</h3>${d.blocks?versionsHtml(d):factList([[F.now,d.ch],[F.earlier,F.mockVersions]])}`:''}
+    <h3>${F.later}</h3>${hint(F.laterHint)}</div>`;
 }
 /* The drawer of a window (C22's aside[data-drawer]): its head with an icon, the name and a close button, then its parts. */
-const drawer=(label,head,inner,act,i)=>`<aside data-drawer aria-label="${label}"><header>${head}<button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-act="${act}" data-w="${i}" aria-label="Close ${label.toLowerCase()}">${icon('x')}</button></header>${inner}</aside>`;
+const drawer=(label,head,inner,act,i)=>`<aside data-drawer aria-label="${label}"><header>${head}<button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-act="${act}" data-w="${i}" aria-label="${TX.facts.closeDrawer(label)}">${icon('x')}</button></header>${inner}</aside>`;
 /* The comments of a made-up document: what they belong to as the drawer's heading, the comments as C22's timeline, other
    commented elements as entries. */
 function cmtHtml(t,i){
   if(D[t.d].blocks)return dbCmtHtml(t,i);
   const d=D[t.d],cs=d.comments||[],sel=t.cb,g={};cs.forEach(c=>(g[c.b]=g[c.b]||[]).push(c));
   const row=c=>`<li><header><b>${esc(c.who)}</b><time>${esc(c.when)}</time></header><p>${esc(c.t)}</p></li>`;
-  const here=sel?`<h3 data-cfor><span>${esc(t.cbl||sel)}</span> <small>#${esc(sel)}</small></h3>${(g[sel]||[]).length?`<ol class="timeline" data-size="sm">${g[sel].map(row).join('')}</ol>`:hint('No comments on this yet.')}
-    <div class="input-group"><input class="input" data-addcmt="${i}" data-keep="addcmt:${i}" placeholder="Write a comment, then Enter" aria-label="Write a comment"></div>`
-    :hint('A comment belongs to an element of the page. Point at a paragraph, heading, list or table and click its speech bubble.');
+  const here=sel?`<h3 data-cfor><span>${esc(t.cbl||sel)}</span> <small>#${esc(sel)}</small></h3>${(g[sel]||[]).length?`<ol class="timeline" data-size="sm">${g[sel].map(row).join('')}</ol>`:hint(TX.cmt.none)}
+    <div class="input-group"><input class="input" data-addcmt="${i}" data-keep="addcmt:${i}" placeholder="${TX.cmt.writeHint}" aria-label="${TX.cmt.write}"></div>`
+    :hint(TX.cmt.belongs);
   const rest=Object.keys(g).filter(k=>k!==sel).map(k=>cmtGo(i,k,g[k][0].l,String(g[k].length))).join('');
-  return drawer('Comments',`${icon('chat')}Comments`,`${here}${rest?`<h3>${sel?'Elsewhere on this page':'On this page'}</h3><div class="item-group" role="list">${rest}</div>`:''}`,'cmt',i);
+  return drawer(TX.cmt.title,`${icon('chat')}${TX.cmt.title}`,`${here}${rest?`<h3>${sel?TX.cmt.elsewhere:TX.cmt.onPage}</h3><div class="item-group" role="list">${rest}</div>`:''}`,'cmt',i);
 }
 /* An element of the page with comments, to go to them: C22's entry with the count at its end. */
 const cmtGo=(i,id,label,side)=>`<a href="#" class="item" data-size="sm" role="listitem" data-act="cblk" data-w="${i}" data-id="${esc(id)}" data-l="${esc(label)}"><figure>${icon('quote')}</figure><section><h4>${esc(label)}</h4></section><aside><small>${side}</small></aside></a>`;
 /* The width a reader tries (variant A of T-5): whoever may not change a page tries another width here, until the page
    is loaded anew, and the drawer says what is stored; whoever may change it stores it for everyone. */
 const widthOf=id=>S.tryW[id]||D[id].w;
-const tried=id=>S.tryW[id]&&S.tryW[id]!==D[id].w?`<p><span class="badge" data-variant="secondary" data-tried>Trying ${S.tryW[id]}, stored: ${D[id].w}</span></p>`:'';
+const tried=id=>S.tryW[id]&&S.tryW[id]!==D[id].w?`<p><span class="badge" data-variant="secondary" data-tried>${TX.gear.trying(TX.gear.widths[S.tryW[id]],TX.gear.widths[D[id].w])}</span></p>`:'';
 function gearHtml(t,i,hasSecs){
-  const d=D[t.d],no=d.db&&!mayTag(t.d)?` disabled title="Only who may change this sets it"`:'',seg=(act,opts,cur,label)=>segs(act,opts,cur,`data-w="${i}"`+(act==='setacc'?(isOwner(t.d)?'':' disabled title="Only the owner sets this"'):no),label);
-  return drawer('Document settings','Document settings',`<h3>View</h3>
-    ${hasSecs?prow('Contents',seg('settoc',['marker','side','hidden'],d.toc,'Contents')):''}
-    ${prow('Width',segs('setw',['slim','wide','full'],widthOf(t.d),`data-w="${i}"`,'Width'))}${tried(t.d)}
-    ${prow('Page view',pbtn('disabled title="Comes later"','DIN A4, later'))}
-    ${d.db&&d.blocks?prow('Template',seg('settpl',['off','offered'],d.tpl?'offered':'off','Template')):''}
-    <h3>Others can</h3>${prow(d.acc?'Set here':'Inherited: '+ACC[othersOf(t.d)].toLowerCase(),seg('setacc',['inherit','edit','comment','read'],d.acc||'inherit','Others can'))}
-    ${hint(d.db?'Both are kept with this document, for everyone who opens it.':'Both belong to this document, in its metadata. The source view shows them. Here a change lasts until you reload.')}
-    ${d.db?prow('People, groups and links',pbtn(`data-act="rights" data-id="${t.d}"`,'Rights and sharing')):''}
-    ${d.db&&d.blocks?prow('Passwords in the text',pbtn(`data-act="secrets" data-id="${t.d}"`,'Passwords')):''}
+  const G=TX.gear,opts=o=>Object.entries(o),d=D[t.d],no=d.db&&!mayTag(t.d)?` disabled title="${G.onlyChange}"`:'',seg=(act,list,cur,label)=>segs(act,list,cur,`data-w="${i}"`+(act==='setacc'?(isOwner(t.d)?'':` disabled title="${G.onlyOwner}"`):no),label);
+  return drawer(G.title,G.title,`<h3>${G.view}</h3>
+    ${hasSecs?prow(G.contents,seg('settoc',opts(G.tocs),d.toc,G.contents)):''}
+    ${prow(G.width,segs('setw',opts(G.widths),widthOf(t.d),`data-w="${i}"`,G.width))}${tried(t.d)}
+    ${prow(G.pageView,pbtn(`disabled title="${G.comesLater}"`,G.dinLater))}
+    ${d.db&&d.blocks?prow(G.template,seg('settpl',opts(G.templates),d.tpl?'offered':'off',G.template)):''}
+    <h3>${G.others}</h3>${prow(d.acc?G.setHere:G.inherited(ACC[othersOf(t.d)].toLowerCase()),seg('setacc',opts(G.accs),d.acc||'inherit',G.others))}
+    ${hint(d.db?G.keptDb:G.keptDemo)}
+    ${d.db?prow(G.peopleLinks,pbtn(`data-act="rights" data-id="${t.d}"`,G.rights)):''}
+    ${d.db&&d.blocks?prow(G.passwordsIn,pbtn(`data-act="secrets" data-id="${t.d}"`,G.passwords)):''}
     ${window.UDKinds?UDKinds.kindRow(t.d,d,mayTag(t.d)):''}
     ${tagsHtml(t.d,i)}
     ${descHtml(t.d,i)}
@@ -788,25 +922,25 @@ const keptTags=d=>d.db||(d.t==='file'&&!!d.sid);
 const mayTag=id=>{const d=D[id];return keptTags(d)&&(d.canEdit!==undefined?d.canEdit:d.mine||accOf(id)==='edit');};
 function tagsHtml(id,i,at=''){
   /* Each tag is C22's outline badge that searches for it; the x beside it takes it off. */
-  const d=D[id],may=mayTag(id),chips=d.tags.map(t=>tagBadges([t],'tagsearch')+(may?`<button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-act="tagdel" data-w="${i}" data-tag="${t}" aria-label="Remove the tag ${t}" title="Remove the tag ${t}">${icon('x')}</button>`:'')).join('');
-  const add=may||!keptTags(d)&&!d.real?`<input class="input" data-size="sm" data-addtag="${i}" data-keep="addtag-${at}${i}-${esc(id)}" placeholder="Add a tag, then Enter" aria-label="Add a tag" maxlength="40">`
-    :keptTags(d)?hint('Only who may change this adds tags.'):hint('Tags of the folder source come from the front matter of the file.');
-  return `<h3>Tags</h3><div class="flex flex-wrap items-center gap-1" data-tags>${chips||'<span class="text-muted-foreground text-xs">No tags yet.</span>'}</div>${add}`;
+  const d=D[id],may=mayTag(id),chips=d.tags.map(t=>tagBadges([t],'tagsearch')+(may?`<button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-act="tagdel" data-w="${i}" data-tag="${t}" aria-label="${TX.tags.remove(t)}" title="${TX.tags.remove(t)}">${icon('x')}</button>`:'')).join('');
+  const add=may||!keptTags(d)&&!d.real?`<input class="input" data-size="sm" data-addtag="${i}" data-keep="addtag-${at}${i}-${esc(id)}" placeholder="${TX.tags.addHint}" aria-label="${TX.tags.add}" maxlength="40">`
+    :keptTags(d)?hint(TX.tags.onlyChange):hint(TX.tags.fromFile);
+  return `<h3>${TX.tags.title}</h3><div class="flex flex-wrap items-center gap-1" data-tags>${chips||`<span class="text-muted-foreground text-xs">${TX.tags.none}</span>`}</div>${add}`;
 }
 /* The description of an object of the database (T-37): one line of at most 120 characters, what agents read in lists and
    people on top of the page; whoever may change the object sets it here, Enter keeps it, empty takes it away. */
 function descHtml(id,i){
   const d=D[id];if(!d.db)return '';
   if(!mayTag(id))return '';
-  return `<h3>Description</h3><input class="input" data-size="sm" data-desc="${i}" data-keep="desc:${i}:${id}" value="${d.desc||''}" placeholder="What this is for, then Enter" aria-label="Description" maxlength="120">`;
+  return `<h3>${TX.desc.title}</h3><input class="input" data-size="sm" data-desc="${i}" data-keep="desc:${i}:${id}" value="${d.desc||''}" placeholder="${TX.desc.hint}" aria-label="${TX.desc.title}" maxlength="120">`;
 }
 async function saveDescription(id,v){
   const d=D[id];
   try{const r=await fetch('/api/objects/'+encodeURIComponent(d.sid)+'/description',{...same,method:'PUT',body:JSON.stringify({description:v})});
-    if(r.status===400){toast('A description is one line of at most 120 characters.');return;}
+    if(r.status===400){toast(TX.desc.oneLine);return;}
     if(!r.ok)throw new Error(String(r.status));
-    d.desc=esc((await r.json()).description);toast(d.desc?'Description kept.':'Description taken away.');render();}
-  catch(e){toast(e.message==='403'?'Only who may change this sets its description.':'The description could not be saved.');}
+    d.desc=esc((await r.json()).description);toast(d.desc?TX.desc.kept:TX.desc.removed);render();}
+  catch(e){toast(e.message==='403'?TX.desc.onlyChange:TX.desc.failed);}
 }
 /* Width and contents of a document of the database are kept with it (ADR-16, M-8); made-up content keeps them until
    reload. If the server refuses, the view goes back. */
@@ -814,7 +948,7 @@ async function saveView(id,key,field,value){
   const d=D[id],before=d[key];d[key]=value;render();
   if(!d.db)return;
   try{const r=await fetch('/api/objects/'+encodeURIComponent(d.sid)+'/view',{...same,method:'PUT',body:JSON.stringify({[field]:value})});if(!r.ok)throw new Error(String(r.status));}
-  catch(e){d[key]=before;render();toast(e.message==='403'?'Only who may change this sets it.':'The view could not be saved.');}
+  catch(e){d[key]=before;render();toast(e.message==='403'?TX.desc.viewOnly:TX.desc.viewFailed);}
 }
 /* Templates (M-8): UnderDoc's own and the pages offered as one, for New. A page is offered from its gear. */
 async function loadTemplates(){
@@ -825,25 +959,25 @@ async function loadTemplates(){
 async function saveTemplate(id,on){
   const d=D[id],before=!!d.tpl;d.tpl=on;render();
   try{const r=await fetch('/api/objects/'+encodeURIComponent(d.sid)+'/template',{...same,method:'PUT',body:JSON.stringify({template:on})});if(!r.ok)throw new Error(String(r.status));loadTemplates();}
-  catch(e){d.tpl=before;render();toast(e.message==='403'?'Only who may change this page offers it.':'The template could not be saved.');}
+  catch(e){d.tpl=before;render();toast(e.message==='403'?TX.desc.templateOnly:TX.desc.templateFailed);}
 }
 async function saveTags(id,tags){
   const d=D[id];
   const to=d.t==='file'?'/api/files/':'/api/objects/';
   try{const r=await fetch(to+encodeURIComponent(d.sid)+'/tags',{...same,method:'PUT',body:JSON.stringify({tags})});
-    if(r.status===400){toast('A tag is 1 to 40 letters, digits, - _ or ., and an object has at most 50.');return false;}
+    if(r.status===400){toast(TX.tags.badTag);return false;}
     if(!r.ok)throw new Error(String(r.status));
     d.tags=(await r.json()).tags.map(esc);render();return true;}
-  catch(e){toast(e.message==='403'?'Only who may change this adds tags.':'The tags could not be saved.');return false;}
+  catch(e){toast(e.message==='403'?TX.tags.onlyChange:TX.tags.saveFailed);return false;}
 }
 function tabHtml(x,k,i){
   const on=k===S.wins[i].a;
   /* The general tab only shows while it holds a document. Older ones lie below it as a stack, and its arrow lists them. */
   if(x.general){if(!x.d)return '';const d=D[x.d],w=S.wins[i],older=olderOf(w).length;
-    return `<div class="workspace-tab" data-general${older?' data-stack':''} data-dw="${i}" data-dt="${k}" title="General tab: the next document replaces it. Drag it to keep it as a tab."><button type="button" role="tab" aria-selected="${on}" data-act="sel" data-w="${i}" data-t="${k}">${icon(TYPE[d.t][0])}<span>${d.n}</span></button>${older?`<button type="button" data-act="hist" data-w="${i}" aria-haspopup="menu" aria-expanded="${S.hist===i}" aria-label="Opened here before" title="Opened here before, up to 15">${icon('down')}</button>`:''}</div>`;}
+    return `<div class="workspace-tab" data-general${older?' data-stack':''} data-dw="${i}" data-dt="${k}" title="${TX.tab.general}"><button type="button" role="tab" aria-selected="${on}" data-act="sel" data-w="${i}" data-t="${k}">${icon(TYPE[d.t][0])}<span>${d.n}</span></button>${older?`<button type="button" data-act="hist" data-w="${i}" aria-haspopup="menu" aria-expanded="${S.hist===i}" aria-label="${TX.tab.openedBefore}" title="${TX.tab.openedBeforeHint}">${icon('down')}</button>`:''}</div>`;}
   const d=D[x.d];
   return `<div class="workspace-tab" data-dw="${i}" data-dt="${k}"><button type="button" role="tab" aria-selected="${on}" data-act="sel" data-w="${i}" data-t="${k}" title="${d.n}">${icon(TYPE[d.t][0])}<span>${d.n}</span></button>
-    <button type="button" data-act="close" data-w="${i}" data-t="${k}" title="Close" aria-label="Close ${d.n}">${icon('x')}</button></div>`;
+    <button type="button" data-act="close" data-w="${i}" data-t="${k}" title="${TX.tab.close}" aria-label="${TX.tab.closeDoc(d.n)}">${icon('x')}</button></div>`;
 }
 /* Everything opens in the general tab. While a single window holds nothing else, no tab is drawn: the page stands
    alone, and a button beside New holds what the tab offers. A second tab or window brings the tabs back
