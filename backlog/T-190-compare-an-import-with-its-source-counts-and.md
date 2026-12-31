@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Compare an import with its source: counts and checksums of pages, files and rights'
-status: offen
+status: erledigt
 id: T-190
 milestone: M-31
 points: 3
