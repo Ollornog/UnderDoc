@@ -438,6 +438,35 @@ const TX=UDI18n.table('shell', {
     entries: (n) => `${n} entries`,
     note: 'Moving something here does not move it in your workspace, and the reverse holds too. Lock files stay hidden in normal use. Upload and share access come with M-2.',
     head: ['Name', 'Size', 'Changed', 'In your workspace', 'Tags'],
+    unplaced: 'This file lies on the disk but has no place in your workspace yet.',
+    unplacedHint: 'Not placed in the workspace',
+  },
+  mockMail: {
+    path: 'not a file, from the mail account',
+    one: '1 message',
+    mail: 'Mail',
+    from: 'From',
+    to: 'To',
+    you: 'you',
+    date: 'Date',
+    reply: 'Reply, and linking a mail to a document, are to be settled in M-22.',
+  },
+  resource: {
+    noFolder: (m) => `What has no place in a folder. Comes with ${m}.`,
+    notFile: 'not a file',
+    resources: 'Resources',
+    mayRead: 'What you may read',
+    everyone: 'Everyone with access to this workspace',
+    entries: (n) => `${n} entries`,
+    fieldHead: ['Field', 'Content'],
+    livesIn: 'Lives in',
+    kinds: {part: 'Part', section: 'Section', block: 'Block'},
+    places: (n) => n === 1 ? '1 place' : `${n} places`,
+    unused: 'not used yet',
+    valueHead: ['Name', 'Value', 'Page', 'Used in'],
+    valueNote: 'Parts with a name. Mark text in a page and name it to make one.',
+    snippetHead: ['Text', 'Kind', 'Page', 'Used in'],
+    snippetNote: 'Parts, sections and blocks that other pages embed.',
   },
 });
 const TYPE = new Proxy({folder:['folder',TX.types.folder],page:['page',TX.types.page],table:['table',TX.types.table],excel:['excel',TX.types.excel],images:['images',TX.types.images],view:['view',TX.types.view],db:['db',TX.types.db]},
@@ -1209,7 +1238,7 @@ Object.keys(FILEROWS).forEach(dir=>{
   const rows=FILEROWS[dir].map(x=>{const hid=x[2]==='hidden',r=[hid?x[0]:openBtn(fileTarget(dir,x),x[0]),x[2],x[3],x[4]?x[4]:`<span class="text-destructive">${TX.mockFiles.notPlaced}</span>`,FILETAGS[x[0]]?'#'+FILETAGS[x[0]]:''];r.dim=hid;return r;});
   const M=TX.mockFiles;pseudo('dir:'+dir,{t:'dir',n:dir==='~'?M.myFiles:dir===''?M.share:dir.split('/').pop()+'/',path:dir==='~'?M.ownFolder:dir===''?M.theShare:dir+'/',place:M.files+' › '+(dir.startsWith('~')?dir.replace('~',M.myFiles):M.share+(dir?' › '+dir:'')),vis:dir.startsWith('~')?M.onlyYou:M.follows,stat:M.entries(FILEROWS[dir].length),
     html:`<div class="alert"><section>${M.note}</section></div>`+tableHtml(M.head,rows)});
-  FILEROWS[dir].forEach(x=>{if(x[4]||x[2]==='hidden'||isDir(dir,x))return;pseudo('file:'+subOf(dir,x),{t:'dir',n:x[0],path:subOf(dir,x),place:'Files › '+dir,vis:'Follows the disk or share',stat:x[2],tags:FILETAGS[x[0]]?[FILETAGS[x[0]]]:[],html:'<div class="alert"><section>This file lies on the disk but has no place in your workspace yet.</section></div>'});});
+  FILEROWS[dir].forEach(x=>{if(x[4]||x[2]==='hidden'||isDir(dir,x))return;pseudo('file:'+subOf(dir,x),{t:'dir',n:x[0],path:subOf(dir,x),place:M.files+' › '+dir,vis:M.follows,stat:x[2],tags:FILETAGS[x[0]]?[FILETAGS[x[0]]]:[],html:`<div class="alert"><section>${M.unplaced}</section></div>`});});
 });
 TYPE.mail=['mail',TX.types.mail];
 /* i18n:mock */
@@ -1217,12 +1246,12 @@ const MAILS=[{id:5,box:'sent',from:'To J. Roth',date:'Oct 27',unread:false,subj:
  {id:2,box:'inbox',from:'Supplier desk',date:'Mon',unread:true,subj:'Your switch license',body:'The license for your core switches runs out at the end of the month.'},
  {id:3,box:'inbox',from:'M. Sander',date:'Oct 30',unread:false,subj:'On-call handbook',body:'Please look at the new escalation levels in the handbook.'},
  {id:4,box:'inbox',from:'A. Keller',date:'Oct 28',unread:false,subj:'Rack photo',body:'New photo is on the share, but not placed yet.'}];
-MAILS.forEach(m=>pseudo('mail:'+m.id,{t:'mail',n:m.subj,w:'slim',path:'not a file, from the mail account',place:'Mail › '+m.box,vis:'Only you',stat:'1 message',
-  html:`<dl><dt>From</dt><dd>${m.from}</dd><dt>To</dt><dd>you</dd><dt>Date</dt><dd>${m.date}</dd></dl><p>${m.body}</p><div class="alert"><section>Reply, and linking a mail to a document, are to be settled in M-22.</section></div>`}));
+MAILS.forEach(m=>{const L=TX.mockMail;pseudo('mail:'+m.id,{t:'mail',n:m.subj,w:'slim',path:L.path,place:L.mail+' › '+m.box,vis:TX.mockFiles.onlyYou,stat:L.one,
+  html:`<dl><dt>${L.from}</dt><dd>${m.from}</dd><dt>${L.to}</dt><dd>${L.you}</dd><dt>${L.date}</dt><dd>${m.date}</dd></dl><p>${m.body}</p><div class="alert"><section>${L.reply}</section></div>`});});
 function diskRow(dir,x){
   const id=fileTarget(dir,x),folder=isDir(dir,x),sub=subOf(dir,x),t=at(S.focus),cur=t&&t.d===id,open=kidsOpen(id);
   const kids=folder?FILEROWS[sub].filter(y=>y[2]!=='hidden'):[];
-  return `<li><div>${toggleHtml(id,x[0],folder,open)}<button type="button" data-act="open" data-id="${id}" title="${x[0]}"${cur?' aria-current="page"':''}>${icon(TYPE[x[1]][0])}<span>${x[0]}</span></button>${!x[4]&&dir?'<small title="Not placed in the workspace">△</small>':''}</div>
+  return `<li><div>${toggleHtml(id,x[0],folder,open)}<button type="button" data-act="open" data-id="${id}" title="${x[0]}"${cur?' aria-current="page"':''}>${icon(TYPE[x[1]][0])}<span>${x[0]}</span></button>${!x[4]&&dir?`<small title="${TX.mockFiles.unplacedHint}">△</small>`:''}</div>
     ${folder&&open?`<ul>${kids.map(y=>diskRow(sub,y)).join('')}</ul>`:''}</li>`;
 }
 /* i18n:mock */
@@ -1241,25 +1270,25 @@ const RESDOC={Inventory:'inv','Open tickets':'tickets'};
 /* A row of a real group carries its own key and a link to where it lives. */
 const resTarget=(g,r)=>r.key||RESDOC[r[0]]||`res:${g.id}/${r[0]}`;
 function resPseudos(g){
-  const note=g.real?g.note:`<div class="alert"><section>What has no place in a folder. Comes with ${g.m}.</section></div>`;
-  pseudo('res:'+g.id,{t:'res',n:g.n,path:'not a file',place:'Resources',vis:g.real?'What you may read':'Everyone with access to this workspace',stat:`${g.rows.length} entries`,
+  const L=TX.resource,note=g.real?g.note:`<div class="alert"><section>${L.noFolder(g.m)}</section></div>`;
+  pseudo('res:'+g.id,{t:'res',n:g.n,path:L.notFile,place:L.resources,vis:g.real?L.mayRead:L.everyone,stat:L.entries(g.rows.length),
     html:note+tableHtml(g.head,g.rows.map(r=>[openBtn(resTarget(g,r),r[0]),...r.slice(1)]))});
-  g.rows.forEach(r=>{if(!RESDOC[r[0]])pseudo(resTarget(g,r),{t:'res',n:r[0],path:'not a file',place:'Resources › '+g.n,vis:g.real?'What you may read':'Everyone with access to this workspace',stat:g.n,
-    html:tableHtml(['Field','Content'],g.head.map((h,k)=>[h,r[k]]))+(r.link?`<p>Lives in ${r.link}</p>`:'')});});
+  g.rows.forEach(r=>{if(!RESDOC[r[0]])pseudo(resTarget(g,r),{t:'res',n:r[0],path:L.notFile,place:L.resources+' › '+g.n,vis:g.real?L.mayRead:L.everyone,stat:g.n,
+    html:tableHtml(L.fieldHead,g.head.map((h,k)=>[h,r[k]]))+(r.link?`<p>${L.livesIn} ${r.link}</p>`:'')});});
 }
 RES.forEach(resPseudos);
 /* With a database, values and snippets are real (M-3): what the viewer may read, from /api/values and /api/snippets.
    Databases and external sources stay the mock-up of the first build until M-4, and say so. */
-const SNIPKIND={part:'Part',section:'Section',block:'Block'};
+const SNIPKIND=TX.resource.kinds;
 async function loadResources(){
   const get=async u=>{const r=await fetch(u,{credentials:'same-origin',headers:{Accept:'application/json'}});if(!r.ok)throw new Error(String(r.status));return r.json();};
   try{
     const [vals,snips]=await Promise.all([get('/api/values'),get('/api/snippets')]);
-    const used=n=>n?(n===1?'1 place':n+' places'):'not used yet',link=x=>`<a href="${esc(x.url)}">${esc(x.title)}</a>`;
+    const L=TX.resource,used=n=>n?L.places(n):L.unused,link=x=>`<a href="${esc(x.url)}">${esc(x.title)}</a>`;
     const real=(id,head,note,list,cells)=>{const g=RES.find(x=>x.id===id);g.real=true;g.head=head;g.note=`<div class="alert"><section>${note}</section></div>`;
       g.rows=list.map((x,i)=>{const r=cells(x);r.key=`res:${id}/${i}`;r.link=link(x);return r;});resPseudos(g);};
-    real('values',['Name','Value','Page','Used in'],'Parts with a name. Mark text in a page and name it to make one.',vals,x=>[esc(x.name),esc(x.text),esc(x.title),used(x.uses)]);
-    real('snippets',['Text','Kind','Page','Used in'],'Parts, sections and blocks that other pages embed.',snips,x=>[esc(x.text)||'#'+esc(x.ref.split('#')[1]),SNIPKIND[x.kind]||'',esc(x.title),used(x.uses)]);
+    real('values',L.valueHead,L.valueNote,vals,x=>[esc(x.name),esc(x.text),esc(x.title),used(x.uses)]);
+    real('snippets',L.snippetHead,L.snippetNote,snips,x=>[esc(x.text)||'#'+esc(x.ref.split('#')[1]),SNIPKIND[x.kind]||'',esc(x.title),used(x.uses)]);
     render();
   }catch(e){/* the mock-up stays */}
 }
