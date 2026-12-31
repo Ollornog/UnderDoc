@@ -548,7 +548,7 @@ func (h *handler) aiKey(r *http.Request, key vault.Secret) error {
 func (h *handler) aiFailed(w http.ResponseWriter, r *http.Request, err error, typed *apiAIModel) {
 	switch {
 	case errors.Is(err, ai.ErrSetup):
-		h.aiPage(w, r, http.StatusBadRequest, "", capital(strings.TrimPrefix(err.Error(), ai.ErrSetup.Error()+": "))+".", typed)
+		h.aiPage(w, r, http.StatusBadRequest, "", capital(modelReason(h.language(r), strings.TrimPrefix(err.Error(), ai.ErrSetup.Error()+": ")))+".", typed)
 	case errors.Is(err, db.ErrNotAllowed):
 		h.aiPage(w, r, http.StatusForbidden, "", "Only an administrator signed in in the browser sets up the model.", typed)
 	default:

@@ -91,7 +91,8 @@
     if (body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
     const r = await fetch(url, init);
     const a = r.status === 204 ? {} : await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(a.error || String(r.status)), { status: r.status });
+    // why() also says a sentence that follows the name of a source.
+    if (!r.ok) throw Object.assign(new Error(UDI18n.why(a.error) || String(r.status)), { status: r.status });
     return a;
   }
 
@@ -230,8 +231,9 @@
     kindSel.name = 'kind';
     kindSel.dataset.size = 'sm';
     kindSel.dataset.srcKind = '';
-    kinds.forEach(k => { const o = el('option', '', k.name || k.id); o.value = k.id; o.selected = k.id === kind.id; kindSel.append(o); });
-    f.append(field(TEXT.kind, kindSel, kind.description));
+    // The server names its kinds and their settings in English, for programs.
+    kinds.forEach(k => { const o = el('option', '', UDI18n.said(k.name) || k.id); o.value = k.id; o.selected = k.id === kind.id; kindSel.append(o); });
+    f.append(field(TEXT.kind, kindSel, UDI18n.said(kind.description)));
     f.append(field(TEXT.titleField, input('title', s.title)));
     (kind.settings || []).forEach(set => {
       const value = (s.settings || {})[set.name];
@@ -239,7 +241,7 @@
       control.name = 'setting:' + set.name;
       if (control.tagName === 'TEXTAREA') { control.rows = 6; control.value = value || ''; }
       control.required = !!set.required;
-      f.append(field(set.name + (set.required ? ` (${TEXT.required})` : ''), control, set.description));
+      f.append(field(set.name + (set.required ? ` (${TEXT.required})` : ''), control, UDI18n.said(set.description)));
     });
     const timeout = input('timeout_s', s.timeout_s || 10, 'number');
     timeout.min = 1;
@@ -341,7 +343,7 @@
   }
   function drawHits(v, a) {
     const out = [el('span', 'workspace-label', TEXT.searchLabel)];
-    (a.problems || []).forEach(p => out.push(el('p', 'text-muted-foreground text-xs', TEXT.problem(p))));
+    (a.problems || []).forEach(p => out.push(el('p', 'text-muted-foreground text-xs', TEXT.problem(UDI18n.why(p)))));
     if (!a.hits.length) out.push(quiet(TEXT.noHits));
     else {
       const group = el('div', 'item-group');

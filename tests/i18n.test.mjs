@@ -158,8 +158,8 @@ const NOT_TEXT = {
   // browser gives dragged files.
   'internal/web/assets/app/demo.js': ['UnderDoc', 'Nav1', 'Nav2', 'Nav3', 'English', 'Deutsch', 'dropgap held', 'Files'],
   'internal/web/assets/app/kinds.js': ['an agent moved'],
-  // The names of the languages in their own words, and two actions of the log the server names.
-  'internal/web/assets/app/rights.js': ['English', 'Deutsch', 'link wrong password', 'log expired'],
+  // The names of the languages in their own words, and four actions of the log the server names.
+  'internal/web/assets/app/rights.js': ['English', 'Deutsch', 'link wrong password', 'log expired', 'invitation refused', 'history for later readers'],
   'internal/web/assets/app/phone.js': ['Nav1'],
   'internal/web/modassets/bookmarks/script.js': ['" target="_blank" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer">'],
   'internal/web/modassets/lists/script.js': ['Row', 'Field'],
@@ -267,6 +267,133 @@ test('every message of the server has its German words', () => {
   const messages = serverMessages();
   assert.ok(messages.length > 100, `only ${messages.length} messages found: the search is broken`);
   assert.deepEqual(messages.filter((m) => !has(m)), []);
+});
+
+// What the workspace shows besides the handlers' own words and the database errors (T-202): errors of the other
+// packages, sentences with values, and the names of what UnderDoc brings. Read from the Go sources, per group, so that a
+// group whose source moved turns this red too.
+function otherMessages() {
+  const source = (file) => readFileSync(join(root, 'internal', file), 'utf8');
+  // A literal may be joined of several, in either kind of quotes.
+  const joined = (x) => [...x.matchAll(/"(?:[^"\\]|\\.)*"|`[^`]*`/g)].map(([s]) => (s[0] === '`' ? s.slice(1, -1) : JSON.parse(s))).join('');
+  const all = (file, re) => [...source(file).matchAll(re)].map((m) => joined(m[1]));
+  const LIT = '((?:"(?:[^"\\\\]|\\\\.)*"|`[^`]*`)(?:\\s*\\+\\s*(?:"(?:[^"\\\\]|\\\\.)*"|`[^`]*`))*)';
+  const re = (before) => new RegExp(before + LIT, 'g');
+  const sentinel = (file, names) => all(file, re(`\\b(?:${names})\\s*=\\s*(?:errors\\.New|fmt\\.Errorf)\\(`));
+  const web = readdirSync(join(root, 'internal/web')).filter((n) => n.endsWith('.go') && !n.endsWith('_test.go')).map((n) => `web/${n}`);
+  // Composed: the refusal of an invitation and the notes of the audit log around it, the history setting, and what Samba
+  // adds to a sentence of the database.
+  const roles = all('web/accounts.go', re('return fmt\\.Sprintf\\(')).filter((m) => m.includes(' carries '));
+  const [operator] = all('web/accounts.go', re('"nobody is invited: " \\+ err\\.Error\\(\\) \\+\\s*'));
+  const [behalf] = all('web/accounts.go', re('err\\.Error\\(\\)\\+'));
+  const history = all('db/history_setting.go', re('\\b(?:false|true): '));
+  const invitations = [...roles.map((m) => `nobody is invited: ${m}${operator}`), ...roles.map((m) => `${m}${behalf}%s`),
+    ...all('web/accounts.go', re('db\\.LogInvited, "", fmt\\.Sprintf\\(')),
+    ...all('web/accounts.go', re('db\\.LogInviteRefused, "", ')).map((m) => `${m}%s`)];
+  assert.equal(invitations.length, 7, 'the sentences of an invitation were not all read');
+  assert.equal(history.length, 2, 'the words of the history setting were not read');
+  const samba = [['ErrSambaName', 1], ['ErrSambaMode', 2]].flatMap(([name, n]) => {
+    const [base] = sentinel('db/samba.go', name);
+    const added = all('web/samba.go', re(`db\\.${name}\\.Error\\(\\) \\+ `));
+    assert.ok(added.length >= n, `what Samba adds to ${name} was not read`);
+    return added.map((m) => base + m);
+  });
+  const kindErrors = ['connector/records/records.go', 'connector/remote/remote.go']
+    .flatMap((f) => all(f, re('(?:errors\\.New|fmt\\.Errorf)\\('))).filter((m) => /^(url|records): /.test(m)).map((m) => `%w: ${m}`);
+  // Why a source does not answer: the words of the service, and those of the remote protocol.
+  const reasons = [...all('connector/service.go', re('return ')).filter((m) => /^(did |cancelled|the )/.test(m)),
+    ...all('connector/remote/remote.go', re('Says: (?:fmt\\.Sprintf\\()?'))];
+  const [bookmarkBase] = sentinel('db/bookmarks.go', 'ErrBookmarkURL');
+  const [target] = sentinel('connector/targets.go', 'ErrTarget');
+  return {
+    'why a source does not answer': reasons,
+    'bookmark address': all('bookmarks/url.go', re('Err\\w+\\s*= errors\\.New\\(')).map((m) => `${bookmarkBase}: ${m}`),
+    'target of a source': [`%w: url: ${target}UNDERDOC_SOURCE_TARGETS)`],
+    invitations,
+    'history setting': [`${history[0]} → ${history[1]}`, `${history[1]} → ${history[0]}`],
+    'samba composed': samba,
+    'source setup': kindErrors,
+    'accounts through the gate': [...sentinel('web/accounts.go', 'errAccount\\w+|errNotBound|errRoleAllowlist'),
+      ...all('web/accounts.go', re('return http\\.Status\\w+, ')), ...all('web/accounts.go', re('"warning": ')),
+      ...all('web/accounts.go', re('const keyRefused = '))],
+    'AI': [...sentinel('ai/gateway.go', 'Err\\w+'), ...all('ai/ai.go', re('Says: (?:fmt\\.Sprintf\\()?'))],
+    sources: [...sentinel('connector/connector.go', 'ErrNoCredential'),
+      ...all('connector/source.go', re('fmt\\.Errorf\\(')).filter((m) => m !== '%w: %v')],
+    'source kinds': ['connector/records/records.go', 'connector/remote/remote.go']
+      .flatMap((f) => all(f, re('\\b(?:Name|Description):\\s+'))).filter((m) => m !== 'records' && m !== 'url'),
+    templates: all('db/templates.go', re('\\b(?:Title|Description): ')),
+    feeds: sentinel('feeds/fetch.go', 'ErrFeedURL|ErrNotAllowed'),
+    bookmarks: [...sentinel('bookmarks/netscape.go', 'ErrNotBookmarks'), ...all('bookmarks/netscape.go', re('&LimitError\\{(?:fmt\\.Sprintf\\()?'))
+      .map((m) => `the bookmark file holds ${m}`)].map((m) => `${m}: nothing was imported`),
+    'zip import': all('transfer/zip.go', re('badZip\\(')).map((m) => `zip not taken: ${m}`),
+    'export and import of files': [...sentinel('web/export_markdown.go', 'errExportTooLarge'),
+      // Not the refusals no script shows: a table is downloaded by a plain link, and programs upload by a link.
+      ...web.flatMap((f) => [...all(f, re('refuse\\(http\\.Status\\w+, ')), ...all(f, re('"error": +fmt\\.Sprintf\\('))])
+        .filter((m) => m !== '%s' && m !== '%s: nothing was imported' && !/too large to download|^the link is for/.test(m)),
+      ...all('web/exchange.go', re('return nil, nil, (?:fmt\\.Sprintf\\()?')).filter(Boolean)],
+    samba: sentinel('samba/proto.go', 'ErrDomainName'),
+    'data table filter and order': [...sentinel('datapage/filter.go', 'ErrFilter'), ...sentinel('datapage/sort.go', 'ErrSort')],
+    'folder source': all('folder/folder.go', re('Message: (?:fmt\\.Sprintf\\()?')),
+  };
+}
+
+test('every other message the workspace shows has its German words', () => {
+  const words = german().said;
+  const like = (key) => new RegExp(`^${key.split(/%[sdw]/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s\\S]*?')}$`);
+  // A sentence the code goes on writing ends in a space.
+  const has = (m) => Object.hasOwn(words, m) || Object.keys(words).some((k) => (/%[sdw]/.test(k) && like(k).test(m)) || (m.endsWith(' ') && k.startsWith(m)));
+  // And as it arrives, with values in it: the script has to find the words, not only the table hold them.
+  const window = { UD_DE: german() };
+  vm.runInNewContext(readFileSync(join(app, 'i18n.js'), 'utf8'), { window, document: { documentElement: { dataset: { language: 'de' } } }, localStorage: { getItem: () => null }, navigator: { language: 'de-DE' } });
+  const values = { w: 'not a valid source', s: 'x', d: '7', q: '"x"', v: 'y' };
+  const arrives = (m) => m.replace(/%([wsdqv])/g, (_, verb) => values[verb]) + (m.endsWith(' ') ? 'x' : '');
+  const missing = [];
+  for (const [group, messages] of Object.entries(otherMessages())) {
+    assert.ok(messages.length > 0, `${group}: no message found: the search is broken`);
+    missing.push(...messages.filter((m) => !has(m) || (words[m] !== m && window.UDI18n.said(arrives(m)) === arrives(m))).map((m) => `${group}: ${m}`));
+  }
+  assert.deepEqual(missing, []);
+});
+
+// The sentences as they arrive, with their values: one of each group, in German and left alone in English (T-202).
+test('the sentences of the other packages arrive in the chosen language', () => {
+  const load = (language) => {
+    const window = { UD_DE: german() };
+    vm.runInNewContext(readFileSync(join(app, 'i18n.js'), 'utf8'), { window, document: { documentElement: { dataset: { language } } }, localStorage: { getItem: () => null }, navigator: { language: 'en-US' } });
+    return window.UDI18n;
+  };
+  const de = load('de');
+  const en = load('en');
+  for (const [english, words] of [
+    ['anna (gate 7) into group g-1 with read, write; on behalf of 3', 'anna (Gate 7) in die Gruppe g-1 mit read, write; im Auftrag von 3'],
+    ['with the history → without the history', 'mit Verlauf → ohne Verlauf'],
+    ['a service account is not managed here', 'ein Dienstkonto wird hier nicht verwaltet'],
+    ['The AI answered with an error (503).', 'Die KI hat mit einem Fehler geantwortet (503).'],
+    ['not a valid source: the setting url is required', 'ungültige Quelle: die Einstellung url ist erforderlich'],
+    ['not a valid source: no kind "x"', 'ungültige Quelle: keine Art "x"'],
+    ['Meeting notes', 'Besprechungsnotizen'],
+    ['zip not taken: "a/b" is there twice', 'ZIP nicht angenommen: "a/b" ist zweimal darin'],
+    ['the bookmark file holds more than 100000 entries: nothing was imported', 'die Lesezeichendatei hat mehr als 100000 Einträge: nichts wurde importiert'],
+    ['the sheet "Plan" is too large for a page; keep the file and show it as a data table', 'das Blatt "Plan" ist für eine Seite zu groß; behalte die Datei und zeige es als Datentabelle'],
+    ['cannot be read: open a.md: permission denied', 'kann nicht gelesen werden: open a.md: permission denied'],
+    // The longer sentence wins over "nobody is invited: %s".
+    ['nobody is invited: read carries a permission of administrators in the gate (a or b), which an invitation never gives; the gate\'s operator takes the permission off the role, or UnderDoc\'s operator the role off UNDERDOC_ACCOUNTS_ROLES',
+      'niemand wird eingeladen: read trägt im Gate ein Recht von Administratoren (a oder b), das eine Einladung nie gibt; der Betreiber des Gates nimmt das Recht von der Rolle, oder der Betreiber von UnderDoc die Rolle aus UNDERDOC_ACCOUNTS_ROLES'],
+    ['this instance fetches no feeds from this address', 'diese Instanz holt von dieser Adresse keine Feeds'],
+    ['the share signs in the other way: app passwords and a domain are never mixed; here the share takes app passwords', 'die Freigabe meldet auf dem anderen Weg an: App-Passwörter und eine Domäne werden nie gemischt; hier nimmt die Freigabe App-Passwörter'],
+    ['the export is too large: export a smaller folder', 'der Export ist zu groß: exportiere einen kleineren Ordner'],
+    ['the order cannot be read: columns apart by commas, such as status=open, -plus, title; at most 5', 'die Sortierung ist nicht lesbar: Spalten durch Kommas getrennt, etwa status=open, -plus, title; höchstens 5'],
+    ['a bookmark needs a plain http or https address: the address names no host', 'ein Lesezeichen braucht eine gewöhnliche http- oder https-Adresse: die Adresse nennt keinen Host'],
+    ['not a valid source: url: the operator does not let sources reach this target (UNDERDOC_SOURCE_TARGETS)', 'ungültige Quelle: url: der Betreiber lässt Quellen dieses Ziel nicht erreichen (UNDERDOC_SOURCE_TARGETS)'],
+  ]) {
+    assert.equal(de.said(english), words);
+    assert.equal(en.said(english), english);
+  }
+  // Why a source does not answer follows its name.
+  assert.equal(de.why('crm: the service answered 503'), 'crm: der Dienst antwortete 503');
+  assert.equal(de.why('crm: did not answer within 10s'), 'crm: hat nicht innerhalb von 10s geantwortet');
+  assert.equal(de.why('crm: this source needs your credential first: give it in your profile under Sources'), 'crm: diese Quelle braucht zuerst deine Zugangsdaten: Hinterlege sie in deinem Profil unter Quellen');
+  assert.equal(en.why('crm: the source failed'), 'crm: the source failed');
 });
 
 test('a message of the server is said in the chosen language, what changes in it kept', () => {

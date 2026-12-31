@@ -151,6 +151,14 @@ func TestARefusedPurgeUsesNoConfirmation(t *testing.T) {
 	if got := s.back(b, "&result=rejected", cookie, gateHeaders); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), "Nothing deleted") {
 		t.Errorf("rejected = %d %s", got.Code, got.Body.String())
 	}
+	// Why nothing was deleted is said in the language of the reader (T-202).
+	for lang, want := range map[string]string{"en": "was rejected. Nothing was deleted.", "de": "Die Bestätigung im Gate wurde abgelehnt. Nichts wurde gelöscht."} {
+		c, its := s.asked("/api/trash/"+other, `{"confirm":"Draft"}`)
+		s.gate.Reject(c.id)
+		if got := s.back(c, "&result=rejected", its, merged2(gateHeaders, map[string]string{"Accept-Language": lang})); !strings.Contains(got.Body.String(), want) {
+			t.Errorf("rejected, in %s: %s", lang, got.Body.String())
+		}
+	}
 	if !s.inTrash(other) {
 		t.Error("a rejected confirmation deleted it")
 	}

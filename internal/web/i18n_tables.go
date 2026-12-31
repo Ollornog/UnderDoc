@@ -101,7 +101,25 @@ var germanBroken = [][2]string{
 	{"ambiguous, fits %s", "mehrdeutig, passt auf %s"},
 }
 
+// The page after a confirmation in the gate, and why a setting of the AI model is refused (modelReason).
+var germanRefusals = [][2]string{
+	{"The confirmation in the gate was rejected. Nothing was deleted.", "Die Bestätigung im Gate wurde abgelehnt. Nichts wurde gelöscht."},
+	{"The confirmation in the gate has expired. Nothing was deleted.", "Die Bestätigung im Gate ist abgelaufen. Nichts wurde gelöscht."},
+	{"The confirmation in the gate was not given. Nothing was deleted.", "Die Bestätigung im Gate wurde nicht gegeben. Nichts wurde gelöscht."},
+	{"the address is one with https:// (or http:// inside your network), without user, query or fragment", "die Adresse ist eine mit https:// (oder http:// in deinem Netz), ohne Benutzer, Abfrage oder Fragment"},
+	{"the address is longer than 500 characters", "die Adresse ist länger als 500 Zeichen"},
+	{"the model needs a name of at most 200 characters", "das Modell braucht einen Namen mit höchstens 200 Zeichen"},
+	{"the timeout is %s to %s seconds", "die Zeitgrenze ist %s bis %s Sekunden"},
+	{"the answer length is %s to %s tokens", "die Antwortlänge ist %s bis %s Tokens"},
+	{"uses per person and hour are 1 to %s", "Nutzungen je Person und Stunde sind 1 bis %s"},
+	{"uses of the workspace per day are 1 to %s", "Nutzungen des Arbeitsbereichs je Tag sind 1 bis %s"},
+	{"the operator does not let UnderDoc reach %s (UNDERDOC_SOURCE_TARGETS)", "der Betreiber lässt UnderDoc %s nicht erreichen (UNDERDOC_SOURCE_TARGETS)"},
+}
+
 func init() {
+	for _, w := range germanRefusals {
+		german[w[0]] = w[1]
+	}
 	for _, w := range germanBroken {
 		german[w[0]] = w[1]
 	}

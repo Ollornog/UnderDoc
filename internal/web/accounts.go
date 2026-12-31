@@ -840,7 +840,14 @@ func (h *handler) approvalBack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if result := q.Get("result"); result != "" {
-		back.Text = "The confirmation in the gate was not given (" + map[string]string{"rejected": "rejected", "expired": "expired"}[result] + "). Nothing was deleted."
+		switch result {
+		case "rejected":
+			back.Text = "The confirmation in the gate was rejected. Nothing was deleted."
+		case "expired":
+			back.Text = "The confirmation in the gate has expired. Nothing was deleted."
+		default:
+			back.Text = "The confirmation in the gate was not given. Nothing was deleted."
+		}
 		h.message(w, r, http.StatusOK, back)
 		return
 	}

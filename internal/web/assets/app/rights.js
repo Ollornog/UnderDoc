@@ -398,7 +398,7 @@ window.UDRights = (() => {
   }
   // signinBox shows a sign-in link once, to hand over: UnderDoc keeps it nowhere.
   const signinBox = (l) =>
-    `<div class="flex flex-col gap-1" data-signin-link>${hint(`${TX.handOver(esc(new Date(l.expires * 1000).toLocaleString(UDI18n.locale)))}${l.warning ? " " + esc(l.warning) : ""}`)}<div class="flex items-center gap-2"><input class="input" readonly value="${esc(l.link)}" aria-label="${TX.signInLink}">${small('data-ract="copy"', TX.copy)}</div></div>`;
+    `<div class="flex flex-col gap-1" data-signin-link>${hint(`${TX.handOver(esc(new Date(l.expires * 1000).toLocaleString(UDI18n.locale)))}${l.warning ? " " + esc(UDI18n.said(l.warning)) : ""}`)}<div class="flex items-center gap-2"><input class="input" readonly value="${esc(l.link)}" aria-label="${TX.signInLink}">${small('data-ract="copy"', TX.copy)}</div></div>`;
   const signinFor = (key) => (st.signin && st.signin.for === key ? signinBox(st.signin) : "");
   function resetFor(id) {
     const r = st.reset;
@@ -608,12 +608,17 @@ window.UDRights = (() => {
     }${releasesHtml()}`;
   }
 
+  // The log keeps its notes in English. The sentences the server writes for these actions are said in the chosen
+  // language; a note a person wrote, such as the reason of a release, stays as it is.
+  const SAID = ["invited", "invitation refused", "history for later readers"];
+  const said = (e) => (SAID.includes(e.action) ? UDI18n.said(e.detail) : e.detail);
+
   // logEntry is one entry of the log as C22's timeline draws it (admin-panel block): what, as a badge in words (a refused
   // password says so with ✗), who and when in the head; the object and the detail below.
   function logEntry(e) {
     const what = R.actions[e.action] || ACTION[e.action] || esc(e.action);
     const badge = `<span class="badge" data-variant="${e.action === "link wrong password" ? "destructive" : "outline"}">${what}</span>`;
-    const detail = `${e.objectTitle ? esc(e.objectTitle) : ""}${e.objectTitle && e.detail ? " · " : ""}${e.detail ? named(e.detail) : ""}`;
+    const detail = `${e.objectTitle ? esc(e.objectTitle) : ""}${e.objectTitle && e.detail ? " · " : ""}${e.detail ? named(said(e)) : ""}`;
     const mark = e.agent ? TX.agentMark : "";
     const who = e.pseudonym
       ? `<span data-pseudonym>${esc(e.pseudonym)}</span>${mark}`

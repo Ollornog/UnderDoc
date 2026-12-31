@@ -1680,7 +1680,9 @@ async function saveView(id,key,field,value){
 /* Templates (M-8): UnderDoc's own and the pages offered as one, for New. A page is offered from its gear. */
 async function loadTemplates(){
   try{const r=await fetch('/api/templates',{credentials:'same-origin',headers:{Accept:'application/json'}});if(!r.ok)throw new Error(String(r.status));
-    S.tpls=(await r.json()).map(x=>({id:esc(x.id),n:esc(x.n),desc:esc(x.desc||''),place:esc(x.place||'')}));render();}
+    /* UnderDoc's own say their name and what they are for in the chosen language; a page offered as a template is as written. */
+    const own=(x,s)=>x.id.startsWith('builtin:')?UDI18n.said(s):s;
+    S.tpls=(await r.json()).map(x=>({id:esc(x.id),n:esc(own(x,x.n)),desc:esc(own(x,x.desc||'')),place:esc(x.place||'')}));render();}
   catch(e){S.tpls=[];}
 }
 async function saveTemplate(id,on){

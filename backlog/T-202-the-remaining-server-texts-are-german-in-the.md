@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The remaining server texts are German in the German interface
-status: offen
+status: erledigt
 id: T-202
 milestone: M-14
 points: 5

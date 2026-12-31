@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Ollornog/UnderDoc/internal/ai"
 	"github.com/Ollornog/UnderDoc/internal/datapage"
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/markdown"
@@ -185,6 +186,41 @@ func TestTheWordsOfTheTables(t *testing.T) {
 	}
 }
 
+// TestWhyAModelIsRefusedIsSaidInGerman: the page of the AI model says in the language of its reader why a setting is
+// refused, the numbers kept (T-202). The sentences come from the check itself, so a changed one turns this red.
+func TestWhyAModelIsRefusedIsSaidInGerman(t *testing.T) {
+	good := ai.Defaults()
+	good.URL, good.Name = "https://ai.example.org/v1", "m"
+	for name, change := range map[string]func(*ai.Model){
+		"address": func(m *ai.Model) { m.URL = "ftp://x" },
+		"long":    func(m *ai.Model) { m.URL = "https://ai.example.org/" + strings.Repeat("a", 500) },
+		"name":    func(m *ai.Model) { m.Name = "" },
+		"timeout": func(m *ai.Model) { m.Timeout = 0 },
+		"tokens":  func(m *ai.Model) { m.MaxTokens = 0 },
+		"person":  func(m *ai.Model) { m.PerPersonHour = 0 },
+		"day":     func(m *ai.Model) { m.PerTenantDay = 0 },
+		"target":  func(m *ai.Model) { m.URL = "http://127.0.0.1:9/v1" },
+	} {
+		m := good
+		change(&m)
+		err := m.Validate()
+		if err == nil {
+			t.Errorf("%s: not refused", name)
+			continue
+		}
+		reason := strings.TrimPrefix(err.Error(), ai.ErrSetup.Error()+": ")
+		if got := modelReason("en", reason); got != reason {
+			t.Errorf("%s, in English: %q, want %q", name, got, reason)
+		}
+		if got := modelReason("de", reason); got == reason || strings.Contains(got, "%") {
+			t.Errorf("%s: no German for %q: %q", name, reason, got)
+		}
+	}
+	if got := modelReason("de", "the timeout is 1 to 120 seconds"); got != "die Zeitgrenze ist 1 bis 120 Sekunden" {
+		t.Errorf("the numbers: %q", got)
+	}
+}
+
 // nowhere resolves nothing: every reference is broken.
 type nowhere struct{}
 
@@ -252,6 +288,11 @@ func TestComputedPartsSpeakGerman(t *testing.T) {
 	}
 	if want := "Der Ist-Plan kaputt.yaml kann nicht gelesen werden: Zeile 4: der Schlüssel &#34;farbe&#34; gehört nicht zur Form"; !strings.Contains(said.String(), want) {
 		t.Errorf("the broken plan lacks %q:\n%s", want, said.String())
+	}
+
+	// The API names UnderDoc's own templates in English; the workspace says them in the chosen language (T-202).
+	if got := s.get("/api/templates").Body.String(); !strings.Contains(got, "Meeting notes") {
+		t.Errorf("the templates of a German account: %s", got)
 	}
 
 	got, _ := call(t, mcpSession(t, s.http, annasAgent), "read", map[string]any{"pages": []string{overview}, "automatic": true})

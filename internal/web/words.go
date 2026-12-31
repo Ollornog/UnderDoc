@@ -228,6 +228,34 @@ func planError(say func(string, ...any) string, err error) string {
 	return err.Error()
 }
 
+// modelReasons are what a setting of a model is refused for (ai.Model.Validate), with %s where a value stands.
+var modelReasons = []string{
+	"the address is one with https:// (or http:// inside your network), without user, query or fragment",
+	"the address is longer than 500 characters",
+	"the model needs a name of at most 200 characters",
+	"the timeout is %s to %s seconds",
+	"the answer length is %s to %s tokens",
+	"uses per person and hour are 1 to %s",
+	"uses of the workspace per day are 1 to %s",
+	"the operator does not let UnderDoc reach %s (UNDERDOC_SOURCE_TARGETS)",
+}
+
+// modelReason says in lang why a setting of a model is refused; a sentence it does not know is kept.
+func modelReason(lang, reason string) string {
+	for _, en := range modelReasons {
+		match := regexp.MustCompile("^" + strings.ReplaceAll(regexp.QuoteMeta(en), "%s", "(.+)") + "$").FindStringSubmatch(reason)
+		if match == nil {
+			continue
+		}
+		values := make([]any, len(match)-1)
+		for i, v := range match[1:] {
+			values[i] = v
+		}
+		return translate(lang, en, values...)
+	}
+	return reason
+}
+
 var tooLargeForTables = regexp.MustCompile(`^this file is too large to show as tables: more than (\d+) (.+)$`)
 
 // reasonIn says in lang why a file cannot be shown as tables. The reason is kept in English beside the file, so it is
