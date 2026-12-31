@@ -46,7 +46,7 @@ const note=(t,attrs='')=>`<div class="alert"${attrs}><section>${t}</section></di
 const tableHtml=(h,rows)=>`<div class="table-container"><table class="table"><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr${r.dim?' data-style="opacity:.55"':''}>${r.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 /* A to-do in a window: C22's framed entry with its checkbox; done is checked (C22 strikes it through), the due date at
    its end. The checkbox carries the app's action, read on change. */
-const todoItem=(x,k,act,extra='')=>`<label class="item" data-variant="outline" data-size="sm" role="listitem"><input class="input" type="checkbox" data-act="${act}" data-id="${k}"${extra} aria-label="Done: ${esc(x.t)}"${x.done?' checked':''}><section><h4>${esc(x.t)}</h4></section>${x.due?`<aside><time>${x.due}</time></aside>`:''}</label>`;
+const todoItem=(x,k,act,extra='')=>`<label class="item" data-variant="outline" data-size="sm" role="listitem"><input class="input" type="checkbox" data-act="${act}" data-id="${k}"${extra} aria-label="${TX.coll.done(esc(x.t))}"${x.done?' checked':''}><section><h4>${esc(x.t)}</h4></section>${x.due?`<aside><time>${x.due}</time></aside>`:''}</label>`;
 /* The types of objects; the kinds of modules join them from the register (modules.js, ADR-38), and a kind nobody
    registered shows with a neutral icon and its name, never as an error. */
 /* The words of the workspace shell (T-32, T-179): English here, German in i18n/de.js under the same names. */
@@ -61,8 +61,162 @@ const TX=UDI18n.table('shell', {
     dbHead: ['Name', 'Type', 'Placed in workspace', 'Used in', 'Tags'],
     extHead: ['Name', 'Kind', 'Data age', 'State'],
   },
+  types: {
+    folder: 'Folder', page: 'Page', table: 'Table', excel: 'Excel file', images: 'Image collection', view: 'Database view', db: 'Database',
+    coll: 'Collection', line: 'Line', space: 'Space', dir: 'Folder on disk', res: 'Resource', mail: 'Mail', todo: 'To-do list',
+    kanban: 'Kanban board', video: 'Video', slides: 'PowerPoint', notes: 'Quick notes', ipnet: 'IP range', devices: 'Device list',
+    cal: 'Calendar', time: 'Time', vacation: 'Vacation', search: 'Saved search', bookmark: 'Bookmark', news: 'News entry', file: 'File', fdir: 'Folder', epd: 'Time tracking', trash: 'Trash', problems: 'Problems',
+  },
+  acc: { edit: 'Can edit', comment: 'Can comment', read: 'Read only', none: 'Nobody else' },
+  coll: {
+    line: (where) => `Line ${where}`,
+    space: (where) => `Space ${where}`,
+    atTop: 'at the top of it',
+    below: 'below it',
+    entries: (n) => `${n} entries`,
+    entriesLabel: 'Entries',
+    owner: 'Owner',
+    others: 'Others can',
+    asDefault: ' (the default)',
+    visibleTo: 'Visible to',
+    onlyYou: 'only you',
+    everyone: 'everyone signed in',
+    settings: 'Settings',
+    name: 'Name',
+    nameLabel: 'Name of the collection',
+    nobody: 'Nobody',
+    asAbove: 'As above',
+    edit: 'Edit',
+    comment: 'Comment',
+    read: 'Read',
+    onlyOwner: 'Only the owner sets this',
+    inherited: 'Everyone in this workspace. Inherited by everything in it, unless something sets its own. The owner can always edit, and only the owner sets this; groups and people get roles in its rights.',
+    rights: 'Rights and sharing',
+    empty: 'Empty. New + at its heading in nav3 adds something.',
+    folderReadOnly: 'The folder source is read only',
+    notHere: 'Not here',
+    done: (title) => `Done: ${title}`,
+  },
+  tree: {
+    workspace: 'Workspace',
+    readOnlySource: 'The folder source is read only. Pages are made in collections of the database',
+    demoContent: 'Demo content. Pages are made in collections of the database',
+    noEdit: (may) => `You may only ${may} this page`,
+    commentOn: 'comment on',
+    read: 'read',
+    fromSource: 'From the folder source, read only: change the file in the share, or import the folder (underdoc import)',
+    madeUp: 'Made-up content of the demo, not editable',
+    tagged: (tag) => `All objects tagged ${tag}`,
+    toggle: (name) => `Toggle ${name}`,
+    inside: (n) => `${n} inside`,
+    stayClosed: (limit) => `; more than ${limit} stay closed until you open them`,
+    decoRemove: (name) => `${name}: drag it, or right click to remove it`,
+    name: 'Name',
+    open: 'open',
+    noneOpen: 'No collection is open. Pick one in nav2.',
+    openColl: (name) => `Open ${name}`,
+    newIn: (name) => `New in ${name}`,
+    autoHint: (limit) => `Lists open by themselves up to ${limit} children (Settings). A number tells how many wait inside.`,
+    newLabel: 'New',
+    comesLater: 'Comes later',
+  },
+  add: {
+    groups: { tables: 'Tables', databases: 'Databases', records: 'Records', boards: 'Boards and lists', media: 'Media', organize: 'Organize' },
+    make: 'Make',
+    setApart: 'Set apart',
+    bringIn: 'Bring in',
+    collection: 'Collection',
+    line: 'Line',
+    space: 'Space',
+    import: 'Import',
+    link: 'Link',
+    fromTemplate: 'From a template',
+    modules: 'Modules',
+    importBookmarks: 'Import bookmarks',
+    newInNav2: 'New in nav2',
+    newInColl: (name) => `New in ${name}`,
+    typeToFilter: 'Type to filter',
+    filter: 'Filter',
+    nothing: 'Nothing matches.',
+  },
+  item: {
+    removeFromNav2: 'Remove from nav2',
+    showInNav2: 'Show in nav2',
+    turnInto: (to) => `Turn into a ${to}`,
+    folder: 'folder',
+    collection: 'collection',
+    sourceReadOnly: 'The folder source is read only',
+    privateStays: 'Private notes stay',
+    onlyOwner: 'Only its owner deletes a collection at the top',
+    embeddedIn: (places) => `Embedded in ${places}. You choose what happens there.`,
+    hiddenPages: (n) => `${n} ${n === 1 ? 'page' : 'pages'} you cannot see`,
+    deleteYes: 'Delete? Yes',
+    del: 'Delete',
+    exportFiles: 'Export as files',
+    exportMarkdown: 'Export as Markdown',
+    importTable: 'Import a table…',
+    importZip: 'Import a zip of Markdown files…',
+    pdf: 'Save as PDF',
+    duplicate: 'Duplicate',
+    sortAZ: 'Sort its children A to Z',
+    sortZA: 'Sort its children Z to A',
+  },
+  ctx: {
+    copen: 'Open, close what is not kept open',
+    keepStop: 'Stop keeping it open',
+    keep: 'Keep it open',
+    alsoDouble: 'Also a double click',
+    close: 'Close',
+    overview: 'Open its overview',
+    newInIt: 'New in it',
+    newColl: 'New collection inside it',
+    lineBelow: 'Line below it',
+    spaceBelow: 'Space below it',
+    settingsName: 'Settings and name',
+    remove: 'Remove',
+    window: 'Window',
+    ai: 'AI assistant',
+    selected: (n) => `${n} selected`,
+    openTabs: 'Open as tabs',
+    openNav3: 'Open them in nav3',
+    keepThem: 'Keep them open',
+    clearSel: 'Clear the selection',
+    open: 'Open',
+    ownTab: 'Open as a tab of its own',
+    newColumn: 'Open in a new column',
+    newBelow: 'New page below it',
+    copyLink: 'Copy link',
+    settingsMeta: 'Settings and metadata',
+    moveUp: 'Move up',
+    moveDown: 'Move down',
+    rename: 'Rename',
+    withEditing: 'Comes with editing',
+    newLabel: 'New',
+    hideNav: 'Hide nav2 and nav3',
+  },
+  nav: {
+    notBuilt: ', not in the first build',
+    decoRemove: (name) => `${name}: drag it, or right click to remove it`,
+    collName: 'Name of the collection',
+    liesIn: (place) => `Lies in ${place}, shown here too`,
+    collections: 'Collections',
+    newInNav2: 'New in nav2',
+    newThing: 'New: a collection, a line, a space',
+    exact: 'Exact words',
+    full: 'Full text',
+    meaning: 'Similar meaning',
+    askAI: 'Also ask AI',
+    admin: 'Administration',
+    newColl: 'New collection',
+    addSource: 'Add a source',
+    myFiles: 'My files',
+    share: 'Share',
+    newList: 'New list',
+    allCals: 'All calendars',
+    importCal: 'Import a calendar',
+  },
 });
-const TYPE = new Proxy({folder:['folder','Folder'],page:['page','Page'],table:['table','Table'],excel:['excel','Excel file'],images:['images','Image collection'],view:['view','Database view'],db:['db','Database']},
+const TYPE = new Proxy({folder:['folder',TX.types.folder],page:['page',TX.types.page],table:['table',TX.types.table],excel:['excel',TX.types.excel],images:['images',TX.types.images],view:['view',TX.types.view],db:['db',TX.types.db]},
   {get:(o,k)=>k in o||typeof k!=='string'?o[k]:['page',esc(k)]});
 const LOGO = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNzU4IDE3NTgiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iVW5kZXJEb2MiPjx0aXRsZT5VbmRlckRvYzwvdGl0bGU+PHN0eWxlPnBhdGh7ZmlsbDojMDAwfUBtZWRpYSAocHJlZmVycy1jb2xvci1zY2hlbWU6ZGFyayl7cGF0aHtmaWxsOiNmZmZ9fTwvc3R5bGU+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNNjg2IDQ5TDcwMSA1MFE3MTYgNTAgNzE5IDUxTDcxOSA1MVE3MjIgNTIgNzIzIDU0TDcyMyA1NFE3MjUgNTYgNzI2IDU4TDcyNiA1OFE3MjcgNjAgNzI3IDE1MEw3MjggMjk0TDczMCAyOTdMNzY2IDI5N0w3NjcgMjk4UTc2OCAyOTggNzc2IDI5OUw3NzYgMjk5UTc4NCAzMDAgNzkyIDMwMkw3OTIgMzAyUTgwMCAzMDUgODEzIDMxMkw4MTMgMzEyUTgyNiAzMjAgODQyIDMzNEw4NDIgMzM0UTg1NiAzNDcgODU5IDM1MUw4NTkgMzUxUTg2MiAzNTQgODYyIDM1OEw4NjIgMzYwTDgyNyAzOTZRNzkyIDQzMCA3ODkgNDM1TDc4OSA0MzVRNzg2IDQ0MCA3ODMgNDQ4TDc4MyA0NDhRNzgwIDQ1OCA3ODAgNDY1TDc3OSA0NzJMNzc4IDQ3NEw3NzggNDg2TDc3NyA0ODZMNzc3IDUwMkw3NzYgNTAyTDc3NiA1NDRMNzc3IDU0Nkw3NzcgNTUwUTc3NyA1NTQgNzgwIDU3Mkw3ODAgNTcyUTc4NCA1OTAgNzg4IDYwMEw3ODggNjAwUTc5MSA2MTAgNzk3IDYyM0w3OTcgNjIzUTgwMyA2MzYgODEyIDY0OEw4MTIgNjQ4UTgyMiA2NjIgODMzIDY3Mkw4MzMgNjcyUTg0NCA2ODMgODU4IDY5Mkw4NTggNjkyUTg3MiA3MDEgODg2IDcwOEw4ODYgNzA4UTkwMCA3MTQgOTE0IDcxOEw5MTQgNzE4UTkzMCA3MjMgOTQyIDcyNUw5NDIgNzI1UTk1NiA3MjcgOTU2IDcyOEw5NTYgNzI4TDk3NiA3MjlMOTc2IDczMEwxMDE4IDczMEwxMDIwIDcyOUwxMDMwIDcyOUwxMDMwIDcyOFExMDMwIDcyOCAxMDQwIDcyN0wxMDQwIDcyN1ExMDUwIDcyNiAxMDU2IDcyNEwxMDU2IDcyNFExMDYyIDcyMyAxMDYzIDcyM0wxMDY1IDcyNEwxMDY0IDcyNlExMDYyIDcyOCAxMDU2IDc0NEwxMDU2IDc0NFExMDUwIDc2MCAxMDQzIDc3NkwxMDQzIDc3NlExMDM2IDc5MiAxMDMyIDgwMkwxMDMyIDgwMlExMDI4IDgxNCAxMDI2IDgxNkwxMDI2IDgxNlExMDI1IDgxOCAxMDIzIDgyNEwxMDIzIDgyNFExMDIxIDgzMCAxMDA5IDg1OEwxMDA5IDg1OFE5OTcgODg2IDk5NiA4OTBMOTk2IDg5MFE5OTUgODkyIDk5NSA4OTZMOTk1IDg5NlE5OTUgOTAwIDk5NiA5MDJMOTk2IDkwMlE5OTcgOTA0IDk5OSA5MDdMOTk5IDkwN1ExMDAyIDkxMCAxMDQwIDkyNkwxMDQwIDkyNlExMDc4IDk0MSAxMDgwIDk0MkwxMDgwIDk0MlExMDgyIDk0NCAxMTA3IDk1NEwxMTA3IDk1NFExMTMyIDk2MyAxMTQwIDk2N0wxMTQwIDk2N1ExMTQ4IDk3MSAxMTY2IDk3OEwxMTY2IDk3OFExMTg0IDk4NCAxMTg2IDk4NEwxMTg2IDk4NFExMTkwIDk4NCAxMjc3IDk2MkwxMzMwIDk0OFExNDE4IDkyNiAxNDIxIDkyNEwxNDIxIDkyNFExNDI0IDkyMiAxNDMwIDkxNkwxNDMwIDkxNlExNDM1IDkxMCAxNDM4IDkwMEwxNDM4IDkwMFExNDQyIDg4OCAxNDQyIDg4MkwxNDQyIDg4MlExNDQzIDg3NiAxNDQ0IDg3MkwxNDQ0IDg3MlExNDQ1IDg2OCAxNDQ1IDg2MUwxNDQ1IDg2MVExNDQ1IDg1NCAxNDQwIDg0MEwxNDQwIDg0MFExNDM1IDgyNiAxNDI4IDgxMkwxNDI4IDgxMlExNDIwIDc5OCAxNDEzIDc5MEwxNDEzIDc5MFExNDA2IDc4MiAxMzgzIDc2MEwxMzgzIDc2MFExMzYwIDczOCAxMzU4IDczNEwxMzU4IDczNFExMzU2IDcyOCAxMzU2IDcwOUwxMzU2IDcwOVExMzU3IDY5MCAxMzU4IDY4OEwxMzU4IDY4OFExMzU4IDY4OCAxMzgxIDY3MUwxMzgxIDY3MVExNDA0IDY1NCAxNDA4IDY1MkwxNDA4IDY1MlExNDEwIDY1MSAxNDIyIDY1MEwxNDMyIDY1MEwxNDM0IDY0OUwxNDY2IDY0OFExNTAwIDY0OCAxNTE5IDY1NkwxNTE5IDY1NlExNTM4IDY2NCAxNTQyIDY2N0wxNTQyIDY2N1ExNTQ1IDY3MCAxNTQ2IDY3M0wxNTQ2IDY3M1ExNTQ4IDY3NiAxNTQ4IDcwMkwxNTQ4IDcwMlExNTQ4IDcyNiAxNTQ4IDcyOUwxNTQ4IDcyOVExNTQ3IDczMiAxNTM2IDc1NkwxNTM2IDc1NlExNTI0IDc4MCAxNTE5IDc5NUwxNTE5IDc5NVExNTE0IDgxMCAxNTE0IDgxMkwxNTE0IDgxMlExNTE0IDgxNCAxNTEyIDgyNEwxNTEyIDgyNFExNTA5IDgzNCAxNTA4IDgzOUwxNTA4IDgzOVExNTA4IDg0NCAxNTA3IDg0OEwxNTA3IDg0OFExNTA2IDg1MCAxNTA2IDg1M0wxNTA2IDg1M1ExNTA2IDg1NiAxNTA1IDg1OEwxNTA1IDg1OFExNTA0IDg2MiAxNTA0IDg2NEwxNTA0IDg2NFExNTA0IDg2NiAxNTAwIDg4NEwxNTAwIDg4NFExNDk3IDkwMiAxNDk0IDkyMUwxNDk0IDkyMVExNDkxIDk0MCAxNDg5IDk0NkwxNDg5IDk0NlExNDg3IDk1MiAxNDg1IDk1NkwxNDg1IDk1NlExNDgzIDk2MCAxNDc3IDk2NUwxNDc3IDk2NVExNDcwIDk3MSAxNDY0IDk3NEwxNDY0IDk3NFExNDU4IDk3NiAxNDQ1IDk3OEwxNDQ1IDk3OFExNDMyIDk4MSAxNDI2IDk4M0wxNDI2IDk4M1ExNDIwIDk4NSAxNDE4IDk4NUwxNDE4IDk4NVExNDE2IDk4NSAxMzkzIDk5MUwxMzkzIDk5MVExMzcwIDk5NyAxMzY4IDk5N0wxMzY4IDk5N1ExMzY2IDk5NyAxMzUyIDEwMDFMMTM1MiAxMDAxUTEzMzggMTAwNSAxMzM2IDEwMDVMMTMzNiAxMDA1UTEzMzQgMTAwNSAxMzE5IDEwMDlMMTMxOSAxMDA5UTEzMDQgMTAxMyAxMzAyIDEwMTNMMTMwMiAxMDEzUTEzMDAgMTAxMyAxMjgyIDEwMThMMTI4MiAxMDE4UTEyNjQgMTAyMyAxMjYyIDEwMjNMMTI2MiAxMDIzUTEyNjAgMTAyMyAxMjM4IDEwMjhMMTIzOCAxMDI4UTEyMTYgMTAzNCAxMjA5IDEwMzhMMTIwOSAxMDM4UTEyMDIgMTA0MSAxMTk3IDEwNDZMMTE5NyAxMDQ2UTExOTIgMTA1MiAxMTg1IDEwNjRMMTE4NSAxMDY0UTExNzggMTA3NiAxMTc2IDEwODJMMTE3NiAxMDgyUTExNzMgMTA4OCAxMTcyIDEwOTZMMTE3MiAxMDk2UTExNzAgMTEwMiAxMTcwIDExMTZMMTE2OSAxMTMwTDExNjggMTEzMkwxMTY5IDE0NjBMMTE1MyAxNDcyUTExMzYgMTQ4MyAxMTI0IDE0OTFMMTEyNCAxNDkxUTExMTAgMTQ5OSAxMDk5IDE1MDdMMTA5OSAxNTA3UTEwODggMTUxNSAxMDg0IDE1MTdMMTA4NCAxNTE3UTEwODAgMTUxOSAxMDUwIDE1MzlMMTA1MCAxNTM5UTEwMjIgMTU1OSAxMDAyIDE1NzFMMTAwMiAxNTcxUTk4MiAxNTgzIDk4MSAxNTg0TDk4MSAxNTg0UTk4MCAxNTg2IDkwNCAxNjM2TDc5NCAxNzA5TDc5MiAxNzA4UTc5MCAxNzA4IDc4MiAxNzAyTDc4MiAxNzAyUTc3NCAxNjk2IDczMCAxNjY1TDczMCAxNjY1UTY4NiAxNjM0IDY0NCAxNjAzTDY0NCAxNjAzUTYwMiAxNTcyIDU5NiAxNTY4TDU5NiAxNTY4UTU5MCAxNTY0IDU2OCAxNTQ4TDU2OCAxNTQ4UTU0NiAxNTMxIDUyOSAxNTIwTDUyOSAxNTIwUTUxMiAxNTA4IDUxMCAxNTA2TDUxMCAxNTA2UTUwOCAxNTA0IDQ3NCAxNDgwTDQ3NCAxNDgwUTQ0MCAxNDU2IDQyNiAxNDQ0TDQyNiAxNDQ0UTQxMCAxNDMzIDMzNyAxMzgxTDMwNSAxMzU3UTIzMiAxMzA1IDIyMSAxMjk2TDIxMCAxMjg4TDIxMSAxMjg1UTIxMiAxMjgyIDIyNiAxMjYyTDIyNiAxMjYyUTI0MCAxMjQyIDI1MSAxMjI4TDI1MSAxMjI4UTI2MiAxMjE0IDMxNCAxMTQwTDM2NiAxMDY5UTQxOCA5OTYgNDIwIDk5M0w0MjAgOTkzUTQyMSA5OTAgNDIyIDk4NEw0MjIgOTg0UTQyNCA5NzggNDI4IDk0OEw0MjggOTQ4UTQzMSA5MTggNDMyIDkxN0w0MzIgOTE2TDQzMiA5MTRRNDMyIDkxMCA0MzQgOTAzTDQzNCA5MDNRNDM1IDg5NiA0MzUgODkyTDQzNSA4ODhMNDM2IDg4OFE0MzYgODg4IDQzOCA4NzBMNDM4IDg3MFE0NDAgODUyIDQ0MiA4NDRMNDQyIDg0NFE0NDMgODM2IDQ0NSA4MThMNDQ1IDgxOFE0NDcgNzk4IDQ0OCA3OThMNDQ4IDc5OFE0NDggNzk4IDQ1MCA3ODRMNDUwIDc4NFE0NTEgNzcwIDQ1MiA3NjlMNDUyIDc2OEw0NTIgNzY2UTQ1MiA3NjIgNDU0IDc1NUw0NTQgNzU1UTQ1NSA3NDggNDU2IDc0MEw0NTYgNzMyTDQ1NiA3MzJRNDU3IDczMiA0NTkgNzE0TDQ1OSA3MTRRNDYxIDY5NiA0NjIgNjk1TDQ2MiA2OTRMNDYyIDY4OEw0NjMgNjg4TDQ2MyA2ODRRNDYzIDY4MiA0NjQgNjc0TDQ2NCA2NzRRNDY2IDY2NiA0NjggNjQ0TDQ2OCA2NDRRNDcxIDYyMiA0NzIgNjIyTDQ3MiA2MjJRNDcyIDYyMiA0NzQgNjAyTDQ3NCA2MDJRNDc3IDU4MiA0NzggNTgxTDQ3OCA1ODBMNDc4IDU3Mkw0NzkgNTcyTDQ3OSA1NjRMNDgwIDU2Mkw0ODAgNTU4UTQ4MCA1NTQgNDgxIDU1MEw0ODIgNTQ0TDQ4MCA1NDJRNDc5IDU0MCA0MjAgNDgwTDQyMCA0ODBRMzYwIDQyMiAzNTcgNDE2TDM1NyA0MTZRMzU0IDQxMiAzNTIgNDA2TDM1MiA0MDZRMzUxIDQwMiAzNTEgMzk0TDM1MSAzOTRRMzUxIDM4NiAzNTMgMzc5TDM1MyAzNzlRMzU1IDM3MiAzNTcgMzY4TDM1NyAzNjhRMzU5IDM2NCA0MjMgMzAxTDU5MyAxMzFRNjU2IDY3IDY2NiA1OUw2NjYgNTlRNjc0IDUxIDY4MCA1MEw2ODAgNTBRNjg0IDUwIDY4NSA1MEw2ODYgNDlaTTExOTAgMTEwTDEyMDAgMTEwUTEyMDggMTEwIDEyMTQgMTEyTDEyMTQgMTEyUTEyMjAgMTEzIDEyMzAgMTE4TDEyMzAgMTE4UTEyNDAgMTIzIDEyNDIgMTI0TDEyNDMgMTI2TDEyNDMgMTI4TDEyNDAgMTMxUTEyMzYgMTM0IDEyMzMgMTM2TDEyMzMgMTM2UTEyMzAgMTM3IDEyMjUgMTQwTDEyMjUgMTQwUTEyMjAgMTQzIDEyMDMgMTUyTDEyMDMgMTUyUTExODYgMTYwIDExNzEgMTY4TDExNzEgMTY4UTExNTYgMTc2IDExNTQgMTc4TDExNTQgMTc4UTExNTIgMTgwIDExNTAgMTgyTDExNTAgMTgyUTExNDkgMTg0IDExNDggMTg4TDExNDggMTkyTDExNDkgMTkyTDExNDkgMjA4TDExNTAgMjA4TDExNTAgMjI0TDExNTEgMjI2TDExNTMgMjY4TDExNTQgMjY4TDExNTcgMzI0TDExNTggMzI2TDExNTggMzMwUTExNTggMzM0IDExNTYgMzM3TDExNTQgMzQwTDEwODQgMzQyUTEwMTQgMzQzIDk3NSAzMzFMOTc1IDMzMVE5MzYgMzE5IDkzNSAzMTlMOTM1IDMxOVE5MzQgMzE5IDkzMiAzMThMOTMyIDMxOFE5MzAgMzE3IDkxMCAzMTJMOTEwIDMxMlE4OTIgMzA3IDg4OCAzMDZMODg4IDMwNlE4ODQgMzA0IDg4MyAzMDRMODgzIDMwNFE4ODIgMzA0IDg3OCAzMDJMODc4IDMwMlE4NzQgMzAxIDg3MyAzMDFMODczIDMwMVE4NzIgMzAxIDg2NiAyOTlMODY2IDI5OVE4NjIgMjk3IDg1OSAyOTRMODU2IDI5Mkw4NTYgMjkwUTg1NiAyOTAgODY2IDI2OUw4NjYgMjY5UTg3NyAyNDggODg4IDIyOUw4ODggMjI5UTg5OSAyMTAgOTA3IDE5NEw5MDcgMTk0UTkxNSAxNzggOTIxIDE2OUw5MjEgMTY5UTkyNyAxNjAgOTMzIDE1Nkw5MzMgMTU2UTkzOCAxNTEgOTQ0IDE0OEw5NDQgMTQ4UTk1MCAxNDYgOTY0IDE0NEw5NjQgMTQ0UTk3NiAxNDIgOTc3IDE0Mkw5NzcgMTQyUTk3OCAxNDEgOTkxIDE0MEw5OTEgMTQwUTEwMDQgMTM4IDEwMDggMTM3TDEwMDggMTM3UTEwMTIgMTM2IDEwNDkgMTMxTDEwNDkgMTMxUTEwODYgMTI2IDEwOTcgMTI0TDEwOTcgMTI0UTExMDggMTIyIDExMTEgMTIyTDExMTEgMTIyUTExMTQgMTIyIDExMTggMTIxTDExMTggMTIxUTExMjIgMTIwIDExMzggMTE4TDExMzggMTE4UTExNTYgMTE2IDExNTYgMTE2TDExNTYgMTE2UTExNTYgMTE1IDExNjYgMTE0TDExNjYgMTE0UTExNzYgMTEzIDExNzkgMTEyTDExNzkgMTEyUTExODIgMTExIDExODYgMTExTDExOTAgMTExTDExOTAgMTEwWk0xMTUwIDM4NkwxMjA4IDM4NkwxMjA4IDM4N0wxMjc2IDM4OEwxMjc2IDM4OUwxMjkyIDM4OUwxMjk0IDM5MEwxMzA2IDM5MEwxMzA4IDM5MUwxMzIwIDM5MUwxMzIwIDM5MkwxMzM0IDM5MkwxMzM0IDM5M0wxMzQ2IDM5M0wxMzQ4IDM5NEwxNDA2IDM5OEwxNDA4IDM5OUwxNDEyIDM5OVExNDE2IDM5OSAxNDE5IDQwMEwxNDE5IDQwMFExNDIyIDQwMiAxNDQ2IDQyNUwxNDQ2IDQyNVExNDcwIDQ0OCAxNDcyIDQ1MkwxNDcyIDQ1MlExNDc0IDQ1NiAxNDc0IDQ5OUwxNDczIDU0MkwxNDcyIDU0MkwxNDcyIDU1NVExNDcxIDU2OCAxNDcwIDU3NEwxNDcwIDU3NFExNDY4IDU4MCAxNDY2IDU4NkwxNDY2IDU4NlExNDY0IDU5MCAxNDYyIDU5NEwxNDYyIDU5NFExNDYwIDU5OCAxNDU3IDYwMUwxNDU3IDYwMVExNDU0IDYwNCAxNDUwIDYwNkwxNDUwIDYwNlExNDQ2IDYwNyAxNDQwIDYwN0wxNDQwIDYwN1ExNDM0IDYwNyAxNDI1IDYwNEwxNDI1IDYwNFExNDE2IDYwMSAxNDA4IDYwMEwxNDA4IDYwMFExNDAwIDU5OCAxMzk4IDU5N0wxMzk4IDU5N1ExMzk2IDU5NiAxMzU4IDU4NkwxMzU4IDU4NlExMzIwIDU3NyAxMzE4IDU3NkwxMzE4IDU3NlExMzE2IDU3NSAxMzA2IDU3M0wxMzA2IDU3M1ExMjk2IDU3MSAxMjg4IDU2OEwxMjg4IDU2OFExMjgwIDU2NiAxMjc4IDU2NkwxMjc4IDU2NlExMjc2IDU2NiAxMjY4IDU2NEwxMjY4IDU2NFExMjYwIDU2MSAxMjU3IDU1OEwxMjU3IDU1OFExMjU0IDU1NiAxMjUwIDU1MkwxMjUwIDU1MlExMjQ3IDU0OCAxMjQ0IDU0MUwxMjQ0IDU0MVExMjQxIDUzNCAxMjQwIDQ5OEwxMjM5IDQ2MkwxMTkwIDQ2M0wxMTkwIDQ2NEwxMTc5IDQ2NEwxMTc4IDQ5MEwxMTc3IDQ5MEwxMTc3IDUyMkwxMTc2IDUyNEwxMTc1IDU0NkwxMTc0IDU0OEwxMTc0IDU1MFExMTc0IDU1NCAxMTcyIDU2NEwxMTcyIDU2NFExMTcwIDU3NCAxMTY2IDU4NkwxMTY2IDU4NlExMTYxIDYwMCAxMTU0IDYxMUwxMTU0IDYxMVExMTQ4IDYyMiAxMTQ0IDYyN0wxMTQ0IDYyN1ExMTQxIDYzMiAxMTM0IDYzOEwxMTM0IDYzOFExMTI4IDY0NSAxMTE2IDY1M0wxMTE2IDY1M1ExMTA2IDY2MSAxMDk4IDY2NUwxMDk4IDY2NVExMDkwIDY2OSAxMDc4IDY3NEwxMDc4IDY3NFExMDY2IDY3OCAxMDU2IDY4MEwxMDU2IDY4MFExMDQ0IDY4MyAxMDM4IDY4NEwxMDMwIDY4NEwxMDMwIDY4NUw5ODIgNjg2TDk4MCA2ODVMOTY2IDY4NUw5NjQgNjg0TDk1NyA2ODRROTUwIDY4MyA5MzMgNjc4TDkzMyA2NzhROTE2IDY3NCA5MDQgNjY4TDkwNCA2NjhRODkwIDY2MiA4ODEgNjU2TDg4MSA2NTZRODcyIDY0OSA4NjIgNjQwTDg2MiA2NDBRODUzIDYzMCA4NDggNjI0TDg0OCA2MjRRODQ0IDYxOCA4MzggNjA4TDgzOCA2MDhRODMzIDU5OCA4MzAgNTg4TDgzMCA1ODhRODI2IDU3OCA4MjQgNTY3TDgyNCA1NjdRODIxIDU1NiA4MjAgNTQ4TDgyMCA1NDBMODE5IDU0MEw4MTkgNTE2TDgyMCA1MTZMODIxIDQ5M1E4MjIgNDcwIDgyMiA0NjhMODIyIDQ2OFE4MjMgNDY2IDgyNiA0NjFMODI2IDQ2MVE4MjggNDU2IDg1OSA0MjZMODU5IDQyNlE4OTAgMzk2IDg5MyAzOTRMODkzIDM5NFE4OTYgMzkzIDkwNiAzOTNMOTE0IDM5M0w5MTYgMzkyTDEwMTQgMzkwTDEwMTQgMzg5TDEwNTIgMzg5TDEwNTIgMzg4TDExNDggMzg3TDExNTAgMzg2Wk0xMDQ0IDQzOEwxMDQ0IDQzOUwxMDEyIDQzOUwxMDEwIDQ0MEw5NzggNDQwTDk3OCA0NDFMOTM0IDQ0Mkw5MzQgNDQzTDkzMCA0NDNROTI2IDQ0MyA5MjIgNDQ1TDkyMiA0NDVROTE2IDQ0NyA5MDMgNDYwTDkwMyA0NjBRODkwIDQ3MiA4OTAgNDc0TDg5MCA0NzRRODg5IDQ3NiA4ODggNDg0TDg4OCA0OTJMODg5IDQ5NEw4ODkgNTA4TDg5MCA1MTBMODkwIDUyNEw4OTEgNTI0TDg5MSA1NDBMODk0IDU0MUw4OTQgNTQwUTg5NiA1MzkgOTA2IDUzNEw5MDYgNTM0UTkxOCA1MjggOTUyIDUwOEw5NTIgNTA4UTk4NiA0ODcgMTAyOCA0NjRMMTAyOCA0NjRRMTA3MCA0NDAgMTA3MCA0MzlMMTA3MCA0MzhMMTA0NCA0MzhaTTU1MCA4MTZMNTUwIDgxN1E1NTAgODE4IDU1MSA4MjBMNTUxIDgyMFE1NTIgODIyIDU1OCA4NDRMNTU4IDg0NFE1NjMgODY2IDU2NCA4NjhMNTY0IDg2OFE1NjUgODcwIDU3NiA5MTZMNTc2IDkxNlE1ODggOTYyIDU4OSA5NjRMNTg5IDk2NFE1OTAgOTY2IDU5NCA5ODJMNTk0IDk4MlE1OTcgOTk2IDU5OCA5OThMNTk4IDk5OFE1OTkgMTAwMCA2MDAgMTAwNEw2MDAgMTAwNFE2MDAgMTAwOCA2MDEgMTAxMEw2MDEgMTAxMFE2MDIgMTAxMiA2MDggMTAzM0w2MTQgMTA1NEw2MjEgMTA1NlE2MjggMTA1NyA2MzQgMTA1N0w2NDAgMTA1N0w2NDAgMTA1OEw2NjQgMTA1OUw2NjQgMTA2MEw2NzggMTA2MEw2ODAgMTA2MUw2OTQgMTA2MUw2OTQgMTA2Mkw3MDYgMTA2Mkw3MDggMTA2M0w3MTggMTA2M0w3MjAgMTA2NEw3MzIgMTA2NEw3MzIgMTA2NUw3NDQgMTA2NUw3NDQgMTA2Nkw3NTkgMTA2N1E3NzQgMTA2OCA3ODAgMTA3MEw3ODAgMTA3MFE3ODYgMTA3MiA4MzUgMTA5Mkw4ODMgMTExMkw4ODMgMTExMVE4ODIgMTExMCA4NTIgMTA4N0w4NTIgMTA4N1E4MjAgMTA2NCA4MDcgMTA1M0w4MDcgMTA1M1E3OTQgMTA0MiA3OTAgMTA0MEw3OTAgMTA0MFE3ODYgMTAzNyA3NjYgMTAzMkw3NjYgMTAzMlE3NDggMTAyOCA3MzggMTAyNkw3MzggMTAyNlE3MjggMTAyNSA3MjYgMTAyNEw3MjYgMTAyNFE3MjQgMTAyMyA3MTYgMTAyMkw3MTYgMTAyMlE3MTAgMTAyMSA3MDcgMTAyMEw3MDcgMTAyMFE3MDQgMTAxOSA2ODAgMTAxNEw2NTQgMTAwOUw2MzkgOTgyUTYyNCA5NTQgNjE0IDkzNEw2MTQgOTM0UTYwMyA5MTIgNTk2IDkwMkw1OTYgOTAyUTU5MCA4OTAgNTgxIDg3Mkw1ODEgODcyUTU3MiA4NTQgNTYxIDgzNUw1NTAgODE2WiIvPjwvc3ZnPgo=';
 
@@ -178,7 +332,7 @@ Object.assign(I,{check:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d
   video:'<rect x="3" y="5" width="18" height="14" rx="1"/><path d="m10 9 5 3-5 3z"/>',slides:'<rect x="3" y="4" width="18" height="12" rx="1"/><path d="M12 16v4M8 20h8"/>',
   note:'<path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5"/>',mail:'<rect x="3" y="5" width="18" height="14" rx="1"/><path d="m3 7 9 6 9-6"/>',
   net:'<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>',send:'<path d="M21 3 3 10l7 3 3 7z"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="1"/><path d="M3 10h18M8 3v4M16 3v4"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',grid:'<rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/>',lock:'<rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',shield:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',opennew:'<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v6H4V6h6"/>',quote:'<path d="M9 7H5v6h4zM19 7h-4v6h4zM9 13c0 2-1 4-3 4M19 13c0 2-1 4-3 4"/>',spark:'<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>',ai:'<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/><path d="M19 3v4M17 5h4"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>',plus:'<path d="M12 5v14M5 12h14"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>'});
-Object.assign(TYPE,{todo:['check','To-do list'],kanban:['board','Kanban board'],video:['video','Video'],slides:['slides','PowerPoint'],notes:['note','Quick notes']});
+Object.assign(TYPE,{todo:['check',TX.types.todo],kanban:['board',TX.types.kanban],video:['video',TX.types.video],slides:['slides',TX.types.slides],notes:['note',TX.types.notes]});
 const none={uses:{ext:[],int:[],data:[],vals:[],db:[]},usedIn:[]};
 /* i18n:mock */
 D.ttodo={t:'todo',n:'Tower tasks',kids:[],path:'not a file, lives in the database',by:'J. Roth',ch:'today',vis:'Project team, inherited',...none,
@@ -218,40 +372,47 @@ const ICON={ops:'pulse',pro:'flag',me:'pencil',arc:'box'};
 C.push({id:'arc',n:'Archive',top:['old']});
 C.forEach(c=>c.i=ICON[c.id]);
 /* A collection is an object like a document: it has an ID, opens in a window with its overview, and can sit inside another collection. */
-TYPE.coll=['grid','Collection'];TYPE.line=['grid','Line'];TYPE.space=['grid','Space'];
+TYPE.coll=['grid',TX.types.coll];TYPE.line=['grid',TX.types.line];TYPE.space=['grid',TX.types.space];
 const isDeco=id=>!!D[id]&&(D[id].t==='line'||D[id].t==='space');
 /* The container of an entry of nav3: its parent, or the collection it lies in at the top. */
 const contOf=id=>PARENT[id]||(COLL[id]&&COLL[id].id);
 /* Made-up content changes only in this browser. Objects of the database change there, and only where one may edit;
    the folder source is read only. */
 const canPlace=cont=>!!D[cont]&&(D[cont].db?accOf(cont)==='edit':!D[cont].real);
-const placeWhy=cont=>D[cont]&&D[cont].real&&!D[cont].db?'The folder source is read only':ACC[accOf(cont)]||'Not here';
+const placeWhy=cont=>D[cont]&&D[cont].real&&!D[cont].db?TX.coll.folderReadOnly:ACC[accOf(cont)]||TX.coll.notHere;
 function divItems(mode,id){const cont=mode==='first'?id:contOf(id),ok=canPlace(cont)?'':'disabled title="'+placeWhy(cont)+'"';
-  return '<hr role="separator">'+`<button type="button" role="menuitem" data-act="line${mode}" data-id="${id}" ${ok}>${icon('hr')}Line ${mode==='first'?'at the top of it':'below it'}</button><button type="button" role="menuitem" data-act="space${mode}" data-id="${id}" ${ok}>${icon('gap')}Space ${mode==='first'?'at the top of it':'below it'}</button>`;}
+  return '<hr role="separator">'+`<button type="button" role="menuitem" data-act="line${mode}" data-id="${id}" ${ok}>${icon('hr')}${TX.coll.line(mode==='first'?TX.coll.atTop:TX.coll.below)}</button><button type="button" role="menuitem" data-act="space${mode}" data-id="${id}" ${ok}>${icon('gap')}${TX.coll.space(mode==='first'?TX.coll.atTop:TX.coll.below)}</button>`;}
 function collDoc(id,n,kids,i){D[id]={t:'coll',n,i,kids,w:'wide',toc:'marker',tags:[],path:'not a file, a collection',by:'A. Keller',ch:'Oct 31',vis:'Group ops',...none,
-  get stat(){return `${this.kids.length} entries`;},
+  get stat(){return TX.coll.entries(this.kids.length);},
   /* The overview holds the settings of the collection too, for whoever may change them (the maintainer, 2026-11-09). */
   get html(){const ac=accOf(id),may=this.db?ac==='edit'||!!this.mine:!this.real&&ac==='edit',top=C.some(c=>c.id===id&&!c.alias),owner=isOwner(id);
-    const facts=`<dl><dt>Owner</dt><dd>${this.owner||'A. Keller'}</dd>${may?'':`<dt>Others can</dt><dd>${ACC[othersOf(id)].toLowerCase()}${this.acc?'':' (the default)'}</dd>`}${this.db&&!this.private?'':`<dt>Visible to</dt><dd>${id==='me'||this.private?'only you':'everyone signed in'}</dd>`}<dt>Entries</dt><dd>${this.kids.length}</dd></dl>`;
-    const set=may?`<h2>Settings</h2><div class="flex max-w-sm flex-col gap-2"><label class="label" for="cname">Name</label><input id="cname" class="input" data-cname="${id}" data-keep="cname:${id}" value="${this.n}" aria-label="Name of the collection">
-      <span class="label">Others can</span>${segs('cacc',(top?(this.db?[['none','Nobody']]:[]):[['inherit','As above']]).concat([['edit','Edit'],['comment','Comment'],['read','Read']]),this.acc||(top?(this.db?'none':'edit'):'inherit'),`data-c="${id}"`+(owner?'':' disabled title="Only the owner sets this"'),'Others can')}
-      <p class="text-muted-foreground text-sm">Everyone in this workspace. Inherited by everything in it, unless something sets its own. The owner can always edit, and only the owner sets this; groups and people get roles in its rights.</p></div>`:'';
-    const rights=this.db?`<p>${pbtn(`data-act="rights" data-id="${id}"`,'Rights and sharing')}</p>`:'';
+    const facts=`<dl><dt>${TX.coll.owner}</dt><dd>${this.owner||'A. Keller'}</dd>${may?'':`<dt>${TX.coll.others}</dt><dd>${ACC[othersOf(id)].toLowerCase()}${this.acc?'':TX.coll.asDefault}</dd>`}${this.db&&!this.private?'':`<dt>${TX.coll.visibleTo}</dt><dd>${id==='me'||this.private?TX.coll.onlyYou:TX.coll.everyone}</dd>`}<dt>${TX.coll.entriesLabel}</dt><dd>${this.kids.length}</dd></dl>`;
+    const set=may?`<h2>${TX.coll.settings}</h2><div class="flex max-w-sm flex-col gap-2"><label class="label" for="cname">${TX.coll.name}</label><input id="cname" class="input" data-cname="${id}" data-keep="cname:${id}" value="${this.n}" aria-label="${TX.coll.nameLabel}">
+      <span class="label">${TX.coll.others}</span>${segs('cacc',(top?(this.db?[['none',TX.coll.nobody]]:[]):[['inherit',TX.coll.asAbove]]).concat([['edit',TX.coll.edit],['comment',TX.coll.comment],['read',TX.coll.read]]),this.acc||(top?(this.db?'none':'edit'):'inherit'),`data-c="${id}"`+(owner?'':` disabled title="${TX.coll.onlyOwner}"`),TX.coll.others)}
+      <p class="text-muted-foreground text-sm">${TX.coll.inherited}</p></div>`:'';
+    const rights=this.db?`<p>${pbtn(`data-act="rights" data-id="${id}"`,TX.coll.rights)}</p>`:'';
     /* The archive (T-34): a note that it is read only, and archiving or restoring for its owner and administrators. */
     const arch=(this.archived?`<p class="text-sm" role="status" data-archived-note><span class="badge" data-variant="secondary">${icon('box')} ${TA.archived}</span> ${TA.note}</p>`:'')
       +(this.archive?`<p>${pbtn(`data-act="${this.archived?'unarchive':'archive'}" data-id="${id}"`,this.archived?TA.restore:TA.archive)}</p>`:'');
-    return facts+arch+rights+(this.archived?'':set)+(this.kids.length?'':'<p class="text-muted-foreground text-sm">Empty. New + at its heading in nav3 adds something.</p>');}};}
+    return facts+arch+rights+(this.archived?'':set)+(this.kids.length?'':`<p class="text-muted-foreground text-sm">${TX.coll.empty}</p>`);}};}
 /* A collection in nav2 reads its name and list from its object, so moving it between nav2 and nav3 keeps one object. */
 function asTop(c){Object.defineProperty(c,'n',{get(){return D[c.id].n;},set(v){D[c.id].n=v;},configurable:true,enumerable:true});Object.defineProperty(c,'top',{get(){return D[c.id].kids;},configurable:true,enumerable:true});return c;}
 C.forEach(c=>{const n=c.n,top=c.top;delete c.n;delete c.top;collDoc(c.id,n,top,c.i);asTop(c);});
+/* i18n:mock */
 D.bud={t:'page',n:'Budget 2027',w:'slim',toc:'marker',tags:[],kids:[],path:'projects/planning-2027/budget.md',by:'J. Roth',ch:'Nov 02',vis:'Project team, inherited',...none,doc:P('First numbers for next year.',['Hardware','<p>Two switches and a spare antenna.</p>'],['Services','<p>The crane for one day.</p>'])};
-collDoc('plan27','Planning 2027',['bud'],'grid');D.plan27.desc='Ideas and numbers for next year. A collection inside Projects.';
+/* i18n:mock */
+collDoc('plan27','Planning 2027',['bud'],'grid');
+/* i18n:mock */
+D.plan27.desc='Ideas and numbers for next year. A collection inside Projects.';
 C.find(c=>c.id==='pro').top.push('plan27');
 /* Collections inside a collection below Projects, to try showing one in nav2 (2026-11-09). */
+/* i18n:mock */
 collDoc('bud27','Budget lines',[],'grid');D.plan27.kids.push('bud27');collDoc('q127','Quarter 1',[],'grid');D.bud27.kids.push('q127');
 D.plan27.i='grid';
+/* i18n:mock */
 D.ops.desc='Network, site logs and the on-call handbook.';D.arc.acc='read';D.hand.acc='comment';
 TYPE.coll[0]='grid';
+/* i18n:mock */
 D.pro.desc='Builds and purchases.';
 const PARENT={},COLL={};
 /* A collection inside another can be shown in nav2 as well (the maintainer, 2026-11-09). That entry only points at it: the
@@ -267,7 +428,7 @@ rebuildPlaces();
    (a file, a page of the folder source) or it has none. */
 const crumbIds=id=>{const d=D[id];if(!d||!d.real)return null;const a=[];for(let x=PARENT[id];x;x=PARENT[x])a.unshift(x);
   const c=COLL[id];if(c&&c.id!==id&&D[c.id])a.unshift(c.id);return a.length&&a.every(x=>D[x])?a:null;};
-const placeOf=id=>{if(D[id].place)return D[id].place;if(C.some(c=>c.id===id))return 'Workspace';const a=[];for(let x=PARENT[id];x;x=PARENT[x])a.unshift(D[x].n);return (COLL[id]?[COLL[id].n,...a]:a).join(' › ');};
+const placeOf=id=>{if(D[id].place)return D[id].place;if(C.some(c=>c.id===id))return TX.tree.workspace;const a=[];for(let x=PARENT[id];x;x=PARENT[x])a.unshift(D[x].n);return (COLL[id]?[COLL[id].n,...a]:a).join(' › ');};
 const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
 const unesc=s=>String(s).replace(/&(amp|lt|gt|quot);/g,(m,k)=>({amp:'&',lt:'<',gt:'>',quot:'"'}[k]));
 const plain=h=>{const e=document.createElement('div');e.innerHTML=h;return e.textContent;};
@@ -283,7 +444,7 @@ const S={help:false,user:{name:'',login:'',email:'',groups:[],initials:'?',admin
   wins:[{tabs:[newTab('plan',true)],a:0,hist:['plan']}]};
 const at=i=>S.wins[i].tabs[S.wins[i].a]||null;
 /* What others may do: edit, comment or only read. Set on a collection, folder or document, and inherited by what is below it. */
-const ACC={edit:'Can edit',comment:'Can comment',read:'Read only',none:'Nobody else'};
+const ACC=TX.acc;
 const contAcc=id=>PARENT[id]?accOf(PARENT[id]):COLL[id]?accOf(COLL[id].id):'edit';
 /* What others may do: the level set on an object or above it (shown as a lock and in the settings). What the viewer may
    do comes from the server as its role (ADR-29) and decides what is greyed out; the demo has no roles and uses the level. */
@@ -297,26 +458,26 @@ const when=(v,time=true)=>{const t=/^\d{4}-\d\d-\d\dT/.test(v||'')?new Date(v):n
   return t.toLocaleString(UDI18n.locale,{month:'short',day:'2-digit',...(time?{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}:{})}).replace(',','');};
 const chg=d=>String(d.ch).includes(' by ')?d.ch:`${d.ch} by ${d.by||'–'}`;
 /* Tags in the head of a window: square chips of the pack (C22 a.badge). */
-const tagBadges=(tags,act)=>tags.map(t=>`<a href="#" class="badge" data-variant="outline" data-act="${act}" data-tag="${t}" title="All objects tagged ${t}">#${t}</a>`).join('');
+const tagBadges=(tags,act)=>tags.map(t=>`<a href="#" class="badge" data-variant="outline" data-act="${act}" data-tag="${t}" title="${TX.tree.tagged(t)}">#${t}</a>`).join('');
 
 /* A row of a list in nav3 is C22's tree row (li > div): the toggle first (a button while it has children, else an empty
    place), then the name. The document open in the active window carries aria-current and the word "open"; what was just
    made, and what is selected, aria-selected. A line or a space between entries is a row of its own. */
-const toggleHtml=(id,label,kids,open)=>kids?`<button type="button" data-toggle data-act="tog" data-id="${id}" aria-expanded="${open}" aria-label="Toggle ${label}">${icon('chev')}</button>`:'<span data-toggle aria-hidden="true"></span>';
+const toggleHtml=(id,label,kids,open)=>kids?`<button type="button" data-toggle data-act="tog" data-id="${id}" aria-expanded="${open}" aria-label="${TX.tree.toggle(label)}">${icon('chev')}</button>`:'<span data-toggle aria-hidden="true"></span>';
 /* A line or a space is C22's row holding only an hr (a space: hr[data-variant=space]); data-deco names its kind for the
    script and the tests, without a look of its own. */
 const decoInner=t=>t==='line'?'<hr>':'<hr data-variant="space">';
 /* A closed entry with children says how many wait inside (variant A of T-5): closed by the rule, its title names the
    rule; closed by the reader, only the number. */
 const waitsInside=(id,open)=>{const n=D[id].kids.filter(shown).length;if(open||!n)return '';
-  const rule=S.tog[id]===undefined;return `<small data-inside title="${n} inside${rule?`; more than ${S.limit} stay closed until you open them`:''}">${n}</small>`;};
+  const rule=S.tog[id]===undefined;return `<small data-inside title="${TX.tree.inside(n)}${rule?TX.tree.stayClosed(S.limit):''}">${n}</small>`;};
 function rowHtml(id){
   if(!shown(id))return '';
   const sl=isSel('n3',id)||S.just===id?' aria-selected="true"':'';
-  if(isDeco(id))return `<li><div data-deco="${D[id].t}" data-row="${id}"${sl} title="${D[id].n}: drag it, or right click to remove it">${decoInner(D[id].t)}</div></li>`;
+  if(isDeco(id))return `<li><div data-deco="${D[id].t}" data-row="${id}"${sl} title="${TX.tree.decoRemove(D[id].n)}">${decoInner(D[id].t)}</div></li>`;
   const d=D[id],open=kidsOpen(id),t=at(S.focus),cur=t&&t.d===id;
-  return `<li><div data-row="${id}"${sl}>${toggleHtml(id,d.n,d.kids.length>0,open)}${S.ren===id?`${icon(d.i||TYPE[d.t][0])}<input class="input" data-size="sm" data-ren="${id}" value="${d.n}" aria-label="Name">`
-    :`<button type="button" data-act="open" data-id="${id}" title="${d.n}"${cur?' aria-current="page"':''}>${icon(d.i||TYPE[d.t][0])}<span>${d.n}</span></button>${S.phSort?UDPhone.arrows(id):waitsInside(id,open)||(cur?'<small>open</small>':'')}`}</div>
+  return `<li><div data-row="${id}"${sl}>${toggleHtml(id,d.n,d.kids.length>0,open)}${S.ren===id?`${icon(d.i||TYPE[d.t][0])}<input class="input" data-size="sm" data-ren="${id}" value="${d.n}" aria-label="${TX.tree.name}">`
+    :`<button type="button" data-act="open" data-id="${id}" title="${d.n}"${cur?' aria-current="page"':''}>${icon(d.i||TYPE[d.t][0])}<span>${d.n}</span></button>${S.phSort?UDPhone.arrows(id):waitsInside(id,open)||(cur?`<small>${TX.tree.open}</small>`:'')}`}</div>
     ${d.kids.length&&open?`<ul>${d.kids.map(rowHtml).join('')}</ul>`:''}</li>`;
 }
 const ADDTYPES=['page','folder','bookmark','search','table','todo','kanban','notes','excel','slides','video','images','view','db','ipnet','devices'];
@@ -332,33 +493,33 @@ const notBuilt=(kind,id)=>!!S.real&&!!NOTBUILT[kind]&&NOTBUILT[kind].includes(id
 /* Whether a tab shows its document for editing: what was chosen for this document, else the setting "open for editing". */
 /* Pages and folders are made in collections of the database only; elsewhere New says why, instead of making a page that
    cannot be written (2026-11-09). */
-const madeHere=id=>{const d=D[id];if(!d||d.db||id==='qn')return '';return d.real?'The folder source is read only. Pages are made in collections of the database':'Demo content. Pages are made in collections of the database';};
+const madeHere=id=>{const d=D[id];if(!d||d.db||id==='qn')return '';return d.real?TX.tree.readOnlySource:TX.tree.demoContent;};
 const editing=t=>!!(t&&(t.editOf===t.d?t.edit:S.openEdit));
 const setEdit=(t,v)=>{t.edit=!!v;t.editOf=t.d;};
-const noEdit=id=>{const d=D[id];return d.blocks?'You may only '+(accOf(id)==='comment'?'comment on':'read')+' this page'
-  :d.real?'From the folder source, read only: change the file in the share, or import the folder (underdoc import)':'Made-up content of the demo, not editable';};
+const noEdit=id=>{const d=D[id];return d.blocks?TX.tree.noEdit(accOf(id)==='comment'?TX.tree.commentOn:TX.tree.read)
+  :d.real?TX.tree.fromSource:TX.tree.madeUp;};
 const off=(kind,id)=>later(kind,id)?' disabled data-later="1"':'';
 const addTypes=()=>ADDTYPES.filter(k=>!MODTYPE[k]||S.mods[MODTYPE[k]]);
 function treeHtml(){
   /* On a phone each collection is a screen of its own (T-105): nav3 shows the one picked in nav2. */
   const one=phone()&&S.phc&&C.find(c=>c.id===S.phc&&!isDeco(c.id)),open=one?[one]:openColls();
-  if(!open.length) return '<p class="text-muted-foreground text-xs">No collection is open. Pick one in nav2.</p>';
+  if(!open.length) return `<p class="text-muted-foreground text-xs">${TX.tree.noneOpen}</p>`;
   /* One section per open collection: its head on the pack's band, the lock when others may not edit, New at the end. */
-  return open.map(c=>`<section><header data-cdrop="${c.id}" data-ctx="coll" data-ctxid="${c.id}"><a href="#" data-act="open" data-id="${c.id}" title="Open ${c.n}"><span>${c.n}</span>${othersOf(c.id)!=='edit'?`${icon('lock').replace('<svg ',`<svg data-lock aria-label="${ACC[othersOf(c.id)]}" `).replace(' aria-hidden="true"','')}`:''}</a>${canPlace(c.id)?newBtn(`data-act="addmenu" data-id="${c.id}" aria-expanded="${S.addIn===c.id}" aria-label="New in ${c.n}" title="New in ${c.n}"`):''}</header>
+  return open.map(c=>`<section><header data-cdrop="${c.id}" data-ctx="coll" data-ctxid="${c.id}"><a href="#" data-act="open" data-id="${c.id}" title="${TX.tree.openColl(c.n)}"><span>${c.n}</span>${othersOf(c.id)!=='edit'?`${icon('lock').replace('<svg ',`<svg data-lock aria-label="${ACC[othersOf(c.id)]}" `).replace(' aria-hidden="true"','')}`:''}</a>${canPlace(c.id)?newBtn(`data-act="addmenu" data-id="${c.id}" aria-expanded="${S.addIn===c.id}" aria-label="${TX.tree.newIn(c.n)}" title="${TX.tree.newIn(c.n)}"`):''}</header>
     <ul class="workspace-tree">${c.top.map(rowHtml).join('')}</ul></section>`).join('')+autoHint();
 }
 /* Under the stacked collections: the rule of opening by itself, which the reader sets under Settings. */
-const autoHint=()=>`<p class="text-muted-foreground text-xs" data-auto-hint>${icon('info').replace('<svg ','<svg class="size-3.5 inline-block" ')} Lists open by themselves up to ${S.limit} children (Settings). A number tells how many wait inside.</p>`;
+const autoHint=()=>`<p class="text-muted-foreground text-xs" data-auto-hint>${icon('info').replace('<svg ','<svg class="size-3.5 inline-block" ')} ${TX.tree.autoHint(S.limit)}</p>`;
 /* New at the head of nav2 or of a collection: C22's small outline button with the word and the plus. */
-const newBtn=attrs=>`<button type="button" class="btn" data-variant="outline" data-size="xs" ${attrs}><span>New</span>${icon('plus')}</button>`;
+const newBtn=attrs=>`<button type="button" class="btn" data-variant="outline" data-size="xs" ${attrs}><span>${TX.tree.newLabel}</span>${icon('plus')}</button>`;
 /* New, in nav2 and in the head of a collection: one menu in groups, and typing filters it (the command menu of C22).
    It floats over everything below its button, so nothing moves. */
 Object.assign(I,{link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',hr:'<path d="M4 12h16"/>',gap:'<path d="M4 5h16M4 19h16M12 9v6"/>'});
-const SOON=' disabled data-later="1" title="Comes later"';
+const SOON=` disabled data-later="1" title="${TX.tree.comesLater}"`;
 /* New in a collection: what is needed most comes first, a page, then tables, databases, single records, and boards and
    lists (the maintainer, 2026-11-09); within a block the same order of need. Right after the page come the templates a
    page can start from (M-8). */
-const NEWGROUPS=[['',['page']],['Tables',['table','excel']],['Databases',['db','view']],['Records',['ipnet','devices','bookmark']],['Boards and lists',['kanban','todo','notes']],['Media',['images','slides','video']],['Organize',['folder','search']]];
+const NEWGROUPS=[['',['page']],[TX.add.groups.tables,['table','excel']],[TX.add.groups.databases,['db','view']],[TX.add.groups.records,['ipnet','devices','bookmark']],[TX.add.groups.boards,['kanban','todo','notes']],[TX.add.groups.media,['images','slides','video']],[TX.add.groups.organize,['folder','search']]];
 function addPop(){
   if(!S.addIn)return '';
   const n2=S.addIn==='n2',c=!n2&&D[S.addIn];if(!n2&&!c)return '';
@@ -366,16 +527,16 @@ function addPop(){
   const it=(act,id,label,ico,extra='',desc='')=>`<button type="button" role="menuitem" data-act="${act}" data-id="${id}" data-filter="${label}" ${extra}>${icon(ico)}${desc?`<div><span>${label}</span><small>${esc(desc)}</small></div>`:label}</button>`;
   const grp=(h,items)=>`<div role="group">${h?`<span role="heading">${h}</span>`:''}${items}</div>`;
   const place=n2?'':canPlace(S.addIn)?'':' disabled title="'+placeWhy(S.addIn)+'"';
-  const groups=n2?[grp('Make',it('newcoll','','Collection','grid')),grp('Set apart',it('n2line','','Line','hr')+it('n2space','','Space','gap')),grp('Bring in',it('none','','Import','down',SOON)+it('none','','Link','link',SOON))]
-    :[...NEWGROUPS.flatMap(([h,ks],k)=>[k===1&&c.db&&S.tpls.length?grp('From a template',S.tpls.map(x=>it('addtpl',x.id,x.n,'page',`data-c="${S.addIn}"`+(madeHere(S.addIn)?` disabled title="${madeHere(S.addIn)}"`:''),x.desc||x.place)).join('')):'',(()=>{const items=ks.filter(k=>addTypes().includes(k)).map(k=>[TYPE[k][1],it('add',k,TYPE[k][1],TYPE[k][0],`data-c="${S.addIn}"`+(off('add',k)||(madeHere(S.addIn)?` disabled title="${madeHere(S.addIn)}"`:'')))]);
-        if(h==='Organize')items.push(['Collection',it('newcoll',S.addIn,'Collection','grid')]);
+  const groups=n2?[grp(TX.add.make,it('newcoll','',TX.add.collection,'grid')),grp(TX.add.setApart,it('n2line','',TX.add.line,'hr')+it('n2space','',TX.add.space,'gap')),grp(TX.add.bringIn,it('none','',TX.add.import,'down',SOON)+it('none','',TX.add.link,'link',SOON))]
+    :[...NEWGROUPS.flatMap(([h,ks],k)=>[k===1&&c.db&&S.tpls.length?grp(TX.add.fromTemplate,S.tpls.map(x=>it('addtpl',x.id,x.n,'page',`data-c="${S.addIn}"`+(madeHere(S.addIn)?` disabled title="${madeHere(S.addIn)}"`:''),x.desc||x.place)).join('')):'',(()=>{const items=ks.filter(k=>addTypes().includes(k)).map(k=>[TYPE[k][1],it('add',k,TYPE[k][1],TYPE[k][0],`data-c="${S.addIn}"`+(off('add',k)||(madeHere(S.addIn)?` disabled title="${madeHere(S.addIn)}"`:'')))]);
+        if(h===TX.add.groups.organize)items.push([TX.add.collection,it('newcoll',S.addIn,TX.add.collection,'grid')]);
         return items.length?grp(h,items.map(x=>x[1]).join('')):'';})()]).filter(Boolean),
       /* The kinds of the modules on (ADR-38), only in a collection of the database. */
-      c.db&&window.UDModules&&UDModules.kinds().some(k=>k.stored)?grp('Modules',UDModules.kinds().filter(k=>k.stored).map(k=>it('addmod',esc(k.id),esc(k.name),k.icon,`data-c="${S.addIn}"`+(madeHere(S.addIn)?` disabled title="${madeHere(S.addIn)}"`:''))).join('')):'',
-      grp('Set apart',it('lineend',S.addIn,'Line','hr',place)+it('spaceend',S.addIn,'Space','gap',place)),
-      grp('Bring in',it('none','','Import','down',SOON)+it('none','','Link','link',SOON)+(S.mods.bookmarks?it('open','bm:import','Import bookmarks','down',off('add','bookmark')):''))];
+      c.db&&window.UDModules&&UDModules.kinds().some(k=>k.stored)?grp(TX.add.modules,UDModules.kinds().filter(k=>k.stored).map(k=>it('addmod',esc(k.id),esc(k.name),k.icon,`data-c="${S.addIn}"`+(madeHere(S.addIn)?` disabled title="${madeHere(S.addIn)}"`:''))).join('')):'',
+      grp(TX.add.setApart,it('lineend',S.addIn,TX.add.line,'hr',place)+it('spaceend',S.addIn,TX.add.space,'gap',place)),
+      grp(TX.add.bringIn,it('none','',TX.add.import,'down',SOON)+it('none','',TX.add.link,'link',SOON)+(S.mods.bookmarks?it('open','bm:import',TX.add.importBookmarks,'down',off('add','bookmark')):''))];
   /* C22's command menu, fixed below the head it belongs to (data-style, kept inside the window after a render). */
-  return `<div class="command fixed z-50 w-64 border shadow-md" data-menu="new" data-style="left:${S.addAt.x}px;top:${S.addAt.y}px" aria-label="New ${n2?'in nav2':'in '+c.n}"><header>${icon('search')}<input data-nfilter value="${esc(S.addQ)}" placeholder="Type to filter" aria-label="Filter" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true"></header><div role="menu" class="scrollbar-sm" data-empty="Nothing matches.">${groups.join('<hr role="separator">')}</div></div>`;
+  return `<div class="command fixed z-50 w-64 border shadow-md" data-menu="new" data-style="left:${S.addAt.x}px;top:${S.addAt.y}px" aria-label="${n2?TX.add.newInNav2:TX.add.newInColl(c.n)}"><header>${icon('search')}<input data-nfilter value="${esc(S.addQ)}" placeholder="${TX.add.typeToFilter}" aria-label="${TX.add.filter}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true"></header><div role="menu" class="scrollbar-sm" data-empty="${TX.add.nothing}">${groups.join('<hr role="separator">')}</div></div>`;
 }
 /* Typing filters the entries by their names; arrows move the choice, Enter takes it. The focus stays in the field. */
 function filterNew(q){
@@ -404,13 +565,13 @@ const mi=act=>icon(CTXI[act]||'more');
 /* Show a collection that lies inside another in nav2 too, or no longer. */
 function showItem(id){
   if(!D[id]||D[id].t!=='coll'||C.some(c=>!c.alias&&c.id===id))return '';
-  return aliasOf(id)?`<button type="button" role="menuitem" data-act="unshow" data-id="${id}">${icon('x')}Remove from nav2</button>`:`<button type="button" role="menuitem" data-act="show" data-id="${id}">${icon('pin')}Show in nav2</button>`;
+  return aliasOf(id)?`<button type="button" role="menuitem" data-act="unshow" data-id="${id}">${icon('x')}${TX.item.removeFromNav2}</button>`:`<button type="button" role="menuitem" data-act="show" data-id="${id}">${icon('pin')}${TX.item.showInNav2}</button>`;
 }
 function kindItem(id){
   const d=D[id];if(d.t!=='coll'&&d.t!=='folder')return '';if(d.real&&!d.db)return '';
   if(d.t==='coll'&&(C.some(c=>c.id===id&&!c.alias)||d.private))return '';
   const may=d.db?accOf(id)==='edit':true,to=d.t==='coll'?'folder':'collection';
-  return `<button type="button" role="menuitem" data-act="tokind" data-id="${id}" data-k="${to}"${may?'':' disabled'}>${icon(to==='folder'?'folder':'grid')}Turn into a ${to}</button>`;
+  return `<button type="button" role="menuitem" data-act="tokind" data-id="${id}" data-k="${to}"${may?'':' disabled'}>${icon(to==='folder'?'folder':'grid')}${TX.item.turnInto(TX.item[to])}</button>`;
 }
 /* Delete sits last, after a line, and asks in place: the first click turns it into the question, the second deletes
    (no confirm(), as in C22). What lies in the database goes into the trash with everything below it; made-up content
@@ -418,9 +579,9 @@ function kindItem(id){
 function delItem(id){
   const d=D[id];if(!d||isDeco(id))return '';
   const top=C.some(c=>c.id===id&&!c.alias),ask=!!(S.ctx&&S.ctx.ask);
-  const why=d.real&&!d.db?'The folder source is read only':d.private||id==='me'?'Private notes stay':!d.db?'':top&&!d.mine?'Only its owner deletes a collection at the top':!d.mine&&accOf(id)!=='edit'?ACC[accOf(id)]:'';
-  const u=ask&&S.ctx.uses,used=u&&(u.usedIn.length||u.hidden)?`<p class="text-muted-foreground w-60 px-2 py-1 text-xs whitespace-normal" data-uses="${id}">Embedded in ${[...u.usedIn,...(u.hidden?[u.hidden+(u.hidden===1?' page':' pages')+' you cannot see']:[])].join(', ')}. You choose what happens there.</p>`:'';
-  return `<hr role="separator"><button type="button" role="menuitem" data-variant="destructive" data-act="delobj" data-id="${id}" aria-pressed="${ask}"${why?` disabled title="${why}"`:''}>${mi('delobj')}${ask?'Delete? Yes':'Delete'}</button>${used}`;
+  const why=d.real&&!d.db?TX.item.sourceReadOnly:d.private||id==='me'?TX.item.privateStays:!d.db?'':top&&!d.mine?TX.item.onlyOwner:!d.mine&&accOf(id)!=='edit'?ACC[accOf(id)]:'';
+  const u=ask&&S.ctx.uses,used=u&&(u.usedIn.length||u.hidden)?`<p class="text-muted-foreground w-60 px-2 py-1 text-xs whitespace-normal" data-uses="${id}">${TX.item.embeddedIn([...u.usedIn,...(u.hidden?[TX.item.hiddenPages(u.hidden)]:[])].join(', '))}</p>`:'';
+  return `<hr role="separator"><button type="button" role="menuitem" data-variant="destructive" data-act="delobj" data-id="${id}" aria-pressed="${ask}"${why?` disabled title="${why}"`:''}>${mi('delobj')}${ask?TX.item.deleteYes:TX.item.del}</button>${used}`;
 }
 /* Before deleting, the question names where the object, or anything below it, is embedded (M-28). */
 async function loadUses(id){
@@ -430,33 +591,34 @@ async function loadUses(id){
   catch(e){}
 }
 /* Export as files: a zip of the collection as normal files, what the viewer sees (docs/export.md). */
-function exportItem(id){return D[id]&&D[id].db?`<button type="button" role="menuitem" data-act="export" data-id="${id}">${mi('export')}Export as files</button><button type="button" role="menuitem" data-act="exportmd" data-id="${id}">${mi('export')}Export as Markdown</button>`:'';}
+function exportItem(id){return D[id]&&D[id].db?`<button type="button" role="menuitem" data-act="export" data-id="${id}">${mi('export')}${TX.item.exportFiles}</button><button type="button" role="menuitem" data-act="exportmd" data-id="${id}">${mi('export')}${TX.item.exportMarkdown}</button>`:'';}
 /* Data exchange (ADR-37, exchange.js): a foreign table becomes a page below, where one may create; a page saves as PDF
    only when the server prints (the Office module), otherwise the browser prints. */
 function exchangeItems(id){
   const d=D[id];if(!d||!d.db||!window.UDExchange)return '';
   const may=accOf(id)==='edit';
-  return `<button type="button" role="menuitem" data-act="importtable" data-id="${id}"${may?'':` disabled title="${ACC[accOf(id)]}"`}>${mi('importtable')}Import a table…</button>`+
-    `<button type="button" role="menuitem" data-act="importzip" data-id="${id}"${may?'':` disabled title="${ACC[accOf(id)]}"`}>${mi('importzip')}Import a zip of Markdown files…</button>`+
-    (S.pdf&&d.t==='page'?`<button type="button" role="menuitem" data-act="pdf" data-id="${id}">${mi('pdf')}Save as PDF</button>`:'');
+  return `<button type="button" role="menuitem" data-act="importtable" data-id="${id}"${may?'':` disabled title="${ACC[accOf(id)]}"`}>${mi('importtable')}${TX.item.importTable}</button>`+
+    `<button type="button" role="menuitem" data-act="importzip" data-id="${id}"${may?'':` disabled title="${ACC[accOf(id)]}"`}>${mi('importzip')}${TX.item.importZip}</button>`+
+    (S.pdf&&d.t==='page'?`<button type="button" role="menuitem" data-act="pdf" data-id="${id}">${mi('pdf')}${TX.item.pdf}</button>`:'');
 }
 function dupSort(id){
   const cont=contOf(id),may=cont?canPlace(cont):(D[id].db?S.canCreate:!D[id].real),kids=D[id].kids.filter(x=>!isDeco(x)).length,sorts=kids>1&&(D[id].db?accOf(id)==='edit':!D[id].real);
-  return `<hr role="separator"><button type="button" role="menuitem" data-act="dupl" data-id="${id}"${may?'':' disabled'}>${mi('dupl')}Duplicate</button>`+(sorts?`<button type="button" role="menuitem" data-act="sortaz" data-id="${id}">${mi('sortaz')}Sort its children A to Z</button><button type="button" role="menuitem" data-act="sortza" data-id="${id}">${mi('sortza')}Sort its children Z to A</button>`:'');
+  return `<hr role="separator"><button type="button" role="menuitem" data-act="dupl" data-id="${id}"${may?'':' disabled'}>${mi('dupl')}${TX.item.duplicate}</button>`+(sorts?`<button type="button" role="menuitem" data-act="sortaz" data-id="${id}">${mi('sortaz')}${TX.item.sortAZ}</button><button type="button" role="menuitem" data-act="sortza" data-id="${id}">${mi('sortza')}${TX.item.sortZA}</button>`:'');
 }
 function ctxHtml(){
   const c=S.ctx;if(!c)return '';
   if(c.kind.startsWith('ph'))return UDPhone.sheet(c);
   const B=(act,label,id=c.id,extra='')=>`<button type="button" role="menuitem" data-act="${act}" data-id="${id}" ${extra}>${mi(act)}${label}</button>`;let items='',title='';
-  if(c.kind==='coll'){title=D[c.id].n;items=B('copen','Open, close what is not kept open')+B('cpin',S.pin[c.id]?'Stop keeping it open':'Keep it open',c.id,'title="Also a double click"')+(S.open[c.id]?B('collhead','Close'):'')+B('open','Open its overview')+'<hr role="separator">'+B('addmenu2','New in it')+B('newcoll','New collection inside it')+(c.n3?divItems('first',c.id):'<hr role="separator">'+B('n2line','Line below it')+B('n2space','Space below it'))+showItem(c.id)+dupSort(c.id)+exportItem(c.id)+exchangeItems(c.id)+kindItem(c.id)+'<hr role="separator">'+B('cgear','Settings and name')+delItem(c.id);}
-  if(c.kind==='deco'){title=D[c.id].n;items=B('decodel','Remove');}
-  if(c.kind==='win'){const w=S.wins[0],older=olderOf(w);title='Window';items=tabMenuHtml(0,w.a)+(older.length?'<hr role="separator">'+older.map(x=>`<button type="button" role="menuitem" data-act="open" data-id="${x}">${icon(TYPE[D[x].t][0])}${D[x].n}</button>`).join(''):'')+(S.mods.ai?'<hr role="separator">'+B('aid','AI assistant','',off('tool','aid')):'');}
-  if(c.kind==='sel'&&S.sel){const z=S.sel.z;title=S.sel.ids.length+' selected';items=(z==='n3'?B('selopen','Open as tabs'):z==='n2'?B('selopen','Open them in nav3')+B('selpin','Keep them open'):'')+'<hr role="separator">'+B('selclear','Clear the selection');}
-  if(c.kind==='row'){const d=D[c.id];title=d.n;items=B('open','Open')+B('opentab','Open as a tab of its own')+(S.wins.length<4&&!phone()?B('opencol','Open in a new column',c.id,off('tool','opencol')):'')+(phone()?UDPhone.rowItems(c.id):'')+'<hr role="separator">'+(COLL[c.id]?B('addchild','New page below it',c.id,madeHere(c.id)?'disabled title="'+madeHere(c.id)+'"':accOf(c.id)==='edit'?'':'disabled title="'+ACC[accOf(c.id)]+'"'):'')+divItems('after',c.id)+B('copylink','Copy link')+showItem(c.id)+dupSort(c.id)+exchangeItems(c.id)+kindItem(c.id)+B('opengear','Settings and metadata')+delItem(c.id);}
-  if(c.kind==='row'&&isDeco(c.id)){title=D[c.id].n;items=B('decodel','Remove',c.id,canPlace(contOf(c.id))?'':'disabled title="'+placeWhy(contOf(c.id))+'"');}
-  if(c.kind==='sec'){title=c.label;items=B('sec','Open')+(S.so[S.view]&&S.so[S.view][c.id]?B('secclose','Close'):'')+(c.sort?B('secup','Move up')+B('secdown','Move down'):'')+'<hr role="separator">'+B('none','Rename','','disabled title="Comes with editing"');}
-  if(c.kind==='free'){title='New';items=c.acts.map(x=>{if(x[0]==='-')return '<hr role="separator">';const [act,id]=x[0].split(':');return B(act,x[1],id||'');}).join('');}
-  if(c.kind==='view'){title=c.label;items=B('view','Open')+(S.view===c.id&&S.rail?B('view','Hide nav2 and nav3'):'');}
+  const K=TX.ctx;
+  if(c.kind==='coll'){title=D[c.id].n;items=B('copen',K.copen)+B('cpin',S.pin[c.id]?K.keepStop:K.keep,c.id,`title="${K.alsoDouble}"`)+(S.open[c.id]?B('collhead',K.close):'')+B('open',K.overview)+'<hr role="separator">'+B('addmenu2',K.newInIt)+B('newcoll',K.newColl)+(c.n3?divItems('first',c.id):'<hr role="separator">'+B('n2line',K.lineBelow)+B('n2space',K.spaceBelow))+showItem(c.id)+dupSort(c.id)+exportItem(c.id)+exchangeItems(c.id)+kindItem(c.id)+'<hr role="separator">'+B('cgear',K.settingsName)+delItem(c.id);}
+  if(c.kind==='deco'){title=D[c.id].n;items=B('decodel',K.remove);}
+  if(c.kind==='win'){const w=S.wins[0],older=olderOf(w);title=K.window;items=tabMenuHtml(0,w.a)+(older.length?'<hr role="separator">'+older.map(x=>`<button type="button" role="menuitem" data-act="open" data-id="${x}">${icon(TYPE[D[x].t][0])}${D[x].n}</button>`).join(''):'')+(S.mods.ai?'<hr role="separator">'+B('aid',K.ai,'',off('tool','aid')):'');}
+  if(c.kind==='sel'&&S.sel){const z=S.sel.z;title=K.selected(S.sel.ids.length);items=(z==='n3'?B('selopen',K.openTabs):z==='n2'?B('selopen',K.openNav3)+B('selpin',K.keepThem):'')+'<hr role="separator">'+B('selclear',K.clearSel);}
+  if(c.kind==='row'){const d=D[c.id];title=d.n;items=B('open',K.open)+B('opentab',K.ownTab)+(S.wins.length<4&&!phone()?B('opencol',K.newColumn,c.id,off('tool','opencol')):'')+(phone()?UDPhone.rowItems(c.id):'')+'<hr role="separator">'+(COLL[c.id]?B('addchild',K.newBelow,c.id,madeHere(c.id)?'disabled title="'+madeHere(c.id)+'"':accOf(c.id)==='edit'?'':'disabled title="'+ACC[accOf(c.id)]+'"'):'')+divItems('after',c.id)+B('copylink',K.copyLink)+showItem(c.id)+dupSort(c.id)+exchangeItems(c.id)+kindItem(c.id)+B('opengear',K.settingsMeta)+delItem(c.id);}
+  if(c.kind==='row'&&isDeco(c.id)){title=D[c.id].n;items=B('decodel',K.remove,c.id,canPlace(contOf(c.id))?'':'disabled title="'+placeWhy(contOf(c.id))+'"');}
+  if(c.kind==='sec'){title=c.label;items=B('sec',K.open)+(S.so[S.view]&&S.so[S.view][c.id]?B('secclose',K.close):'')+(c.sort?B('secup',K.moveUp)+B('secdown',K.moveDown):'')+'<hr role="separator">'+B('none',K.rename,'',`disabled title="${K.withEditing}"`);}
+  if(c.kind==='free'){title=K.newLabel;items=c.acts.map(x=>{if(x[0]==='-')return '<hr role="separator">';const [act,id]=x[0].split(':');return B(act,x[1],id||'');}).join('');}
+  if(c.kind==='view'){title=c.label;items=B('view',K.open)+(S.view===c.id&&S.rail?B('view',K.hideNav):'');}
   return ctxMenu(title,`<div role="heading">${title}</div>${items}`,c.x,c.y);
 }
 /* A menu that opens where the pointer or its button is: C22's context menu, its panel fixed at that place (data-style,
@@ -467,7 +629,7 @@ const ctxMenu=(label,inner,x,y,attrs='')=>`<div class="context-menu"${attrs}><di
 /* Kept open is data-pinned: the pack draws its line at the start thicker than that of an entry only open for now (a
    shape, not a colour), so the entry needs no pin of its own. A pinned section of a view keeps its pin. */
 const pinMark=()=>icon('pin').replace('<svg ','<svg data-pin ');
-function navItem(act,id,label,ico,on,extra='',no=false,title=''){const l=no||(act==='view'&&later('view',id))||(act==='sec'&&S.view==='profile'&&later('prof',id));return `<button type="button" class="workspace-item" data-act="${act}" data-id="${id}"${on?' aria-current="page"':''} title="${title||label}${l?', not in the first build':''}" ${extra}${l?' disabled aria-disabled="true" data-later="1"':''}>${icon(ico)}<span>${label}</span></button>`;}
+function navItem(act,id,label,ico,on,extra='',no=false,title=''){const l=no||(act==='view'&&later('view',id))||(act==='sec'&&S.view==='profile'&&later('prof',id));return `<button type="button" class="workspace-item" data-act="${act}" data-id="${id}"${on?' aria-current="page"':''} title="${title||label}${l?TX.nav.notBuilt:''}" ${extra}${l?' disabled aria-disabled="true" data-later="1"':''}>${icon(ico)}<span>${label}</span></button>`;}
 const navLabel=(ico,label,title='')=>`<span class="workspace-label"${title?` title="${title}"`:''}>${icon(ico)}<span>${label}</span></span>`;
 /* What nav3 shows: the open collections of nav2, in its order, those shown there from inside others among them. */
 const openColls=()=>C.filter(c=>!isDeco(c.id)&&S.open[c.id]);
@@ -478,15 +640,15 @@ function nav2Html(){
     /* Open for now or kept open: kept open draws the line on the left. Lines and spaces set groups apart; all of it is
        sorted by dragging, and the account keeps the order (the browser a copy). */
     const sl=c=>isSel('n2',c.id)?' aria-selected="true"':'';
-    const row=c=>isDeco(c.id)?`<div data-deco="${D[c.id].t}" data-favid="${c.id}"${sl(c)} data-ctx="deco" data-ctxid="${c.id}" title="${D[c.id].n}: drag it, or right click to remove it">${decoInner(D[c.id].t)}</div>`
-      :S.ren===c.id?`<div class="workspace-item">${icon(c.i||'grid')}<input class="input" data-size="sm" data-ren="${c.id}" value="${D[c.id].n}" aria-label="Name of the collection"></div>`
-      :navItem('coll',c.id,c.n,c.i||D[c.id].i||'grid',!!S.open[c.id],`data-ctx="coll" data-ctxid="${c.id}" data-favid="${c.id}"${sl(c)}${c.alias?' data-alias="1" data-ref':''}${S.pin[c.id]?' data-pinned="1"':''}`,false,c.alias?`Lies in ${placeOf(c.id)}, shown here too`:'');
+    const row=c=>isDeco(c.id)?`<div data-deco="${D[c.id].t}" data-favid="${c.id}"${sl(c)} data-ctx="deco" data-ctxid="${c.id}" title="${TX.nav.decoRemove(D[c.id].n)}">${decoInner(D[c.id].t)}</div>`
+      :S.ren===c.id?`<div class="workspace-item">${icon(c.i||'grid')}<input class="input" data-size="sm" data-ren="${c.id}" value="${D[c.id].n}" aria-label="${TX.nav.collName}"></div>`
+      :navItem('coll',c.id,c.n,c.i||D[c.id].i||'grid',!!S.open[c.id],`data-ctx="coll" data-ctxid="${c.id}" data-favid="${c.id}"${sl(c)}${c.alias?' data-alias="1" data-ref':''}${S.pin[c.id]?' data-pinned="1"':''}`,false,c.alias?TX.nav.liesIn(placeOf(c.id)):'');
     /* The archive (T-34): hidden until asked for, then below the others, each marked archived. */
     const arch=S.real?`<hr><button type="button" class="btn" data-variant="ghost" data-size="xs" data-act="showarch" aria-pressed="${!!S.showArch}" data-archive-toggle>${icon('box')}<span>${S.showArch?TA.hide:TA.show}</span></button>${S.showArch?`<div data-archive-list>${ARCH.length?ARCH.map(id=>navItem('coll',id,D[id].n,'box',!!S.open[id],`data-ctx="coll" data-ctxid="${id}" data-archived="1"`,false,TA.readOnly)).join(''):`<p class="text-muted-foreground text-xs">${TA.none}</p>`}</div>`:''}`:'';
-    return `<header><span>Collections</span>${newBtn(`data-act="addmenu" data-id="n2" aria-expanded="${S.addIn==='n2'}" aria-label="New in nav2" title="New: a collection, a line, a space"`)}</header><div id="clist">${C.filter(c=>!c.arch).map(row).join('')}</div>${arch}`;
+    return `<header><span>${TX.nav.collections}</span>${newBtn(`data-act="addmenu" data-id="n2" aria-expanded="${S.addIn==='n2'}" aria-label="${TX.nav.newInNav2}" title="${TX.nav.newThing}"`)}</header><div id="clist">${C.filter(c=>!c.arch).map(row).join('')}</div>${arch}`;
   }
-  if(S.view==='search') return '<div>'+[['exact','Exact words','quote'],['full','Full text','search'],['meaning','Similar meaning','spark']].map(x=>navItem('strat',x[0],x[1],x[2],S.strat===x[0])).join('')+'<hr>'+navItem('ai','ai','Also ask AI','ai',S.ai)+'</div>';
-  if(S.view==='profile') return '<div>'+PROFSET.map(x=>navItem('sec',x[0],x[1],x[2],S.sec.profile===x[0])).join('')+'<hr>'+navLabel('shield','Administration')+PROFADM.map(x=>navItem('sec',x[0],x[1],x[2],S.sec.profile===x[0])).join('')+'</div>';
+  if(S.view==='search') return '<div>'+[['exact',TX.nav.exact,'quote'],['full',TX.nav.full,'search'],['meaning',TX.nav.meaning,'spark']].map(x=>navItem('strat',x[0],x[1],x[2],S.strat===x[0])).join('')+'<hr>'+navItem('ai','ai',TX.nav.askAI,'ai',S.ai)+'</div>';
+  if(S.view==='profile') return '<div>'+PROFSET.map(x=>navItem('sec',x[0],x[1],x[2],S.sec.profile===x[0])).join('')+'<hr>'+navLabel('shield',TX.nav.admin)+PROFADM.map(x=>navItem('sec',x[0],x[1],x[2],S.sec.profile===x[0])).join('')+'</div>';
   /* Lists that belong to the user can be sorted by dragging. Entries that act, such as import, sit apart below them. */
   const mv=modView(S.view),all=(mv?modSections:SECTIONS[S.view]||modSections)(),srt=!mv&&!!SORT[S.view],items=all.filter(x=>!x[3]),acts=all.filter(x=>x[3]);
   const so=S.so[S.view],sp=S.spin[S.view]||{};
@@ -494,10 +656,10 @@ function nav2Html(){
   return '<div>'+items.map(one).join('')+(acts.length?'<hr>'+acts.map(one).join(''):'')+'</div>';
 }
 const SECTIONS={
-  files:()=>FS.pending?[]:FS.on?[...FS.roots.map(r=>[r.id,esc(r.n),r.archived?'box':r.role==='user'?'user':r.role==='tenant'?'hd':'grid']),['newfcoll','New collection','plus',1],['ext','Add a source','plus',1],['farch',S.showArch?TA.hide:TA.show,'box',1]]
-    :[['home','My files','user'],['share','Share','hd'],['ext','Add a source','plus',1]],
-  todo:()=>[...TL.map(l=>[l.id,l.n,l.i]),['newlist','New list','plus',1]],
-  cal:()=>[['all','All calendars','grid',0,1],...CALS.map(c=>[c.id,c.n,c.i]),['import','Import a calendar','down',1]],
+  files:()=>FS.pending?[]:FS.on?[...FS.roots.map(r=>[r.id,esc(r.n),r.archived?'box':r.role==='user'?'user':r.role==='tenant'?'hd':'grid']),['newfcoll',TX.nav.newColl,'plus',1],['ext',TX.nav.addSource,'plus',1],['farch',S.showArch?TA.hide:TA.show,'box',1]]
+    :[['home',TX.nav.myFiles,'user'],['share',TX.nav.share,'hd'],['ext',TX.nav.addSource,'plus',1]],
+  todo:()=>[...TL.map(l=>[l.id,l.n,l.i]),['newlist',TX.nav.newList,'plus',1]],
+  cal:()=>[['all',TX.nav.allCals,'grid',0,1],...CALS.map(c=>[c.id,c.n,c.i]),['import',TX.nav.importCal,'down',1]],
   time:()=>timeReal('time')?[['tt','Time tracking','clock']]:[['week','This week','clock'],['last','Last week','clock'],['oct','October','cal'],['export','Export','down',1]],
   vac:()=>timeReal('vac')?[['tl','Leave planning','sun']]:[['y26','2026','sun'],['y27','2027','sun'],['plan','Plan a vacation','plus',1]],
   notes:()=>[...BOARDS.map(b=>[b.id,b.n,b.i]),['newboard','New board','plus',1]],
@@ -801,7 +963,7 @@ function createIn(cid,k,text){
   C.find(c=>c.id===cid).top.unshift(id);S.open[cid]=true;rebuildPlaces();S.just=id;return id;
 }
 /* Files and Resources are contexts of the left list. What they open lands in the same windows as everything else. */
-TYPE.dir=['folder','Folder on disk'];TYPE.res=['db','Resource'];
+TYPE.dir=['folder',TX.types.dir];TYPE.res=['db',TX.types.res];
 /* i18n:mock */
 const FILEROWS={'~':[['scans/','folder','–','Oct 12',''],['notes-2026.md','page','2 KB','today',''],['travel-expenses.xlsx','excel','40 KB','Oct 30','']],
   '~/scans':[['receipt-oct.pdf','page','220 KB','Oct 12','']],
@@ -824,7 +986,7 @@ Object.keys(FILEROWS).forEach(dir=>{
     html:`<div class="alert"><section>Moving something here does not move it in your workspace, and the reverse holds too. Lock files stay hidden in normal use. Upload and share access come with M-2.</section></div>`+tableHtml(['Name','Size','Changed','In your workspace','Tags'],rows)});
   FILEROWS[dir].forEach(x=>{if(x[4]||x[2]==='hidden'||isDir(dir,x))return;pseudo('file:'+subOf(dir,x),{t:'dir',n:x[0],path:subOf(dir,x),place:'Files › '+dir,vis:'Follows the disk or share',stat:x[2],tags:FILETAGS[x[0]]?[FILETAGS[x[0]]]:[],html:'<div class="alert"><section>This file lies on the disk but has no place in your workspace yet.</section></div>'});});
 });
-TYPE.mail=['mail','Mail'];
+TYPE.mail=['mail',TX.types.mail];
 /* i18n:mock */
 const MAILS=[{id:5,box:'sent',from:'To J. Roth',date:'Oct 27',unread:false,subj:'Antenna swap',body:'Done, noted in the handbook.'},{id:6,box:'archive',from:'Supplier desk',date:'Sep 02',unread:false,subj:'Old offer',body:'Thanks for your interest.'},{id:1,box:'inbox',from:'J. Roth',date:'09:12',unread:true,subj:'Crane on Tuesday',body:'The crane company confirmed Tuesday at seven. Can you check the tower dimensions before then?'},
  {id:2,box:'inbox',from:'Supplier desk',date:'Mon',unread:true,subj:'Your switch license',body:'The license for your core switches runs out at the end of the month.'},
@@ -958,7 +1120,7 @@ const TLANG=UDI18n.table('language', {
 const PROFSET=[['acct','Account','user'],['look','Appearance','sun'],['navi','Navigation','panel'],['docs','Documents','page'],['lang',TLANG.title,'globe'],['notif','Notifications','mail']];
 const PROFADM=[['mods','Modules','grid'],['users','Users and groups','user'],['src','Sources','db'],['store','Storage and backup','hd'],['signin','Sign-in','lock'],['audit','Audit log','list']];
 /* A to-do in nav3 is C22's small entry with its checkbox (done is checked and struck through); its title opens it. */
-const tickRow=(l,k,x)=>{const t=at(S.focus),id=`ti:${l.id}/${k}`;return `<label class="item" data-size="xs" role="listitem"${t&&t.d===id?' aria-current="page"':''}><input class="input" type="checkbox" data-act="tick" data-l="${l.id}" data-id="${k}" aria-label="Done: ${esc(x.t)}"${x.done?' checked':''}><section><h4><button type="button" data-act="open" data-id="${id}" title="${esc(x.t)}">${esc(x.t)}</button></h4></section>${x.due?`<aside><time>${x.due}</time></aside>`:''}</label>`;};
+const tickRow=(l,k,x)=>{const t=at(S.focus),id=`ti:${l.id}/${k}`;return `<label class="item" data-size="xs" role="listitem"${t&&t.d===id?' aria-current="page"':''}><input class="input" type="checkbox" data-act="tick" data-l="${l.id}" data-id="${k}" aria-label="${TX.coll.done(esc(x.t))}"${x.done?' checked':''}><section><h4><button type="button" data-act="open" data-id="${id}" title="${esc(x.t)}">${esc(x.t)}</button></h4></section>${x.due?`<aside><time>${x.due}</time></aside>`:''}</label>`;};
 /* Private lists follow the rule of collections: a click opens one and closes what is not kept open, a double click keeps one open. */
 function privPart(v,sec){
   const pinned=(S.spin[v]||{})[sec],hd=(n,doc,add='')=>`<section><header data-sechead="${sec}"><a href="#" data-act="open" data-id="${doc}" title="Open ${esc(n)}">${pinned?pinMark():''}<span>${esc(n)}</span></a>${add}</header>`;
@@ -981,7 +1143,7 @@ function privNav3(v){
    EightPerDay's pages, each opened like a document; its window shows the page in a frame of the same origin, which
    timetracking.js keeps over the window. With the module off they are gone. */
 const timeReal=v=>S.real&&S.timeOn&&(v==='time'||v==='vac')&&!!window.UnderDocTime;
-TYPE.epd=['clock','Time tracking'];
+TYPE.epd=['clock',TX.types.epd];
 function timePseudos(){
   if(!window.UnderDocTime)return;
   [...UnderDocTime.pages,...UnderDocTime.leave].forEach(p=>pseudo('epd:'+p.path,{t:'epd',n:p.name,path:'not a file, private',
@@ -1763,7 +1925,7 @@ const boardDoc=(n,notes)=>fill({t:'notes',n,w:'full',path:'not a file, private n
   get html(){return `<div class="flex flex-col gap-4"><input class="input mx-auto max-w-lg" type="text" data-addnote data-keep="addnote" placeholder="Take a note, then Enter" aria-label="Take a note"><div class="grid grid-cols-2 gap-2 md:grid-cols-3" data-notes>${this.notes.map(x=>`<article class="card" data-size="sm"><section>${x.h?`<h4 class="font-semibold">${esc(x.h)}</h4>`:''}<p class="text-sm">${esc(x.b).replace(/\n/g,'<br>')}</p></section></article>`).join('')}</div></div>`;}});
 /* i18n:mock */
 D['nb:ideas']=boardDoc('Ideas',[{h:'Start page',b:'Show the tower height.'},{h:'',b:'A map of the site.'}]);
-Object.assign(TYPE,{ipnet:['net','IP range'],devices:['hd','Device list'],cal:['cal','Calendar'],time:['clock','Time'],vacation:['sun','Vacation']});
+Object.assign(TYPE,{ipnet:['net',TX.types.ipnet],devices:['hd',TX.types.devices],cal:['cal',TX.types.cal],time:['clock',TX.types.time],vacation:['sun',TX.types.vacation]});
 const netDoc=(n,used,rows,txt)=>fill({t:'ipnet',n,w:'wide',path:'not a file, lives in the database',by:'A. Keller',ch:'Oct 28',vis:'Group ops, inherited',tags:['network'],stat:used+' used',html:`<p>${txt} The page <a href="#" class="font-medium underline underline-offset-4" data-act="open" data-id="plan">Network plan</a> can embed this range, and a value can come from an address.</p>`+tableHtml(['Address','Name','Kind','Note'],rows)});
 /* i18n:mock */
 D.ip1=netDoc('192.0.2.0/24','4 of 254',[['192.0.2.1','router','Router','Value router.ip'],['192.0.2.2','core-a','Switch',''],['192.0.2.3','core-b','Switch',''],['192.0.2.20','printer office','Printer','']],'Office.');
@@ -1772,7 +1934,7 @@ D.ip2=netDoc('198.51.100.0/24','2 of 254',[['198.51.100.5','camera gate','Camera
 /* i18n:mock */
 D.devs=fill({t:'devices',n:'Network devices',w:'wide',path:'not a file, lives in the database',by:'A. Keller',ch:'Oct 28',vis:'Group ops, inherited',tags:['hardware'],stat:'3 devices',html:tableHtml(['Name','Kind','Room','Ports','Address'],[['router','Router','Server room','8','192.0.2.1'],['core-a','Switch','Server room','48','192.0.2.2'],['core-b','Switch','Workshop','48','192.0.2.3']])});
 D.net.kids=[...D.net.kids,'ip1','ip2','devs'];
-TYPE.search=['search','Saved search'];
+TYPE.search=['search',TX.types.search];
 const savedHits=o=>Object.keys(D).filter(id=>{const d=D[id];if(id.includes(':')||d.t==='search'||d.gone)return false;if(o.type&&d.t!==o.type)return false;if(!o.ftags.every(t=>(d.tags||[]).includes(t)))return false;return !o.q||docText(d).toLowerCase().includes(o.q.toLowerCase());});
 /* A saved search is a document: a query with filters and sources that runs again each time it opens. */
 D.ss1=fill({t:'search',n:'Everything on the network',w:'wide',path:'not a file, a saved search',by:'A. Keller',ch:'Oct 30',vis:'Group ops, inherited',desc:'All documents tagged network, wherever they are.',q:'',ftags:['network'],type:'',strat:'Full text',src:['Workspace','Share','Ticket system'],
@@ -1785,7 +1947,7 @@ D.ss1=fill({t:'search',n:'Everything on the network',w:'wide',path:'not a file, 
     <p class="text-muted-foreground mt-3 mb-1 text-xs">Runs again each time it opens. Changing the query comes with editing (M-8), and the strategies with M-12.</p>
     <div class="item-group" role="list">${h.map(x=>`<a href="#" class="item" data-size="sm" role="listitem" data-act="open" data-id="${x}"><figure>${icon(TYPE[D[x].t][0])}</figure><section><h4>${D[x].n}</h4><p>${placeOf(x)}</p></section></a>`).join('')}</div>`;}});
 C.find(c=>c.id==='ops').top.push('ss1');
-TYPE.bookmark=['globe','Bookmark'];TYPE.news=['globe','News entry'];
+TYPE.bookmark=['globe',TX.types.bookmark];TYPE.news=['globe',TX.types.news];
 BM.forEach(f=>f.items.forEach((b,k)=>{D[`bm:${f.id}/${k}`]=fill({t:'bookmark',n:b.n,path:'not a file, a bookmark',place:'Bookmarks › '+f.n,by:'you',ch:'Oct 20',stat:'1 link',tags:f.id==='work'?['hardware']:[],
   html:`<p><a href="${b.u}" target="_blank" rel="noopener noreferrer">${b.u}</a></p><p>${b.d}</p><div class="alert"><section>Nothing is loaded from the site, so no preview and no icon reach a third party. The link opens in a new browser tab.</section></div>`});}));
 D['bm:import']=fill({t:'bookmark',n:'Import bookmarks',w:'wide',path:'not a file',place:'Bookmarks › Import',by:'you',ch:'now',stat:'nothing imported',
@@ -2601,7 +2763,7 @@ async function deleteObject(id){
 }
 /* The trash is a page of the window: what the viewer deleted, and what was theirs, newest first, each with where it lay.
    Restore puts it back there, at the end; deleting for good asks in place as well. */
-TYPE.trash=['trash','Trash'];
+TYPE.trash=['trash',TX.types.trash];
 D['trash:']=fill({t:'trash',n:'Trash',w:'wide',tool:true,path:'not a file, what was deleted',place:'Workspace',by:'',ch:'',vis:'Only you: what you deleted, and what was yours',
   get stat(){return S.trash?S.trash.length+(S.trash.length===1?' entry':' entries'):'Loading…';},
   get html(){const L=S.trash;if(!L)return '<p class="text-muted-foreground text-sm">Loading…</p>';if(!L.length)return '<p class="text-muted-foreground text-sm">The trash is empty.</p>';
@@ -2611,7 +2773,7 @@ D['trash:']=fill({t:'trash',n:'Trash',w:'wide',tool:true,path:'not a file, what 
         <td><button type="button" class="btn" data-variant="outline" data-size="xs" data-act="trrestore" data-id="${x.id}"${x.placeGone?' title="What it lay in is in the trash: what is all yours comes back into your private notes, anything else after its place"':''}>${icon('back')}Restore</button> ${x.purge?`<button type="button" class="btn" data-variant="outline" data-size="xs" data-act="trpurge" data-id="${x.id}" aria-pressed="${S.trashAsk===x.id}">${icon('trash')}${S.trashAsk===x.id?'Delete it for good':'Delete for good'}</button>`:''}</td></tr>${x.purge&&S.trashAsk===x.id?`<tr data-trask="${x.id}"><td colspan="5"><input class="input" data-keep="trconfirm-${x.id}" data-trconfirm="${x.id}" aria-label="Type its name to delete it for good" placeholder="Type “${x.n}” to delete it for good"></td></tr>`:''}`).join('')}</table></div>`;}});
 /* The list of problems is a page of the window as well: what does not resolve in the pages one sees, and what the folder
    source ran into (M-3). A broken reference is a visible error, never a silent gap. */
-TYPE.problems=['info','Problems'];
+TYPE.problems=['info',TX.types.problems];
 D['problems:']=fill({t:'problems',n:'Problems',w:'wide',tool:true,path:'not a file, what does not resolve',place:'Workspace',by:'',ch:'',vis:'Only you: in what you may see',
   get stat(){const P=S.problems;return P?(P.db.length+P.src.length+P.rules.length)+' problems':'Loading…';},
   get html(){const P=S.problems;if(!P)return '<p class="text-muted-foreground text-sm">Loading…</p>';
@@ -2718,7 +2880,7 @@ function loadSettings(server){
 /* busy counts the requests of the view under way: each draws the view again when its answer comes. */
 const FS={on:false,pending:false,roots:[],dirs:{},cur:{},ups:[],chunk:8<<20,admin:false,form:null,busy:0};
 const fbusy=async work=>{FS.busy++;try{return await work();}finally{FS.busy--;}};
-TYPE.file=['page','File'];TYPE.fdir=['folder','Folder'];
+TYPE.file=['page',TX.types.file];TYPE.fdir=['folder',TX.types.fdir];
 const fsize=n=>n<1024?n+' B':n<1<<20?Math.round(n/1024)+' KB':n<1<<30?(n/1048576).toFixed(1)+' MB':(n/1073741824).toFixed(1)+' GB';
 const fget=async url=>{const r=await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json'}});if(!r.ok)throw new Error(String(r.status));return r.json();};
 const fsend=async(url,method,body)=>{const r=await fetch(url,{...same,method,body:body===undefined?undefined:JSON.stringify(body)});
