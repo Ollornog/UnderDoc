@@ -165,6 +165,8 @@ const NOT_TEXT = {
   'internal/web/modassets/lists/script.js': ['Row', 'Field'],
   'internal/web/modassets/news/script.js': ['" target="_blank" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer">'],
   'web/editor/src/save.js': ['changed elsewhere'],
+  // The names of the parts of a Markdown tree (lezer) and a CSS class.
+  'web/editor/src/editor.js': ['dropgap held cm-ud-gap', 'Emphasis', 'Strikethrough', 'Link', 'Image', 'Blockquote', 'Task', 'Table'],
 };
 
 const TECHNICAL = new Set(['use strict', 'Accept','Enter', 'Escape', 'Tab', 'Backspace', 'Delete', 'Home', 'End', 'Shift', 'Control', 'Meta', 'Alt', 'Arrow', 'Object', 'Array', 'String', 'Number', 'Boolean']);

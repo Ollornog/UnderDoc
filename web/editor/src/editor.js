@@ -18,6 +18,43 @@ import { findPlain } from './plain.js';
 import * as tables from './tables.js';
 import './editor.css';
 
+/** The words of the editor; the German ones are in the table of the app (i18n/de.js). */
+const TX = UDI18n.table('editor', {
+  places: (n) => `Used in ${n} ${n === 1 ? 'place' : 'places'}`,
+  showsThere: (where) => `Changes here show there too: ${where}`,
+  usedBlock: (id, used) => `Block #${id} is used in ${used}. Delete it?`,
+  otherPages: 'other pages',
+  chooseThere: 'Choose what happens there',
+  keepBlock: 'Keep the block',
+  looksSecret: 'This looks like a password, typed as text. Nothing of the page is saved until you choose.',
+  keepSecret: 'Keep it as a password',
+  notSecret: 'It is not a password',
+  done: 'Done',
+  todo: 'To do',
+  embeds: 'Embeds',
+  fetchFailed: 'The password could not be fetched.',
+  reveal: 'Reveal',
+  hide: 'Hide',
+  copy: 'Copy',
+  copied: 'Copied',
+  change: 'Change',
+  value: (name) => `Value ${name}`,
+  unused: 'Not used elsewhere',
+  nothingFits: 'Nothing fits.',
+  embedHint: 'Paste the address of a block or page here, as Copy address put it on the clipboard.',
+  uploadFailed: (name, why) => `${name} could not be uploaded: ${why}`,
+  notSavedYet: 'Not saved yet',
+  askSecret: 'Not saved: is this a password?',
+  saved: 'Saved',
+  saving: 'Saving…',
+  notSaved: 'Not saved',
+  markInside: 'Mark text inside one paragraph; for more, copy the address of a block.',
+  pageNotSaved: 'The page is not saved yet. Try again in a moment.',
+  cannotMark: 'This cannot be marked.',
+  textChanged: 'The text changed meanwhile. Try again.',
+  leftOut: 'A value that looked like a password was left out of the page, not saved. Use Password to keep one sealed.',
+});
+
 /** How long typing has to rest before the page is saved. */
 const AUTOSAVE_MS = 1000;
 
@@ -164,8 +201,8 @@ class UsedWidget extends WidgetType {
   }
   toDOM() {
     const label = document.createElement('small');
-    label.textContent = `Used in ${this.count} ${this.count === 1 ? 'place' : 'places'}`;
-    label.title = `Changes here show there too: ${this.where}`;
+    label.textContent = TX.places(this.count);
+    label.title = TX.showsThere(this.where);
     return label;
   }
   ignoreEvent() {
@@ -208,9 +245,9 @@ class AskWidget extends WidgetType {
     return other.id === this.id && other.used === this.used;
   }
   toDOM() {
-    const box = question(`Block #${this.id} is used in ${this.used}. Delete it?`, [
-      ['answer', 'delete', 'Choose what happens there', 'destructive'],
-      ['answer', 'keep', 'Keep the block', 'outline'],
+    const box = question(TX.usedBlock(this.id, this.used), [
+      ['answer', 'delete', TX.chooseThere, 'destructive'],
+      ['answer', 'keep', TX.keepBlock, 'outline'],
     ]);
     box.dataset.ask = this.id;
     return box;
@@ -259,9 +296,9 @@ class PlainWidget extends WidgetType {
     return other.k === this.k;
   }
   toDOM() {
-    const box = question('This looks like a password, typed as text. Nothing of the page is saved until you choose.', [
-      ['plain', 'secret', 'Keep it as a password', 'outline'],
-      ['plain', 'text', 'It is not a password', 'outline'],
+    const box = question(TX.looksSecret, [
+      ['plain', 'secret', TX.keepSecret, 'outline'],
+      ['plain', 'text', TX.notSecret, 'outline'],
     ]);
     box.dataset.plainAsk = String(this.k);
     return box;
@@ -322,7 +359,7 @@ class CheckboxWidget extends WidgetType {
     box.type = 'checkbox';
     box.dataset.md = 'task';
     box.checked = this.checked;
-    box.setAttribute('aria-label', this.checked ? 'Done' : 'To do');
+    box.setAttribute('aria-label', this.checked ? TX.done : TX.todo);
     box.addEventListener('mousedown', (event) => {
       event.preventDefault();
       const pos = view.posAtDOM(box);
@@ -395,7 +432,7 @@ class EmbedWidget extends WidgetType {
     box.href = this.href;
     const what = document.createElement('span');
     what.className = 'text-muted-foreground';
-    what.textContent = 'Embeds';
+    what.textContent = TX.embeds;
     const name = document.createElement('span');
     name.className = 'underline';
     name.textContent = this.label;
@@ -444,36 +481,36 @@ class SecretWidget extends WidgetType {
       box.append(b);
       return b;
     };
-    const fail = (err) => (window.UDToast || window.alert)(secret.why ? secret.why(err) : 'The password could not be fetched.');
-    const show = button('Reveal', 'show');
+    const fail = (err) => (window.UDToast || window.alert)(secret.why ? secret.why(err) : TX.fetchFailed);
+    const show = button(TX.reveal, 'show');
     show.addEventListener('click', () => {
       if (mask.dataset.shown) {
         clearTimeout(mask.hideTimer);
         mask.textContent = SECRET_MASK;
         delete mask.dataset.shown;
-        show.textContent = 'Reveal';
+        show.textContent = TX.reveal;
         return;
       }
       secret.show(this.id).then((value) => {
         mask.textContent = value;
         mask.dataset.shown = '1';
-        show.textContent = 'Hide';
+        show.textContent = TX.hide;
         clearTimeout(mask.hideTimer);
         mask.hideTimer = setTimeout(() => {
           mask.textContent = SECRET_MASK;
           delete mask.dataset.shown;
-          show.textContent = 'Reveal';
+          show.textContent = TX.reveal;
         }, 30000);
       }, fail);
     });
-    const copy = button('Copy', 'copy');
+    const copy = button(TX.copy, 'copy');
     copy.addEventListener('click', () => {
       secret.copy(this.id).then(() => {
-        copy.textContent = 'Copied';
-        setTimeout(() => (copy.textContent = 'Copy'), 2000);
+        copy.textContent = TX.copied;
+        setTimeout(() => (copy.textContent = TX.copy), 2000);
       }, fail);
     });
-    button('Change', 'change').addEventListener('click', () => secret.change(this.id));
+    button(TX.change, 'change').addEventListener('click', () => secret.change(this.id));
     return box;
   }
   ignoreEvent(event) {
@@ -627,9 +664,9 @@ function decorate(state) {
     const p = partAt(state, state.selection.main.head, current);
     if (p && p.to > p.from) {
       const use = (cfg.partUse && cfg.partUse(current, p.id)) || { count: 0, where: '' };
-      const label = (p.name ? `Value ${p.name} · ` : '') + (use.count ? `Used in ${use.count} ${use.count === 1 ? 'place' : 'places'}` : 'Not used elsewhere');
+      const label = (p.name ? `${TX.value(p.name)} · ` : '') + (use.count ? TX.places(use.count) : TX.unused);
       const attributes = { 'data-part': label, 'data-framed': '' };
-      if (use.where) attributes.title = `Changes here show there too: ${use.where}`;
+      if (use.where) attributes.title = TX.showsThere(use.where);
       add(p.from, p.to, Decoration.mark({ attributes }));
     }
   }
@@ -668,7 +705,7 @@ function decorate(state) {
     const at = Math.min(lost.get(id), doc.length);
     const line = doc.lineAt(at);
     const start = at === line.from;
-    const used = (cfg.usedIn && cfg.usedIn(id)) || 'other pages';
+    const used = (cfg.usedIn && cfg.usedIn(id)) || TX.otherPages;
     const pos = start ? line.from : line.to;
     add(pos, pos, Decoration.widget({ widget: new AskWidget(id, used), block: true, side: start ? -1 : 1 }));
   }
@@ -1116,7 +1153,7 @@ function slashTooltip(view) {
     const menu = document.createElement('div');
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-orientation', 'vertical');
-    menu.dataset.empty = 'Nothing fits.';
+    menu.dataset.empty = TX.nothingFits;
     items.forEach((x, n) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -1165,7 +1202,7 @@ function pickSlash(view, k) {
     effects: setSlash.of(null),
     userEvent: 'input.type',
   });
-  if (item.k === 'embed') call(view, 'hint', 'Paste the address of a block or page here, as Copy address put it on the clipboard.');
+  if (item.k === 'embed') call(view, 'hint', TX.embedHint);
   return true;
 }
 
@@ -1386,7 +1423,7 @@ function insertImages(view, files, pos) {
       try {
         done = await call(view, 'upload', f);
       } catch (err) {
-        call(view, 'hint', `${f.name} could not be uploaded: ${err && err.message ? err.message : err}`);
+        call(view, 'hint', TX.uploadFailed(f.name, err && err.message ? err.message : err));
         continue;
       }
       const line = view.state.doc.lineAt(Math.min(at, view.state.doc.length));
@@ -1570,7 +1607,7 @@ class PageEditor {
       if (this.saving) this.during = this.during ? this.during.compose(u.changes) : u.changes;
       const mine = u.transactions.every((tr) => tr.annotation(system));
       if (!mine) {
-        this.emit('status', 'Not saved yet');
+        this.emit('status', TX.notSavedYet);
         this.schedule();
       }
     }
@@ -1625,7 +1662,7 @@ class PageEditor {
     // The start of a value still being typed on the line of the cursor waits: saved now, its first letters would stay
     // in a version. A short value the cursor left is saved.
     if (!this.flushing && this.view.hasFocus && found.some((f) => f.partial && state.doc.lineAt(f.to).number === state.doc.lineAt(state.selection.main.head).number)) {
-      this.emit('status', 'Not saved yet');
+      this.emit('status', TX.notSavedYet);
       this.schedule();
       return;
     }
@@ -1634,7 +1671,7 @@ class PageEditor {
       const same = held.length === asked.length && held.every((h, k) => h.from === asked[k].from && h.value === asked[k].value);
       if (!same) this.view.dispatch({ effects: setPlain.of(held) });
       if (held.length) {
-        this.emit('status', 'Not saved: is this a password?');
+        this.emit('status', TX.askSecret);
         return;
       }
     }
@@ -1642,10 +1679,10 @@ class PageEditor {
     const p = copiedInto(plan(this.stored, segments(state), this.confirmed), pastes);
     this.ask(p.asks);
     if (idle(p)) {
-      if (!p.asks.length) this.emit('status', this.everSaved ? 'Saved' : '');
+      if (!p.asks.length) this.emit('status', this.everSaved ? TX.saved : '');
       return;
     }
-    this.emit('status', 'Saving…');
+    this.emit('status', TX.saving);
     this.during = null;
     // Counted until the whole save is done, a change meanwhile included: its requests come one after another, and
     // between two of them none is on its way, also after the editor was closed (busy).
@@ -1658,17 +1695,17 @@ class PageEditor {
         this.stored = done.stored;
         this.place(done.made);
         this.everSaved = true;
-        this.emit('status', 'Saved');
+        this.emit('status', TX.saved);
       } catch (err) {
         if (err.stored) this.stored = err.stored;
         if (err.made) this.place(err.made);
         if (err instanceof Conflict) {
           this.emit('conflict', this.view.state.doc.toString());
         } else if (err.inUse) {
-          this.emit('status', 'Not saved yet');
+          this.emit('status', TX.notSavedYet);
           this.chooseWays(err);
         } else {
-          this.emit('status', 'Not saved');
+          this.emit('status', TX.notSaved);
           this.emit('error', err);
         }
         this.again = false;
@@ -1816,19 +1853,19 @@ class PageEditor {
    * edges and puts the markers, and its answer becomes the block's text. Answers {ref, url} or {error}.
    */
   async markSelection(name = '') {
-    if (!this.selectionInBlock()) return { error: 'Mark text inside one paragraph; for more, copy the address of a block.' };
+    if (!this.selectionInBlock()) return { error: TX.markInside };
     await this.save();
     const at = this.selectionInBlock();
     const stored = at && this.stored.find((b) => b.id === at.block);
-    if (!at || !stored || stored.md !== at.md || !this.options.api.mark) return { error: 'The page is not saved yet. Try again in a moment.' };
+    if (!at || !stored || stored.md !== at.md || !this.options.api.mark) return { error: TX.pageNotSaved };
     let res;
     try {
       res = await this.options.api.mark(at.block, at.start, at.end, name);
     } catch (err) {
-      return { error: err.detail || 'This cannot be marked.' };
+      return { error: err.detail || TX.cannotMark };
     }
     const now = segments(this.view.state).find((s) => s.id === at.block);
-    if (!now || normalize(now.text) !== at.md) return { error: 'The text changed meanwhile. Try again.' };
+    if (!now || normalize(now.text) !== at.md) return { error: TX.textChanged };
     const from = now.body[0] + at.shift;
     this.view.dispatch({
       changes: { from, to: from + at.md.length, insert: res.md },
@@ -2130,7 +2167,7 @@ class PageEditor {
     const held = this.plainNew(this.view.state).filter((f) => !f.partial);
     if (held.length) {
       this.view.dispatch({ changes: held.map((h) => ({ from: h.from, to: h.to, insert: '…' })), effects: setPlain.of([]) });
-      this.emit('hint', 'A value that looked like a password was left out of the page, not saved. Use Password to keep one sealed.');
+      this.emit('hint', TX.leftOut);
     }
     const done = this.save();
     this.destroyed = true;
