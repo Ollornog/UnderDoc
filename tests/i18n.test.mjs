@@ -154,6 +154,9 @@ function unmocked(source, file) {
 
 // Literals that read like text and are none: a value compared with, a name, the attributes of a link.
 const NOT_TEXT = {
+  // The product name, the names of the three navigations, the languages in their own words, a CSS class and the name the
+  // browser gives dragged files.
+  'internal/web/assets/app/demo.js': ['UnderDoc', 'Nav1', 'Nav2', 'Nav3', 'English', 'Deutsch', 'dropgap held', 'Files'],
   'internal/web/assets/app/kinds.js': ['an agent moved'],
   'internal/web/assets/app/phone.js': ['Nav1'],
   'internal/web/modassets/bookmarks/script.js': ['" target="_blank" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer">'],

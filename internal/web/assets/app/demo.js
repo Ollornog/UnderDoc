@@ -960,7 +960,97 @@ const TX=UDI18n.table('shell', {
     uploading: 'uploading',
   },
   refused: (x, more) => `Not saved from the share: ${x.library}/${x.path}, ${x.why}${more ? `, and ${more} more` : ''}. It stays there without a version; see Profile.`,
+  /* The controls and notes of the made-up documents; their content stays English. */
+  demo: {
+    line: 'Line',
+    space: 'Space',
+    files: 'Files',
+    imagesNote: 'These images lie in a folder on the disk. This collection only shows them.',
+    below: 'Below this document',
+    openOverview: (n) => `Open the overview, ${n}`,
+    noOverview: 'No overview yet: a page of the kind overview in here shows on top.',
+    loadingOverview: 'Loading the overview…',
+    done: (n, all) => `${n} of ${all} done`,
+    cards: '6 cards in 3 columns',
+    boardNote: 'A board is another view of a list, so the to-do list above could show like this too. Dragging cards comes with M-6.',
+    columns: ['To do', 'Doing', 'Done'],
+    player: 'Video player',
+    playerNote: 'The file lies on the share. The browser plays it, nothing is copied.',
+    slide: (n, all) => `Slide ${n} of ${all}`,
+    slides: 'Slides',
+    slidesNote: 'Read-only preview. To edit, open the file in PowerPoint or LibreOffice over the share.',
+    notes: (n) => `${n} notes`,
+    windowTitle: 'Window and tabs: keep as a tab, a new column, opened before',
+    windowAria: 'Window and tabs',
+    thisWeek: 'This week',
+    weekStat: '31:40 this week',
+    notAFilePrivate: 'not a file, private',
+    clockIn: 'Clock in',
+    clockOut: 'Clock out, running since 08:02',
+    timeCols: ['Day', 'In', 'Out', 'Break', 'Hours'],
+    emptyList: 'Empty. Use + in nav3.',
+    isDone: 'done',
+    isOpen: 'open',
+    due: 'Due',
+    list: 'List',
+    weekdays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+    month: 'November 2026',
+    allCalendars: 'All calendars',
+    calendar: 'Calendar',
+    entries: (n) => `${n} ${n === 1 ? 'entry' : 'entries'}`,
+    sharedCals: 'Shared calendars from documents come with M-18.',
+    when: 'When',
+    importCal: 'Import a calendar',
+    notAFile: 'not a file',
+    nothing: 'nothing imported',
+    dropCal: 'Drop a calendar file here',
+    chooseFile: 'Choose a file',
+    calUrlHint: 'Or the address of a calendar to keep reading from',
+    calUrl: 'Calendar address',
+    calNote: 'An imported calendar appears in nav2 next to your own, and can be sorted there.',
+    privateNotes: 'not a file, private notes',
+    inDatabase: 'not a file, lives in the database',
+    netNote: ['The page', 'Network plan', 'can embed this range, and a value can come from an address.'],
+    netCols: ['Address', 'Name', 'Kind', 'Note'],
+    used: (s) => `${s} used`,
+    searchPath: 'not a file, a saved search',
+    searchFor: 'What it searches for',
+    query: 'Query',
+    anyText: 'any text',
+    strategy: 'Strategy',
+    filter: 'Filter',
+    sources: 'Sources',
+    hits: (n) => `${n} hits`,
+    searchNote: 'Runs again each time it opens. Changing the query comes with editing (M-8), and the strategies with M-12.',
+    bookmarkPath: 'not a file, a bookmark',
+    thirdParty: 'Nothing is loaded from the site, so no preview and no icon reach a third party. The link opens in a new browser tab.',
+    importBm: 'Import bookmarks',
+    dropBm: 'Drop the HTML file of your browser here',
+    bmNote: 'Folders stay folders and links already there are skipped. Firefox, Chrome, Edge and Safari all export this format.',
+    newsPath: 'not a file, from a feed',
+    newsNote: 'Save it as a document, or send it to a collection, comes with the news module.',
+    subscribe: 'Subscribe to a feed',
+    later: 'later',
+    feedHint: 'Address of an RSS or Atom feed',
+    feedAria: 'Feed address',
+    feedNote: 'Later: feeds, and maybe pages that change. Every user has their own.',
+    linksPath: 'not a file, a folder in the workspace',
+    oneLink: '1 link',
+    oneEntry: '1 entry',
+    onlyYou: 'Only you',
+    everyone: 'Everyone signed in',
+    ops: 'Group ops',
+    opsInherited: 'Group ops, inherited',
+    teamInherited: 'Project team, inherited',
+    novDay: (d) => `Nov ${d}, 2026`,
+    collectionPath: 'not a file, a collection',
+    fullText: 'Full text',
+    workspace: 'Workspace',
+    embedded: 'Embedded',
+    folderSource: 'A folder of the folder source.',
+  },
 });
+const DM=TX.demo;
 const TYPE = new Proxy({folder:['folder',TX.types.folder],page:['page',TX.types.page],table:['table',TX.types.table],excel:['excel',TX.types.excel],images:['images',TX.types.images],view:['view',TX.types.view],db:['db',TX.types.db]},
   {get:(o,k)=>k in o||typeof k!=='string'?o[k]:['page',esc(k)]});
 const LOGO = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNzU4IDE3NTgiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iVW5kZXJEb2MiPjx0aXRsZT5VbmRlckRvYzwvdGl0bGU+PHN0eWxlPnBhdGh7ZmlsbDojMDAwfUBtZWRpYSAocHJlZmVycy1jb2xvci1zY2hlbWU6ZGFyayl7cGF0aHtmaWxsOiNmZmZ9fTwvc3R5bGU+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNNjg2IDQ5TDcwMSA1MFE3MTYgNTAgNzE5IDUxTDcxOSA1MVE3MjIgNTIgNzIzIDU0TDcyMyA1NFE3MjUgNTYgNzI2IDU4TDcyNiA1OFE3MjcgNjAgNzI3IDE1MEw3MjggMjk0TDczMCAyOTdMNzY2IDI5N0w3NjcgMjk4UTc2OCAyOTggNzc2IDI5OUw3NzYgMjk5UTc4NCAzMDAgNzkyIDMwMkw3OTIgMzAyUTgwMCAzMDUgODEzIDMxMkw4MTMgMzEyUTgyNiAzMjAgODQyIDMzNEw4NDIgMzM0UTg1NiAzNDcgODU5IDM1MUw4NTkgMzUxUTg2MiAzNTQgODYyIDM1OEw4NjIgMzYwTDgyNyAzOTZRNzkyIDQzMCA3ODkgNDM1TDc4OSA0MzVRNzg2IDQ0MCA3ODMgNDQ4TDc4MyA0NDhRNzgwIDQ1OCA3ODAgNDY1TDc3OSA0NzJMNzc4IDQ3NEw3NzggNDg2TDc3NyA0ODZMNzc3IDUwMkw3NzYgNTAyTDc3NiA1NDRMNzc3IDU0Nkw3NzcgNTUwUTc3NyA1NTQgNzgwIDU3Mkw3ODAgNTcyUTc4NCA1OTAgNzg4IDYwMEw3ODggNjAwUTc5MSA2MTAgNzk3IDYyM0w3OTcgNjIzUTgwMyA2MzYgODEyIDY0OEw4MTIgNjQ4UTgyMiA2NjIgODMzIDY3Mkw4MzMgNjcyUTg0NCA2ODMgODU4IDY5Mkw4NTggNjkyUTg3MiA3MDEgODg2IDcwOEw4ODYgNzA4UTkwMCA3MTQgOTE0IDcxOEw5MTQgNzE4UTkzMCA3MjMgOTQyIDcyNUw5NDIgNzI1UTk1NiA3MjcgOTU2IDcyOEw5NTYgNzI4TDk3NiA3MjlMOTc2IDczMEwxMDE4IDczMEwxMDIwIDcyOUwxMDMwIDcyOUwxMDMwIDcyOFExMDMwIDcyOCAxMDQwIDcyN0wxMDQwIDcyN1ExMDUwIDcyNiAxMDU2IDcyNEwxMDU2IDcyNFExMDYyIDcyMyAxMDYzIDcyM0wxMDY1IDcyNEwxMDY0IDcyNlExMDYyIDcyOCAxMDU2IDc0NEwxMDU2IDc0NFExMDUwIDc2MCAxMDQzIDc3NkwxMDQzIDc3NlExMDM2IDc5MiAxMDMyIDgwMkwxMDMyIDgwMlExMDI4IDgxNCAxMDI2IDgxNkwxMDI2IDgxNlExMDI1IDgxOCAxMDIzIDgyNEwxMDIzIDgyNFExMDIxIDgzMCAxMDA5IDg1OEwxMDA5IDg1OFE5OTcgODg2IDk5NiA4OTBMOTk2IDg5MFE5OTUgODkyIDk5NSA4OTZMOTk1IDg5NlE5OTUgOTAwIDk5NiA5MDJMOTk2IDkwMlE5OTcgOTA0IDk5OSA5MDdMOTk5IDkwN1ExMDAyIDkxMCAxMDQwIDkyNkwxMDQwIDkyNlExMDc4IDk0MSAxMDgwIDk0MkwxMDgwIDk0MlExMDgyIDk0NCAxMTA3IDk1NEwxMTA3IDk1NFExMTMyIDk2MyAxMTQwIDk2N0wxMTQwIDk2N1ExMTQ4IDk3MSAxMTY2IDk3OEwxMTY2IDk3OFExMTg0IDk4NCAxMTg2IDk4NEwxMTg2IDk4NFExMTkwIDk4NCAxMjc3IDk2MkwxMzMwIDk0OFExNDE4IDkyNiAxNDIxIDkyNEwxNDIxIDkyNFExNDI0IDkyMiAxNDMwIDkxNkwxNDMwIDkxNlExNDM1IDkxMCAxNDM4IDkwMEwxNDM4IDkwMFExNDQyIDg4OCAxNDQyIDg4MkwxNDQyIDg4MlExNDQzIDg3NiAxNDQ0IDg3MkwxNDQ0IDg3MlExNDQ1IDg2OCAxNDQ1IDg2MUwxNDQ1IDg2MVExNDQ1IDg1NCAxNDQwIDg0MEwxNDQwIDg0MFExNDM1IDgyNiAxNDI4IDgxMkwxNDI4IDgxMlExNDIwIDc5OCAxNDEzIDc5MEwxNDEzIDc5MFExNDA2IDc4MiAxMzgzIDc2MEwxMzgzIDc2MFExMzYwIDczOCAxMzU4IDczNEwxMzU4IDczNFExMzU2IDcyOCAxMzU2IDcwOUwxMzU2IDcwOVExMzU3IDY5MCAxMzU4IDY4OEwxMzU4IDY4OFExMzU4IDY4OCAxMzgxIDY3MUwxMzgxIDY3MVExNDA0IDY1NCAxNDA4IDY1MkwxNDA4IDY1MlExNDEwIDY1MSAxNDIyIDY1MEwxNDMyIDY1MEwxNDM0IDY0OUwxNDY2IDY0OFExNTAwIDY0OCAxNTE5IDY1NkwxNTE5IDY1NlExNTM4IDY2NCAxNTQyIDY2N0wxNTQyIDY2N1ExNTQ1IDY3MCAxNTQ2IDY3M0wxNTQ2IDY3M1ExNTQ4IDY3NiAxNTQ4IDcwMkwxNTQ4IDcwMlExNTQ4IDcyNiAxNTQ4IDcyOUwxNTQ4IDcyOVExNTQ3IDczMiAxNTM2IDc1NkwxNTM2IDc1NlExNTI0IDc4MCAxNTE5IDc5NUwxNTE5IDc5NVExNTE0IDgxMCAxNTE0IDgxMkwxNTE0IDgxMlExNTE0IDgxNCAxNTEyIDgyNEwxNTEyIDgyNFExNTA5IDgzNCAxNTA4IDgzOUwxNTA4IDgzOVExNTA4IDg0NCAxNTA3IDg0OEwxNTA3IDg0OFExNTA2IDg1MCAxNTA2IDg1M0wxNTA2IDg1M1ExNTA2IDg1NiAxNTA1IDg1OEwxNTA1IDg1OFExNTA0IDg2MiAxNTA0IDg2NEwxNTA0IDg2NFExNTA0IDg2NiAxNTAwIDg4NEwxNTAwIDg4NFExNDk3IDkwMiAxNDk0IDkyMUwxNDk0IDkyMVExNDkxIDk0MCAxNDg5IDk0NkwxNDg5IDk0NlExNDg3IDk1MiAxNDg1IDk1NkwxNDg1IDk1NlExNDgzIDk2MCAxNDc3IDk2NUwxNDc3IDk2NVExNDcwIDk3MSAxNDY0IDk3NEwxNDY0IDk3NFExNDU4IDk3NiAxNDQ1IDk3OEwxNDQ1IDk3OFExNDMyIDk4MSAxNDI2IDk4M0wxNDI2IDk4M1ExNDIwIDk4NSAxNDE4IDk4NUwxNDE4IDk4NVExNDE2IDk4NSAxMzkzIDk5MUwxMzkzIDk5MVExMzcwIDk5NyAxMzY4IDk5N0wxMzY4IDk5N1ExMzY2IDk5NyAxMzUyIDEwMDFMMTM1MiAxMDAxUTEzMzggMTAwNSAxMzM2IDEwMDVMMTMzNiAxMDA1UTEzMzQgMTAwNSAxMzE5IDEwMDlMMTMxOSAxMDA5UTEzMDQgMTAxMyAxMzAyIDEwMTNMMTMwMiAxMDEzUTEzMDAgMTAxMyAxMjgyIDEwMThMMTI4MiAxMDE4UTEyNjQgMTAyMyAxMjYyIDEwMjNMMTI2MiAxMDIzUTEyNjAgMTAyMyAxMjM4IDEwMjhMMTIzOCAxMDI4UTEyMTYgMTAzNCAxMjA5IDEwMzhMMTIwOSAxMDM4UTEyMDIgMTA0MSAxMTk3IDEwNDZMMTE5NyAxMDQ2UTExOTIgMTA1MiAxMTg1IDEwNjRMMTE4NSAxMDY0UTExNzggMTA3NiAxMTc2IDEwODJMMTE3NiAxMDgyUTExNzMgMTA4OCAxMTcyIDEwOTZMMTE3MiAxMDk2UTExNzAgMTEwMiAxMTcwIDExMTZMMTE2OSAxMTMwTDExNjggMTEzMkwxMTY5IDE0NjBMMTE1MyAxNDcyUTExMzYgMTQ4MyAxMTI0IDE0OTFMMTEyNCAxNDkxUTExMTAgMTQ5OSAxMDk5IDE1MDdMMTA5OSAxNTA3UTEwODggMTUxNSAxMDg0IDE1MTdMMTA4NCAxNTE3UTEwODAgMTUxOSAxMDUwIDE1MzlMMTA1MCAxNTM5UTEwMjIgMTU1OSAxMDAyIDE1NzFMMTAwMiAxNTcxUTk4MiAxNTgzIDk4MSAxNTg0TDk4MSAxNTg0UTk4MCAxNTg2IDkwNCAxNjM2TDc5NCAxNzA5TDc5MiAxNzA4UTc5MCAxNzA4IDc4MiAxNzAyTDc4MiAxNzAyUTc3NCAxNjk2IDczMCAxNjY1TDczMCAxNjY1UTY4NiAxNjM0IDY0NCAxNjAzTDY0NCAxNjAzUTYwMiAxNTcyIDU5NiAxNTY4TDU5NiAxNTY4UTU5MCAxNTY0IDU2OCAxNTQ4TDU2OCAxNTQ4UTU0NiAxNTMxIDUyOSAxNTIwTDUyOSAxNTIwUTUxMiAxNTA4IDUxMCAxNTA2TDUxMCAxNTA2UTUwOCAxNTA0IDQ3NCAxNDgwTDQ3NCAxNDgwUTQ0MCAxNDU2IDQyNiAxNDQ0TDQyNiAxNDQ0UTQxMCAxNDMzIDMzNyAxMzgxTDMwNSAxMzU3UTIzMiAxMzA1IDIyMSAxMjk2TDIxMCAxMjg4TDIxMSAxMjg1UTIxMiAxMjgyIDIyNiAxMjYyTDIyNiAxMjYyUTI0MCAxMjQyIDI1MSAxMjI4TDI1MSAxMjI4UTI2MiAxMjE0IDMxNCAxMTQwTDM2NiAxMDY5UTQxOCA5OTYgNDIwIDk5M0w0MjAgOTkzUTQyMSA5OTAgNDIyIDk4NEw0MjIgOTg0UTQyNCA5NzggNDI4IDk0OEw0MjggOTQ4UTQzMSA5MTggNDMyIDkxN0w0MzIgOTE2TDQzMiA5MTRRNDMyIDkxMCA0MzQgOTAzTDQzNCA5MDNRNDM1IDg5NiA0MzUgODkyTDQzNSA4ODhMNDM2IDg4OFE0MzYgODg4IDQzOCA4NzBMNDM4IDg3MFE0NDAgODUyIDQ0MiA4NDRMNDQyIDg0NFE0NDMgODM2IDQ0NSA4MThMNDQ1IDgxOFE0NDcgNzk4IDQ0OCA3OThMNDQ4IDc5OFE0NDggNzk4IDQ1MCA3ODRMNDUwIDc4NFE0NTEgNzcwIDQ1MiA3NjlMNDUyIDc2OEw0NTIgNzY2UTQ1MiA3NjIgNDU0IDc1NUw0NTQgNzU1UTQ1NSA3NDggNDU2IDc0MEw0NTYgNzMyTDQ1NiA3MzJRNDU3IDczMiA0NTkgNzE0TDQ1OSA3MTRRNDYxIDY5NiA0NjIgNjk1TDQ2MiA2OTRMNDYyIDY4OEw0NjMgNjg4TDQ2MyA2ODRRNDYzIDY4MiA0NjQgNjc0TDQ2NCA2NzRRNDY2IDY2NiA0NjggNjQ0TDQ2OCA2NDRRNDcxIDYyMiA0NzIgNjIyTDQ3MiA2MjJRNDcyIDYyMiA0NzQgNjAyTDQ3NCA2MDJRNDc3IDU4MiA0NzggNTgxTDQ3OCA1ODBMNDc4IDU3Mkw0NzkgNTcyTDQ3OSA1NjRMNDgwIDU2Mkw0ODAgNTU4UTQ4MCA1NTQgNDgxIDU1MEw0ODIgNTQ0TDQ4MCA1NDJRNDc5IDU0MCA0MjAgNDgwTDQyMCA0ODBRMzYwIDQyMiAzNTcgNDE2TDM1NyA0MTZRMzU0IDQxMiAzNTIgNDA2TDM1MiA0MDZRMzUxIDQwMiAzNTEgMzk0TDM1MSAzOTRRMzUxIDM4NiAzNTMgMzc5TDM1MyAzNzlRMzU1IDM3MiAzNTcgMzY4TDM1NyAzNjhRMzU5IDM2NCA0MjMgMzAxTDU5MyAxMzFRNjU2IDY3IDY2NiA1OUw2NjYgNTlRNjc0IDUxIDY4MCA1MEw2ODAgNTBRNjg0IDUwIDY4NSA1MEw2ODYgNDlaTTExOTAgMTEwTDEyMDAgMTEwUTEyMDggMTEwIDEyMTQgMTEyTDEyMTQgMTEyUTEyMjAgMTEzIDEyMzAgMTE4TDEyMzAgMTE4UTEyNDAgMTIzIDEyNDIgMTI0TDEyNDMgMTI2TDEyNDMgMTI4TDEyNDAgMTMxUTEyMzYgMTM0IDEyMzMgMTM2TDEyMzMgMTM2UTEyMzAgMTM3IDEyMjUgMTQwTDEyMjUgMTQwUTEyMjAgMTQzIDEyMDMgMTUyTDEyMDMgMTUyUTExODYgMTYwIDExNzEgMTY4TDExNzEgMTY4UTExNTYgMTc2IDExNTQgMTc4TDExNTQgMTc4UTExNTIgMTgwIDExNTAgMTgyTDExNTAgMTgyUTExNDkgMTg0IDExNDggMTg4TDExNDggMTkyTDExNDkgMTkyTDExNDkgMjA4TDExNTAgMjA4TDExNTAgMjI0TDExNTEgMjI2TDExNTMgMjY4TDExNTQgMjY4TDExNTcgMzI0TDExNTggMzI2TDExNTggMzMwUTExNTggMzM0IDExNTYgMzM3TDExNTQgMzQwTDEwODQgMzQyUTEwMTQgMzQzIDk3NSAzMzFMOTc1IDMzMVE5MzYgMzE5IDkzNSAzMTlMOTM1IDMxOVE5MzQgMzE5IDkzMiAzMThMOTMyIDMxOFE5MzAgMzE3IDkxMCAzMTJMOTEwIDMxMlE4OTIgMzA3IDg4OCAzMDZMODg4IDMwNlE4ODQgMzA0IDg4MyAzMDRMODgzIDMwNFE4ODIgMzA0IDg3OCAzMDJMODc4IDMwMlE4NzQgMzAxIDg3MyAzMDFMODczIDMwMVE4NzIgMzAxIDg2NiAyOTlMODY2IDI5OVE4NjIgMjk3IDg1OSAyOTRMODU2IDI5Mkw4NTYgMjkwUTg1NiAyOTAgODY2IDI2OUw4NjYgMjY5UTg3NyAyNDggODg4IDIyOUw4ODggMjI5UTg5OSAyMTAgOTA3IDE5NEw5MDcgMTk0UTkxNSAxNzggOTIxIDE2OUw5MjEgMTY5UTkyNyAxNjAgOTMzIDE1Nkw5MzMgMTU2UTkzOCAxNTEgOTQ0IDE0OEw5NDQgMTQ4UTk1MCAxNDYgOTY0IDE0NEw5NjQgMTQ0UTk3NiAxNDIgOTc3IDE0Mkw5NzcgMTQyUTk3OCAxNDEgOTkxIDE0MEw5OTEgMTQwUTEwMDQgMTM4IDEwMDggMTM3TDEwMDggMTM3UTEwMTIgMTM2IDEwNDkgMTMxTDEwNDkgMTMxUTEwODYgMTI2IDEwOTcgMTI0TDEwOTcgMTI0UTExMDggMTIyIDExMTEgMTIyTDExMTEgMTIyUTExMTQgMTIyIDExMTggMTIxTDExMTggMTIxUTExMjIgMTIwIDExMzggMTE4TDExMzggMTE4UTExNTYgMTE2IDExNTYgMTE2TDExNTYgMTE2UTExNTYgMTE1IDExNjYgMTE0TDExNjYgMTE0UTExNzYgMTEzIDExNzkgMTEyTDExNzkgMTEyUTExODIgMTExIDExODYgMTExTDExOTAgMTExTDExOTAgMTEwWk0xMTUwIDM4NkwxMjA4IDM4NkwxMjA4IDM4N0wxMjc2IDM4OEwxMjc2IDM4OUwxMjkyIDM4OUwxMjk0IDM5MEwxMzA2IDM5MEwxMzA4IDM5MUwxMzIwIDM5MUwxMzIwIDM5MkwxMzM0IDM5MkwxMzM0IDM5M0wxMzQ2IDM5M0wxMzQ4IDM5NEwxNDA2IDM5OEwxNDA4IDM5OUwxNDEyIDM5OVExNDE2IDM5OSAxNDE5IDQwMEwxNDE5IDQwMFExNDIyIDQwMiAxNDQ2IDQyNUwxNDQ2IDQyNVExNDcwIDQ0OCAxNDcyIDQ1MkwxNDcyIDQ1MlExNDc0IDQ1NiAxNDc0IDQ5OUwxNDczIDU0MkwxNDcyIDU0MkwxNDcyIDU1NVExNDcxIDU2OCAxNDcwIDU3NEwxNDcwIDU3NFExNDY4IDU4MCAxNDY2IDU4NkwxNDY2IDU4NlExNDY0IDU5MCAxNDYyIDU5NEwxNDYyIDU5NFExNDYwIDU5OCAxNDU3IDYwMUwxNDU3IDYwMVExNDU0IDYwNCAxNDUwIDYwNkwxNDUwIDYwNlExNDQ2IDYwNyAxNDQwIDYwN0wxNDQwIDYwN1ExNDM0IDYwNyAxNDI1IDYwNEwxNDI1IDYwNFExNDE2IDYwMSAxNDA4IDYwMEwxNDA4IDYwMFExNDAwIDU5OCAxMzk4IDU5N0wxMzk4IDU5N1ExMzk2IDU5NiAxMzU4IDU4NkwxMzU4IDU4NlExMzIwIDU3NyAxMzE4IDU3NkwxMzE4IDU3NlExMzE2IDU3NSAxMzA2IDU3M0wxMzA2IDU3M1ExMjk2IDU3MSAxMjg4IDU2OEwxMjg4IDU2OFExMjgwIDU2NiAxMjc4IDU2NkwxMjc4IDU2NlExMjc2IDU2NiAxMjY4IDU2NEwxMjY4IDU2NFExMjYwIDU2MSAxMjU3IDU1OEwxMjU3IDU1OFExMjU0IDU1NiAxMjUwIDU1MkwxMjUwIDU1MlExMjQ3IDU0OCAxMjQ0IDU0MUwxMjQ0IDU0MVExMjQxIDUzNCAxMjQwIDQ5OEwxMjM5IDQ2MkwxMTkwIDQ2M0wxMTkwIDQ2NEwxMTc5IDQ2NEwxMTc4IDQ5MEwxMTc3IDQ5MEwxMTc3IDUyMkwxMTc2IDUyNEwxMTc1IDU0NkwxMTc0IDU0OEwxMTc0IDU1MFExMTc0IDU1NCAxMTcyIDU2NEwxMTcyIDU2NFExMTcwIDU3NCAxMTY2IDU4NkwxMTY2IDU4NlExMTYxIDYwMCAxMTU0IDYxMUwxMTU0IDYxMVExMTQ4IDYyMiAxMTQ0IDYyN0wxMTQ0IDYyN1ExMTQxIDYzMiAxMTM0IDYzOEwxMTM0IDYzOFExMTI4IDY0NSAxMTE2IDY1M0wxMTE2IDY1M1ExMTA2IDY2MSAxMDk4IDY2NUwxMDk4IDY2NVExMDkwIDY2OSAxMDc4IDY3NEwxMDc4IDY3NFExMDY2IDY3OCAxMDU2IDY4MEwxMDU2IDY4MFExMDQ0IDY4MyAxMDM4IDY4NEwxMDMwIDY4NEwxMDMwIDY4NUw5ODIgNjg2TDk4MCA2ODVMOTY2IDY4NUw5NjQgNjg0TDk1NyA2ODRROTUwIDY4MyA5MzMgNjc4TDkzMyA2NzhROTE2IDY3NCA5MDQgNjY4TDkwNCA2NjhRODkwIDY2MiA4ODEgNjU2TDg4MSA2NTZRODcyIDY0OSA4NjIgNjQwTDg2MiA2NDBRODUzIDYzMCA4NDggNjI0TDg0OCA2MjRRODQ0IDYxOCA4MzggNjA4TDgzOCA2MDhRODMzIDU5OCA4MzAgNTg4TDgzMCA1ODhRODI2IDU3OCA4MjQgNTY3TDgyNCA1NjdRODIxIDU1NiA4MjAgNTQ4TDgyMCA1NDBMODE5IDU0MEw4MTkgNTE2TDgyMCA1MTZMODIxIDQ5M1E4MjIgNDcwIDgyMiA0NjhMODIyIDQ2OFE4MjMgNDY2IDgyNiA0NjFMODI2IDQ2MVE4MjggNDU2IDg1OSA0MjZMODU5IDQyNlE4OTAgMzk2IDg5MyAzOTRMODkzIDM5NFE4OTYgMzkzIDkwNiAzOTNMOTE0IDM5M0w5MTYgMzkyTDEwMTQgMzkwTDEwMTQgMzg5TDEwNTIgMzg5TDEwNTIgMzg4TDExNDggMzg3TDExNTAgMzg2Wk0xMDQ0IDQzOEwxMDQ0IDQzOUwxMDEyIDQzOUwxMDEwIDQ0MEw5NzggNDQwTDk3OCA0NDFMOTM0IDQ0Mkw5MzQgNDQzTDkzMCA0NDNROTI2IDQ0MyA5MjIgNDQ1TDkyMiA0NDVROTE2IDQ0NyA5MDMgNDYwTDkwMyA0NjBRODkwIDQ3MiA4OTAgNDc0TDg5MCA0NzRRODg5IDQ3NiA4ODggNDg0TDg4OCA0OTJMODg5IDQ5NEw4ODkgNTA4TDg5MCA1MTBMODkwIDUyNEw4OTEgNTI0TDg5MSA1NDBMODk0IDU0MUw4OTQgNTQwUTg5NiA1MzkgOTA2IDUzNEw5MDYgNTM0UTkxOCA1MjggOTUyIDUwOEw5NTIgNTA4UTk4NiA0ODcgMTAyOCA0NjRMMTAyOCA0NjRRMTA3MCA0NDAgMTA3MCA0MzlMMTA3MCA0MzhMMTA0NCA0MzhaTTU1MCA4MTZMNTUwIDgxN1E1NTAgODE4IDU1MSA4MjBMNTUxIDgyMFE1NTIgODIyIDU1OCA4NDRMNTU4IDg0NFE1NjMgODY2IDU2NCA4NjhMNTY0IDg2OFE1NjUgODcwIDU3NiA5MTZMNTc2IDkxNlE1ODggOTYyIDU4OSA5NjRMNTg5IDk2NFE1OTAgOTY2IDU5NCA5ODJMNTk0IDk4MlE1OTcgOTk2IDU5OCA5OThMNTk4IDk5OFE1OTkgMTAwMCA2MDAgMTAwNEw2MDAgMTAwNFE2MDAgMTAwOCA2MDEgMTAxMEw2MDEgMTAxMFE2MDIgMTAxMiA2MDggMTAzM0w2MTQgMTA1NEw2MjEgMTA1NlE2MjggMTA1NyA2MzQgMTA1N0w2NDAgMTA1N0w2NDAgMTA1OEw2NjQgMTA1OUw2NjQgMTA2MEw2NzggMTA2MEw2ODAgMTA2MUw2OTQgMTA2MUw2OTQgMTA2Mkw3MDYgMTA2Mkw3MDggMTA2M0w3MTggMTA2M0w3MjAgMTA2NEw3MzIgMTA2NEw3MzIgMTA2NUw3NDQgMTA2NUw3NDQgMTA2Nkw3NTkgMTA2N1E3NzQgMTA2OCA3ODAgMTA3MEw3ODAgMTA3MFE3ODYgMTA3MiA4MzUgMTA5Mkw4ODMgMTExMkw4ODMgMTExMVE4ODIgMTExMCA4NTIgMTA4N0w4NTIgMTA4N1E4MjAgMTA2NCA4MDcgMTA1M0w4MDcgMTA1M1E3OTQgMTA0MiA3OTAgMTA0MEw3OTAgMTA0MFE3ODYgMTAzNyA3NjYgMTAzMkw3NjYgMTAzMlE3NDggMTAyOCA3MzggMTAyNkw3MzggMTAyNlE3MjggMTAyNSA3MjYgMTAyNEw3MjYgMTAyNFE3MjQgMTAyMyA3MTYgMTAyMkw3MTYgMTAyMlE3MTAgMTAyMSA3MDcgMTAyMEw3MDcgMTAyMFE3MDQgMTAxOSA2ODAgMTAxNEw2NTQgMTAwOUw2MzkgOTgyUTYyNCA5NTQgNjE0IDkzNEw2MTQgOTM0UTYwMyA5MTIgNTk2IDkwMkw1OTYgOTAyUTU5MCA4OTAgNTgxIDg3Mkw1ODEgODcyUTU3MiA4NTQgNTYxIDgzNUw1NTAgODE2WiIvPjwvc3ZnPgo=';
@@ -1028,10 +1118,10 @@ function autoHtml(d){
    link to open it; what lies inside follows. Without one, it says how to make one. */
 function overviewHtml(d){
   const ov=d.kids.find(k=>D[k]&&D[k].kind==='overview');
-  if(!ov)return d.kids.length?hint('No overview yet: a page of the kind overview in here shows on top.'):'';
+  if(!ov)return d.kids.length?hint(DM.noOverview):'';
   const o=D[ov];
-  if(!o.blocks){if(!o.loading)loadDoc(ov).then(render);return `<section data-overview="${ov}"><p class="text-muted-foreground text-sm">Loading the overview…</p></section>`;}
-  return `<section data-overview="${ov}">${o.desc?`<p class="text-muted-foreground">${o.desc}</p>`:''}${o.blocks.map(b=>b.html).join('')}<p class="text-sm"><a class="font-medium underline underline-offset-4" href="${addressOf(ov)}" data-act="open" data-id="${ov}">Open the overview, ${o.n}</a></p></section><hr class="my-4">`;
+  if(!o.blocks){if(!o.loading)loadDoc(ov).then(render);return `<section data-overview="${ov}"><p class="text-muted-foreground text-sm">${DM.loadingOverview}</p></section>`;}
+  return `<section data-overview="${ov}">${o.desc?`<p class="text-muted-foreground">${o.desc}</p>`:''}${o.blocks.map(b=>b.html).join('')}<p class="text-sm"><a class="font-medium underline underline-offset-4" href="${addressOf(ov)}" data-act="open" data-id="${ov}">${DM.openOverview(o.n)}</a></p></section><hr class="my-4">`;
 }
 /* The view of a tab: a key of its own for a module, so the same object open in two windows keeps two states (T-142).
    It hangs on the tab itself, so it stays while windows close or move, and a split, which copies the tab, gets its own. */
@@ -1045,12 +1135,12 @@ function bodyHtml(w,i){
   if(d.blocks){h+=blocksHtml(d,w,i)+autoHtml(d);const heads=d.blocks.filter(b=>/^#{1,3} \S/.test(b.raw||''));hs=heads.map(b=>esc((b.raw||'').split('\n')[0].replace(/^#+ /,'')));to=heads.map(b=>`w${i}${b.id}`);d.levels=heads.map(b=>(b.raw||'').match(/^#+/)[0].length);}
   else if(d.doc) h+=(d.real?d.doc.intro:`<p>${d.doc.intro}</p>`)+d.doc.secs.map((s,j)=>`<h2 id="w${i}h${j}">${s[0]}</h2>${s[1]}`).join('');
   if(d.tab) h+=note(d.tab.note)+tableHtml(d.tab.head,d.tab.rows);
-  if(d.t==='images'){const tones=[['oklch(45% .06 240)','Base, north'],['oklch(50% .05 150)','Foundation'],['oklch(42% .04 40)','Segment 2'],['oklch(38% .05 280)','Crane'],['oklch(48% .03 200)','Antenna'],['oklch(36% .02 100)','Gatehouse']];h+=`<div class="alert"><section>These images lie in a folder on the disk. This collection only shows them.</section></div><div class="grid grid-cols-2 gap-2 md:grid-cols-3">${tones.map(t=>`<figure class="card aspect-video items-center justify-center text-sm" data-style="background:${t[0]};color:#fff">${t[1]}</figure>`).join('')}</div>`;}
+  if(d.t==='images'){h+=`<div class="alert"><section>${DM.imagesNote}</section></div><div class="grid grid-cols-2 gap-2 md:grid-cols-3">${TONES.map(t=>`<figure class="card aspect-video items-center justify-center text-sm" data-style="background:${t[0]};color:#fff">${t[1]}</figure>`).join('')}</div>`;}
   if(d.t==='folder'&&d.why) h+=`<p>${d.why}</p>`;
   /* An object of a kind of a module: its module draws the window (ADR-38). */
   if(window.UDModules&&UDModules.kind(d.t)) h+=`<div data-mod-body="${esc(w.d)}" data-mod-view="${viewOf(w)}">${UDModules.body(d,viewOf(w))}</div>`;
   if((d.t==='folder'||d.t==='coll')&&d.real) h+=overviewHtml(d)+(window.UDTools?UDTools.galleryHtml(d):'');
-  if(d.kids.length) h+=`${d.t==='folder'||d.t==='coll'?'':'<h2>Below this document</h2>'}<div class="item-group" role="list" data-kids>${d.kids.filter(shown).map(k=>`<a href="#" class="item" data-variant="outline" data-size="sm" role="listitem" data-act="open" data-id="${k}"><figure>${icon(D[k].i||TYPE[D[k].t][0])}</figure><section><h4>${D[k].n}</h4><p class="text-muted-foreground text-xs">${TYPE[D[k].t][1]}</p></section></a>`).join('')}</div>`;
+  if(d.kids.length) h+=`${d.t==='folder'||d.t==='coll'?'':`<h2>${DM.below}</h2>`}<div class="item-group" role="list" data-kids>${d.kids.filter(shown).map(k=>`<a href="#" class="item" data-variant="outline" data-size="sm" role="listitem" data-act="open" data-id="${k}"><figure>${icon(D[k].i||TYPE[D[k].t][0])}</figure><section><h4>${D[k].n}</h4><p class="text-muted-foreground text-xs">${TYPE[D[k].t][1]}</p></section></a>`).join('')}</div>`;
   if(d.html) h=d.t==='coll'?d.html+h:h+d.html;
   /* A real file shows its tags below (T-101), drawn anew with every change of them. */
   if(d.t==='file'&&d.sid&&d.canEdit!==undefined) h+=`<section data-file-tags>${tagsHtml(w.d,i,'file-')}</section>`;
@@ -1080,22 +1170,34 @@ Object.assign(I,{check:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d
 Object.assign(TYPE,{todo:['check',TX.types.todo],kanban:['board',TX.types.kanban],video:['video',TX.types.video],slides:['slides',TX.types.slides],notes:['note',TX.types.notes]});
 const none={uses:{ext:[],int:[],data:[],vals:[],db:[]},usedIn:[]};
 /* i18n:mock */
+const RECENT=['radio link','tower','on-call'];
+/* i18n:mock */
+const TITLES={board:'Tower board',walk:'Site walkthrough',deck:'Kickoff slides',quick:'Quick notes'};
+/* i18n:mock */
+const TONES=[['oklch(45% .06 240)','Base, north'],['oklch(50% .05 150)','Foundation'],['oklch(42% .04 40)','Segment 2'],['oklch(38% .05 280)','Crane'],['oklch(48% .03 200)','Antenna'],['oklch(36% .02 100)','Gatehouse']];
+/* i18n:mock */
+const CARDS=[['Mount the antenna','Update the network plan'],['Inspect the foundation','Paint the top segment'],['Order the second segment','Book the crane']];
+/* i18n:mock */
+const SLIDES=['Tower 50 m','Why we build','Schedule','Open questions'];
+/* i18n:mock */
+const QNOTES=[{h:'Call the crane company',b:'Ask for the Tuesday slot.'},{h:'',b:'Spare antenna: check the shelf in the workshop.'},{h:'Shopping',b:'Cable ties\nLabels\nGloves'},{h:'Idea',b:'Put the tower height on the start page.'},{h:'',b:'Rack photo is out of date.'}];
+/* i18n:mock */
 D.ttodo={t:'todo',n:'Tower tasks',kids:[],path:'not a file, lives in the database',by:'J. Roth',ch:'today',vis:'Project team, inherited',...none,
   items:[{t:'Order the second segment',done:true},{t:'Book the crane',done:true},{t:'Inspect the foundation',done:false},{t:'Mount the antenna',done:false},{t:'Update the network plan',done:false}],
-  get stat(){return `${this.items.filter(x=>x.done).length} of ${this.items.length} done`;},
+  get stat(){return DM.done(this.items.filter(x=>x.done).length,this.items.length);},
   view:true,get html(){return `<div class="item-group" role="list">${this.items.map((x,k)=>todoItem(x,k,'todo')).join('')}</div>`;}};
-D.tboard={t:'kanban',n:'Tower board',w:'full',kids:[],path:'not a file, lives in the database',by:'J. Roth',ch:'today',vis:'Project team, inherited',...none,stat:'6 cards in 3 columns',
-  view:true,html:`<p class="text-muted-foreground mb-3 text-sm">A board is another view of a list, so the to-do list above could show like this too. Dragging cards comes with M-6.</p><div class="board">${[['To do',['Mount the antenna','Update the network plan']],['Doing',['Inspect the foundation','Paint the top segment']],['Done',['Order the second segment','Book the crane']]].map(c=>`<section class="card" data-size="sm" aria-label="${c[0]}"><header><h3 class="card-title">${c[0]} <small>${c[1].length}</small></h3></header><section>${c[1].map(x=>`<article class="card" data-size="sm"><section>${x}</section></article>`).join('')}</section></section>`).join('')}</div>`};
-D.walk={t:'video',n:'Site walkthrough',w:'wide',kids:[],path:'operations/network/walkthrough.mp4',by:'A. Keller',ch:'Oct 12',vis:'Group ops, inherited',...none,stat:'12:34 · 48 MB',
-  html:`<figure class="card aspect-video items-center justify-center text-muted-foreground" role="img" aria-label="Video player">${icon('video').replace('<svg ','<svg class="size-24" ')}<figcaption>0:00 / 12:34</figcaption></figure><p class="text-muted-foreground text-sm">The file lies on the share. The browser plays it, nothing is copied.</p>`};
-D.deck={t:'slides',n:'Kickoff slides',w:'wide',cur:0,kids:[],path:'projects/tower/kickoff.pptx',by:'J. Roth',ch:'Sep 30',vis:'Project team, inherited',...none,
-  titles:['Tower 50 m','Why we build','Schedule','Open questions'],
-  get stat(){return `Slide ${this.cur+1} of ${this.titles.length}`;},
-  get html(){return `<figure class="card aspect-video items-center justify-center text-2xl font-semibold">${this.titles[this.cur]}</figure><div class="flex flex-wrap gap-2" role="group" aria-label="Slides">${this.titles.map((x,k)=>`<button type="button" class="btn" data-variant="outline" data-size="sm" data-act="slide" data-id="${k}" aria-pressed="${k===this.cur}"><b>${k+1}</b>${x}</button>`).join('')}</div><p class="text-muted-foreground text-sm">Read-only preview. To edit, open the file in PowerPoint or LibreOffice over the share.</p>`;}};
-D.qn={t:'notes',n:'Quick notes',w:'full',kids:[],path:'not a file, private notes',by:'you',ch:'today',vis:'Only you',...none,
-  notes:[{h:'Call the crane company',b:'Ask for the Tuesday slot.'},{h:'',b:'Spare antenna: check the shelf in the workshop.'},{h:'Shopping',b:'Cable ties\nLabels\nGloves'},{h:'Idea',b:'Put the tower height on the start page.'},{h:'',b:'Rack photo is out of date.'}],
-  get stat(){return `${this.notes.length} notes`;},
-  get html(){return `<div class="flex flex-col gap-4"><input class="input mx-auto max-w-lg" type="text" data-addnote data-keep="addnote" placeholder="Take a note, then Enter" aria-label="Take a note"><div class="grid grid-cols-2 gap-2 md:grid-cols-3" data-notes>${this.notes.map(n=>`<article class="card" data-size="sm"><section>${n.h?`<h4 class="font-semibold">${esc(n.h)}</h4>`:''}<p class="text-sm">${esc(n.b).replace(/\n/g,'<br>')}</p></section></article>`).join('')}</div></div>`;}};
+D.tboard={t:'kanban',n:TITLES.board,w:'full',kids:[],path:DM.inDatabase,by:'J. Roth',ch:'today',vis:DM.teamInherited,...none,stat:DM.cards,
+  view:true,html:`<p class="text-muted-foreground mb-3 text-sm">${DM.boardNote}</p><div class="board">${CARDS.map((x,k)=>[DM.columns[k],x]).map(c=>`<section class="card" data-size="sm" aria-label="${c[0]}"><header><h3 class="card-title">${c[0]} <small>${c[1].length}</small></h3></header><section>${c[1].map(x=>`<article class="card" data-size="sm"><section>${x}</section></article>`).join('')}</section></section>`).join('')}</div>`};
+D.walk={t:'video',n:TITLES.walk,w:'wide',kids:[],path:'operations/network/walkthrough.mp4',by:'A. Keller',ch:'Oct 12',vis:DM.opsInherited,...none,stat:'12:34 · 48 MB',
+  html:`<figure class="card aspect-video items-center justify-center text-muted-foreground" role="img" aria-label="${DM.player}">${icon('video').replace('<svg ','<svg class="size-24" ')}<figcaption>0:00 / 12:34</figcaption></figure><p class="text-muted-foreground text-sm">${DM.playerNote}</p>`};
+D.deck={t:'slides',n:TITLES.deck,w:'wide',cur:0,kids:[],path:'projects/tower/kickoff.pptx',by:'J. Roth',ch:'Sep 30',vis:DM.teamInherited,...none,
+  titles:SLIDES,
+  get stat(){return DM.slide(this.cur+1,this.titles.length);},
+  get html(){return `<figure class="card aspect-video items-center justify-center text-2xl font-semibold">${this.titles[this.cur]}</figure><div class="flex flex-wrap gap-2" role="group" aria-label="${DM.slides}">${this.titles.map((x,k)=>`<button type="button" class="btn" data-variant="outline" data-size="sm" data-act="slide" data-id="${k}" aria-pressed="${k===this.cur}"><b>${k+1}</b>${x}</button>`).join('')}</div><p class="text-muted-foreground text-sm">${DM.slidesNote}</p>`;}};
+D.qn={t:'notes',n:TITLES.quick,w:'full',kids:[],path:DM.privateNotes,by:'you',ch:'today',vis:DM.onlyYou,...none,
+  notes:QNOTES,
+  get stat(){return DM.notes(this.notes.length);},
+  get html(){return `<div class="flex flex-col gap-4"><input class="input mx-auto max-w-lg" type="text" data-addnote data-keep="addnote" placeholder="${TX.ed.takeNote}" aria-label="${TX.ed.takeNoteAria}"><div class="grid grid-cols-2 gap-2 md:grid-cols-3" data-notes>${this.notes.map(n=>`<article class="card" data-size="sm"><section>${n.h?`<h4 class="font-semibold">${esc(n.h)}</h4>`:''}<p class="text-sm">${esc(n.b).replace(/\n/g,'<br>')}</p></section></article>`).join('')}</div></div>`;}};
 D.tower.kids=[...D.tower.kids,'ttodo','tboard','deck'];
 D.net.kids=[...D.net.kids,'walk'];
 C.find(c=>c.id==='me').top=['qn','n1'];
@@ -1127,7 +1229,7 @@ const canPlace=cont=>!!D[cont]&&(D[cont].db?accOf(cont)==='edit':!D[cont].real);
 const placeWhy=cont=>D[cont]&&D[cont].real&&!D[cont].db?TX.coll.folderReadOnly:ACC[accOf(cont)]||TX.coll.notHere;
 function divItems(mode,id){const cont=mode==='first'?id:contOf(id),ok=canPlace(cont)?'':'disabled title="'+placeWhy(cont)+'"';
   return '<hr role="separator">'+`<button type="button" role="menuitem" data-act="line${mode}" data-id="${id}" ${ok}>${icon('hr')}${TX.coll.line(mode==='first'?TX.coll.atTop:TX.coll.below)}</button><button type="button" role="menuitem" data-act="space${mode}" data-id="${id}" ${ok}>${icon('gap')}${TX.coll.space(mode==='first'?TX.coll.atTop:TX.coll.below)}</button>`;}
-function collDoc(id,n,kids,i){D[id]={t:'coll',n,i,kids,w:'wide',toc:'marker',tags:[],path:'not a file, a collection',by:'A. Keller',ch:'Oct 31',vis:'Group ops',...none,
+function collDoc(id,n,kids,i){D[id]={t:'coll',n,i,kids,w:'wide',toc:'marker',tags:[],path:DM.collectionPath,by:'A. Keller',ch:'Oct 31',vis:DM.ops,...none,
   get stat(){return TX.coll.entries(this.kids.length);},
   /* The overview holds the settings of the collection too, for whoever may change them (the maintainer, 2026-11-09). */
   get html(){const ac=accOf(id),may=this.db?ac==='edit'||!!this.mine:!this.real&&ac==='edit',top=C.some(c=>c.id===id&&!c.alias),owner=isOwner(id);
@@ -1444,7 +1546,7 @@ function resultsHtml(){
   if(udSearch.real())return udSearch.resultsHtml();
   const h=hitsWithServer(),q=S.sq.trim();
   const allTags=[...new Set(Object.values(D).flatMap(d=>d.tags))].sort();
-  if(h===null) return `${colLabel(TX.search.recent)}<ul class="workspace-tree">${['radio link','tower','on-call'].map(x=>`<li><div><span data-toggle aria-hidden="true"></span><button type="button" data-act="recent" data-id="${x}" title="${x}">${icon('search')}<span>${x}</span></button></div></li>`).join('')}</ul>
+  if(h===null) return `${colLabel(TX.search.recent)}<ul class="workspace-tree">${RECENT.map(x=>`<li><div><span data-toggle aria-hidden="true"></span><button type="button" data-act="recent" data-id="${x}" title="${x}">${icon('search')}<span>${x}</span></button></div></li>`).join('')}</ul>
     <hr>${colLabel(TX.search.tags)}<div class="flex flex-wrap gap-1">${allTags.map(t=>`<a href="#" class="badge" data-variant="outline" data-act="ftag" data-tag="${t}">#${t}</a>`).join('')}</div>`;
   const answer=S.ai&&q&&h.length?`<div class="alert" data-answer><h2>${TX.search.mockAnswerTitle}</h2><section>${TX.search.mockAnswer(h.slice(0,2).map(x=>D[x].n).join(', '))}</section></div>`:'';
   const note=S.strat==='meaning'?hint(TX.search.mockMeaning):'';
@@ -1598,7 +1700,7 @@ const solo=()=>S.wins.length===1&&!S.wins[0].tabs.some(x=>!x.general);
    its head, the document and the status line. With several windows the one worked in carries data-focus. */
 /* What the general tab offers while a single window has no tabs (solo): beside New in the top row. A phone has the sheet
    of the open documents instead (T-105). */
-const winBtn=v=>`<button type="button" class="btn" data-variant="${v}" data-size="icon-sm" data-act="winmenu" aria-expanded="${!!S.ctx&&S.ctx.kind==='win'}" aria-label="Window and tabs" title="Window and tabs: keep as a tab, a new column, opened before">${icon('win')}</button>`;
+const winBtn=v=>`<button type="button" class="btn" data-variant="${v}" data-size="icon-sm" data-act="winmenu" aria-expanded="${!!S.ctx&&S.ctx.kind==='win'}" aria-label="${DM.windowAria}" title="${DM.windowTitle}">${icon('win')}</button>`;
 const ghostBtn=(attrs,ico)=>`<button type="button" class="btn" data-variant="ghost" data-size="icon-sm" ${attrs}>${icon(ico)}</button>`;
 function winHtml(w,i){
   const t=at(i),has=t&&t.d;
@@ -2635,18 +2737,20 @@ addEventListener('pointerup',e=>{
 });
 addEventListener('keydown',e=>{if(e.key==='Escape'&&drag){const g=document.getElementById('ghost');if(g)g.remove();const on=drag.on;drag=null;document.body.classList.remove('dragging');clearMarks();if(on)render();}});
 /* Documents that need the helpers above */
-const fill=o=>{const def={w:'slim',toc:'marker',tags:[],kids:[],vis:'Only you',...none};for(const k in def)if(!(k in o))o[k]=def[k];return o;};
-D['priv:time']=fill({t:'time',n:'This week',w:'wide',path:'not a file, private',place:'Private › Time',by:'you',ch:'today',stat:'31:40 this week',
-  get html(){return `<p><button type="button" class="btn" data-variant="outline" data-act="clock" aria-pressed="${S.clock}">${icon('clock')}${S.clock?'Clock out, running since 08:02':'Clock in'}</button></p>${tableHtml(['Day','In','Out','Break','Hours'],[['Mon','07:58','16:40','0:30','8:12'],['Tue','08:05','17:02','0:30','8:27'],['Wed','08:00','16:15','0:30','7:45'],['Thu','08:10','15:56','0:30','7:16']])}`;}});
+const fill=o=>{const def={w:'slim',toc:'marker',tags:[],kids:[],vis:DM.onlyYou,...none};for(const k in def)if(!(k in o))o[k]=def[k];return o;};
+/* i18n:mock */
+const WEEK=[['Mon','07:58','16:40','0:30','8:12'],['Tue','08:05','17:02','0:30','8:27'],['Wed','08:00','16:15','0:30','7:45'],['Thu','08:10','15:56','0:30','7:16']];
+D['priv:time']=fill({t:'time',n:DM.thisWeek,w:'wide',path:DM.notAFilePrivate,place:'Private › Time',by:'you',ch:'today',stat:DM.weekStat,
+  get html(){return `<p><button type="button" class="btn" data-variant="outline" data-act="clock" aria-pressed="${S.clock}">${icon('clock')}${S.clock?DM.clockOut:DM.clockIn}</button></p>${tableHtml(DM.timeCols,WEEK)}`;}});
 /* i18n:mock */
 D['priv:vac']=fill({t:'vacation',n:'Vacation 2026',w:'wide',path:'not a file, private',place:'Private › Vacation',by:'you',ch:'Oct 30',stat:'7 days left',
   html:`<p>30 days this year: 18 taken, 5 planned, 7 left.</p>${tableHtml(['From','To','Days','State'],[['Mar 02','Mar 13','10','✓ taken'],['Jul 20','Jul 27','8','✓ taken'],['Nov 24','Nov 28','5','△ planned']])}`});
 function todoDocs(){TL.forEach(l=>{
   D['tl:'+l.id]=fill({t:'todo',n:l.n,path:'not a file, private',place:'To-do',by:'you',ch:'today',
-    get stat(){return `${l.items.filter(x=>x.done).length} of ${l.items.length} done`;},
-    view:true,get html(){return l.items.length?`<div class="item-group" role="list">${l.items.map((x,k)=>todoItem(x,k,'tick',` data-l="${l.id}"`)).join('')}</div>`:'<p class="text-muted-foreground text-sm">Empty. Use + in nav3.</p>';}});
-  l.items.forEach((x,k)=>{D[`ti:${l.id}/${k}`]=fill({t:'todo',n:x.t,path:'not a file, private',place:'To-do › '+l.n,by:'you',ch:'today',get stat(){return x.done?'done':'open';},
-    get html(){return `<dl><dt>Due</dt><dd>${x.due||'–'}</dd><dt>List</dt><dd>${esc(l.n)}</dd></dl><div class="item-group" role="list">${todoItem({t:x.t,done:x.done},k,'tick',` data-l="${l.id}"`)}</div>`;}});});
+    get stat(){return DM.done(l.items.filter(x=>x.done).length,l.items.length);},
+    view:true,get html(){return l.items.length?`<div class="item-group" role="list">${l.items.map((x,k)=>todoItem(x,k,'tick',` data-l="${l.id}"`)).join('')}</div>`:`<p class="text-muted-foreground text-sm">${DM.emptyList}</p>`;}});
+  l.items.forEach((x,k)=>{D[`ti:${l.id}/${k}`]=fill({t:'todo',n:x.t,path:DM.notAFilePrivate,place:'To-do › '+l.n,by:'you',ch:'today',get stat(){return x.done?DM.isDone:DM.isOpen;},
+    get html(){return `<dl><dt>${DM.due}</dt><dd>${x.due||'–'}</dd><dt>${DM.list}</dt><dd>${esc(l.n)}</dd></dl><div class="item-group" role="list">${todoItem({t:x.t,done:x.done},k,'tick',` data-l="${l.id}"`)}</div>`;}});});
 });}
 todoDocs();
 /* The month is C22's sheet (table.month-sheet): November 2026 starts on a Sunday; today is the 7th, days outside the
@@ -2654,10 +2758,10 @@ todoDocs();
 const calGrid=cs=>{const ev={};cs.forEach(c=>Object.entries(c.ev).forEach(([d,n])=>(ev[d]=ev[d]||[]).push(n)));
   const cells=[...Array(6).fill(0),...Array.from({length:30},(_,k)=>k+1)];while(cells.length%7)cells.push(0);
   const day=(n,k)=>{const we=k%7>4?' data-weekend':'';return n?`<td${n===7?' aria-current="date"':''}${we}><span>${n}</span>${(ev[n]||[]).map(x=>`<small>${x}</small>`).join('')}</td>`:'<td data-outside></td>';};
-  return `<table class="month-sheet"><caption class="sr-only">November 2026</caption><thead><tr>${['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map(x=>`<th scope="col" abbr="${x}">${x.slice(0,3)}</th>`).join('')}</tr></thead><tbody>${Array.from({length:cells.length/7},(_,r)=>`<tr>${cells.slice(r*7,r*7+7).map((n,k)=>day(n,k)).join('')}</tr>`).join('')}</tbody></table>`;};
-[['all','All calendars',CALS],...CALS.map(c=>[c.id,c.n,[c]])].forEach(([id,n,cs])=>{D['cal:'+id]=fill({t:'cal',n:n+', November 2026',w:'wide',path:'not a file, private',place:'Calendar',by:'you',ch:'today',stat:cs.reduce((a,c)=>a+Object.keys(c.ev).length,0)+' entries',view:true,html:calGrid(cs)+'<p class="text-muted-foreground mt-3 text-sm">Shared calendars from documents come with M-18.</p>'});});
-CALS.forEach(c=>Object.entries(c.ev).forEach(([d,n])=>{D[`ev:${c.id}/${d}`]=fill({t:'cal',n,path:'not a file, private',place:'Calendar › '+c.n,by:'you',ch:'today',stat:'1 entry',html:`<dl><dt>When</dt><dd>Nov ${d}, 2026</dd><dt>Calendar</dt><dd>${c.n}</dd></dl>`});}));
-D['cal:import']=fill({t:'cal',n:'Import a calendar',w:'wide',path:'not a file',place:'Calendar › Import',by:'you',ch:'now',stat:'nothing imported',html:`<div class="empty border" data-dropzone><header><figure>${icon('down')}</figure><h2>Drop a calendar file here</h2></header><section><button type="button" class="btn" data-variant="outline" disabled>Choose a file</button></section></div><p><input class="input" disabled placeholder="Or the address of a calendar to keep reading from" aria-label="Calendar address"></p><p class="text-muted-foreground text-sm">An imported calendar appears in nav2 next to your own, and can be sorted there.</p>`});
+  return `<table class="month-sheet"><caption class="sr-only">${DM.month}</caption><thead><tr>${DM.weekdays.map(x=>`<th scope="col" abbr="${x}">${x.slice(0,3)}</th>`).join('')}</tr></thead><tbody>${Array.from({length:cells.length/7},(_,r)=>`<tr>${cells.slice(r*7,r*7+7).map((n,k)=>day(n,k)).join('')}</tr>`).join('')}</tbody></table>`;};
+[['all',DM.allCalendars,CALS],...CALS.map(c=>[c.id,c.n,[c]])].forEach(([id,n,cs])=>{D['cal:'+id]=fill({t:'cal',n:n+', '+DM.month,w:'wide',path:DM.notAFilePrivate,place:DM.calendar,by:'you',ch:'today',stat:DM.entries(cs.reduce((a,c)=>a+Object.keys(c.ev).length,0)),view:true,html:calGrid(cs)+`<p class="text-muted-foreground mt-3 text-sm">${DM.sharedCals}</p>`});});
+CALS.forEach(c=>Object.entries(c.ev).forEach(([d,n])=>{D[`ev:${c.id}/${d}`]=fill({t:'cal',n,path:DM.notAFilePrivate,place:DM.calendar+' › '+c.n,by:'you',ch:'today',stat:DM.oneEntry,html:`<dl><dt>${DM.when}</dt><dd>${DM.novDay(d)}</dd><dt>${DM.calendar}</dt><dd>${c.n}</dd></dl>`});}));
+D['cal:import']=fill({t:'cal',n:DM.importCal,w:'wide',path:DM.notAFile,place:DM.calendar+' › Import',by:'you',ch:'now',stat:DM.nothing,html:`<div class="empty border" data-dropzone><header><figure>${icon('down')}</figure><h2>${DM.dropCal}</h2></header><section><button type="button" class="btn" data-variant="outline" disabled>${DM.chooseFile}</button></section></div><p><input class="input" disabled placeholder="${DM.calUrlHint}" aria-label="${DM.calUrl}"></p><p class="text-muted-foreground text-sm">${DM.calNote}</p>`});
 /* i18n:mock */
 D['time:last']=fill({t:'time',n:'Last week',w:'wide',path:'not a file, private',place:'Time',by:'you',ch:'Nov 01',stat:'38:35',html:tableHtml(['Day','In','Out','Break','Hours'],[['Mon','08:00','16:30','0:30','8:00'],['Tue','07:55','16:30','0:30','8:05'],['Wed','08:00','17:00','0:30','8:30'],['Thu','08:10','16:30','0:30','7:50'],['Fri','08:00','14:40','0:30','6:10']])});
 /* i18n:mock */
@@ -2668,12 +2772,12 @@ D['time:export']=fill({t:'time',n:'Export the records',path:'not a file',place:'
 D['vac:27']=fill({t:'vacation',n:'Vacation 2027',w:'wide',path:'not a file, private',place:'Vacation',by:'you',ch:'now',stat:'30 days left',html:'<p>30 days, none planned yet.</p>'});
 /* i18n:mock */
 D['vac:new']=fill({t:'vacation',n:'Plan a vacation',path:'not a file, private',place:'Vacation',by:'you',ch:'now',stat:'draft',html:'<p class="text-muted-foreground text-sm">From, to and a note. A request to someone else is a question for M-24.</p>'});
-const boardDoc=(n,notes)=>fill({t:'notes',n,w:'full',path:'not a file, private notes',place:'Notes › '+n,by:'you',ch:'today',notes,get stat(){return `${this.notes.length} notes`;},
-  get html(){return `<div class="flex flex-col gap-4"><input class="input mx-auto max-w-lg" type="text" data-addnote data-keep="addnote" placeholder="Take a note, then Enter" aria-label="Take a note"><div class="grid grid-cols-2 gap-2 md:grid-cols-3" data-notes>${this.notes.map(x=>`<article class="card" data-size="sm"><section>${x.h?`<h4 class="font-semibold">${esc(x.h)}</h4>`:''}<p class="text-sm">${esc(x.b).replace(/\n/g,'<br>')}</p></section></article>`).join('')}</div></div>`;}});
+const boardDoc=(n,notes)=>fill({t:'notes',n,w:'full',path:DM.privateNotes,place:'Notes › '+n,by:'you',ch:'today',notes,get stat(){return DM.notes(this.notes.length);},
+  get html(){return `<div class="flex flex-col gap-4"><input class="input mx-auto max-w-lg" type="text" data-addnote data-keep="addnote" placeholder="${TX.ed.takeNote}" aria-label="${TX.ed.takeNoteAria}"><div class="grid grid-cols-2 gap-2 md:grid-cols-3" data-notes>${this.notes.map(x=>`<article class="card" data-size="sm"><section>${x.h?`<h4 class="font-semibold">${esc(x.h)}</h4>`:''}<p class="text-sm">${esc(x.b).replace(/\n/g,'<br>')}</p></section></article>`).join('')}</div></div>`;}});
 /* i18n:mock */
 D['nb:ideas']=boardDoc('Ideas',[{h:'Start page',b:'Show the tower height.'},{h:'',b:'A map of the site.'}]);
 Object.assign(TYPE,{ipnet:['net',TX.types.ipnet],devices:['hd',TX.types.devices],cal:['cal',TX.types.cal],time:['clock',TX.types.time],vacation:['sun',TX.types.vacation]});
-const netDoc=(n,used,rows,txt)=>fill({t:'ipnet',n,w:'wide',path:'not a file, lives in the database',by:'A. Keller',ch:'Oct 28',vis:'Group ops, inherited',tags:['network'],stat:used+' used',html:`<p>${txt} The page <a href="#" class="font-medium underline underline-offset-4" data-act="open" data-id="plan">Network plan</a> can embed this range, and a value can come from an address.</p>`+tableHtml(['Address','Name','Kind','Note'],rows)});
+const netDoc=(n,used,rows,txt)=>fill({t:'ipnet',n,w:'wide',path:DM.inDatabase,by:'A. Keller',ch:'Oct 28',vis:DM.opsInherited,tags:['network'],stat:DM.used(used),html:`<p>${txt} ${DM.netNote[0]} <a href="#" class="font-medium underline underline-offset-4" data-act="open" data-id="plan">${DM.netNote[1]}</a> ${DM.netNote[2]}</p>`+tableHtml(DM.netCols,rows)});
 /* i18n:mock */
 D.ip1=netDoc('192.0.2.0/24','4 of 254',[['192.0.2.1','router','Router','Value router.ip'],['192.0.2.2','core-a','Switch',''],['192.0.2.3','core-b','Switch',''],['192.0.2.20','printer office','Printer','']],'Office.');
 /* i18n:mock */
@@ -2684,31 +2788,35 @@ D.net.kids=[...D.net.kids,'ip1','ip2','devs'];
 TYPE.search=['search',TX.types.search];
 const savedHits=o=>Object.keys(D).filter(id=>{const d=D[id];if(id.includes(':')||d.t==='search'||d.gone)return false;if(o.type&&d.t!==o.type)return false;if(!o.ftags.every(t=>(d.tags||[]).includes(t)))return false;return !o.q||docText(d).toLowerCase().includes(o.q.toLowerCase());});
 /* A saved search is a document: a query with filters and sources that runs again each time it opens. */
-D.ss1=fill({t:'search',n:'Everything on the network',w:'wide',path:'not a file, a saved search',by:'A. Keller',ch:'Oct 30',vis:'Group ops, inherited',desc:'All documents tagged network, wherever they are.',q:'',ftags:['network'],type:'',strat:'Full text',src:['Workspace','Share','Ticket system'],
-  get stat(){return savedHits(this).length+' hits';},
+/* i18n:mock */
+const SS1={n:'Everything on the network',desc:'All documents tagged network, wherever they are.',src:['Workspace','Share','Ticket system']};
+D.ss1=fill({t:'search',n:SS1.n,w:'wide',path:DM.searchPath,by:'A. Keller',ch:'Oct 30',vis:DM.opsInherited,desc:SS1.desc,q:'',ftags:['network'],type:'',strat:DM.fullText,src:SS1.src,
+  get stat(){return DM.hits(savedHits(this).length);},
   /* What it searches for is C22's filter bar (a part per section, its values pressed), the hits C22's entries with
      their place. The values cannot be changed before M-8, so they are disabled: c22.js would toggle a filter bar's
      buttons by itself otherwise. */
   view:true,get html(){const h=savedHits(this),part=(name,vals)=>`<section aria-label="${name}"><h3>${name}</h3><div>${vals.map(v=>`<button type="button" aria-pressed="true" disabled><span>${v}</span></button>`).join('')}</div></section>`;
-    return `<div class="filter-bar" role="group" aria-label="What it searches for">${part('Query',[this.q?esc(this.q):'any text'])}${part('Strategy',[this.strat])}${part('Filter',[...this.ftags.map(t=>'#'+t),...(this.type?[TYPE[this.type][1]]:[])])}${part('Sources',this.src)}</div>
-    <p class="text-muted-foreground mt-3 mb-1 text-xs">Runs again each time it opens. Changing the query comes with editing (M-8), and the strategies with M-12.</p>
+    return `<div class="filter-bar" role="group" aria-label="${DM.searchFor}">${part(DM.query,[this.q?esc(this.q):DM.anyText])}${part(DM.strategy,[this.strat])}${part(DM.filter,[...this.ftags.map(t=>'#'+t),...(this.type?[TYPE[this.type][1]]:[])])}${part(DM.sources,this.src)}</div>
+    <p class="text-muted-foreground mt-3 mb-1 text-xs">${DM.searchNote}</p>
     <div class="item-group" role="list">${h.map(x=>`<a href="#" class="item" data-size="sm" role="listitem" data-act="open" data-id="${x}"><figure>${icon(TYPE[D[x].t][0])}</figure><section><h4>${D[x].n}</h4><p>${placeOf(x)}</p></section></a>`).join('')}</div>`;}});
 C.find(c=>c.id==='ops').top.push('ss1');
 TYPE.bookmark=['globe',TX.types.bookmark];TYPE.news=['globe',TX.types.news];
-BM.forEach(f=>f.items.forEach((b,k)=>{D[`bm:${f.id}/${k}`]=fill({t:'bookmark',n:b.n,path:'not a file, a bookmark',place:'Bookmarks › '+f.n,by:'you',ch:'Oct 20',stat:'1 link',tags:f.id==='work'?['hardware']:[],
-  html:`<p><a href="${b.u}" target="_blank" rel="noopener noreferrer">${b.u}</a></p><p>${b.d}</p><div class="alert"><section>Nothing is loaded from the site, so no preview and no icon reach a third party. The link opens in a new browser tab.</section></div>`});}));
-D['bm:import']=fill({t:'bookmark',n:'Import bookmarks',w:'wide',path:'not a file',place:'Bookmarks › Import',by:'you',ch:'now',stat:'nothing imported',
-  html:`<div class="empty border" data-dropzone><header><figure>${icon('down')}</figure><h2>Drop the HTML file of your browser here</h2></header><section><button type="button" class="btn" data-variant="outline" disabled>Choose a file</button></section></div><p class="text-muted-foreground text-sm">Folders stay folders and links already there are skipped. Firefox, Chrome, Edge and Safari all export this format.</p>`});
-NEWS.forEach(n=>{D['news:'+n.id]=fill({t:'news',n:n.h,path:'not a file, from a feed',place:'News › '+FEEDS.find(x=>x.id===n.f).n,by:FEEDS.find(x=>x.id===n.f).n,ch:n.date,stat:'1 entry',html:`<p>${n.b}</p><div class="alert"><section>Save it as a document, or send it to a collection, comes with the news module.</section></div>`});});
-D['news:sub']=fill({t:'news',n:'Subscribe to a feed',path:'not a file',place:'News › Subscribe',by:'you',ch:'now',stat:'later',html:`<p><input class="input" disabled placeholder="Address of an RSS or Atom feed" aria-label="Feed address"></p><p class="text-muted-foreground text-sm">Later: feeds, and maybe pages that change. Every user has their own.</p>`});
+BM.forEach(f=>f.items.forEach((b,k)=>{D[`bm:${f.id}/${k}`]=fill({t:'bookmark',n:b.n,path:DM.bookmarkPath,place:'Bookmarks › '+f.n,by:'you',ch:'Oct 20',stat:DM.oneLink,tags:f.id==='work'?['hardware']:[],
+  html:`<p><a href="${b.u}" target="_blank" rel="noopener noreferrer">${b.u}</a></p><p>${b.d}</p><div class="alert"><section>${DM.thirdParty}</section></div>`});}));
+D['bm:import']=fill({t:'bookmark',n:DM.importBm,w:'wide',path:DM.notAFile,place:'Bookmarks › Import',by:'you',ch:'now',stat:DM.nothing,
+  html:`<div class="empty border" data-dropzone><header><figure>${icon('down')}</figure><h2>${DM.dropBm}</h2></header><section><button type="button" class="btn" data-variant="outline" disabled>${DM.chooseFile}</button></section></div><p class="text-muted-foreground text-sm">${DM.bmNote}</p>`});
+NEWS.forEach(n=>{D['news:'+n.id]=fill({t:'news',n:n.h,path:DM.newsPath,place:'News › '+FEEDS.find(x=>x.id===n.f).n,by:FEEDS.find(x=>x.id===n.f).n,ch:n.date,stat:DM.oneEntry,html:`<p>${n.b}</p><div class="alert"><section>${DM.newsNote}</section></div>`});});
+D['news:sub']=fill({t:'news',n:DM.subscribe,path:DM.notAFile,place:'News › Subscribe',by:'you',ch:'now',stat:DM.later,html:`<p><input class="input" disabled placeholder="${DM.feedHint}" aria-label="${DM.feedAria}"></p><p class="text-muted-foreground text-sm">${DM.feedNote}</p>`});
 /* i18n:mock */
 D.plan.comments=[{b:'h3',l:'Radio link',who:'J. Roth',when:'Oct 29',t:'Is the radio link backed up by a second path?'},{b:'h3',l:'Radio link',who:'M. Sander',when:'Oct 30',t:'Not yet, it is on the list for spring.'},{b:'t1',l:'Table: Name, Room, Uplink',who:'A. Keller',when:'Nov 02',t:'The uplink of core-b is 1 Gbit for now.'}];
 /* Bookmarks are objects: a folder of links in Operations. The import of a browser file comes from New at a collection. */
 /* i18n:mock */
 D.links=fill({t:'folder',n:'Links',kids:['bk1','bk2','bk3'],path:'not a file, a folder in the workspace',by:'A. Keller',ch:'Oct 20',vis:'Everyone signed in'});
-[['bk1','Ticket system','https://tickets.example.com','Open tickets of the team.'],['bk2','Supplier portal','https://supplier.example.net','Orders and licenses.'],['bk3','Switch manual','https://docs.example.com/switch','Firmware 9, chapter on VLANs.']].forEach(([id,n,u,dsc])=>{D[id]=fill({t:'bookmark',n,path:'not a file, a bookmark',by:'A. Keller',ch:'Oct 20',vis:'Everyone signed in',desc:dsc,stat:'1 link',
-  html:`<p><a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a></p><div class="alert"><section>Nothing is loaded from the site, so no preview and no icon reach a third party. The link opens in a new browser tab.</section></div>`});});
-D.ops.kids.splice(D.ops.kids.indexOf('ss1'),0,'links');D['bm:import'].place='Workspace';
+/* i18n:mock */
+const LINKS=[['bk1','Ticket system','https://tickets.example.com','Open tickets of the team.'],['bk2','Supplier portal','https://supplier.example.net','Orders and licenses.'],['bk3','Switch manual','https://docs.example.com/switch','Firmware 9, chapter on VLANs.']];
+LINKS.forEach(([id,n,u,dsc])=>{D[id]=fill({t:'bookmark',n,path:DM.bookmarkPath,by:'A. Keller',ch:'Oct 20',vis:DM.everyone,desc:dsc,stat:DM.oneLink,
+  html:`<p><a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a></p><div class="alert"><section>${DM.thirdParty}</section></div>`});});
+D.ops.kids.splice(D.ops.kids.indexOf('ss1'),0,'links');D['bm:import'].place=DM.workspace;
 /* i18n:mock */
 D.rack=fill({t:'page',n:'Rack overview',w:'wide',path:'operations/network/rack.md',by:'A. Keller',ch:'Nov 03',vis:'Everyone signed in',tags:['hardware'],stat:'1 embedded table',desc:'What sits in the rack, with the switch table of the network plan.',
   get html(){const sec=D.plan.doc.secs.find(x=>x[0]==='Core switches'),tb=(sec[1].match(/<div class="table-container">[\s\S]*?<\/table><\/div>/)||[''])[0];
@@ -2735,11 +2843,11 @@ async function loadDoc(id){
     const a=await r.json();
     delete d.html;
     /* Names and texts from the server are escaped once, here; the rendered HTML of a page comes clean from the server. */
-    d.doc={intro:a.intro,secs:a.secs.map(x=>[esc(x[0]),x[1]])};d.desc=esc(a.desc);d.auto=(a.auto||[]).map(s=>({key:esc(s.key),name:esc(s.name),html:s.html||'',items:s.items.map(x=>({n:esc(x.n),url:esc(x.url),note:esc(x.note||'')}))}));d.fields=a.fields||null;d.tags=a.tags.map(esc);d.path=esc(a.path);d.ch=when(a.ch);d.by=d.by||'—';d.vis=a.seenBy?a.seenBy.map(esc).join(', '):'Everyone signed in';
+    d.doc={intro:a.intro,secs:a.secs.map(x=>[esc(x[0]),x[1]])};d.desc=esc(a.desc);d.auto=(a.auto||[]).map(s=>({key:esc(s.key),name:esc(s.name),html:s.html||'',items:s.items.map(x=>({n:esc(x.n),url:esc(x.url),note:esc(x.note||'')}))}));d.fields=a.fields||null;d.tags=a.tags.map(esc);d.path=esc(a.path);d.ch=when(a.ch);d.by=d.by||'—';d.vis=a.seenBy?a.seenBy.map(esc).join(', '):DM.everyone;
     d.usedIn=a.usedIn.map(esc);d.uses={ext:[],int:a.links.map(esc),data:[],vals:[],db:[],emb:[]};d.loaded=true;
     /* What a page of the database embeds (M-3): a value by its name, everything else by its kind and where it lives. */
     (a.embeds||[]).forEach(e=>{const at=esc(e.title)+(e.ref.includes('#')?' #'+esc(e.ref.split('#')[1]):'');
-      if(e.kind==='value')d.uses.vals.push(`${esc(e.name)} <small>${at}</small>`);else d.uses.emb.push({l:EMBED_KINDS[e.kind]||'Embedded',x:at});});
+      if(e.kind==='value')d.uses.vals.push(`${esc(e.name)} <small>${at}</small>`);else d.uses.emb.push({l:EMBED_KINDS[e.kind]||DM.embedded,x:at});});
     /* The kind of a page and what it breaks (T-20, kinds.js). */
     d.kind=a.kind||'';d.audience=a.audience||'';d.findings=a.findings||[];d.rulesPage=!!a.rulesPage;
     /* Changes by agents nobody checked, the last check, and whether AI maintains the page (ADR-33, kinds.js). */
@@ -2763,7 +2871,7 @@ function addNode(node){
   const id=keyOf(node.id),kids=(node.kids||[]).map(addNode),n=esc(node.n);
   if(node.t==='line'||node.t==='space'){decoDoc(id,node.t);D[id].real=true;D[id].sid=node.id;D[id].db=true;return id;}
   if(node.t==='collection'||node.t==='coll'){collDoc(id,n,kids,node.private?'lock':node.owner?'grid':'folder');D[id].real=true;D[id].owner=esc(node.owner||'—');D[id].private=node.private;}
-  else D[id]=fill({t:node.t==='folder'?'folder':node.t==='notes'?'notes':window.UDModules&&UDModules.kind(node.t)?node.t:'page',n,w:node.t==='notes'?'full':'wide',kids,path:esc(node.path||''),by:'—',ch:'',vis:'Everyone signed in',real:true,why:node.t==='folder'&&!node.owner?'A folder of the folder source.':''});
+  else D[id]=fill({t:node.t==='folder'?'folder':node.t==='notes'?'notes':window.UDModules&&UDModules.kind(node.t)?node.t:'page',n,w:node.t==='notes'?'full':'wide',kids,path:esc(node.path||''),by:'—',ch:'',vis:DM.everyone,real:true,why:node.t==='folder'&&!node.owner?DM.folderSource:''});
   D[id].sid=node.id;D[id].kind=node.kind||'';D[id].tags=node.tags?node.tags.map(esc):D[id].tags||[];D[id].db=!!node.owner;D[id].mine=!!node.mine;if(node.role)D[id].role=node.role;
   if(node.owner)D[id].owner=esc(node.owner);if(node.access)D[id].acc=node.access;
   if(node.width)D[id].w=node.width;if(node.contents)D[id].toc=node.contents;D[id].tpl=!!node.template;
@@ -3259,7 +3367,7 @@ function openMadeTree(parent,node){
 async function createPage(parent,title,template){
   try{const r=await fetch('/api/pages',{...same,method:'POST',body:JSON.stringify({title,parent:D[parent].sid,template:template||''})});if(!r.ok)throw new Error(String(r.status));
     const node=await r.json();node.t='page';node.owner=S.user.name;node.mine=true;const id=addNode(node);D[id].canEdit=true;D[id].canComment=true;
-    D[id].loaded=true;D[id].blocks=[];D[id].by=esc(S.user.name);D[id].created='today';D[id].path='not a file, lives in the database';syncBlocks(D[id]);delete D[id].html;
+    D[id].loaded=true;D[id].blocks=[];D[id].by=esc(S.user.name);D[id].created='today';D[id].path=DM.inDatabase;syncBlocks(D[id]);delete D[id].html;
     /* A page from a template has blocks already: they are read from the server before it is written. */
     if(template){D[id].loaded=false;delete D[id].blocks;await loadDoc(id);}
     D[parent].kids.push(id);S.tog[parent]=true;rebuildPlaces();openDoc(id);S.just=id;
@@ -3399,7 +3507,7 @@ function commentOn(docKey,blockId){
 /* Lines and spaces. In nav2 they are the user's own and stay in this browser; in a collection of the database they are
    objects, shared like everything in it (2026-11-08). */
 const decoId=()=>'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-function decoDoc(id,kind){D[id]=fill({t:kind,n:kind==='line'?'Line':'Space',kids:[],path:'',by:'',ch:'',vis:''});return id;}
+function decoDoc(id,kind){D[id]=fill({t:kind,n:kind==='line'?DM.line:DM.space,kids:[],path:'',by:'',ch:'',vis:''});return id;}
 async function addDivider(kind,cont,after){
   if(!canPlace(cont))return;
   const list=D[cont].kids,k=after?list.indexOf(after)+1:0;
