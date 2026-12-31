@@ -166,10 +166,10 @@ func TestListsThroughTheAPI(t *testing.T) {
 	if checked := read(list).Fields[1]; checked.AI != nil {
 		t.Errorf("a checked field: %+v", checked)
 	}
-	if got := agent.do(http.MethodDelete, list+"/fields/"+added.ID, "", ""); got.Code != http.StatusForbidden {
+	// The agent deletes it into the trash (T-185).
+	if got := agent.do(http.MethodDelete, list+"/fields/"+added.ID, "", ""); got.Code != http.StatusNoContent {
 		t.Errorf("the agent deletes a field: %d %s", got.Code, got.Body.String())
 	}
-	send(http.MethodDelete, list+"/fields/"+added.ID, "", http.StatusNoContent)
 	send(http.MethodDelete, list+"/rows/"+row.ID, "", http.StatusNoContent)
 	send(http.MethodDelete, list+"/fields/"+field.ID, "", http.StatusNoContent)
 	send(http.MethodGet, list+"/rows/"+row.ID+"/history", "", http.StatusNotFound)
@@ -239,6 +239,27 @@ func TestTheTrashOfAListThroughTheAPI(t *testing.T) {
 	if empty := read(); empty.RowCount != 0 {
 		t.Errorf("after emptying: %+v", empty)
 	}
+
+	// An agent deletes (T-185): the trash and the list say so, a person checks it in the browser, an agent does not.
+	agent := newClientWith(t, s, listCaller("1007", "anna", "oauth"))
+	byAgent := decode[apiListRow](t, anna.post(list+"/rows", `{"values":{"`+field.ID+`":"Plug"}}`))
+	if got := agent.do(http.MethodDelete, list+"/rows/"+byAgent.ID, "application/json", ""); got.Code != http.StatusNoContent {
+		t.Fatalf("an agent deletes a row: %d %s", got.Code, got.Body.String())
+	}
+	if marked := read(); len(marked.Rows) != 1 || !marked.Rows[0].ByAI {
+		t.Errorf("the trash tells an agent deleted it: %+v", marked)
+	}
+	if live := send(http.MethodGet, list, "", http.StatusOK); !strings.Contains(live, `"trashByAI":1`) {
+		t.Errorf("the list counts what agents deleted: %s", live)
+	}
+	if got := agent.do(http.MethodPost, list+"/trash/rows/"+byAgent.ID+"/check", "application/json", ""); got.Code != http.StatusForbidden {
+		t.Errorf("an agent checks its deletion: %d %s", got.Code, got.Body.String())
+	}
+	send(http.MethodPost, list+"/trash/rows/"+byAgent.ID+"/check", "", http.StatusNoContent)
+	send(http.MethodPost, list+"/trash/rows/"+byAgent.ID+"/check", "", http.StatusNotFound)
+	if checked := read(); len(checked.Rows) != 1 || checked.Rows[0].ByAI {
+		t.Errorf("checked, it stays in the trash with no hint: %+v", checked)
+	}
 }
 
 // TestEveryDoorOfListsChecksTheRights: each route of the module has a case for who has no rights, only reads, is an
@@ -259,13 +280,19 @@ func TestEveryDoorOfListsChecksTheRights(t *testing.T) {
 	list := "/api/lists/" + listID
 	field := decode[listFieldT](t, anna.post(list+"/fields", `{"name":"Item","type":"text"}`))
 	row := decode[apiListRow](t, anna.post(list+"/rows", `{"values":{"`+field.ID+`":"Secretrow"}}`))
+	// What the agents delete, so the doors after find the row and the field above.
+	spareField := decode[listFieldT](t, anna.post(list+"/fields", `{"name":"Spare","type":"text"}`))
+	spareRow := decode[apiListRow](t, anna.post(list+"/rows", `{"values":{"`+field.ID+`":"Spare"}}`))
 
-	// agentWrites tells that an agent of whoever may write passes the door, with the hint of AI (T-129); a check, a
-	// taking back and a deletion it never makes.
+	// agentWrites tells that an agent of whoever may write passes the door, with the hint of AI (T-129); since T-185 it
+	// deletes into the trash and moves fields too (the second agent then finds the spare gone); a check, a taking back,
+	// a restore and emptying it never makes.
 	type door struct {
 		body        string
 		reads       bool
 		agentWrites bool
+		// spare is the row or the field the door names instead of the one above.
+		spare string
 		// get is a GET only a person who may change the list reads: a reader is refused, and there is no other site to ask.
 		get bool
 	}
@@ -274,11 +301,11 @@ func TestEveryDoorOfListsChecksTheRights(t *testing.T) {
 		"GET /api/lists/{id}/rows/{row}/history":       {reads: true},
 		"POST /api/lists/{id}/fields":                  {body: `{"name":"New","type":"text"}`, agentWrites: true},
 		"PATCH /api/lists/{id}/fields/{field}":         {body: `{"name":"Other"}`, agentWrites: true},
-		"DELETE /api/lists/{id}/fields/{field}":        {},
-		"POST /api/lists/{id}/fields/{field}/move":     {body: `{"after":""}`},
+		"DELETE /api/lists/{id}/fields/{field}":        {agentWrites: true, spare: spareField.ID},
+		"POST /api/lists/{id}/fields/{field}/move":     {body: `{"after":""}`, agentWrites: true},
 		"POST /api/lists/{id}/rows":                    {body: `{"values":{}}`, agentWrites: true},
 		"PATCH /api/lists/{id}/rows/{row}":             {body: `{"version":1,"values":{"` + field.ID + `":"x"}}`, agentWrites: true},
-		"DELETE /api/lists/{id}/rows/{row}":            {},
+		"DELETE /api/lists/{id}/rows/{row}":            {agentWrites: true, spare: spareRow.ID},
 		"POST /api/lists/{id}/rows/{row}/check":        {body: `{"version":1}`},
 		"POST /api/lists/{id}/rows/{row}/takeback":     {body: `{"version":1}`},
 		"POST /api/lists/{id}/fields/{field}/check":    {body: `{"version":1}`},
@@ -288,6 +315,8 @@ func TestEveryDoorOfListsChecksTheRights(t *testing.T) {
 		"GET /api/lists/{id}/trash":                         {get: true},
 		"POST /api/lists/{id}/trash/rows/{row}/restore":     {},
 		"POST /api/lists/{id}/trash/fields/{field}/restore": {},
+		"POST /api/lists/{id}/trash/rows/{row}/check":       {},
+		"POST /api/lists/{id}/trash/fields/{field}/check":   {},
 		"POST /api/lists/{id}/trash/empty":                  {body: `{"before":"2100-01-01T00:00:00Z"}`},
 	}
 	var patterns []string
@@ -323,6 +352,9 @@ func TestEveryDoorOfListsChecksTheRights(t *testing.T) {
 			continue
 		}
 		method, target, _ := strings.Cut(pattern, " ")
+		if c.spare != "" {
+			target = strings.NewReplacer("{field}", c.spare, "{row}", c.spare).Replace(target)
+		}
 		target = fill.Replace(target)
 		check := func(who string, client *client, want ...int) {
 			t.Helper()
@@ -350,9 +382,9 @@ func TestEveryDoorOfListsChecksTheRights(t *testing.T) {
 		check("one who took the link", dora, http.StatusForbidden)
 		if c.agentWrites {
 			// The second one finds the row changed by the first, or the name of the new field taken.
-			check("an agent of the owner", newClientWith(t, s, listCaller("1007", "anna", "oauth")), http.StatusOK, http.StatusCreated)
+			check("an agent of the owner", newClientWith(t, s, listCaller("1007", "anna", "oauth")), http.StatusOK, http.StatusCreated, http.StatusNoContent)
 			check("an app password of the owner", newClientWith(t, s, listCaller("1007", "anna", "apikey")), http.StatusOK, http.StatusCreated,
-				http.StatusConflict, http.StatusBadRequest)
+				http.StatusNoContent, http.StatusConflict, http.StatusBadRequest, http.StatusNotFound)
 		} else {
 			check("an agent of the owner", newClientWith(t, s, listCaller("1007", "anna", "oauth")), http.StatusForbidden)
 			check("an app password of the owner", newClientWith(t, s, listCaller("1007", "anna", "apikey")), http.StatusForbidden)

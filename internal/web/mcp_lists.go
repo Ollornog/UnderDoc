@@ -14,8 +14,9 @@ import (
 )
 
 // The tools of the module Lists (T-153): read a list, and add or change its fields and rows, with the hint of AI as in
-// the browser (T-129). An agent deletes nothing and reorders nothing: that stays with a person, as in the API. A list in
-// a reviewed place is refused, with no proposal (T-124): the proposals of reviewed places are for pages and files.
+// the browser (T-129); move fields and put rows and fields into the trash of the list (T-185), which a person checks or
+// takes back by restoring. Restoring and emptying the trash stay with a person, as in the API. A list in a reviewed place
+// is refused, with no proposal (T-124): the proposals of reviewed places are for pages and files.
 
 type readListIn struct {
 	List   string `json:"list" jsonschema:"the list, underdoc:<id>"`
@@ -34,6 +35,11 @@ type listFieldChangeIn struct {
 	Choices flexList `json:"choices,omitempty" jsonschema:"the new choices of a select or multiselect; left out, they stay"`
 }
 
+type listFieldMoveIn struct {
+	Field string `json:"field" jsonschema:"the ID of the field, as read_list names it"`
+	After string `json:"after,omitempty" jsonschema:"the ID of the field it goes after; left out, it goes first"`
+}
+
 type listRowIn struct {
 	Values map[string]any `json:"values" jsonschema:"the values by the IDs of the fields"`
 }
@@ -50,6 +56,9 @@ type changeListIn struct {
 	ChangeFields []listFieldChangeIn `json:"change_fields,omitempty" jsonschema:"fields to rename or give other choices"`
 	AddRows      []listRowIn         `json:"add_rows,omitempty" jsonschema:"rows to add, after the others"`
 	ChangeRows   []listRowChangeIn   `json:"change_rows,omitempty" jsonschema:"rows to change, each against the version you read"`
+	MoveFields   []listFieldMoveIn   `json:"move_fields,omitempty" jsonschema:"fields to put elsewhere in the order"`
+	DeleteRows   []string            `json:"delete_rows,omitempty" jsonschema:"the IDs of rows to move to the trash of the list"`
+	DeleteFields []string            `json:"delete_fields,omitempty" jsonschema:"the IDs of fields to move to the trash of the list, with their values"`
 }
 
 var changeListSchema = inputSchema[changeListIn]()
@@ -66,9 +75,10 @@ func (t *mcpTools) addListTools(server *mcp.Server, readOnly *mcp.ToolAnnotation
 		Description: "Read a list: its fields with their IDs and types, then up to 20 rows with their ID, version and values " +
 			"by the IDs of the fields, and the hints of changes by agents nobody checked yet; offset for the next 20."}, t.readList)
 	mcp.AddTool(server, &mcp.Tool{Name: "change_list", InputSchema: changeListSchema,
-		Description: "Add or change the fields and rows of a list you may edit, in this order: add_fields, change_fields, " +
-			"add_rows, change_rows; a row against the version you read. What you change is marked as written by AI until a " +
-			"person checks it. Deleting and reordering is for a person in the browser."}, t.changeList)
+		Description: "Add, change, reorder or delete the fields and rows of a list you may edit, in this order: add_fields, " +
+			"change_fields, move_fields, add_rows, change_rows, delete_rows, delete_fields; a row against the version you read. " +
+			"What you change is marked as written by AI until a person checks it; what you delete goes to the trash of the " +
+			"list, marked as deleted by AI, and a person restores it. Restoring and emptying the trash is for a person."}, t.changeList)
 }
 
 // listRef reads the address of a list.
@@ -200,10 +210,11 @@ func (t *mcpTools) changeList(_ context.Context, _ *mcp.CallToolRequest, in chan
 	if failed != nil {
 		return failed, nil, nil
 	}
-	n := len(in.AddFields) + len(in.ChangeFields) + len(in.AddRows) + len(in.ChangeRows)
+	n := len(in.AddFields) + len(in.ChangeFields) + len(in.MoveFields) + len(in.AddRows) + len(in.ChangeRows) +
+		len(in.DeleteRows) + len(in.DeleteFields)
 	switch {
 	case n == 0:
-		return refusal("give add_fields, change_fields, add_rows or change_rows."), nil, nil
+		return refusal("give add_fields, change_fields, move_fields, add_rows, change_rows, delete_rows or delete_fields."), nil, nil
 	case n > mcpListChanges:
 		return refusal(fmt.Sprintf("at most %d changes in one call.", mcpListChanges)), nil, nil
 	}
@@ -242,6 +253,12 @@ func (t *mcpTools) changeList(_ context.Context, _ *mcp.CallToolRequest, in chan
 		}
 		done = append(done, "field "+f.Field+" changed")
 	}
+	for _, f := range in.MoveFields {
+		if err := database.MoveListField(ctx, o.ID, f.Field, user.ID, f.After); err != nil {
+			return stop(err, "move a field")
+		}
+		done = append(done, "field "+f.Field+" moved")
+	}
 	for _, r := range in.AddRows {
 		values, err := rawValues(r.Values)
 		if err != nil {
@@ -263,6 +280,18 @@ func (t *mcpTools) changeList(_ context.Context, _ *mcp.CallToolRequest, in chan
 			return stop(err, "change a row")
 		}
 		done = append(done, fmt.Sprintf("row %s changed, now version %d", row.ID, row.Version))
+	}
+	for _, r := range in.DeleteRows {
+		if err := database.DeleteListRow(ctx, o.ID, r, user.ID); err != nil {
+			return stop(err, "delete a row")
+		}
+		done = append(done, "row "+r+" moved to the trash")
+	}
+	for _, f := range in.DeleteFields {
+		if err := database.DeleteListField(ctx, o.ID, f, user.ID); err != nil {
+			return stop(err, "delete a field")
+		}
+		done = append(done, "field "+f+" moved to the trash")
 	}
 	t.h.noteChange(t.r, o.ID, "list")
 	return text(withReaders("Saved: "+strings.Join(done, "; ")+". It is marked as written by AI until a person checks it.", readers)), nil, nil

@@ -252,7 +252,7 @@ func must2[T, U any](a T, b U, err error) (T, U) {
 }
 
 // TestMovingTheFieldsOfAList: a person puts a field after another or first (T-140), and the order holds for the fields
-// and the copy; an agent moves none, a reader neither, and a person's move ends no hint of AI.
+// and the copy; a reader moves none, and a move ends no hint of AI; an agent moves too, with no hint (T-185).
 func TestMovingTheFieldsOfAList(t *testing.T) {
 	db, ctx := setup(t)
 	_, list := newList(t, db, ctx)
@@ -285,7 +285,6 @@ func TestMovingTheFieldsOfAList(t *testing.T) {
 		t.Errorf("a person's move ends a hint: %+v", marks)
 	}
 	for name, err := range map[string]error{
-		"an agent":            db.MoveListField(asAgent(anna), list.ID, a, anna.ID, ""),
 		"a field not there":   db.MoveListField(person, list.ID, "nofield", anna.ID, ""),
 		"after one not there": db.MoveListField(person, list.ID, a, anna.ID, "nofield"),
 		"after itself":        db.MoveListField(person, list.ID, a, anna.ID, a),
@@ -297,6 +296,12 @@ func TestMovingTheFieldsOfAList(t *testing.T) {
 	}
 	if order() != "B2,A,C" {
 		t.Errorf("a refused move changed the order: %s", order())
+	}
+	if err := db.MoveListField(asAgent(anna), list.ID, c, anna.ID, ""); err != nil || order() != "C,B2,A" {
+		t.Errorf("an agent moves a field: %s %v", order(), err)
+	}
+	if marks := must(db.ListFieldMarks(ctx, list.ID, anna.ID)); len(marks) != 1 || marks[b].Name != "B" {
+		t.Errorf("an agent's move opens no hint: %+v", marks)
 	}
 }
 

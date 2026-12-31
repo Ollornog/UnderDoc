@@ -70,9 +70,7 @@ func TestARowInTheTrashComesBack(t *testing.T) {
 	row = must(db.ChangeListRow(person, list.ID, row.ID, anna.ID, row.Version, raw(item.ID, "Goneword two")))
 	row = must(db.ChangeListRow(agent, list.ID, row.ID, anna.ID, row.Version, raw(item.ID, "Goneword three")))
 
-	if err := db.DeleteListRow(agent, list.ID, row.ID, anna.ID); !errors.Is(err, ErrAgent) {
-		t.Errorf("an agent deletes a row: %v", err)
-	}
+	// That an agent deletes too, with its own hint, is TestAgentsMoveRowsAndFieldsToTheTrash (T-185).
 	if err := db.DeleteListRow(person, list.ID, row.ID, anna.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -116,8 +114,8 @@ func TestARowInTheTrashComesBack(t *testing.T) {
 		trash.Rows[0].DeletedBy != "Anna Berg" || trash.Rows[0].Data[item.ID] != "Goneword three" || len(trash.Fields) != 0 {
 		t.Fatalf("the trash: %+v %v", trash, err)
 	}
-	if n := must(db.CountListTrash(person, list.ID, anna.ID)); n != 1 {
-		t.Errorf("counted %d", n)
+	if n, byAI, err := db.CountListTrash(person, list.ID, anna.ID); n != 1 || byAI != 0 || err != nil {
+		t.Errorf("counted %d, %d by AI: %v", n, byAI, err)
 	}
 
 	if err := db.RestoreListRow(person, list.ID, row.ID, anna.ID); err != nil {
@@ -155,9 +153,6 @@ func TestAFieldInTheTrashComesBack(t *testing.T) {
 	renamed := "Remark"
 	must(db.ChangeListField(agent, list.ID, note.ID, anna.ID, &renamed, nil))
 
-	if err := db.DeleteListField(agent, list.ID, note.ID, anna.ID); !errors.Is(err, ErrAgent) {
-		t.Errorf("an agent deletes a field: %v", err)
-	}
 	if err := db.DeleteListField(person, list.ID, note.ID, anna.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -373,8 +368,8 @@ func TestWhoEmptiesAndRestoresTheTrashOfAList(t *testing.T) {
 			t.Errorf("%s: %v, want %v", who, c.err, c.want)
 		}
 	}
-	if n := must(db.CountListTrash(asPerson(bob), list.ID, bob.ID)); n != 0 {
-		t.Errorf("a reader is told of %d in the trash", n)
+	if n, _, err := db.CountListTrash(asPerson(bob), list.ID, bob.ID); n != 0 || err != nil {
+		t.Errorf("a reader is told of %d in the trash: %v", n, err)
 	}
 	if rows, fields, _ := inTrash(t, db, ctx, list.ID, spare.ID); rows != 2 || fields != 1 {
 		t.Fatalf("refused calls took something: %d %d", rows, fields)

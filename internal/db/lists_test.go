@@ -249,12 +249,8 @@ func TestListRights(t *testing.T) {
 		if err := call(as(bob), list.ID, bob.ID); !errors.Is(err, ErrNotAllowed) || errors.Is(err, ErrAgent) {
 			t.Errorf("a reader may %s: %v", door, err)
 		}
-		// An agent adds and changes with the hint of AI (TestAgentsEditListsWithTheHint), and deletes nothing (T-129).
-		if strings.HasPrefix(door, "delete") {
-			if err := call(asAgent(anna), list.ID, anna.ID); !errors.Is(err, ErrAgent) {
-				t.Errorf("an agent may %s: %v", door, err)
-			}
-		}
+		// An agent adds and changes with the hint of AI (TestAgentsEditListsWithTheHint), and deletes into the trash
+		// (TestAgentsMoveRowsAndFieldsToTheTrash, T-185).
 		if err := call(as(anna), page.ID, anna.ID); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s of a page: %v", door, err)
 		}

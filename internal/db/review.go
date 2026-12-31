@@ -378,8 +378,9 @@ const maxToCheck = 1000
 
 // PagesToCheck returns the pages of human documentation and the lists the viewer sees that have changes of agents nobody
 // checked, for the search filter "AI changes to check": the newest change first. A list counts with a hint on a row or a
-// field (T-129, T-152), in every kind of place, as the grid shows them, unless its kind is one of off: the kinds of
-// modules that are off or hidden for the viewer (ADR-38).
+// field (T-129, T-152), or with a row or field an agent moved to its trash that nobody checked (T-185), in every kind of
+// place, as the grid shows them, unless its kind is one of off: the kinds of modules that are off or hidden for the
+// viewer (ADR-38).
 func (db *DB) PagesToCheck(ctx context.Context, viewer string, off ...string) ([]string, error) {
 	rows, err := db.pool.Query(ctx, `SELECT id FROM (
 			SELECT o.id, max(c.at) AS at FROM objects o JOIN ai_changes c ON c.page = o.id
@@ -387,7 +388,9 @@ func (db *DB) PagesToCheck(ctx context.Context, viewer string, off ...string) ([
 			UNION ALL
 			SELECT o.id, max(m.at) FROM objects o
 			JOIN (SELECT list, at FROM list_row_marks m WHERE `+liveRowMark+`
-				UNION ALL SELECT list, at FROM list_field_marks m WHERE `+liveFieldMark+`) m ON m.list = o.id
+				UNION ALL SELECT list, at FROM list_field_marks m WHERE `+liveFieldMark+`
+				UNION ALL SELECT list, deleted_at FROM list_rows WHERE deleted_agent AND deleted_at IS NOT NULL
+				UNION ALL SELECT list, deleted_at FROM list_fields WHERE deleted_agent AND deleted_at IS NOT NULL) m ON m.list = o.id
 			WHERE o.kind = $4 AND NOT o.kind = ANY($5) AND `+alive+` AND `+visible+` GROUP BY o.id
 		) x ORDER BY at DESC, id LIMIT $3`, viewer, pagekind.PeopleKinds, maxToCheck, KindList, append([]string{}, off...))
 	if err != nil {

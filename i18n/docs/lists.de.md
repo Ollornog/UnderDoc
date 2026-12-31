@@ -64,7 +64,12 @@ sonst: nicht in den Zeilen, ihrem Verlauf oder ihren Hinweisen, nicht in einer K
   Liste, die selbst im Papierkorb liegt.
 - **Empty the trash** nimmt alles darin, was die Person sieht, bis zu dem Zeitpunkt, an dem sie es sah, endgültig weg.
 - **Wer.** Wer die Liste ändern darf, sieht den Papierkorb, löscht und stellt wieder her; das Leeren braucht zusätzlich
-  das Recht **delete** und den Browser. Ein Agent tut nichts davon. Wer die Liste erst liest, seit etwas gelöscht wurde,
+  das Recht **delete** und den Browser. Ein Agent löscht auch, mit einem eigenen Hinweis (siehe
+  [Änderungen durch Agenten](#änderungen-durch-agenten)), sieht den Papierkorb aber nicht, stellt nichts wieder her und
+  leert ihn nicht. Wo [nur Agenten schreiben](../../docs/rights.md#who-writes-here), sieht eine Person den Papierkorb
+  und prüft und nimmt zurück, was ein Agent gelöscht hat; was eine Person dort gelöscht hat, bleibt, und löschen kann
+  dort nur ein Agent. Wer eine Zeile oder ein Feld zurücknimmt, das ein Agent angelegt hat, legt es ebenfalls in den
+  Papierkorb, als hätte er es gelöscht, mit seinem Hinweis; Wiederherstellen bringt es zurück, wie es war (T-185). Wer die Liste erst liest, seit etwas gelöscht wurde,
   sieht es nicht und stellt es nicht wieder her (T-67).
 
 ## Rechte
@@ -84,7 +89,8 @@ kommt keine Zeile hinzu und keine wird geändert; Löschen geht, und das Leeren 
 Ein Agent (OAuth, ein Schlüssel, ein App-Passwort) fügt Zeilen und Felder hinzu und ändert sie, wo seine Person schreiben
 darf und der Bereich Agenten zulässt (T-129, [ADR-33](../../backlog/ADR-33-ai-documentation-and-human-documentation.md)),
 so wie er Blöcke einer Seite schreibt: über die API oder, solange das Modul an ist, über die MCP-Werkzeuge `read_list`
-und `change_list` (T-153, [mcp.md](mcp.de.md#werkzeuge)); Löschen und Umordnen bleiben einer Person.
+und `change_list` (T-153, [mcp.md](mcp.de.md#werkzeuge)); Felder verschiebt er auch, und Zeilen und Felder legt er in
+den Papierkorb der Liste (T-185).
 
 - **Der Hinweis.** Jede Zeile und jedes Feld, das ein Agent hinzufügte oder änderte, zeigt im Raster in Worten *Added by
   AI, not checked* oder *Changed by AI, not checked*, für wen der Agent arbeitete und wann; eine geänderte Zeile nennt,
@@ -98,7 +104,13 @@ und `change_list` (T-153, [mcp.md](mcp.de.md#werkzeuge)); Löschen und Umordnen 
   (`{"version": n}`); eine neuere wird abgelehnt (409). Werte älter als der Horizont der Person (T-67) werden weder
   gezeigt noch zurückgebracht. Eine eigene Änderung der Person an einer Zeile oder einem Feld beendet den Hinweis; eine,
   die nichts ändert, lässt ihn.
-- **Kein Löschen.** Ein Agent löscht keine Zeile und kein Feld und stellt keines wieder her; Löschen bleibt einer Person.
+- **Löschen und Verschieben.** Ein Agent verschiebt ein Feld und legt eine Zeile oder ein Feld in den Papierkorb der
+  Liste (T-185). Eine Reihenfolge trägt keinen Hinweis, sie ändert weder Namen noch Werte. Eine Löschung zeigt im
+  Papierkorb *Von KI gelöscht, nicht geprüft*, die Leiste des Rasters zählt sie, und der Suchfilter *KI-Änderungen zu
+  prüfen* nennt die Liste; **Geprüft** lässt sie ohne Hinweis im Papierkorb, **Zurücknehmen** stellt sie wieder her. Ob
+  ein Agent gelöscht hat, kommt aus der Anmeldung der Anfrage (`deleted_agent`, Migration 149). Beides ist Schreiben der
+  Liste: ein Verbot von **write** für die Gruppe Agenten auf der Liste oder einem Ort darüber, ein Ort nur für Menschen
+  und ein geprüfter Ort halten einen Agenten davon ab. Ein Agent stellt nichts wieder her und leert den Papierkorb nicht.
 - **Geprüfte Orte.** An einem [geprüften Ort](page-kinds.de.md#geprüfte-ordner) ändert ein Agent keine Liste, und eine
   Liste mit Feldern oder Zeilen, die er dorthin kopiert, wird beim Speichern der Kopie abgelehnt.
 - **Kopien.** Kopieren ist kein Prüfen: Die Kopie einer Liste behält die Hinweise, jede Zeile und jedes Feld neu in der
@@ -126,6 +138,7 @@ Eine Kopie bekommt die Felder und die Zeilen im jetzigen Stand, ohne Verlauf.
 | `DELETE /api/lists/{id}/rows/{row}` | legt eine Zeile in den Papierkorb der Liste |
 | `GET /api/lists/{id}/trash?offset=0` | der Papierkorb: eine Seite Zeilen, `rowCount`, die Felder, `days`, `canEmpty` und `now` |
 | `POST /api/lists/{id}/trash/rows/{row}/restore`, `…/trash/fields/{field}/restore` | holt eine Zeile oder ein Feld zurück |
+| `POST /api/lists/{id}/trash/rows/{row}/check`, `…/trash/fields/{field}/check` | markiert eine Löschung durch einen Agenten als geprüft; sie bleibt im Papierkorb (T-185) |
 | `POST /api/lists/{id}/trash/empty` `{"before":"<now>"}` | nimmt endgültig, was beim Lesen im Papierkorb lag |
 | `GET /api/lists/{id}/rows/{row}/history` | die Fassungen einer Zeile, neueste zuerst, jede mit `agent` |
 | `POST /api/lists/{id}/rows/{row}/check` `{"version":3}` | markiert die Änderung der Agenten an einer Zeile als geprüft |

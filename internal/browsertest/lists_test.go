@@ -491,6 +491,74 @@ func TestTheTrashOfAListInTheGrid(t *testing.T) {
 	}
 }
 
+// What an agent deleted from a list says so in its trash (T-185): the bar counts it, each row shows "Deleted by AI, not
+// checked" with Checked and Take back; Checked leaves it in the trash with no hint, Take back brings it back.
+func TestAnAgentsDeletionInTheTrashOfAList(t *testing.T) {
+	database, err := db.Open(context.Background(), pgtest.URL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(database.Close)
+	policy, err := module.ParsePolicy("documents,files,lists")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, base := setupWith(t, web.Options{DB: database, Modules: policy}, nil)
+	clean(t, "workspace", b.open(base+"/o/plan"))
+	b.ready("Network plan")
+	team := makeTeam(b)
+	id := func(path, body string) string {
+		t.Helper()
+		listCall(t, b, http.MethodPost, path, body)
+		return b.eval(`JSON.parse(window.got).id`)
+	}
+	list := id("/api/objects", `{"kind":"list","title":"Inventory","parent":"`+team+`"}`)
+	name := id("/api/lists/"+list+"/fields", `{"name":"Name","type":"text"}`)
+	banana := id("/api/lists/"+list+"/rows", `{"values":{"`+name+`":"banana"}}`)
+	cherry := id("/api/lists/"+list+"/rows", `{"values":{"`+name+`":"cherry"}}`)
+	id("/api/lists/"+list+"/rows", `{"values":{"`+name+`":"apple"}}`)
+	b.asAgent()
+	listCall(t, b, http.MethodDelete, "/api/lists/"+list+"/rows/"+banana, "")
+	listCall(t, b, http.MethodDelete, "/api/lists/"+list+"/rows/"+cherry, "")
+	b.signIn(true)
+	clean(t, "a list", b.open(base+"/o/"+list))
+	b.ready("Inventory")
+	press := func(selector string) {
+		t.Helper()
+		if !b.waitFor(`document.querySelector(` + strconv.Quote(selector) + `) !== null`) {
+			t.Fatalf("%s is not there: %s", selector, b.eval(`document.querySelector('[data-list]').textContent`))
+		}
+		b.pressOn(selector)
+	}
+	if !b.waitFor(listRows+` === "apple"`) || !b.waitFor(`document.querySelector('[data-list-trash-ai]')?.textContent.includes('2 deleted by AI, not checked')`) {
+		t.Fatalf("the grid counts what agents deleted: %s", b.eval(`document.querySelector('[data-list]')?.textContent.slice(0, 300)`))
+	}
+	press(`[data-list] [data-name="toggleTrash"]`)
+	line := func(row string) string { return `[data-list-trash] [data-trashed="` + row + `"]` }
+	if !b.waitFor(`document.querySelectorAll('[data-list-trash] [data-trashed-ai]').length === 2`) {
+		t.Fatal("each deletion of the agent says so: " + b.eval(`document.querySelector('[data-list-trash]')?.textContent || ''`))
+	}
+	if got := b.eval(`document.querySelector('` + line(banana) + `').textContent`); !strings.Contains(got, "Deleted by AI, not checked") ||
+		!strings.Contains(got, "Checked") || !strings.Contains(got, "Take back") {
+		t.Errorf("the line of a deletion by AI: %q", got)
+	}
+	b.settled()
+	b.shot("list-trash-ai")
+	press(line(banana) + ` [data-name="checkTrashRow"]`)
+	if !b.waitFor(`!document.querySelector('` + line(banana) + ` [data-trashed-ai]') && !!document.querySelector('` + line(banana) + `')`) {
+		t.Errorf("checked, it stays in the trash with no hint: %s", b.eval(`document.querySelector('[data-list-trash]').textContent`))
+	}
+	press(line(cherry) + ` [data-name="restoreRow"]`)
+	// The rows of the grid, not the lines of the trash below it.
+	grid := `[...document.querySelectorAll('[data-list] tbody tr[data-row]')].map(tr => tr.querySelector('td[data-field]').textContent).sort().join(';')`
+	if !b.waitFor(grid + ` === "apple;cherry"`) {
+		t.Errorf("taken back, the row is there again: %s", b.eval(grid))
+	}
+	if !b.waitFor(`!document.querySelector('[data-list-trash-ai]')`) {
+		t.Errorf("nothing of AI is left to check: %s", b.eval(`document.querySelector('[data-list]').textContent`))
+	}
+}
+
 // One list in two columns keeps its own filters and order in each (T-142): a filter typed in one leaves the other as
 // it was, through the draws that follow, and a change in one shows in both.
 func TestOneListInTwoColumns(t *testing.T) {

@@ -58,6 +58,8 @@
     left: (name) => `Move ${name} to the left`,
     right: (name) => `Move ${name} to the right`,
     trash: (n) => (n ? `Trash (${n})` : 'Trash'),
+    aiDeleted: 'Deleted by AI, not checked',
+    trashByAI: (n) => `${n} deleted by AI, not checked`,
     closeTrash: 'Close the trash',
     trashTitle: 'Trash of this list',
     trashKept: (days) => `Deleted rows and fields are gone for good after ${days} ${days === 1 ? 'day' : 'days'}.`,
@@ -134,7 +136,7 @@
         if (!page.rows.length) break;
       } while (data.rows.length < Math.min(s.want, data.total));
       let trash = null;
-      if (s.showTrash && data.canWrite) {
+      if (s.showTrash && (data.canWrite || data.canCheck)) {
         do {
           const r = await H.api(`/api/lists/${encodeURIComponent(id)}/trash?offset=${trash ? trash.rows.length : 0}`);
           if (seq !== s.seq) return;
@@ -254,15 +256,20 @@
   const trashed = (fields, r) => fields.filter((f) => r.values[f.id] !== undefined).map((f) => `${f.name}: ${shown(f, r.values[f.id])}`).join('; ') || T.trashedRow;
 
   /* trashView draws the trash of a list (T-184): what was deleted, by whom and when, each to restore, and emptying for
-     whoever may delete the list, after a question. */
+     whoever may delete the list, after a question. What an agent deleted says so in words (T-185), with Checked and Take
+     back, which restores it; where only agents write, a person sees only those two (T-187). */
   function trashView(view, s) {
     const t = s.trash;
     if (!t) return `<p class="text-muted-foreground text-sm" role="status">${H.esc(T.loading)}</p>`;
-    const mark = (e) => (e.marked ? ` <span class="badge" data-variant="outline">✦ ${H.esc(T.aiHint)}</span>` : '');
-    const line = (key, what, e, restore) => `<tr data-trashed="${attr(key)}"><td>${H.esc(what)}${mark(e)}</td><td>${H.esc(e.deletedBy)}</td>` +
-      `<td>${H.esc(moment(e.deletedAt))}</td><td>${button(view, restore, T.restore, `${view}/${e.id}`, ' data-variant="ghost"')}</td></tr>`;
-    const lines = t.fields.map((f) => line(f.id, T.trashedField(f.name, T.types[f.type] || f.type), f, 'restoreField'))
-      .concat(t.rows.map((r) => line(r.id, trashed(s.data.fields, r), r, 'restoreRow'))).join('');
+    const mark = (e) => (e.marked ? ` <span class="badge" data-variant="outline">✦ ${H.esc(T.aiHint)}</span>` : '') +
+      (e.byAI ? ` <span class="badge" data-variant="outline" data-trashed-ai>✦ ${H.esc(T.aiDeleted)}</span>` : '');
+    const tools = (e, restore, check) => (e.byAI && s.data.canCheck ? button(view, check, T.check, `${view}/${e.id}`, ' data-variant="ghost"') +
+      button(view, restore, T.takeBack, `${view}/${e.id}`, ' data-variant="ghost"') :
+      s.data.canWrite ? button(view, restore, T.restore, `${view}/${e.id}`, ' data-variant="ghost"') : '');
+    const line = (key, what, e, restore, check) => `<tr data-trashed="${attr(key)}"><td>${H.esc(what)}${mark(e)}</td><td>${H.esc(e.deletedBy)}</td>` +
+      `<td>${H.esc(moment(e.deletedAt))}</td><td><div class="flex gap-1">${tools(e, restore, check)}</div></td></tr>`;
+    const lines = t.fields.map((f) => line(f.id, T.trashedField(f.name, T.types[f.type] || f.type), f, 'restoreField', 'checkTrashField'))
+      .concat(t.rows.map((r) => line(r.id, trashed(s.data.fields, r), r, 'restoreRow', 'checkTrashRow'))).join('');
     const empty = !lines ? `<p class="text-muted-foreground text-sm">${H.esc(T.trashEmpty)}</p>` :
       `<div class="table-container"><table class="table"><thead><tr><th>${H.esc(T.trashedWhat)}</th><th>${H.esc(T.trashedBy)}</th><th>${H.esc(T.trashedAt)}</th><th></th></tr></thead>` +
       `<tbody>${lines}</tbody></table></div>`;
@@ -283,17 +290,19 @@
     const error = s.error ? `<p class="text-destructive text-sm" role="status" data-list-error>${H.esc(s.error)}</p>` : '';
     const at = `data-list="${attr(id)}" data-list-view="${attr(view)}"`;
     if (!s.data) return `<div ${at}>${error || `<p class="text-muted-foreground text-sm" role="status">${H.esc(T.loading)}</p>`}${s.error ? button(view, 'refresh', T.refresh, undefined, ' data-variant="outline"') : ''}</div>`;
-    const { fields, rows, total, canWrite } = s.data;
+    const { fields, rows, total, canWrite, canCheck } = s.data;
     const filtered = Object.values(s.filters).some((v) => v !== '');
     const bar = `<div class="flex flex-wrap items-center gap-2">` +
       (canWrite && fields.length ? button(view, 'addRow', T.addRow) : '') +
       (canWrite ? button(view, 'addField', T.addField, undefined, ' data-variant="outline"') : '') +
       button(view, 'refresh', T.refresh, undefined, ' data-variant="ghost"') +
-      // The trash shows for whoever may change the list and has something in it, or has it open (T-184).
-      (canWrite && (s.showTrash || s.data.trash) ? button(view, 'toggleTrash', s.showTrash ? T.closeTrash : T.trash(s.data.trash), undefined, ' data-variant="ghost"') : '') +
+      // The trash shows for whoever may change the list and has something in it, or has it open (T-184), and for whoever
+      // checks what agents deleted (T-185).
+      ((canWrite || canCheck) && (s.showTrash || s.data.trash) ? button(view, 'toggleTrash', s.showTrash ? T.closeTrash : T.trash(s.data.trash), undefined, ' data-variant="ghost"') : '') +
       (filtered ? button(view, 'clear', T.clear, undefined, ' data-variant="ghost"') : '') +
       `<span class="text-muted-foreground text-sm" data-list-count>${H.esc(T.count(rows.length, total))}</span>` +
-      (s.data.marked ? `<span class="badge" data-variant="outline" data-list-marked>✦ ${H.esc(T.marked(s.data.marked))}</span>` : '') + '</div>';
+      (s.data.marked ? `<span class="badge" data-variant="outline" data-list-marked>✦ ${H.esc(T.marked(s.data.marked))}</span>` : '') +
+      (s.data.trashByAI ? `<span class="badge" data-variant="outline" data-list-trash-ai>✦ ${H.esc(T.trashByAI(s.data.trashByAI))}</span>` : '') + '</div>';
     const empty = !fields.length ? T.noFields : !rows.length ? T.noRows : '';
     return `<div class="grid gap-2" ${at}>${bar}${error}${fields.length ? table(view, s) : ''}` +
       (empty ? `<p class="text-muted-foreground text-sm">${H.esc(empty)}</p>` : '') +
@@ -310,6 +319,20 @@
     try {
       const r = await H.api(`/api/lists/${encodeURIComponent(id)}/trash/${what}/${encodeURIComponent(item)}/restore`, { method: 'POST' });
       // A field of the same name made meanwhile is told in words by the server.
+      if (!r.ok) error = await problem(r);
+    } catch (e) { error = T.failed; }
+    await Promise.all(viewsOf(id).map(load));
+    if (error) { state(view).error = error; H.render(); }
+  };
+
+  /* checkTrash marks the deletion of a row or a field by an agent as checked: it stays in the trash, the hint goes. */
+  const checkTrash = (what) => async (arg, helpers) => {
+    H = helpers;
+    const [view, item] = split(arg);
+    const { id } = state(view);
+    let error = '';
+    try {
+      const r = await H.api(`/api/lists/${encodeURIComponent(id)}/trash/${what}/${encodeURIComponent(item)}/check`, { method: 'POST' });
       if (!r.ok) error = await problem(r);
     } catch (e) { error = T.failed; }
     await Promise.all(viewsOf(id).map(load));
@@ -554,6 +577,8 @@
     moreTrash: (view, helpers) => { H = helpers; state(view).trashWant += PAGE; load(view); },
     restoreRow: restore('rows'),
     restoreField: restore('fields'),
+    checkTrashRow: checkTrash('rows'),
+    checkTrashField: checkTrash('fields'),
     /* Emptying asks in place, and takes what the view showed: the moment of its reading goes with it. */
     emptyTrash: async (view, helpers) => {
       H = helpers;

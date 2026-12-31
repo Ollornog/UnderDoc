@@ -528,6 +528,8 @@ window.UD_DE = {
     left: (name) => `${name} nach links schieben`,
     right: (name) => `${name} nach rechts schieben`,
     trash: (n) => (n ? `Papierkorb (${n})` : 'Papierkorb'),
+    aiDeleted: 'Von KI gelöscht, nicht geprüft',
+    trashByAI: (n) => `${n} von KI gelöscht, nicht geprüft`,
     closeTrash: 'Papierkorb schließen',
     trashTitle: 'Papierkorb dieser Liste',
     trashKept: (days) => `Gelöschte Zeilen und Felder verschwinden nach ${days} ${days === 1 ? 'Tag' : 'Tagen'} endgültig.`,

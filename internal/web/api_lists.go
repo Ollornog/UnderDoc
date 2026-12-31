@@ -44,6 +44,8 @@ func (h *handler) listDoors() []listDoor {
 		{"GET /api/lists/{id}/trash", h.apiListTrash},
 		{"POST /api/lists/{id}/trash/rows/{row}/restore", h.apiRestoreListRow},
 		{"POST /api/lists/{id}/trash/fields/{field}/restore", h.apiRestoreListField},
+		{"POST /api/lists/{id}/trash/rows/{row}/check", h.apiCheckListTrash((*db.DB).CheckListTrashRow, "row")},
+		{"POST /api/lists/{id}/trash/fields/{field}/check", h.apiCheckListTrash((*db.DB).CheckListTrashField, "field")},
 		{"POST /api/lists/{id}/trash/empty", h.apiEmptyListTrash},
 	}
 }
@@ -184,14 +186,15 @@ func (h *handler) apiList(w http.ResponseWriter, r *http.Request) {
 			withMarks[i].AI = &apiListMark{Version: m.Head, By: m.By, At: stamp(m.At), Added: m.Made, Wider: m.Wider, Name: m.Name, Choices: m.Choices}
 		}
 	}
-	trashed, err := h.options.DB.CountListTrash(ctx, o.ID, user.ID)
+	trashed, trashedByAI, err := h.options.DB.CountListTrash(ctx, o.ID, user.ID)
 	if h.failed(w, err, "list") {
 		return
 	}
 	h.noteOpen(r, o)
 	writeJSON(w, http.StatusOK, map[string]any{"id": o.ID, "title": o.Title, "fields": withMarks, "rows": out, "total": total,
 		// Checking is for whoever may change the list, also where only agents write (T-187).
-		"canWrite": write, "canCheck": !user.Agent() && (write || h.options.DB.MayReview(ctx, o, user.ID)), "marked": marked, "trash": trashed})
+		"canWrite": write, "canCheck": !user.Agent() && (write || h.options.DB.MayReview(ctx, o, user.ID)), "marked": marked, "trash": trashed,
+		"trashByAI": trashedByAI})
 }
 
 // apiListReview checks or takes back the open change of agents of a row or a field ({"version": n}, the one the person
@@ -220,6 +223,7 @@ type apiTrashedRow struct {
 	DeletedBy string    `json:"deletedBy"`
 	DeletedAt time.Time `json:"deletedAt"`
 	Marked    bool      `json:"marked,omitempty"`
+	ByAI      bool      `json:"byAI,omitempty"`
 }
 
 type apiTrashedField struct {
@@ -227,6 +231,7 @@ type apiTrashedField struct {
 	DeletedBy string    `json:"deletedBy"`
 	DeletedAt time.Time `json:"deletedAt"`
 	Marked    bool      `json:"marked,omitempty"`
+	ByAI      bool      `json:"byAI,omitempty"`
 }
 
 // apiListTrash returns the trash of a list (T-184): the rows from offset on, at most 500, how many there are, the fields,
@@ -247,14 +252,14 @@ func (h *handler) apiListTrash(w http.ResponseWriter, r *http.Request) {
 	}
 	rows := make([]apiTrashedRow, len(trash.Rows))
 	for i, row := range trash.Rows {
-		rows[i] = apiTrashedRow{apiListRow: listRow(row.ListRow), DeletedBy: row.DeletedBy, DeletedAt: row.DeletedAt, Marked: row.Marked}
+		rows[i] = apiTrashedRow{apiListRow: listRow(row.ListRow), DeletedBy: row.DeletedBy, DeletedAt: row.DeletedAt, Marked: row.Marked, ByAI: row.ByAI}
 	}
 	fields := make([]apiTrashedField, len(trash.Fields))
 	for i, f := range trash.Fields {
-		fields[i] = apiTrashedField{ListField: f.ListField, DeletedBy: f.DeletedBy, DeletedAt: f.DeletedAt, Marked: f.Marked}
+		fields[i] = apiTrashedField{ListField: f.ListField, DeletedBy: f.DeletedBy, DeletedAt: f.DeletedAt, Marked: f.Marked, ByAI: f.ByAI}
 	}
 	h.noteOpen(r, o)
-	writeJSON(w, http.StatusOK, map[string]any{"rows": rows, "rowCount": trash.RowCount, "fields": fields,
+	writeJSON(w, http.StatusOK, map[string]any{"rows": rows, "rowCount": trash.RowCount, "byAI": trash.ByAI, "fields": fields,
 		"days": h.options.DB.ListTrashDays(), "canEmpty": empty && !user.Agent(), "now": trash.Now})
 }
 
@@ -278,6 +283,24 @@ func (h *handler) apiRestoreListField(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// apiCheckListTrash marks the deletion of a row or a field by an agent as checked (T-185): the hint goes, it stays in the
+// trash. It is logged as a check.
+func (h *handler) apiCheckListTrash(do func(*db.DB, context.Context, string, string, string) error, item string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user, ok := h.change(w, r, 0, nil)
+		if !ok {
+			return
+		}
+		if h.failed(w, do(h.options.DB, r.Context(), r.PathValue("id"), r.PathValue(item), user.ID), "check a deletion") {
+			return
+		}
+		if private, err := h.options.DB.Private(r.Context(), r.PathValue("id")); err == nil && !private {
+			h.note(r, db.LogChecked, r.PathValue("id"), "deleted "+item+" "+r.PathValue(item))
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // apiEmptyListTrash takes away for good what lay in the trash of a list at the moment of the reading the person saw

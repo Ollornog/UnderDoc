@@ -271,13 +271,9 @@ func (db *DB) ChangeListField(ctx context.Context, listID, fieldID, viewer strin
 }
 
 // DeleteListField puts a field into the trash of the list, with its values in every row and every version (T-184). An
-// agent deletes no field (T-129).
+// agent may, where it may change the list (T-185): the field then carries the hint Deleted by AI in the trash.
 func (db *DB) DeleteListField(ctx context.Context, listID, fieldID, viewer string) error {
-	// Asked after the list is found: to a stranger's agent it is not there.
 	return db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
-		if err := noAgent(ctx); err != nil {
-			return err
-		}
 		if err := trashField(ctx, tx, listID, fieldID, viewer); err != nil {
 			return err
 		}
@@ -285,14 +281,10 @@ func (db *DB) DeleteListField(ctx context.Context, listID, fieldID, viewer strin
 	})
 }
 
-// MoveListField puts a field after another, or first where after is empty (T-140). An agent moves no field: no hint of
-// AI could show or take back an order. A person's move ends no hint, it changes neither a name nor a value.
+// MoveListField puts a field after another, or first where after is empty (T-140). An agent may too, where it may change
+// the list (T-185); an order carries no hint of AI, it changes neither a name nor a value, and a move ends none.
 func (db *DB) MoveListField(ctx context.Context, listID, fieldID, viewer, after string) error {
-	// Asked after the list is found: to a stranger's agent it is not there.
 	return db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
-		if err := noAgent(ctx); err != nil {
-			return err
-		}
 		rows, err := tx.Query(ctx, "SELECT id FROM list_fields WHERE list = $1 AND deleted_at IS NULL ORDER BY position, id", listID)
 		if err != nil {
 			return err
@@ -642,14 +634,10 @@ func (db *DB) ChangeListRow(ctx context.Context, listID, rowID, viewer string, v
 	return changed, nil
 }
 
-// DeleteListRow puts a row into the trash of the list, with its versions and its hint of AI (T-184). An agent deletes no
-// row (T-129).
+// DeleteListRow puts a row into the trash of the list, with its versions and its hint of AI (T-184). An agent may, where
+// it may change the list (T-185): the row then carries the hint Deleted by AI in the trash.
 func (db *DB) DeleteListRow(ctx context.Context, listID, rowID, viewer string) error {
-	// Asked after the list is found: to a stranger's agent it is not there.
 	return db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
-		if err := noAgent(ctx); err != nil {
-			return err
-		}
 		if err := trashRow(ctx, tx, listID, rowID, viewer); err != nil {
 			return err
 		}

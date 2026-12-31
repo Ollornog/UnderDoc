@@ -221,7 +221,7 @@ func TestListsThroughMCP(t *testing.T) {
 	}{
 		"an old version":   {map[string]any{"list": listID, "change_rows": []any{map[string]any{"row": cable.ID, "version": 1, "values": map[string]any{item: "x"}}}}, "changed meanwhile"},
 		"a value unfit":    {map[string]any{"list": listID, "add_rows": []any{map[string]any{"values": map[string]any{read.Fields[1].ID: "four"}}}}, "not a field or a value"},
-		"no change":        {map[string]any{"list": listID}, "give add_fields"},
+		"no change":        {map[string]any{"list": listID}, "give add_fields, change_fields, move_fields"},
 		"not a list":       {map[string]any{"list": team.ID, "add_rows": []any{map[string]any{"values": map[string]any{}}}}, "Not found"},
 		"a block of it":    {map[string]any{"list": listID + "#b1"}, "the address of a list"},
 		"a field unknown":  {map[string]any{"list": listID, "change_fields": []any{map[string]any{"field": "zz", "name": "X"}}}, "Not found"},
@@ -235,6 +235,23 @@ func TestListsThroughMCP(t *testing.T) {
 		t.Errorf("read_list of a collection: %s", got)
 	}
 
+	// It moves a field and deletes into the trash, marked as deleted by AI (T-185).
+	count := read.Fields[1].ID
+	got, failed = call(t, session, "change_list", map[string]any{"list": listID,
+		"move_fields": []any{map[string]any{"field": count}}, "delete_rows": []any{plug}, "delete_fields": []any{count}})
+	if failed || !strings.Contains(got, "field "+count+" moved") || !strings.Contains(got, "row "+plug+" moved to the trash") ||
+		!strings.Contains(got, "field "+count+" moved to the trash") {
+		t.Fatalf("change_list moves and deletes: %s", got)
+	}
+	trash := decode[struct {
+		Rows   []apiTrashedRow   `json:"rows"`
+		Fields []apiTrashedField `json:"fields"`
+		ByAI   int               `json:"byAI"`
+	}](t, anna.get("/api/lists/"+listID+"/trash"))
+	if trash.ByAI != 2 || len(trash.Rows) != 1 || !trash.Rows[0].ByAI || len(trash.Fields) != 1 || !trash.Fields[0].ByAI {
+		t.Errorf("what the agent deleted lies in the trash, marked: %+v", trash)
+	}
+
 	// In a reviewed place: refused, nothing saved, no proposal; reading goes on.
 	if got := anna.do(http.MethodPut, "/api/objects/"+team.ID+"/reviewed", "application/json", `{"reviewed":true}`); got.Code != http.StatusNoContent {
 		t.Fatalf("reviewed: %d %s", got.Code, got.Body.String())
@@ -243,6 +260,10 @@ func TestListsThroughMCP(t *testing.T) {
 	got, failed = call(t, session, "change_list", map[string]any{"list": listID, "add_rows": []any{map[string]any{"values": map[string]any{item: "Lamp"}}}})
 	if !failed || !strings.Contains(got, "this place is reviewed") || strings.Contains(got, "proposed") {
 		t.Errorf("a list in a reviewed place: %s", got)
+	}
+	got, failed = call(t, session, "change_list", map[string]any{"list": listID, "delete_rows": []any{cable.ID}})
+	if !failed || !strings.Contains(got, "this place is reviewed") {
+		t.Errorf("a deletion in a reviewed place: %s", got)
 	}
 	if after := decode[listAnswer](t, anna.get("/api/lists/"+listID)).Total; after != before {
 		t.Errorf("rows %d → %d in a reviewed place", before, after)

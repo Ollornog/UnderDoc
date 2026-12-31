@@ -13,9 +13,9 @@ import (
 
 // Changes by agents of lists are visible (T-129, ADR-33), as those of blocks are: every row and every field an agent
 // added or changed carries the hint until a person who may change the list checks it or takes it back, one row or field
-// at a time; a person's own change of it ends the hint as well. An agent never checks, and deletes no row or field, since
-// neither could be taken back (the history goes with a row, the values of a field out of every version). The hint is on
-// lists of every kind of place; in a reviewed place agents change no list at all (migration 117).
+// at a time; a person's own change of it ends the hint as well. An agent never checks. Since the trash of a list (T-184)
+// an agent also moves rows and fields to it (T-185), which a person takes back by restoring (lists_trash.go). The hint is
+// on lists of every kind of place; in a reviewed place agents change no list at all (migration 117).
 
 // ErrFieldHasValues is taking back a field an agent made while rows hold values in it: taking it back would take them
 // out of every row and every version. Whoever may change the list deletes the field itself.
@@ -217,7 +217,7 @@ func (db *DB) CheckListRow(ctx context.Context, listID, rowID, viewer string, he
 }
 
 // TakeBackListRow undoes the open change of agents of a row as the viewer: the values before come back as a new version,
-// a row an agent made goes. It is the viewer's own change, so the hint goes; it never brings back values older than
+// a row an agent made goes to the trash of the list, with its hint, as the viewer deleted it. It is the viewer's own change, so the hint goes; it never brings back values older than
 // the horizon of the viewer (T-67).
 func (db *DB) TakeBackListRow(ctx context.Context, listID, rowID, viewer string, head int) error {
 	horizon, err := db.Horizon(ctx, listID, viewer)
@@ -230,7 +230,8 @@ func (db *DB) TakeBackListRow(ctx context.Context, listID, rowID, viewer string,
 			return err
 		}
 		if base == nil {
-			if _, err := tx.Exec(ctx, "DELETE FROM list_rows WHERE list = $1 AND id = $2", listID, rowID); err != nil {
+			// Into the trash, not for good: whatever is deleted stays a while (T-185).
+			if err := trashRow(ctx, tx, listID, rowID, viewer); err != nil {
 				return err
 			}
 			return touchList(ctx, tx, listID)
@@ -275,7 +276,8 @@ func (db *DB) CheckListField(ctx context.Context, listID, fieldID, viewer string
 }
 
 // TakeBackListField undoes the open change of agents of a field as the viewer: its name and choices before come back,
-// a field an agent made goes while no row holds a value in it (ErrFieldHasValues).
+// a field an agent made goes to the trash of the list, with its hint, while no row holds a value in it
+// (ErrFieldHasValues).
 func (db *DB) TakeBackListField(ctx context.Context, listID, fieldID, viewer string, head int) error {
 	return db.reviewList(ctx, listID, viewer, "list_field_marks", "field", liveFieldMark, fieldID, head, func(tx pgx.Tx) error {
 		var made bool
@@ -293,13 +295,9 @@ func (db *DB) TakeBackListField(ctx context.Context, listID, fieldID, viewer str
 			if held {
 				return ErrFieldHasValues
 			}
-			for _, strip := range []string{
-				"DELETE FROM list_fields WHERE list = $1 AND id = $2",
-				"UPDATE list_row_history SET data = data - $2::text WHERE list = $1 AND data ? $2::text",
-			} {
-				if _, err := tx.Exec(ctx, strip, listID, fieldID); err != nil {
-					return err
-				}
+			// Into the trash with what older versions hold of it, not for good (T-185).
+			if err := trashField(ctx, tx, listID, fieldID, viewer); err != nil {
+				return err
 			}
 			return touchList(ctx, tx, listID)
 		}

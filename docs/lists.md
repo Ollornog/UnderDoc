@@ -55,8 +55,12 @@ rows, their history or their hints, not in a copy, an export or a backup.
   that lies in the trash itself.
 - **Empty the trash** takes everything in it that the person sees for good, up to the moment they saw it.
 - **Who.** Whoever may change the list sees the trash, deletes and restores; emptying needs the right **delete** as well,
-  in the browser. An agent does none of it. Somebody who began to read the list after something was deleted neither
-  sees nor restores it (T-67).
+  in the browser. An agent deletes too, with a hint of its own (see [changes by agents](#changes-by-agents)), but
+  neither sees, restores nor empties the trash. Where [only agents write](rights.md#who-writes-here), a person sees the
+  trash and checks and takes back what an agent deleted; what a person deleted there stays, and nobody but an agent
+  deletes. Somebody who began to read the list after something was deleted neither sees nor restores it (T-67).
+- **Take back.** Taking back a row or a field an agent added puts it into the trash too, as the person deleted it,
+  with its hint; restoring it brings it back as it was (T-185).
 
 ## Rights
 
@@ -74,7 +78,7 @@ limit no row is added or changed; deleting works, and emptying the trash frees w
 An agent (OAuth, a key, an app password) adds and changes rows and fields where its person may write and the space lets
 agents in (T-129, [ADR-33](../backlog/ADR-33-ai-documentation-and-human-documentation.md)), as it writes blocks of a page:
 through the API, or through the MCP tools `read_list` and `change_list` while the module is on (T-153,
-[mcp.md](mcp.md#tools)); deleting and reordering stay with a person.
+[mcp.md](mcp.md#tools)). It also moves fields and puts rows and fields into the trash of the list (T-185).
 
 - **The hint.** Each row and field an agent added or changed shows *Added by AI, not checked* or *Changed by AI, not
   checked*, for whom the agent worked and when, in words in the grid; a changed row names what it held before, a renamed
@@ -86,7 +90,14 @@ through the API, or through the MCP tools `read_list` and `change_list` while th
   person deletes it). Both name the change they saw (`{"version": n}`); a newer one is refused (409). Values older than
   the horizon of the person (T-67) are neither shown nor brought back. A person's own change of a row or field ends its
   hint; one that changes nothing leaves it.
-- **No deleting.** An agent deletes no row and no field and restores none; deleting stays with a person.
+- **Deleting and moving.** An agent moves a field and puts a row or a field into the [trash of the
+  list](#the-trash-of-a-list) (T-185). An order carries no hint, it changes neither a name nor a value. A deletion shows
+  *Deleted by AI, not checked* in the trash, the bar of the grid counts them, and the search filter *AI changes to
+  check* names the list; **Checked** lets it stay in the trash with no hint, **Take back** restores it. Whether an
+  agent deleted it is taken from the sign-in of the request (`deleted_agent`, migration 149). Both are writing the
+  list: a deny of **write** for the group Agents on the list or a place above, a place of [people
+  only](rights.md#who-writes-here) and a reviewed place keep an agent from them. An agent restores nothing and does not
+  empty the trash.
 - **Reviewed places.** In a [reviewed place](page-kinds.md#reviewed-folders) an agent changes no list, and a list it copies
   there with fields or rows is refused when the copy is saved.
 - **Copies.** Copying is no check: the copy of a list keeps the hints, each row and field new in the copy; a copy an agent
@@ -113,6 +124,7 @@ and the rows as they stand, without their history.
 | `DELETE /api/lists/{id}/rows/{row}` | moves a row into the trash of the list |
 | `GET /api/lists/{id}/trash?offset=0` | the trash: a page of rows, `rowCount`, the fields, `days`, `canEmpty` and `now` |
 | `POST /api/lists/{id}/trash/rows/{row}/restore`, `…/trash/fields/{field}/restore` | brings a row or a field back |
+| `POST /api/lists/{id}/trash/rows/{row}/check`, `…/trash/fields/{field}/check` | marks a deletion by an agent as checked; it stays in the trash (T-185) |
 | `POST /api/lists/{id}/trash/empty` `{"before":"<now>"}` | takes for good what was in the trash at that reading |
 | `GET /api/lists/{id}/rows/{row}/history` | the versions of a row, the newest first, each with `agent` |
 | `POST /api/lists/{id}/rows/{row}/check` `{"version":3}` | marks the change of agents of a row checked |

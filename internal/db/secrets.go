@@ -208,6 +208,17 @@ func changeSecret(ctx context.Context, tx pgx.Tx, secretID, viewer string) (stri
 		return "", err
 	}
 	if !write {
+		// The mode of the place says why, as at every other door (T-187).
+		var via string
+		if err := tx.QueryRow(ctx, "SELECT (object_decide($1, $2, 'write', request_agent(), false)).via", page, viewer).Scan(&via); err != nil {
+			return "", err
+		}
+		switch via {
+		case ViaPeopleOnly:
+			return "", ErrPeopleOnly
+		case ViaAgentsOnly:
+			return "", ErrAgentsOnly
+		}
 		return "", ErrNotAllowed
 	}
 	return page, nil
