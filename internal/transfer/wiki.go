@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -219,37 +220,50 @@ func newWikiIndex() *wikiIndex {
 
 func placeKey(ref, p string) string { return ref + "\x00" + p }
 
-// frontValues reads flat front matter as the wiki does, line by line, `key: value`: a value wholly in double or single
-// quotes loses them, any other is taken as written, so `daten_spalten: "fixed", name` is a value, though not YAML. A
-// line that is no such pair is no value, and stays in the text all the same.
+// frontValues reads flat front matter as the wiki does, line by line (frontLine): a value wholly in double or single
+// quotes loses them (unquoteFront), any other is taken as written, so `daten_spalten: "fixed", name` is a value, though
+// not YAML. Where a key comes twice the last one holds. A line that is no such pair is no value, and stays in the text
+// all the same.
 func frontValues(front string) map[string]string {
 	values := map[string]string{}
 	lines := strings.Split(strings.TrimSuffix(front, "\n"), "\n")
 	for _, line := range lines[1 : len(lines)-1] {
-		m := frontKey.FindStringSubmatch(line)
-		if m == nil {
-			continue
-		}
-		if _, twice := values[m[1]]; !twice {
-			values[m[1]] = unquoteFront(strings.TrimSpace(line[len(m[0]):]))
+		if key, raw, ok := frontLine(line); ok {
+			values[key] = unquoteFront(raw)
 		}
 	}
 	return values
 }
 
-// unquoteFront takes the quotes off a value wholly in them, as YAML reads it.
-func unquoteFront(v string) string {
-	if len(v) < 2 || !(v[0] == '"' && v[len(v)-1] == '"' || v[0] == '\'' && v[len(v)-1] == '\'') {
-		return v
+// wikiFrontLine is a line of front matter as the wiki reads it, trimmed first: a key of ASCII letters, digits, `_` and
+// `-` that begins with a letter or `_`, a colon, and the value, with or without a blank after the colon.
+var wikiFrontLine = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$`)
+
+// frontLine reads a line of front matter: its key and its value as written, without the blanks around it.
+func frontLine(line string) (key, raw string, ok bool) {
+	m := wikiFrontLine.FindStringSubmatch(strings.TrimSpace(line))
+	if m == nil {
+		return "", "", false
 	}
-	var out string
-	if err := yaml.Unmarshal([]byte(v), &out); err != nil {
-		return v
-	}
-	return out
+	return m[1], strings.TrimSpace(m[2]), true
 }
 
-var frontKey = regexp.MustCompile(`^([^\s:#][^:]*?):(?:[ \t]|$)`)
+// unquoteFront takes the quotes off a value wholly in them, as the wiki does: in double quotes only `\"` stands for a
+// quote, every other backslash is a backslash; in single quotes two single quotes stand for one. Blanks inside the
+// quotes stay.
+func unquoteFront(v string) string {
+	switch {
+	case len(v) >= 2 && v[0] == '"' && v[len(v)-1] == '"':
+		return strings.ReplaceAll(v[1:len(v)-1], `\"`, `"`)
+	case len(v) >= 2 && v[0] == '\'' && v[len(v)-1] == '\'':
+		return strings.ReplaceAll(v[1:len(v)-1], "''", "'")
+	}
+	return v
+}
+
+// quoteFront puts a value in double quotes so that unquoteFront reads it back: each quote as `\"`. A line end it cannot
+// carry; a value of front matter has none.
+func quoteFront(v string) string { return `"` + strings.ReplaceAll(v, `"`, `\"`) + `"` }
 
 // setFront writes a key of flat front matter: in place of its line where it has one, else before the closing fence; an
 // empty value takes the line out. A value that YAML would not read back as it is goes in double quotes, as does one
@@ -277,17 +291,21 @@ func setFrontWith(front, key, value string, scalar func(value string, quoted boo
 		front = "---\n---\n"
 	}
 	lines := strings.Split(strings.TrimSuffix(front, "\n"), "\n")
-	at := -1
+	// The line the wiki reads the key from is its last one (frontValues).
+	at, quoted := -1, false
 	for i := 1; i < len(lines)-1; i++ {
-		if m := frontKey.FindStringSubmatch(lines[i]); m != nil && m[1] == key {
-			at = i
-			break
+		if k, raw, ok := frontLine(lines[i]); ok && k == key {
+			at, quoted = i, strings.HasPrefix(raw, `"`)
 		}
 	}
-	quoted := at >= 0 && strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(lines[at], key+":")), `"`)
 	switch {
 	case value == "" && at >= 0:
-		lines = append(lines[:at], lines[at+1:]...)
+		// Every line of the key goes, or an earlier one would hold.
+		lines = slices.DeleteFunc(lines[:len(lines)-1], func(l string) bool {
+			k, _, ok := frontLine(l)
+			return ok && k == key
+		})
+		lines = append(lines, "---")
 	case value == "":
 	case at >= 0:
 		lines[at] = key + ": " + scalar(value, quoted)
@@ -301,7 +319,8 @@ func setFrontWith(front, key, value string, scalar func(value string, quoted boo
 	return strings.Join(lines, "\n") + "\n"
 }
 
-// frontScalar writes a value of front matter: plain where YAML reads it back as that string, else in double quotes.
+// frontScalar writes a value of front matter: plain where YAML reads it back as that string, else in double quotes as
+// the wiki reads them (quoteFront); a line end only in the quotes of Go, which nothing reads back as it was.
 func frontScalar(value string, quoted bool) string {
 	if !quoted {
 		var back any
@@ -311,7 +330,10 @@ func frontScalar(value string, quoted bool) string {
 			}
 		}
 	}
-	return strconv.Quote(value)
+	if strings.ContainsAny(value, "\n\r") {
+		return strconv.Quote(value)
+	}
+	return quoteFront(value)
 }
 
 // renderer writes pages of a wiki back.

@@ -617,6 +617,40 @@ func TestWikiParts(t *testing.T) {
 	if _, ok := values["# a comment"]; ok {
 		t.Error("a comment is a value")
 	}
+	// The lines as the wiki reads them (T-189): trimmed, a key of ASCII with or without a blank after its colon, the
+	// value trimmed at both ends, in double quotes only \" unescaped, in single quotes two for one, the last key holds.
+	values = frontValues("---\n  indented: yes  \nnospace:value\nKey: case\nkey: lower\n" +
+		`back: "a\\b \n c \"q\" "` + "\nsq: ' it''s '\nlone: \"\ntwice: first\ntwice: last\n" +
+		"9digit: no\nwith space: no\nümlaut: no\nhash: a # not a comment\nbracket: [a, b]\ncolon: a: b\n---\n")
+	for k, want := range map[string]string{
+		"indented": "yes", "nospace": "value", "Key": "case", "key": "lower", "back": `a\\b \n c "q" `, "sq": " it's ",
+		"lone": `"`, "twice": "last", "hash": "a # not a comment", "bracket": "[a, b]", "colon": "a: b",
+	} {
+		if values[k] != want {
+			t.Errorf("value %s = %q, want %q", k, values[k], want)
+		}
+	}
+	for _, k := range []string{"9digit", "with space", "ümlaut"} {
+		if v, ok := values[k]; ok {
+			t.Errorf("%q is no key, but holds %q", k, v)
+		}
+	}
+	// What the export writes in quotes comes back the same; a key twice goes away as a whole.
+	for _, v := range []string{`a\"b`, `"`, `x "y" z`, `back\slash: and "quote"`, " blank ", "it's"} {
+		front := setFront("---\n---\n", "description", v)
+		if got := frontValues(front)["description"]; got != v {
+			t.Errorf("setFront %q wrote %q, read back %q", v, front, got)
+		}
+		if got := frontValues(setFrontRaw("---\n---\n", "daten", v))["daten"]; got != v {
+			t.Errorf("setFrontRaw %q read back %q", v, got)
+		}
+	}
+	if got := setFront("---\ntwice: a\nother: x\ntwice: b\n---\n", "twice", ""); got != "---\nother: x\n---\n" {
+		t.Errorf("a key twice taken out: %q", got)
+	}
+	if got := setFront("---\ntwice: a\ntwice: b\n---\n", "twice", "c"); frontValues(got)["twice"] != "c" {
+		t.Errorf("a key twice set: %q", got)
+	}
 	for _, c := range []struct{ from, to, want string }{
 		{"a/b/x.md", "a/b/y.md", "y.md"}, {"a/b/x.md", "a/c/y.md", "../c/y.md"}, {"x.md", "a/y.md", "a/y.md"}, {"a/x.md", "y.md", "../y.md"},
 	} {

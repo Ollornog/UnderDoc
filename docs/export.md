@@ -481,7 +481,11 @@ underdoc export --wiki --history --as anna ./out                  # with the ver
   repository (`.umzuege`, `.gitignore`, `.github/…`) is kept as it is and written back, up to 4 MiB each and 11 MiB per
   space.
 - **What a page keeps:** its front matter exactly as written, with values read line by line as the wiki reads them
-  (`daten_spalten: "fixed", name` is a value there, though not YAML), the heading that gives its title, the line
+  (`daten_spalten: "fixed", name` is a value there, though not YAML): each line trimmed, a key of ASCII letters,
+  digits, `_` and `-` that begins with a letter or `_`, its colon with or without a blank, the value trimmed at both
+  ends; in double quotes only `\"` stands for a quote and every other backslash stays, in single quotes two stand for
+  one; a key twice gives its last value; a line that is none of these is no value and stays (T-189). What the export
+  puts in quotes it writes so that this reading gives it back. Then the heading that gives its title, the line
   `Tags: #a #b`, which gives its tags where UnderDoc can keep them as they are, the blank lines between the blocks, line ends
   (CRLF where all were), a byte order mark, and Latin-1 where the file was not UTF-8. `type` and `art` give the kind
   (`pagekind.FromTeamWiki`, [page-kinds.md](page-kinds.md)), `description` the description, `geprüft: <code> <date>`

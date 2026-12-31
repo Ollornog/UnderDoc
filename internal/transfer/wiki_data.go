@@ -146,8 +146,8 @@ func (r *renderer) dataOut(front string, blocks []db.Block, data []dataSource, s
 		return front, out
 	}
 	for _, line := range strings.Split(strings.TrimSuffix(front, "\n"), "\n") {
-		if m := frontKey.FindStringSubmatch(line); m != nil && isDataKey(m[1]) {
-			front = setFront(front, m[1], "")
+		if key, _, ok := frontLine(line); ok && isDataKey(key) {
+			front = setFront(front, key, "")
 		}
 	}
 	n := 0
