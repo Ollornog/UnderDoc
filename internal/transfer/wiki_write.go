@@ -165,6 +165,10 @@ func WriteWiki(spaces []*db.Node, store WikiStore, put Put) (WikiWritten, error)
 			}
 			m.Spaces = append(m.Spaces, wikiSpaceMeta{Dir: a.dir, Ref: a.src.Ref, Title: a.space.Title, Description: a.space.Description,
 				Tab: a.src.Tab, Created: a.src.Created, Archived: archived, Private: a.space.Private})
+			// The reference fields as the manifest of the import named them (T-195), once.
+			if m.Refs == nil {
+				m.Refs = a.src.Refs
+			}
 		}
 		data, err := yaml.Marshal(m)
 		if err != nil {

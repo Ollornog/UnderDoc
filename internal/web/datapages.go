@@ -227,6 +227,8 @@ type apiAuto struct {
 	Items []apiAutoItem `json:"items"`
 	// Unnamed marks a table of fields whose folder the reader may not know: its name is UnderDoc's, not a folder's.
 	Unnamed bool `json:"unnamed,omitempty"`
+	// Field is the reference field of a section of the pages that name this one (T-195), such as customer.
+	Field string `json:"field,omitempty"`
 	// HTML is a section the server lays out itself, such as a network plan (T-65), every text in it escaped; it shows in
 	// place of the items. Markdown is the same for an agent, Count how many rows it has, Files the files it read.
 	HTML     string   `json:"html,omitempty"`
@@ -249,6 +251,8 @@ const (
 	autoEmbeds    = "embeds"
 	autoNotLinked = "notLinked"
 	autoTags      = "tags"
+	// autoNamed are the pages that name a page by a reference field (T-195), one section per field.
+	autoNamed = "named"
 )
 
 // autoSections computes the automatic sections of a page for the reader of the request; empty sections are left out.
@@ -335,7 +339,37 @@ func (h *handler) autoSections(r *http.Request, o db.Object, lang string) []apiA
 		add(autoTags, "Pages per tag", items)
 	}
 	if o.Kind == db.KindPage {
+		out = append(out, h.namedBy(r, o, lang)...)
 		out = append(out, h.fieldTables(r, o, lang)...)
+	}
+	return out
+}
+
+// namedText holds the words of the pages that name a page by a reference field (T-195).
+var namedText = struct{ Name string }{Name: "Pages that name this as %s"}
+
+// namedBy makes a section for each reference field by which pages name this one, such as the cases of a customer: the
+// last in the tree first, each with its status and description, only the pages the reader reads (db.NamedBy).
+func (h *handler) namedBy(r *http.Request, o db.Object, lang string) []apiAuto {
+	user, _ := account.From(r.Context())
+	named, err := h.options.DB.NamedBy(r.Context(), o.ID, user.ID)
+	if err != nil {
+		return nil
+	}
+	var out []apiAuto
+	for _, p := range named {
+		if len(out) == 0 || out[len(out)-1].Field != p.Key {
+			out = append(out, apiAuto{Key: autoNamed, Field: p.Key, Name: translate(lang, namedText.Name, p.Key)})
+		}
+		var parts []string
+		for _, s := range []string{p.Fields.Status, p.Description} {
+			if s != "" {
+				parts = append(parts, s)
+			}
+		}
+		note := strings.Join(parts, " · ")
+		s := &out[len(out)-1]
+		s.Items = append(s.Items, apiAutoItem{Title: p.Title, URL: route.Object(p.ID), Note: note})
 	}
 	return out
 }

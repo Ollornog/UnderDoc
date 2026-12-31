@@ -37,6 +37,7 @@ const (
 	CodePageSize     = "PAGE-SIZE"
 	CodeLink         = "LINK"
 	CodeUnlinkedFile = "UNLINKED-FILE"
+	CodeRef          = "REF"
 	MaxDescription   = 120
 	MaxPagesInFolder = 25
 	// MaxPageBytes is the size a page should stay below (ADR-34): agents read it whole, people scroll it.
@@ -75,6 +76,7 @@ var texts = map[string][2]string{
 	CodeLink:        {"The link %s leads nowhere.", "Point it at a page that exists, or remove it."},
 	CodeUnlinkedFile: {"The file %s is attached, but nothing in the page links to it.",
 		"Show it at its place with ![…](…) or a link, or take it out of the page."},
+	CodeRef: {"The field %s names %s, which has no page.", "Make the page it names, or name a page that is there."},
 }
 
 // New makes a finding of a rule with its words, filled in with the details.

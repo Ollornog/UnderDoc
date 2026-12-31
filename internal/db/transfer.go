@@ -986,7 +986,13 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 			if a.n.Fields.Empty() || a.n.Kind != KindPage {
 				continue
 			}
-			raw, err := a.n.Fields.stored()
+			// The pages the references name by their IDs here, on a copy: the set may be imported again (T-195).
+			f := a.n.Fields
+			f.Refs = slices.Clone(f.Refs)
+			if err := importRefs(ctx, tx, f.Refs, ids, a.id); err != nil {
+				return err
+			}
+			raw, err := f.stored()
 			if err != nil {
 				return fmt.Errorf("%s: %w", a.n.Title, err)
 			}

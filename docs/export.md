@@ -476,7 +476,8 @@ underdoc export --wiki --history --as anna ./out                  # with the ver
   went into the archive ([rights.md](rights.md#archived-spaces)), `private` a space of its owner alone. `tab` and
   `created` are kept and written back; UnderDoc shows neither yet. One repository without that file is one space, with
   the title, `--ref` and `--archived` given on the command line. All spaces come in one transaction, so links between
-  them find their pages.
+  them find their pages. `refs` names the keys of the front matter that name other pages
+  ([below](#reference-fields)).
 - **Nothing is wider to read than before:** without rights the new spaces are visible to their owner only. The command
   line has no session, and the database refuses an import in the request of an agent.
 - **Folders and pages:** directories become folders, `.md` files pages; a directory and a file of the same name stand
@@ -529,6 +530,43 @@ underdoc export --wiki --history --as anna ./out                  # with the ver
   restore (the collections in the order of the root `.underdoc.yaml`, each for its owner, then the files) comes back out
   byte for byte. The zip of the web never holds these records: they name the people of a wiki and keep its files.
 - The export writes the rights back into `underdoc-rights.yaml` ([below](#the-rights-on-the-way-out)).
+
+### Reference fields
+
+A wiki that names, on a page of a case, the customer of the case by the key of the customer's page, and lists on each
+customer page the cases that name it, comes in with that key as a reference field of the cases (T-195, ADR-48,
+[data-pages.md](data-pages.md#reference-fields)). Which key it is, where the pages it names lie and which pages count
+belongs to the wiki, so the manifest says it:
+
+```yaml
+refs:
+    - key: client                 # the key of the front matter
+      field: customer             # the reference field it becomes
+      folder: Wiki/clients        # its values name pages below this folder
+      prefix: region              # a value a/b also names the page of a, as this field
+      pages:                      # the pages that count (any of these patterns); all where none
+        - Wiki/cases/*/*.md
+        - Wiki/cases/*/*/übersicht.md
+      list: Wiki/cases/übersicht.md   # this page gets the table of all of them
+```
+
+- **A value** is the path of a page below `folder`, without `.md`: `client: alpha-pool` names `Wiki/clients/alpha-pool.md`,
+  or the overview of `Wiki/clients/alpha-pool/`. Quotes and slashes at the ends, the folder in front (as a whole or by
+  its last name), `.md` and `/übersicht` at the end are read as the wiki reads them. Several go apart by commas, in
+  square brackets or not. The front matter is read line by line as always, so a colon in a description needs no quotes.
+- **A value that finds no page** keeps its name alone, and the warnings name it; the check `REF` names it later on the
+  page. A page that names itself names nothing.
+- **`prefix`:** `client: north/alpha-pool` names `north/alpha-pool` as the customer and, where `Wiki/clients/north` has a
+  page, that page as the region. A folder above it without a page names nothing and is no warning.
+- **`pages`:** a pattern by path in the space (`*` stops at a slash). A large case in a folder of its own counts by its
+  overview; the pages below it keep their key in the front matter only and name nothing.
+- **`list`:** that page gets one data table of every page with the field at the end, the last in the tree first
+  (`source: pages`, `filter: customer`, `sort: -place`). No page is made for it.
+- **Sections the wiki computes** on the customer pages are left out as every such section; the section of UnderDoc
+  takes their place. A section written by hand stays.
+- **The export** writes the front matter back as it came, the manifest with its `refs`, and leaves the table of `list`
+  out while it is as the import made it; one a person changed stays in the text. A reference changed in UnderDoc does
+  not change the key in the front matter yet.
 
 ### The file store of a wiki
 

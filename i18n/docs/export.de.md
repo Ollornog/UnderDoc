@@ -524,7 +524,8 @@ underdoc export --wiki --history --as anna ./out                  # with the ver
   Tag, an dem er ins Archiv ging ([rights.md](rights.de.md#archivierte-räume)), `private` ein Raum nur seiner
   Besitzerin oder seines Besitzers. `tab` und `created` werden behalten und zurückgeschrieben; UnderDoc zeigt beide noch
   nicht. Ein Repository ohne diese Datei ist ein Raum, mit Titel, `--ref` und `--archived` von der Kommandozeile. Alle
-  Räume kommen in einer Transaktion, sodass Links zwischen ihnen ihre Seiten finden.
+  Räume kommen in einer Transaktion, sodass Links zwischen ihnen ihre Seiten finden. `refs` nennt die Schlüssel des
+  Frontmatters, die andere Seiten nennen ([unten](#referenzfelder)).
 - **Nichts ist weiter lesbar als vorher:** Ohne Rechte sind die neuen Räume nur für ihren Besitzer sichtbar. Die
   Kommandozeile hat keine Sitzung, und die Datenbank lehnt einen Import in der Anfrage eines Agenten ab.
 - **Ordner und Seiten:** Verzeichnisse werden Ordner, `.md`-Dateien Seiten; ein Verzeichnis und eine Datei gleichen
@@ -584,6 +585,44 @@ underdoc export --wiki --history --as anna ./out                  # with the ver
   Besitzer, dann die Dateien), Byte für Byte wieder herauskommt. Das Zip der Weboberfläche enthält diese Aufzeichnungen
   nie: Sie nennen die Personen eines Wikis und behalten seine Dateien.
 - Der Export schreibt die Rechte zurück nach `underdoc-rights.yaml` ([unten](#die-rechte-auf-dem-weg-hinaus)).
+
+### Referenzfelder
+
+Ein Wiki, das auf der Seite eines Vorgangs dessen Kunden über den Schlüssel der Kundenseite nennt und auf jeder
+Kundenseite die Vorgänge listet, die ihn nennen, kommt mit diesem Schlüssel als Referenzfeld der Vorgänge herein (T-195,
+ADR-48, [data-pages.de.md](data-pages.de.md#referenzfelder)). Welcher Schlüssel es ist, wo die genannten Seiten liegen
+und welche Seiten zählen, gehört dem Wiki, also sagt es das Manifest:
+
+```yaml
+refs:
+    - key: client                 # der Schlüssel des Frontmatters
+      field: customer             # das Referenzfeld, das daraus wird
+      folder: Wiki/clients        # seine Werte nennen Seiten unter diesem Ordner
+      prefix: region              # ein Wert a/b nennt auch die Seite von a, als dieses Feld
+      pages:                      # die Seiten, die zählen (eines dieser Muster); ohne alle
+        - Wiki/cases/*/*.md
+        - Wiki/cases/*/*/übersicht.md
+      list: Wiki/cases/übersicht.md   # diese Seite bekommt die Tabelle aller
+```
+
+- **Ein Wert** ist der Pfad einer Seite unter `folder`, ohne `.md`: `client: alpha-pool` nennt
+  `Wiki/clients/alpha-pool.md` oder die Übersicht von `Wiki/clients/alpha-pool/`. Anführungszeichen und Schrägstriche an
+  den Enden, der Ordner vorne (ganz oder mit seinem letzten Namen), `.md` und `/übersicht` am Ende werden gelesen, wie das
+  Wiki sie liest. Mehrere stehen durch Kommas getrennt, in eckigen Klammern oder nicht. Das Frontmatter wird wie immer
+  Zeile für Zeile gelesen, ein Doppelpunkt in einer Beschreibung braucht also keine Anführungszeichen.
+- **Ein Wert, der keine Seite findet,** behält allein seinen Namen, und die Warnungen nennen ihn; die Prüfung `REF`
+  nennt ihn später auf der Seite. Eine Seite, die sich selbst nennt, nennt nichts.
+- **`prefix`:** `client: north/alpha-pool` nennt `north/alpha-pool` als Kunden und, wo `Wiki/clients/north` eine Seite
+  hat, diese Seite als Region. Ein Ordner darüber ohne Seite nennt nichts und ist keine Warnung.
+- **`pages`:** ein Muster nach dem Pfad im Raum (`*` endet an einem Schrägstrich). Ein großer Vorgang in einem eigenen
+  Ordner zählt über seine Übersicht; die Seiten darunter behalten ihren Schlüssel nur im Frontmatter und nennen nichts.
+- **`list`:** Diese Seite bekommt am Ende eine Datentabelle aller Seiten mit dem Feld, das Letzte im Baum zuerst
+  (`source: pages`, `filter: customer`, `sort: -place`). Keine Seite wird dafür angelegt.
+- **Abschnitte, die das Wiki berechnet,** auf den Kundenseiten werden weggelassen wie jeder solche Abschnitt; der
+  Abschnitt von UnderDoc tritt an ihre Stelle. Ein von Hand geschriebener Abschnitt bleibt.
+- **Der Export** schreibt das Frontmatter zurück, wie es kam, das Manifest mit seinen `refs`, und lässt die Tabelle von
+  `list` weg, solange sie ist, wie der Import sie anlegte; eine, die jemand geändert hat, bleibt im Text. Eine in UnderDoc
+  geänderte Referenz ändert den Schlüssel im Frontmatter noch nicht.
 
 ### Der Dateispeicher eines Wikis
 

@@ -53,6 +53,9 @@ type WikiOptions struct {
 	// Versions is how many states of its history a page brings at most, the newest (T-189): 0 is MaxPageVersions, less
 	// than 0 all of them.
 	Versions int
+	// Refs are the keys of the front matter that name other pages (T-195), for a wiki without a manifest; a manifest
+	// names its own.
+	Refs []WikiRefField
 }
 
 // WikiImport is a wiki read for db.ImportAll, with what the import names: warnings, the accounts the rights lock, and the
@@ -111,7 +114,9 @@ type wikiReader struct {
 	byWikiID map[string][]*wikiPage
 	// rights are the rights of the wiki, nil without them; the history names its authors by them (T-109).
 	rights *rightsReader
-	pages  []*wikiPage
+	// refs are the keys of the front matter that name other pages (T-195).
+	refs  []WikiRefField
+	pages []*wikiPage
 	// anchors are the headings of each page, for the anchors of links (T-57).
 	anchors  map[*wikiPage]headingAnchors
 	warnings []string
@@ -154,6 +159,7 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 		if len(m.Spaces) == 0 {
 			return out, fmt.Errorf("%s names no space", WikiManifest)
 		}
+		r.refs = m.Refs
 		if data, err := fs.ReadFile(fsys, WikiRights); err == nil {
 			if rights, err = readRights(data, opts.Person); err != nil {
 				return out, err
@@ -167,9 +173,10 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 				return out, fmt.Errorf("%s: %q is not a directory of a space", WikiManifest, s.Dir)
 			}
 			r.areas = append(r.areas, &wikiArea{meta: s, repo: path.Join(SpacesDir, s.Dir, spaceRepo),
-				src: areaSource{Ref: s.Ref, Dir: s.Dir, Tab: s.Tab, Created: s.Created, Archived: s.Archived}})
+				src: areaSource{Ref: s.Ref, Dir: s.Dir, Tab: s.Tab, Created: s.Created, Archived: s.Archived, Refs: m.Refs}})
 		}
 	case errors.Is(err, fs.ErrNotExist):
+		r.refs = opts.Refs
 		archived := ""
 		if opts.Archived {
 			archived = "yes"
@@ -177,6 +184,9 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 		r.areas = append(r.areas, &wikiArea{meta: wikiSpaceMeta{Dir: ".", Ref: opts.Ref, Title: opts.Title, Archived: archived}, repo: ".",
 			src: areaSource{Ref: opts.Ref, Single: true}})
 	default:
+		return out, err
+	}
+	if err := checkRefFields(r.refs); err != nil {
 		return out, err
 	}
 	var areas []*wikiArea
@@ -253,6 +263,11 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 		r.fields(p)
 	}
 	r.indexIDs()
+	// The pages the reference fields name, once every page has its key (T-195).
+	for _, p := range r.pages {
+		r.pageRefs(p)
+	}
+	r.refLists()
 	// The headings of every page as the wiki wrote them, before the links in them become links to objects.
 	for _, p := range r.pages {
 		heading := ""

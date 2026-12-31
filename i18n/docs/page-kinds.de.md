@@ -97,6 +97,7 @@ zeigt sie eingeklappt über ihrem Text jedem, der sie ändern darf.
 | `PAGE-SIZE` | warning | alle | eine Seite mit mehr als 25 KB Text (ADR-34) |
 | `LINK` | warning | alle | einen Link auf ein Objekt von UnderDoc (`/o/<id>`, `underdoc:<id>`), der für die schreibende Person nichts findet: „link to nowhere“ (ADR-34) |
 | `UNLINKED-FILE` | warning | alle | eine an die Seite angehängte Datei, die kein Block zeigt oder verlinkt: „file nobody links to“ (ADR-34) |
+| `REF` | warning | alle | ein Referenzfeld, das gar keine Seite nennt, etwa ein Kunde ohne Seite: nur ein Name oder eine Seite, die es nicht mehr gibt; nie eine, die der Schreibende nicht lesen darf (T-195, [data-pages.de.md](data-pages.de.md#referenzfelder)) |
 
 **Warum so wenig blockiert:** Standardmäßig wartet nichts (ADR-33). Eine Seite wird Block für Block geschrieben, also
 kann eine Regel über die ganze Seite (ein Eingangssatz, nummerierte Schritte) nicht gelten, während der erste Block

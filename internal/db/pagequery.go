@@ -4,6 +4,7 @@ package db
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,11 +34,16 @@ type PageRow struct {
 	Folder, FolderTitle          string
 	Space, SpaceTitle            string
 	Changed                      time.Time
+	// Place is where the page stands in the tree below the place of the query, as text that sorts as the tree does: a
+	// column to order by (sort: -place lists the last first), not to show (T-195).
+	Place string
+	// RefTitles are the titles of the pages its references name that the viewer reads (T-195).
+	RefTitles map[string]string
 }
 
 // PageColumns are the columns of a page query, in their order: what Cell names.
 var PageColumns = []string{"title", "owner", "progress", "next_step", "status", "category", "by", "plus", "plus_names",
-	"description", "kind", "folder", "space", "changed"}
+	"description", "kind", "folder", "space", "changed", "place"}
 
 // Cell is the text of the page in a column of PageColumns, compared as a data block compares names of columns: plus is
 // how many back the page, plus_names who; changed is the day.
@@ -82,8 +88,19 @@ func (p PageRow) Cell(column string) string {
 			return ""
 		}
 		return p.Changed.UTC().Format(time.DateOnly)
+	case "place":
+		return p.Place
 	}
-	return ""
+	// A reference field by its key (T-195): what each of its references names, apart by commas.
+	var named []string
+	for _, r := range p.Fields.Refs {
+		if columnName(r.Key) == columnName(column) {
+			if s := RefText(r, p.RefTitles); s != "" {
+				named = append(named, s)
+			}
+		}
+	}
+	return strings.Join(named, ", ")
 }
 
 // QueryPages returns the pages below a place the viewer reads (a space, a folder or a page; AllSpaces for every space
@@ -111,20 +128,20 @@ func (db *DB) QueryPages(ctx context.Context, place, viewer string) (rows []Page
 	}
 	// The titles of folders and spaces are decided once each, not per page (B-14).
 	found, err := db.pool.Query(ctx, `WITH RECURSIVE tops AS (
-			SELECT o.id, o.id AS space FROM objects o
+			SELECT o.id, o.id AS space, `+placeOf("o")+` AS place FROM objects o
 			WHERE $2::text = '' AND o.parent IS NULL AND o.kind = 'collection' AND o.area = 'docs' AND `+notArchived+` AND `+alive+`
-			UNION ALL SELECT $2::text, $3::text WHERE $2::text <> ''
+			UNION ALL SELECT $2::text, $3::text, ''::text WHERE $2::text <> ''
 		), below AS (
-			SELECT o.id, t.space, 1 AS depth FROM objects o JOIN tops t ON o.parent = t.id WHERE `+alive+`
-			UNION ALL SELECT o.id, b.space, b.depth + 1 FROM objects o JOIN below b ON o.parent = b.id WHERE b.depth < `+strconv.Itoa(maxPageDepth)+` AND `+alive+`
+			SELECT o.id, t.space, 1 AS depth, t.place || '/' ||`+placeOf("o")+` AS place FROM objects o JOIN tops t ON o.parent = t.id WHERE `+alive+`
+			UNION ALL SELECT o.id, b.space, b.depth + 1, b.place || '/' ||`+placeOf("o")+` FROM objects o JOIN below b ON o.parent = b.id WHERE b.depth < `+strconv.Itoa(maxPageDepth)+` AND `+alive+`
 		), hits AS MATERIALIZED (
-			SELECT o.id, o.title, o.description, o.page_kind, o.fields, coalesce(o.parent, '') AS parent, o.changed, b.space FROM below b JOIN objects o ON o.id = b.id
+			SELECT o.id, o.title, o.description, o.page_kind, o.fields, coalesce(o.parent, '') AS parent, o.changed, b.space, b.place FROM below b JOIN objects o ON o.id = b.id
 			WHERE o.kind = 'page' AND `+alive+` AND `+visible+`
 			ORDER BY lower(o.title), o.id LIMIT $4
 		), places AS MATERIALIZED (
 			SELECT f.id, f.title FROM objects f WHERE f.id IN (SELECT parent FROM hits UNION SELECT space FROM hits) AND object_may(f.id, $1, 'read')
 		)
-		SELECT h.id, h.title, h.description, h.page_kind, h.fields, h.parent, coalesce(f.title, ''), h.space, coalesce(s.title, ''), h.changed
+		SELECT h.id, h.title, h.description, h.page_kind, h.fields, h.parent, coalesce(f.title, ''), h.space, coalesce(s.title, ''), h.changed, h.place
 		FROM hits h LEFT JOIN places f ON f.id = h.parent LEFT JOIN places s ON s.id = h.space
 		ORDER BY lower(h.title), h.id`, viewer, root, space, MaxPageQuery+1)
 	if err != nil {
@@ -133,7 +150,7 @@ func (db *DB) QueryPages(ctx context.Context, place, viewer string) (rows []Page
 	rows, err = pgx.CollectRows(found, func(row pgx.CollectableRow) (PageRow, error) {
 		var p PageRow
 		var raw []byte
-		if err := row.Scan(&p.ID, &p.Title, &p.Description, &p.Kind, &raw, &p.Folder, &p.FolderTitle, &p.Space, &p.SpaceTitle, &p.Changed); err != nil {
+		if err := row.Scan(&p.ID, &p.Title, &p.Description, &p.Kind, &raw, &p.Folder, &p.FolderTitle, &p.Space, &p.SpaceTitle, &p.Changed, &p.Place); err != nil {
 			return p, err
 		}
 		p.Fields, err = decodeFields(raw)
@@ -143,7 +160,38 @@ func (db *DB) QueryPages(ctx context.Context, place, viewer string) (rows []Page
 		return nil, false, err
 	}
 	if len(rows) > MaxPageQuery {
-		return rows[:MaxPageQuery], true, nil
+		rows, more = rows[:MaxPageQuery], true
 	}
-	return rows, false, nil
+	// The titles of the pages the references name, decided once each for the viewer (T-195).
+	var ids []string
+	for _, p := range rows {
+		for _, r := range p.Fields.Refs {
+			if r.To != "" {
+				ids = append(ids, r.To)
+			}
+		}
+	}
+	titles, err := db.refTitles(ctx, viewer, ids)
+	if err != nil {
+		return nil, false, err
+	}
+	for i := range rows {
+		rows[i].RefTitles = titles
+	}
+	return rows, more, nil
+}
+
+// RefKeys are the keys of the reference fields the rows hold, each once, sorted: the columns a query of pages has
+// besides PageColumns.
+func RefKeys(rows []PageRow) []string {
+	var keys []string
+	for _, p := range rows {
+		for _, k := range p.Fields.RefKeys() {
+			if !slices.Contains(keys, k) {
+				keys = append(keys, k)
+			}
+		}
+	}
+	slices.Sort(keys)
+	return keys
 }

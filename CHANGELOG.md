@@ -6,6 +6,9 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+- **Cases list themselves on the page of their customer (T-195, ADR-48).** A page names other pages by reference fields of its own (`refs` in its fields: a key such as `customer` or `region`, the page, the name as written). The page named shows a section of the pages that name it per field, the last in the tree first, with status and description, only those the reader may read. A data table of pages has a column for each reference field and the column `place` to order by the tree, so one block lists every case. The check `REF` names a reference that finds no page at all, never one the reader may not read. The team wiki import reads them as its manifest says (`refs`: key, field, folder, prefix, the pages that count, the page of the list) and gives that page the table; the export writes the wiki back as it came. Migration 170 indexes them.
+
 ### Changed
 - **Why a link or a picture in a page leads nowhere is German in the German interface (B-38).** The text and the tooltip of the mark, in pages of the folder source and in blocks; MCP and the Markdown export stay English.
 - **The list of problems is German (B-37).** What the folder source ran into, why a link or a picture of it leads nowhere, and what the writing rules of the page kinds say and how to fix it, in the list and under the title of a page. The codes of the rules, names and addresses stay as written, and so does what the YAML decoder or the renderer reports after the colon, and what reading the folder itself reports about a file; the API and MCP stay English.

@@ -19,6 +19,9 @@ type Rows struct {
 	Refs  []string
 	Link  string
 	Notes []string
+	// Open tells that any column the block names is there, empty where a row holds nothing: a query of pages has a
+	// column for every reference field (T-195), also one no page the reader reads holds yet.
+	Open bool
 }
 
 // Reader reads a source of a table for the reader of the page: the rows of the file a source names. An error is a
@@ -158,6 +161,20 @@ func rowsOf(src Source, data Rows, joined []string, fields Fields, want int, say
 	order, err := ParseSort(src.Get(KeySort))
 	if err != nil {
 		return none([]string{data.Name + ": " + say(err.Error())})
+	}
+	if data.Open {
+		// A column the block names that the source does not have is empty in every row (T-195).
+		named := append(slices.Clone(order.Columns()), filter.Columns()...)
+		for _, c := range Columns(src.Get(KeyColumns)) {
+			if !c.IsFixed && c.External == "" {
+				named = append(named, c.Name)
+			}
+		}
+		for _, c := range named {
+			if _, ok := index[columnKey(c)]; !ok && columnKey(c) != "" {
+				index[columnKey(c)] = len(data.Head) + len(index)
+			}
+		}
 	}
 	for _, c := range order.Columns() {
 		if _, ok := index[columnKey(c)]; !ok {

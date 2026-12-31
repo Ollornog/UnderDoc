@@ -110,8 +110,11 @@ Eine Datentabelle, deren Quelle ein Bereich, ein Ordner oder eine Seite per Adre
 | `description`, `kind` | die Beschreibung und die Art der Seite |
 | `folder`, `space` | den Titel des Ordners oder der Seite, in der sie liegt, und ihres Bereichs, wo die Person sie liest |
 | `changed` | den Tag der letzten Änderung (UTC) |
+| `place` | wo sie im Baum steht, als Text, der wie der Baum sortiert: zum Sortieren (`sort: -place`, das Letzte zuerst), nicht zum Zeigen |
+| *ein Referenzfeld*, etwa `customer` | die Seiten, die die Seite über dieses Feld nennt ([unten](#referenzfelder)), durch Kommas getrennt: der Titel jeder, die die Person liest, sonst der Name, den die Seite schrieb |
 
-Ohne `columns` zeigt die Tabelle alle. Filter, Reihenfolge und Spalten sind die jeder Datentabelle; ein Leerzeichen, `_`
+Ohne `columns` zeigt die Tabelle alle. Ein Referenzfeld, das noch keine Seite hat, die die Person liest, ist eine leere
+Spalte, kein Hinweis. Filter, Reihenfolge und Spalten sind die jeder Datentabelle; ein Leerzeichen, `_`
 oder `-` im Namen zählt nicht, `next step` ist also `next_step`. Wer was tut, über alle Bereiche, ohne das Erledigte:
 
 ````markdown
@@ -141,6 +144,39 @@ Die Seiten, die ein Agent gelistet bekommt, zählen für seinen nächsten Schrei
 **Über MCP** nimmt das Werkzeug `query_pages` `source`, `filter`, `columns`, `sort` und `offset` und antwortet mit
 denselben Zeilen, je 20 mit der Gesamtzahl, für die Person, für die der Agent handelt ([mcp.de.md](mcp.de.md)).
 
+## Referenzfelder
+
+Eine Seite nennt andere Seiten über ein eigenes Feld (T-195, ADR-48): ein Vorgang seinen Kunden und seine Region etwa.
+Welche Felder es gibt, bestimmt nicht UnderDoc; ein Feld ist ein kurzer Name aus Kleinbuchstaben, Ziffern und `_`, der
+keine der Spalten oben ist (`customer`, `region`, `site`). Die Felder einer Seite halten sie als `refs`, jeder mit
+seinem `key`, der genannten Seite über ihre ID (`to`) und dem Namen, wie die Seite ihn schrieb (`name`), der allein
+bleibt, wo keine Seite gefunden wurde. Sie werden mit den anderen Feldern gesetzt (`PUT /api/pages/<id>/fields`, MCP
+`set_front_matter`); eine nicht genannte Liste behält die gespeicherte, eine leere entfernt sie. Wer sie setzt, nennt
+neu nur Seiten, die er lesen darf; was die Seite vorher nannte, bleibt, wer auch ein anderes Feld ändert. Kein Name wird
+aus einem Titel genommen.
+
+- **Auf der genannten Seite:** ein Abschnitt *Seiten, die diese als customer nennen* je Feld listet die Seiten, die sie
+  nennen, das Letzte im Baum zuerst (ein Wiki hält seine Vorgänge in Ordnern nach Jahr und Dateien nach Nummer, also das
+  Neueste zuerst; eine Änderung einer Seite ordnet nicht um), jede mit Status und Beschreibung, höchstens 200 je Feld.
+  Nur Seiten, die die Person lesen darf, entschieden vor der Begrenzung, also wird keine gezählt, die sie nicht lesen
+  darf.
+- **Alle:** eine Datentabelle der Seiten mit dem Feld als Filter, etwa die Liste aller Vorgänge:
+
+  ````markdown
+  ```data
+  source: pages
+  filter: customer
+  columns: title, customer, status, description
+  sort: -place
+  ```
+  ````
+
+- **Die Prüfung:** Der Code `REF` nennt auf der Seite und in der Liste der Probleme eine Referenz, die gar keine Seite
+  findet: einen Namen allein oder eine Seite, die es nicht mehr gibt, auch nicht im Papierkorb. Eine, die eine Seite
+  nennt, die die Person nicht lesen darf, ist kein Befund, also verrät die Prüfung nichts über diese Seite
+  ([page-kinds.de.md](page-kinds.de.md#die-prüfung-beim-schreiben)).
+- **Der Import** eines Teamwikis liest sie aus dem Frontmatter, wie sein Manifest es sagt ([export.de.md](export.de.md#referenzfelder)).
+
 ## Automatische Abschnitte
 
 Unter ihrem Text zeigt eine Seite Abschnitte, die der Server für die lesende Person berechnet, jeder mit *(automatisch)*
@@ -150,6 +186,7 @@ benannt und weggelassen, wenn er leer ist:
 |---|---|
 | Netzplan | auf einer Seite, deren Felder die Dateien eines Netzplans nennen: Tabellen und ein Diagramm, das Soll gegen den Ist-Plan ([network-plans.de.md](network-plans.de.md)) |
 | Datensätze, die hierher verlinken | Seiten der Art record, die auf diese Seite verlinken: die Fälle eines Kunden oder einer Person |
+| Seiten, die diese als *Feld* nennen | die Seiten, deren Referenzfeld diese Seite nennt, das Letzte im Baum zuerst ([oben](#referenzfelder)) |
 | Verweise hierher | die anderen Seiten, die auf diese Seite verlinken |
 | Eingebettet in | die Seiten, die diese Seite oder einen Teil davon einbetten |
 | Eingebettete Inhalte | was diese Seite einbettet |

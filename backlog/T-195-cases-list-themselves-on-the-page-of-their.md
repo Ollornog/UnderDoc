@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Cases list themselves on the page of their customer
-status: offen
+status: erledigt
 id: T-195
 milestone: M-31
 points: 13

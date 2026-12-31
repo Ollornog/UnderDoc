@@ -93,6 +93,7 @@ shows them folded above its text to whoever may change it.
 | `PAGE-SIZE` | warning | all | a page of more than 25 KB of text (ADR-34) |
 | `LINK` | warning | all | a link to an object of UnderDoc (`/o/<id>`, `underdoc:<id>`) that finds nothing for the writer: "link to nowhere" (ADR-34) |
 | `UNLINKED-FILE` | warning | all | a file attached to the page that no block shows or links to: "file nobody links to" (ADR-34) |
+| `REF` | warning | all | a reference field that names no page at all, such as a customer without a page: a name alone, or a page that is gone; never one the writer may not read (T-195, [data-pages.md](data-pages.md#reference-fields)) |
 
 **Why so little blocks:** by default nothing waits (ADR-33). A page is written block by block, so a rule over the whole
 page (an opening sentence, numbered steps) cannot hold while the first block is written. The heuristics (copied values,

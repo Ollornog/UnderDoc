@@ -46,6 +46,8 @@ const (
 type wikiManifest struct {
 	Format int             `yaml:"format"`
 	Spaces []wikiSpaceMeta `yaml:"spaces"`
+	// Refs are the keys of the front matter that name other pages (T-195, wiki_refs.go).
+	Refs []WikiRefField `yaml:"refs,omitempty"`
 }
 
 // wikiSpaceMeta is a space of the manifest: its directory below SpacesDir, the name the others link it by, and what the
@@ -91,6 +93,8 @@ type areaSource struct {
 	Tab      string `json:"tab,omitempty"`
 	Created  string `json:"created,omitempty"`
 	Archived string `json:"archived,omitempty"`
+	// Refs are the reference fields of the manifest (T-195), kept with each space so the export writes them back.
+	Refs []WikiRefField `json:"refs,omitempty"`
 	// Files are the files of the space that are not pages, by their path, as they were.
 	Files map[string][]byte `json:"files,omitempty"`
 	// Rights keeps what the file of rights of the wiki named that UnderDoc holds nowhere else, for the export of the
@@ -138,6 +142,9 @@ type pageSource struct {
 	Blocks map[string]blockSource `json:"blocks,omitempty"`
 	// Data are the blocks of the tables the import made from the front matter (wiki_data.go).
 	Data []dataSource `json:"data,omitempty"`
+	// Lists are the blocks of the tables the import made for the list of a reference field (T-195, wiki_refs.go): the
+	// wiki computes that list when it shows the page, so the export leaves them out while they are as they came.
+	Lists []dataSource `json:"lists,omitempty"`
 	// Fields are the fields the import read from the front matter, Overview that the kind came from the name of the
 	// file (wiki_fields.go).
 	Fields   *db.Fields `json:"fields,omitempty"`
@@ -370,7 +377,7 @@ func (r *renderer) page(n *db.Node, src *pageSource, self *wikiTarget, importedT
 		src = &pageSource{}
 	}
 	var b strings.Builder
-	front, blocks := r.dataOut(src.Front, n.Blocks, src.Data, self)
+	front, blocks := r.dataOut(src.Front, listsOut(n.Blocks, src.Lists), src.Data, self)
 	front = r.fieldsOut(front, n.Fields, src.Fields, self)
 	if n.Description != src.Description {
 		front = setFront(front, "description", n.Description)

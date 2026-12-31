@@ -102,8 +102,11 @@ is a row, its fields the columns ([network-plans.md](network-plans.md#fields)):
 | `description`, `kind` | the description and the kind of the page |
 | `folder`, `space` | the title of the folder or page it lies in, and of its space, where the reader reads them |
 | `changed` | the day it last changed (UTC) |
+| `place` | where it stands in the tree, as text that sorts as the tree does: to order by (`sort: -place`, the last first), not to show |
+| *a reference field*, such as `customer` | the pages the page names by that field ([below](#reference-fields)), apart by commas: the title of each the reader reads, else the name the page wrote |
 
-Without `columns` the table shows all of them. The filter, the order and the columns are those of every data table;
+Without `columns` the table shows all of them. A reference field no page the reader reads holds yet is an empty column,
+not a note. The filter, the order and the columns are those of every data table;
 a blank, `_` or `-` in a name does not count, so `next step` is `next_step`. Who does what, across every space, without
 what is done:
 
@@ -133,6 +136,36 @@ count as read for its next write (T-38).
 **Through MCP** the tool `query_pages` takes `source`, `filter`, `columns`, `sort` and `offset` and answers the same
 rows, 20 at a time with the total, for whom the agent acts ([mcp.md](mcp.md)).
 
+## Reference fields
+
+A page names other pages by a field of its own (T-195, ADR-48): a case its customer and its region, say. Which fields
+there are is not UnderDoc's to say; a field is any short name of lower case letters, digits and `_` that is no column of
+its own above (`customer`, `region`, `site`). The fields of a page keep them as `refs`, each with its `key`, the page it
+names by its ID (`to`) and the name as the page wrote it (`name`), which stays alone where no page was found. They are
+set with the other fields (`PUT /api/pages/<id>/fields`, MCP `set_front_matter`); a list not named keeps the stored
+one, an empty list removes them. Who sets them names anew only pages they may read; what the page named before stays,
+whoever changes another field. No name is taken from a title.
+
+- **On the page named:** a section *Pages that name this as customer* per field lists the pages that name it, the last
+  in the tree first (a wiki keeps its cases in folders by year and files by number, so the newest first; a change of a
+  page does not reorder them), each with its status and description, at most 200 per field. Only the pages the reader
+  may read, decided before the limit, so none is counted that the reader may not read.
+- **All of them:** a data table of pages with the field as its filter, such as the list of every case:
+
+  ````markdown
+  ```data
+  source: pages
+  filter: customer
+  columns: title, customer, status, description
+  sort: -place
+  ```
+  ````
+
+- **The check:** the code `REF` names on the page and in the list of problems a reference that finds no page at all:
+  one with a name alone, or one whose page is gone, not even in the trash. One that names a page the reader may not read
+  is no finding, so the check tells nothing of that page ([page-kinds.md](page-kinds.md#the-check-at-write-time)).
+- **The import** of a team wiki reads them from the front matter as its manifest says ([export.md](export.md#reference-fields)).
+
 ## Automatic sections
 
 Below its text, a page shows sections the server computes for its reader, each named with *(automatic)* and left out
@@ -142,6 +175,7 @@ when empty:
 |---|---|
 | Network plan | on a page whose fields name the files of a network plan: tables and a diagram, the target against the actual plan ([network-plans.md](network-plans.md)) |
 | Records that link here | pages of the kind record that link to this page: the cases of a customer or a person |
+| Pages that name this as *field* | the pages whose reference field names this page, the last in the tree first ([above](#reference-fields)) |
 | Links here | the other pages that link to this page |
 | Embedded in | the pages that embed this page or a part of it |
 | Embedded content | what this page embeds |

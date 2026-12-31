@@ -7,6 +7,7 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -200,6 +201,19 @@ func (db *DB) findingsOf(ctx context.Context, o Object, blocks []Block, values [
 				path := AttachmentPath(o.ID, a.id)
 				if !slices.ContainsFunc(blocks, func(b Block) bool { return strings.Contains(b.Body, path) }) {
 					found = append(found, pagekind.New(pagekind.CodeUnlinkedFile, "", a.name))
+				}
+			}
+		}
+		// A reference field that names no page at all (T-195): a customer without a page. One that names a page the
+		// viewer may not read is no finding, so the check tells nothing of it.
+		if f, err := db.storedFields(ctx, o.ID); err == nil {
+			if missing, err := db.refsMissing(ctx, f.Refs); err == nil {
+				for _, r := range missing {
+					name := strconv.Quote(r.Name)
+					if r.Name == "" {
+						name = "underdoc:" + r.To
+					}
+					found = append(found, pagekind.New(pagekind.CodeRef, "", r.Key, name))
 				}
 			}
 		}

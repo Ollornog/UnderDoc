@@ -45,10 +45,15 @@ func (h *handler) pageRows(r *http.Request, place, lang string) (datapage.Rows, 
 	if err != nil {
 		return datapage.Rows{}, sentence(translate(lang, errSource.Error()))
 	}
-	out := datapage.Rows{Name: translate(lang, pageQueryText.Name), Head: slices.Clone(db.PageColumns), Link: "title"}
+	// A column for each reference field the pages hold (T-195), such as customer: the page it names where the reader
+	// reads it, else the name the page wrote.
+	head := append(slices.Clone(db.PageColumns), db.RefKeys(pages)...)
+	// Open: a reference field no page the reader reads holds yet is an empty column, not a note, which would tell
+	// nothing either way.
+	out := datapage.Rows{Name: translate(lang, pageQueryText.Name), Head: head, Link: "title", Open: true}
 	for _, p := range pages {
-		row := make([]string, len(db.PageColumns))
-		for i, c := range db.PageColumns {
+		row := make([]string, len(head))
+		for i, c := range head {
 			row[i] = p.Cell(c)
 		}
 		out.Rows = append(out.Rows, row)
@@ -64,7 +69,7 @@ func (h *handler) pageRows(r *http.Request, place, lang string) (datapage.Rows, 
 type queryPagesIn struct {
 	Source  string `json:"source" jsonschema:"the space, folder or page whose pages to list, underdoc:<id>; pages for every space you may read"`
 	Filter  string `json:"filter,omitempty" jsonschema:"which pages, as in a data block: owner & status!=done | status=open; = != ~ compare, a column alone is not empty, !column empty, & binds closer than |"`
-	Columns string `json:"columns,omitempty" jsonschema:"the columns apart by commas: title, owner, progress, next_step, status, category, by, plus, plus_names, description, kind, folder, space, changed; title, owner, progress, next_step, status without it"`
+	Columns string `json:"columns,omitempty" jsonschema:"the columns apart by commas: title, owner, progress, next_step, status, category, by, plus, plus_names, description, kind, folder, space, changed, and each reference field the pages hold, such as customer; title, owner, progress, next_step, status without it"`
 	Sort    string `json:"sort,omitempty" jsonschema:"the order apart by commas: owner, -changed, status=open (those first)"`
 	Offset  int    `json:"offset,omitempty" jsonschema:"the first row to show, for the next 20"`
 }
