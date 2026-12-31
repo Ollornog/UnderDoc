@@ -805,7 +805,161 @@ const TX=UDI18n.table('shell', {
     page: (sid) => `Page ${sid}`,
     loading: 'Loading…',
     loadFailed: 'This page could not be loaded.',
+    editorFailed: 'The editor did not load. Reload the page to try again.',
+    editorLoading: 'Loading the editor…',
+    otherWindow: 'This page is being written in another window.',
+    versionsForEditors: 'Versions are for whoever may edit this page.',
+    noChanges: 'No changes yet.',
+    ai: '(AI)',
+    deleted: 'deleted',
+    emptyVersion: '(empty)',
+    copiedText: 'Copied as text, with no tie to where it came from.',
+    addressCopied: 'Address copied. Paste it into a paragraph or alone on a line to embed it there.',
   },
+  cm: {
+    embedded: (ref) => `Embedded ${ref}`,
+    emptyBlock: 'Empty block',
+    notSaved: 'The comment could not be saved. The text stays in the field.',
+    notChanged: 'The comment could not be changed.',
+    notDeleted: 'The comment could not be deleted.',
+    reply: 'Reply',
+    reopen: 'Reopen',
+    resolve: 'Resolve',
+    edit: 'Edit',
+    askDelete: 'Delete? Yes',
+    remove: 'Delete',
+    edited: '· edited',
+    resolved: 'resolved',
+    change: 'Change the comment, then Enter',
+    resolvedBy: (who, at) => `Resolved by ${who}, ${at}`,
+    title: 'Comments',
+    wholePage: 'The whole page',
+    gone: 'A block that is gone',
+    replyHint: 'Reply, then Enter',
+    none: 'No comments on this yet.',
+    write: 'Write a comment',
+    writeHint: 'Write a comment, then Enter',
+    readOnly: 'Others may only read here, so comments can be read, not added.',
+    blockGone: 'This block is gone. Its comments stay and can still be answered.',
+    elsewhere: 'Elsewhere on this page',
+    perBlock: 'A comment can also belong to one block: click the speech bubble beside it, or the one in its bar while editing.',
+    openOnBlock: (n) => `${n} open ${n === 1 ? 'comment' : 'comments'} on this block`,
+    onBlock: 'Comment on this block',
+  },
+  ways: {
+    aPage: 'a page',
+    thePage: (page) => `The page ${page}`,
+    section: (b, page) => `The section of #${b} in ${page}`,
+    part: (t, page) => `Part #${t} in ${page}`,
+    block: (b, page) => `Block #${b} in ${page}`,
+    title: 'Used elsewhere',
+    choose: 'Choose what happens where it is used. Nothing is chosen for you.',
+    hidden: ' Pages you may not change keep a note that it is gone, and their owners are told.',
+    usedIn: (list) => `Used in ${list}`,
+    unseen: (n) => `${n} ${n === 1 ? 'page' : 'pages'} you cannot see`,
+    everywhere: 'Delete everywhere',
+    copies: 'A copy in every use',
+    master: 'New master',
+    noUse: 'No use you may change',
+    masterIn: 'New master in…',
+    same: 'The same for all',
+    needWay: 'Choose a way for each',
+    remove: 'Delete',
+    keep: 'Keep it',
+  },
+  trash: {
+    title: 'Trash',
+    path: 'not a file, what was deleted',
+    place: 'Workspace',
+    only: 'Only you: what you deleted, and what was yours',
+    entries: (n) => `${n} ${n === 1 ? 'entry' : 'entries'}`,
+    loading: 'Loading…',
+    empty: 'The trash is empty.',
+    intro: 'What you deleted, and what was yours. Restore puts it back where it lay, at the end. What lay in something that is in the trash too comes back after that. After 30 days it goes for good by itself.',
+    typeToEmpty: 'Type Trash to empty it',
+    emptyGood: 'Empty it for good',
+    emptyIt: 'Empty the trash',
+    name: 'Name',
+    where: 'Where it lay',
+    deleted: 'Deleted',
+    by: 'By',
+    inTrash: ' (in the trash)',
+    placeGone: 'What it lay in is in the trash: what is all yours comes back into your private notes, anything else after its place',
+    restore: 'Restore',
+    purgeAsk: 'Delete it for good',
+    purge: 'Delete for good',
+    typeName: 'Type its name to delete it for good',
+    typeNameHint: (n) => `Type “${n}” to delete it for good`,
+    emptied: 'The trash is empty of what was yours.',
+    purged: 'Deleted for good.',
+  },
+  probs: {
+    title: 'Problems',
+    path: 'not a file, what does not resolve',
+    only: 'Only you: in what you may see',
+    count: (n) => `${n} problems`,
+    none: 'Nothing is broken.',
+    intro: 'Embeddings and links that find nothing, in the pages you may see, and what the folder source ran into. Each stays visible in its page until it is fixed.',
+    pages: 'Pages',
+    page: 'Page',
+    block: 'Block',
+    reference: 'Reference',
+    why: 'Why',
+    source: 'Folder source',
+    file: 'File',
+    problem: 'Problem',
+    more: 'There are more blocks than were read.',
+  },
+  fv: {
+    make: 'Make',
+    newColl: 'New collection',
+    files: 'Files',
+    collName: 'Name of the collection',
+    collHint: 'A collection of files of your own: the next step asks with whom to share it. Until then nobody else sees it.',
+    roomOf: (used, limit) => `${used} of ${limit}`,
+    used: (used) => `${used} used`,
+    versions: (n) => `${n} versions`,
+    open: (n) => `Open ${n}`,
+    upload: 'Upload',
+    newFolder: 'New folder',
+    toUpload: 'Files to upload',
+    everyone: 'Everyone reads this folder; its writers change it.',
+    readOnly: 'You may only read here.',
+    folderName: 'Name of the folder',
+    emptyFolder: 'Empty. Upload files or drop them here.',
+    store: 'the content store',
+    failed: 'This file could not be loaded.',
+    loadingPreview: 'Loading the preview…',
+    pdfPreview: 'PDF preview',
+    noPreview: (type) => `No preview of ${type}. Download it to open it.`,
+    wider: 'after reading what fewer may read',
+    download: 'Download',
+    restore: 'Restore',
+    checked: 'Checked',
+    asFolder: 'As its folder',
+    stat: (size, n) => `${size} · ${n} ${n === 1 ? 'version' : 'versions'}`,
+    samba: (who) => `Open over Samba by ${who}: the web changes nothing of it until it is closed.`,
+    uploadNew: 'Upload a new version',
+    toTrash: 'Move to the trash',
+    newVersion: 'New version',
+    versionsTitle: 'Versions',
+    version: 'Version',
+    when: 'When',
+    who: 'Who',
+    size: 'Size',
+    forEditors: 'Versions are for whoever may edit this file.',
+    usedIn: 'Used in',
+    unused: 'No page shows or links to this file yet.',
+    pdfShown: (shown, pages) => `The first ${shown} of ${pages} pages. Download the file for all of them.`,
+    pdfFailed: 'The preview could not be drawn. Download the file to open it.',
+    attachments: 'Attachments',
+    toFiles: 'Move to the files',
+    broke: 'the connection broke, choose the file again to resume',
+    waiting: (n) => `waiting to resume (${n})`,
+    finishing: 'finishing',
+    uploading: 'uploading',
+  },
+  refused: (x, more) => `Not saved from the share: ${x.library}/${x.path}, ${x.why}${more ? `, and ${more} more` : ''}. It stays there without a version; see Profile.`,
 });
 const TYPE = new Proxy({folder:['folder',TX.types.folder],page:['page',TX.types.page],table:['table',TX.types.table],excel:['excel',TX.types.excel],images:['images',TX.types.images],view:['view',TX.types.view],db:['db',TX.types.db]},
   {get:(o,k)=>k in o||typeof k!=='string'?o[k]:['page',esc(k)]});
@@ -2958,10 +3112,10 @@ function mountEditors(focusKey,want){
   /* Where the cursor was to go while the editor was still loading, it goes once it is there. */
   if(edPending&&window.UnderDocEditor){focusKey=focusKey||edPending.f;want=want||edPending.w;edPending=null;}
   document.querySelectorAll('[data-cmhost]').forEach(h=>{const key=h.dataset.cmhost;
-    if(!window.UnderDocEditor){h.innerHTML=`<p class="text-muted-foreground text-sm">${editorLoad===false?'The editor did not load. Reload the page to try again.':'Loading the editor…'}</p>`;
+    if(!window.UnderDocEditor){h.innerHTML=`<p class="text-muted-foreground text-sm">${editorLoad===false?TX.ed.editorFailed:TX.ed.editorLoading}</p>`;
       if(focusKey||want)edPending={f:focusKey,w:want};
       if(editorLoad!==false)needEditor().then(()=>render(),()=>{editorLoad=false;render();});return;}
-    if(seen.has(key)){h.innerHTML='<p class="text-muted-foreground text-sm">This page is being written in another window.</p>';return;}
+    if(seen.has(key)){h.innerHTML=`<p class="text-muted-foreground text-sm">${TX.ed.otherWindow}</p>`;return;}
     seen.add(key);const e=EDS[key]||(EDS[key]=makeEditor(key));e.w=+h.dataset.w;h.append(e.ed.dom);e.ed.refresh();
     const sel=document.querySelector(`[data-edtype="${key}"]`);if(sel)sel.value=e.kind;});
   /* An editor whose page is no longer written is saved and closed; reading shows what it saved. */
@@ -3015,11 +3169,11 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 addEventListener('pagehide',flushEditors);
 /* The versions hold what was taken out, so they are for whoever may edit the page (ADR-29). */
 function versionsHtml(d){
-  if(!d.canEdit)return '<p class="text-muted-foreground text-xs">Versions are for whoever may edit this page.</p>';
-  if(!d.versions)return '<p class="text-muted-foreground text-xs">Loading…</p>';
-  if(!d.versions.length)return '<p class="text-muted-foreground text-xs">No changes yet.</p>';
+  if(!d.canEdit)return `<p class="text-muted-foreground text-xs">${TX.ed.versionsForEditors}</p>`;
+  if(!d.versions)return `<p class="text-muted-foreground text-xs">${TX.ed.loading}</p>`;
+  if(!d.versions.length)return `<p class="text-muted-foreground text-xs">${TX.ed.noChanges}</p>`;
   /* A change by an agent says so (ADR-33). */
-  return factList(d.versions.map(v=>[v.at,`${v.who}${v.ai?' (AI)':''} · #${v.block} ${v.deleted?'deleted':v.excerpt||'(empty)'}${v.origin?` <span class="text-muted-foreground" data-origin>· ${v.origin}</span>`:''}`]));
+  return factList(d.versions.map(v=>[v.at,`${v.who}${v.ai?' '+TX.ed.ai:''} · #${v.block} ${v.deleted?TX.ed.deleted:v.excerpt||TX.ed.emptyVersion}${v.origin?` <span class="text-muted-foreground" data-origin>· ${v.origin}</span>`:''}`]));
 }
 /* Where a version came from (ADR-22, T-41): a copy names its source and version, moved text where it went; the pages the
    viewer sees are links with their titles, the server already took out the others. */
@@ -3035,10 +3189,10 @@ function originHtml(v){
 async function markOrCopy(e,embed,name=''){
   const put=(text,said,origin)=>(origin?clipWrite(text,origin):navigator.clipboard?navigator.clipboard.writeText(text):Promise.reject()).then(()=>toast(said),()=>toast(text));
   /* The origin is taken once the copy saved the page, so it names the blocks as they are stored. */
-  if(!embed){const text=await e.ed.copySelection();put(text,'Copied as text, with no tie to where it came from.',e.ed.copyOrigin());return;}
+  if(!embed){const text=await e.ed.copySelection();put(text,TX.ed.copiedText,e.ed.copyOrigin());return;}
   const r=await e.ed.markSelection(name);
   if(r.error){toast(r.error);return;}
-  window.lastMarked=r;put(location.origin+r.url,'Address copied. Paste it into a paragraph or alone on a line to embed it there.');
+  window.lastMarked=r;put(location.origin+r.url,TX.ed.addressCopied);
 }
 /* clipWrite puts a text on the clipboard, with where it came from beside it when known (T-41): a paste into a page notes
    that in the version, and the copy stays a copy. The origin goes only through a copy event of the page itself. */
@@ -3124,7 +3278,7 @@ const fromSource=id=>{const d=D[id];return !!(d&&d.real&&!d.db&&!d.blocks);};
 const cmtShown=id=>{const d=D[id];return d.blocks?!!d.canComment||cmtCount(d)>0:accOf(id)!=='read'&&!d.tool&&!fromSource(id);};
 const cmtCount=d=>d.blocks?d.ncmt||0:(d.comments||[]).length;
 const cmtURL=id=>'/api/comments/'+encodeURIComponent(id);
-function blockLabel(b){const s=(b.draft!==undefined?b.draft:b.raw||'').replace(/::embed\{ref="([^"]+)"\}/g,'Embedded $1').replace(/[#>*_`|~\[\]()-]+/g,' ').replace(/\s+/g,' ').trim();return s.slice(0,60)||'Empty block';}
+function blockLabel(b){const s=(b.draft!==undefined?b.draft:b.raw||'').replace(/::embed\{ref="([^"]+)"\}/g,(m,ref)=>TX.cm.embedded(ref)).replace(/[#>*_`|~\[\]()-]+/g,' ').replace(/\s+/g,' ').trim();return s.slice(0,60)||TX.cm.emptyBlock;}
 function sortCmts(d){d.cmts.sort((x,y)=>(x.parent||x.id)-(y.parent||y.id)||(x.parent?1:0)-(y.parent?1:0)||x.id-y.id);}
 /* Open comments count by block, as /api/doc counts them: a resolved thread counts no more, its replies neither. */
 function recount(d){
@@ -3146,46 +3300,47 @@ async function postComment(key,block,body,parent){
   const d=D[key];
   try{const r=await fetch(pageURL(key)+'/comments',{...same,method:'POST',body:JSON.stringify({block:block||'',body,parent:parent||0})});if(!r.ok)throw new Error(String(r.status));
     d.cmts=d.cmts||[];d.cmts.push(await r.json());sortCmts(d);recount(d);return true;}
-  catch(e){cmtFailed(e,'The comment could not be saved. The text stays in the field.');return false;}
+  catch(e){cmtFailed(e,TX.cm.notSaved);return false;}
 }
 async function changeComment(key,id,patch){
   const d=D[key];
   try{const r=await fetch(cmtURL(id),{...same,method:'PATCH',body:JSON.stringify(patch)});if(!r.ok)throw new Error(String(r.status));
     const c=await r.json(),k=d.cmts.findIndex(x=>x.id===id);if(k>=0)d.cmts[k]=c;recount(d);render();return true;}
-  catch(e){cmtFailed(e,'The comment could not be changed.');return false;}
+  catch(e){cmtFailed(e,TX.cm.notChanged);return false;}
 }
 async function removeComment(key,id){
   const d=D[key];
   try{const r=await fetch(cmtURL(id),{...same,method:'DELETE'});if(!r.ok)throw new Error(String(r.status));
     d.cmts=d.cmts.filter(x=>x.id!==id&&x.parent!==id);recount(d);render();}
-  catch(e){cmtFailed(e,'The comment could not be deleted.');}
+  catch(e){cmtFailed(e,TX.cm.notDeleted);}
 }
 /* A comment is an entry of C22's timeline: who and when in its head, the text, what it can do below; a reply is an entry of
    the timeline inside its comment, a resolved thread data-state="done" with a badge. */
 function cmtRowHtml(d,c,t,i,reply,replies=''){
   const IC={cmtreply:'back',cmtres:'check',cmtedit:'pencil',cmtdel:'trash'};
   const B=(act,label)=>`<button type="button" class="btn" data-variant="ghost" data-size="xs" data-act="${act}" data-w="${i}" data-id="${c.id}">${icon(IC[act])}${label}</button>`,acts=[],done=!reply&&!!c.resolved;
-  if(!reply&&d.canComment&&!c.resolved)acts.push(B('cmtreply','Reply'));
-  if(!reply&&c.canResolve)acts.push(B('cmtres',c.resolved?'Reopen':'Resolve'));
-  if(c.mine&&d.canComment)acts.push(B('cmtedit','Edit'),B('cmtdel',t.cdel===c.id?'Delete? Yes':'Delete'));
-  return `<li data-cmt="${c.id}"${done?' data-state="done"':''}><header><b>${esc(c.who)}</b><time>${when(c.at)}${c.edited?' · edited':''}</time>${done?'<span class="badge" data-variant="outline">resolved</span>':''}</header>
-    ${t.cedit===c.id?`<input class="input" data-size="sm" data-editcmt="${i}" data-id="${c.id}" data-keep="editcmt:${c.id}" value="${esc(c.body)}" maxlength="10000" aria-label="Change the comment, then Enter">`:`<p>${esc(c.body)}</p>`}
-    ${done?`<p>Resolved by ${esc(c.resolvedBy)}, ${when(c.resolved)}</p>`:''}${acts.length?`<div class="flex flex-wrap gap-1">${acts.join('')}</div>`:''}${replies}</li>`;
+  const C_=TX.cm;
+  if(!reply&&d.canComment&&!c.resolved)acts.push(B('cmtreply',C_.reply));
+  if(!reply&&c.canResolve)acts.push(B('cmtres',c.resolved?C_.reopen:C_.resolve));
+  if(c.mine&&d.canComment)acts.push(B('cmtedit',C_.edit),B('cmtdel',t.cdel===c.id?C_.askDelete:C_.remove));
+  return `<li data-cmt="${c.id}"${done?' data-state="done"':''}><header><b>${esc(c.who)}</b><time>${when(c.at)}${c.edited?' '+C_.edited:''}</time>${done?`<span class="badge" data-variant="outline">${C_.resolved}</span>`:''}</header>
+    ${t.cedit===c.id?`<input class="input" data-size="sm" data-editcmt="${i}" data-id="${c.id}" data-keep="editcmt:${c.id}" value="${esc(c.body)}" maxlength="10000" aria-label="${C_.change}">`:`<p>${esc(c.body)}</p>`}
+    ${done?`<p>${C_.resolvedBy(esc(c.resolvedBy),when(c.resolved))}</p>`:''}${acts.length?`<div class="flex flex-wrap gap-1">${acts.join('')}</div>`:''}${replies}</li>`;
 }
 function dbCmtHtml(t,i){
-  const key=t.d,d=D[key],head=`${icon('chat')}Comments`;
-  if(!d.cmts){S.cmtFocus=i;if(!d.cmtLoading)setTimeout(()=>loadComments(key));return drawer('Comments',head,hint('Loading…'),'cmt',i);}
-  const sel=t.cb||'',blk=sel&&d.blocks.find(b=>b.id===sel),label=k=>{if(!k)return 'The whole page';const b=d.blocks.find(x=>x.id===k);return b?blockLabel(b):'A block that is gone';};
+  const C_=TX.cm,key=t.d,d=D[key],head=`${icon('chat')}${C_.title}`;
+  if(!d.cmts){S.cmtFocus=i;if(!d.cmtLoading)setTimeout(()=>loadComments(key));return drawer(C_.title,head,hint(TX.ed.loading),'cmt',i);}
+  const sel=t.cb||'',blk=sel&&d.blocks.find(b=>b.id===sel),label=k=>{if(!k)return C_.wholePage;const b=d.blocks.find(x=>x.id===k);return b?blockLabel(b):C_.gone;};
   const tops=d.cmts.filter(c=>!c.parent),thread=c=>{const rs=d.cmts.filter(r=>r.parent===c.id).map(r=>cmtRowHtml(d,r,t,i,true)).join('');
-    const field=t.creply===c.id?`<input class="input" data-size="sm" data-replycmt="${i}" data-id="${c.id}" data-keep="replycmt:${c.id}" placeholder="Reply, then Enter" maxlength="10000" aria-label="Reply">`:'';
+    const field=t.creply===c.id?`<input class="input" data-size="sm" data-replycmt="${i}" data-id="${c.id}" data-keep="replycmt:${c.id}" placeholder="${C_.replyHint}" maxlength="10000" aria-label="${C_.reply}">`:'';
     return cmtRowHtml(d,c,t,i,false,(rs?`<ol class="timeline" data-size="sm">${rs}</ol>`:'')+field);};
-  const list=tops.filter(c=>c.block===sel).map(thread).join(''),here=list?`<ol class="timeline" data-size="sm">${list}</ol>`:hint('No comments on this yet.');
-  const add=d.canComment&&(!sel||blk)?`<div class="input-group"><input class="input" data-addcmt="${i}" data-keep="addcmt:${i}:${key}:${sel}" placeholder="Write a comment, then Enter" maxlength="10000" aria-label="Write a comment"></div>`:'';
-  const why=!d.canComment?hint('Others may only read here, so comments can be read, not added.'):sel&&!blk?hint('This block is gone. Its comments stay and can still be answered.'):'';
+  const list=tops.filter(c=>c.block===sel).map(thread).join(''),here=list?`<ol class="timeline" data-size="sm">${list}</ol>`:hint(C_.none);
+  const add=d.canComment&&(!sel||blk)?`<div class="input-group"><input class="input" data-addcmt="${i}" data-keep="addcmt:${i}:${key}:${sel}" placeholder="${C_.writeHint}" maxlength="10000" aria-label="${C_.write}"></div>`:'';
+  const why=!d.canComment?hint(C_.readOnly):sel&&!blk?hint(C_.blockGone):'';
   const pos=k=>!k?-1:(x=>x<0?1e9:x)(d.blocks.findIndex(b=>b.id===k));
   const rest=[...new Set(tops.map(c=>c.block))].filter(k=>k!==sel).sort((x,y)=>pos(x)-pos(y)).map(k=>cmtGo(i,k,label(k),`${k?'#'+esc(k)+' · ':''}${d.cmts.filter(c=>c.block===k).length}`)).join('');
-  return drawer('Comments',head,`<h3 data-cfor><span>${esc(label(sel))}</span>${sel?` <small>#${esc(sel)}</small>`:''}</h3>${here}${add}${why}
-    ${rest?`<h3>Elsewhere on this page</h3><div class="item-group" role="list">${rest}</div>`:''}${sel?'':hint('A comment can also belong to one block: click the speech bubble beside it, or the one in its bar while editing.')}`,'cmt',i);
+  return drawer(C_.title,head,`<h3 data-cfor><span>${esc(label(sel))}</span>${sel?` <small>#${esc(sel)}</small>`:''}</h3>${here}${add}${why}
+    ${rest?`<h3>${C_.elsewhere}</h3><div class="item-group" role="list">${rest}</div>`:''}${sel?'':hint(C_.perBlock)}`,'cmt',i);
 }
 function cmtAct(act,t,i,id){
   const key=t.d,c=(D[key].cmts||[]).find(x=>String(x.id)===String(id));if(!c)return;
@@ -3221,7 +3376,7 @@ function dbBubbles(art,i,t){
     if(!cnt&&!d.canComment)return;
     if(t.cmt&&t.cb===b.id)commentFocus(el);
     el.classList.add('comment-anchor');
-    el.append(bubble(i,b.id,blockLabel(b),cnt,cnt?cnt+(cnt===1?' open comment':' open comments')+' on this block':'Comment on this block'));});
+    el.append(bubble(i,b.id,blockLabel(b),cnt,cnt?TX.cm.openOnBlock(cnt):TX.cm.onBlock));});
 }
 /* The element whose comments the drawer shows is C22's .comment-anchor[data-comment-focus]. */
 function commentFocus(el){el.dataset.commentFocus='';}
@@ -3320,9 +3475,9 @@ function setWay(k,way,master){
   if(w.same)w.items.forEach(put);else put(w.items[k]);render();
 }
 function wayLabel(ref){
-  const [sid,t='']=ref.split('#'),k=Object.keys(D).find(x=>D[x].sid===sid),page=k?plain(D[k].n):'a page';
-  if(!t)return 'The page '+page;const [b,s]=t.split('.');
-  return (s==='section'?'The section of #'+b:s?'Part #'+t:'Block #'+b)+' in '+page;
+  const [sid,t='']=ref.split('#'),k=Object.keys(D).find(x=>D[x].sid===sid),page=k?plain(D[k].n):TX.ways.aPage;
+  if(!t)return TX.ways.thePage(page);const [b,s]=t.split('.');
+  return s==='section'?TX.ways.section(b,page):s?TX.ways.part(t,page):TX.ways.block(b,page);
 }
 function waysHtml(){
   const w=S.ways;if(!w)return '';
@@ -3332,13 +3487,13 @@ function waysHtml(){
      same for all", then Delete or Keep it. */
   const btn=(attrs,label,v='outline')=>`<button type="button" class="btn" data-variant="${v}" data-size="xs" ${attrs}>${label}</button>`;
   return `<section class="card fixed left-1/2 top-1/2 z-50 w-full max-w-lg max-h-full -translate-x-1/2 -translate-y-1/2 overflow-y-auto shadow-lg" role="dialog" data-ways aria-labelledby="ways-h">
-    <header><h3 id="ways-h" class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">Used elsewhere</h3><p class="text-muted-foreground text-sm">Choose what happens where it is used. Nothing is chosen for you.${hidden?' Pages you may not change keep a note that it is gone, and their owners are told.':''}</p></header>
+    <header><h3 id="ways-h" class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">${TX.ways.title}</h3><p class="text-muted-foreground text-sm">${TX.ways.choose}${hidden?TX.ways.hidden:''}</p></header>
     <section class="flex flex-col gap-4">${w.items.map((x,k)=>{const can=x.uses.filter(u=>u.canEdit);
-      return `<div class="flex flex-col gap-1.5 border-t pt-3" data-wayitem="${k}"><h4 class="font-semibold">${esc(wayLabel(x.ref))}</h4><p class="text-muted-foreground text-sm">Used in ${[...x.uses.map(u=>esc(u.title)),...(x.hidden?[x.hidden+(x.hidden===1?' page':' pages')+' you cannot see']:[])].join(', ')}</p>
-        <div class="flex flex-wrap items-center gap-1.5">${btn(`data-act="way" data-k="${k}" data-way="everywhere" aria-pressed="${x.way==='everywhere'}"`,'Delete everywhere')}${btn(`data-act="way" data-k="${k}" data-way="copies" aria-pressed="${x.way==='copies'}"`,'A copy in every use')}
-        <select class="select" data-size="sm" data-wmaster="${k}" aria-label="New master"${can.length&&!x.ref.endsWith('#')&&x.ref.includes('#')?'':' disabled title="No use you may change"'}><option value="">New master in…</option>${can.map(u=>`<option value="${u.page}#${u.block}"${x.way==='master'&&x.master===u.page+'#'+u.block?' selected':''}>${esc(u.title)}</option>`).join('')}</select></div></div>`;}).join('')}
-    ${w.items.length>1?`<label class="label"><input class="input" type="checkbox" data-wsame${w.same?' checked':''}> The same for all</label>`:''}</section>
-    <footer class="flex gap-2">${btn(`data-act="waysgo"${ready?'':' disabled title="Choose a way for each"'}`,'Delete','destructive').replace('data-size="xs"','data-size="sm"')}${btn(`data-act="waysno"`,'Keep it','outline').replace('data-size="xs"','data-size="sm"')}</footer></section>`;
+      return `<div class="flex flex-col gap-1.5 border-t pt-3" data-wayitem="${k}"><h4 class="font-semibold">${esc(wayLabel(x.ref))}</h4><p class="text-muted-foreground text-sm">${TX.ways.usedIn([...x.uses.map(u=>esc(u.title)),...(x.hidden?[TX.ways.unseen(x.hidden)]:[])].join(', '))}</p>
+        <div class="flex flex-wrap items-center gap-1.5">${btn(`data-act="way" data-k="${k}" data-way="everywhere" aria-pressed="${x.way==='everywhere'}"`,TX.ways.everywhere)}${btn(`data-act="way" data-k="${k}" data-way="copies" aria-pressed="${x.way==='copies'}"`,TX.ways.copies)}
+        <select class="select" data-size="sm" data-wmaster="${k}" aria-label="${TX.ways.master}"${can.length&&!x.ref.endsWith('#')&&x.ref.includes('#')?'':` disabled title="${TX.ways.noUse}"`}><option value="">${TX.ways.masterIn}</option>${can.map(u=>`<option value="${u.page}#${u.block}"${x.way==='master'&&x.master===u.page+'#'+u.block?' selected':''}>${esc(u.title)}</option>`).join('')}</select></div></div>`;}).join('')}
+    ${w.items.length>1?`<label class="label"><input class="input" type="checkbox" data-wsame${w.same?' checked':''}> ${TX.ways.same}</label>`:''}</section>
+    <footer class="flex gap-2">${btn(`data-act="waysgo"${ready?'':` disabled title="${TX.ways.needWay}"`}`,TX.ways.remove,'destructive').replace('data-size="xs"','data-size="sm"')}${btn(`data-act="waysno"`,TX.ways.keep,'outline').replace('data-size="xs"','data-size="sm"')}</footer></section>`;
 }
 async function deleteObject(id){
   const d=D[id];if(!d)return;
@@ -3353,26 +3508,26 @@ async function deleteObject(id){
 /* The trash is a page of the window: what the viewer deleted, and what was theirs, newest first, each with where it lay.
    Restore puts it back there, at the end; deleting for good asks in place as well. */
 TYPE.trash=['trash',TX.types.trash];
-D['trash:']=fill({t:'trash',n:'Trash',w:'wide',tool:true,path:'not a file, what was deleted',place:'Workspace',by:'',ch:'',vis:'Only you: what you deleted, and what was yours',
-  get stat(){return S.trash?S.trash.length+(S.trash.length===1?' entry':' entries'):'Loading…';},
-  get html(){const L=S.trash;if(!L)return '<p class="text-muted-foreground text-sm">Loading…</p>';if(!L.length)return '<p class="text-muted-foreground text-sm">The trash is empty.</p>';
-    return `<p class="text-muted-foreground text-sm">What you deleted, and what was yours. Restore puts it back where it lay, at the end. What lay in something that is in the trash too comes back after that. After 30 days it goes for good by itself.</p>
-      <p class="flex flex-wrap items-center gap-2">${S.trashAsk==='all'?`<input class="input" data-keep="trconfirm-all" data-trconfirm="all" aria-label="Type Trash to empty it" placeholder="Type Trash to empty it">`:''}<button type="button" class="btn" data-variant="outline" data-size="xs" data-act="trempty" aria-pressed="${S.trashAsk==='all'}">${icon('trash')}${S.trashAsk==='all'?'Empty it for good':'Empty the trash'}</button></p>
-      <div class="table-container"><table class="table"><tr><th>Name</th><th>Where it lay</th><th>Deleted</th><th>By</th><th></th></tr>${L.map(x=>`<tr data-trash="${x.id}"><td>${x.n}</td><td>${x.place||'Workspace'}${x.placeGone?' (in the trash)':''}</td><td>${x.at}</td><td>${x.who}</td>
-        <td><button type="button" class="btn" data-variant="outline" data-size="xs" data-act="trrestore" data-id="${x.id}"${x.placeGone?' title="What it lay in is in the trash: what is all yours comes back into your private notes, anything else after its place"':''}>${icon('back')}Restore</button> ${x.purge?`<button type="button" class="btn" data-variant="outline" data-size="xs" data-act="trpurge" data-id="${x.id}" aria-pressed="${S.trashAsk===x.id}">${icon('trash')}${S.trashAsk===x.id?'Delete it for good':'Delete for good'}</button>`:''}</td></tr>${x.purge&&S.trashAsk===x.id?`<tr data-trask="${x.id}"><td colspan="5"><input class="input" data-keep="trconfirm-${x.id}" data-trconfirm="${x.id}" aria-label="Type its name to delete it for good" placeholder="Type “${x.n}” to delete it for good"></td></tr>`:''}`).join('')}</table></div>`;}});
+D['trash:']=fill({t:'trash',n:TX.trash.title,w:'wide',tool:true,path:TX.trash.path,place:TX.trash.place,by:'',ch:'',vis:TX.trash.only,
+  get stat(){return S.trash?TX.trash.entries(S.trash.length):TX.trash.loading;},
+  get html(){const T=TX.trash,L=S.trash;if(!L)return `<p class="text-muted-foreground text-sm">${T.loading}</p>`;if(!L.length)return `<p class="text-muted-foreground text-sm">${T.empty}</p>`;
+    return `<p class="text-muted-foreground text-sm">${T.intro}</p>
+      <p class="flex flex-wrap items-center gap-2">${S.trashAsk==='all'?`<input class="input" data-keep="trconfirm-all" data-trconfirm="all" aria-label="${T.typeToEmpty}" placeholder="${T.typeToEmpty}">`:''}<button type="button" class="btn" data-variant="outline" data-size="xs" data-act="trempty" aria-pressed="${S.trashAsk==='all'}">${icon('trash')}${S.trashAsk==='all'?T.emptyGood:T.emptyIt}</button></p>
+      <div class="table-container"><table class="table"><tr><th>${T.name}</th><th>${T.where}</th><th>${T.deleted}</th><th>${T.by}</th><th></th></tr>${L.map(x=>`<tr data-trash="${x.id}"><td>${x.n}</td><td>${x.place||T.place}${x.placeGone?T.inTrash:''}</td><td>${x.at}</td><td>${x.who}</td>
+        <td><button type="button" class="btn" data-variant="outline" data-size="xs" data-act="trrestore" data-id="${x.id}"${x.placeGone?` title="${T.placeGone}"`:''}>${icon('back')}${T.restore}</button> ${x.purge?`<button type="button" class="btn" data-variant="outline" data-size="xs" data-act="trpurge" data-id="${x.id}" aria-pressed="${S.trashAsk===x.id}">${icon('trash')}${S.trashAsk===x.id?T.purgeAsk:T.purge}</button>`:''}</td></tr>${x.purge&&S.trashAsk===x.id?`<tr data-trask="${x.id}"><td colspan="5"><input class="input" data-keep="trconfirm-${x.id}" data-trconfirm="${x.id}" aria-label="${T.typeName}" placeholder="${T.typeNameHint(x.n)}"></td></tr>`:''}`).join('')}</table></div>`;}});
 /* The list of problems is a page of the window as well: what does not resolve in the pages one sees, and what the folder
    source ran into (M-3). A broken reference is a visible error, never a silent gap. */
 TYPE.problems=['info',TX.types.problems];
-D['problems:']=fill({t:'problems',n:'Problems',w:'wide',tool:true,path:'not a file, what does not resolve',place:'Workspace',by:'',ch:'',vis:'Only you: in what you may see',
-  get stat(){const P=S.problems;return P?(P.db.length+P.src.length+P.rules.length)+' problems':'Loading…';},
-  get html(){const P=S.problems;if(!P)return '<p class="text-muted-foreground text-sm">Loading…</p>';
-    if(!P.db.length&&!P.src.length&&!P.rules.length)return '<p class="text-muted-foreground text-sm">Nothing is broken.</p>';
+D['problems:']=fill({t:'problems',n:TX.probs.title,w:'wide',tool:true,path:TX.probs.path,place:TX.trash.place,by:'',ch:'',vis:TX.probs.only,
+  get stat(){const P=S.problems;return P?TX.probs.count(P.db.length+P.src.length+P.rules.length):TX.trash.loading;},
+  get html(){const T=TX.probs,P=S.problems;if(!P)return `<p class="text-muted-foreground text-sm">${TX.trash.loading}</p>`;
+    if(!P.db.length&&!P.src.length&&!P.rules.length)return `<p class="text-muted-foreground text-sm">${T.none}</p>`;
     const where=x=>SID[x.page]&&D[SID[x.page]]?`<button type="button" class="btn" data-variant="outline" data-size="xs" data-act="open" data-id="${SID[x.page]}">${icon('page')}${x.title}</button>`:`<a href="/o/${x.page}">${x.title}</a>`;
-    return `<p class="text-muted-foreground text-sm">Embeddings and links that find nothing, in the pages you may see, and what the folder source ran into. Each stays visible in its page until it is fixed.</p>
-      ${P.db.length?`<h2>Pages</h2><div class="table-container"><table class="table"><tr><th>Page</th><th>Block</th><th>Reference</th><th>Why</th></tr>${P.db.map(x=>`<tr data-problem="${x.page}#${x.block}"><td>${where(x)}</td><td>#${x.block}</td><td><code>${x.ref}</code></td><td>${x.why}</td></tr>`).join('')}</table></div>`:''}
+    return `<p class="text-muted-foreground text-sm">${T.intro}</p>
+      ${P.db.length?`<h2>${T.pages}</h2><div class="table-container"><table class="table"><tr><th>${T.page}</th><th>${T.block}</th><th>${T.reference}</th><th>${T.why}</th></tr>${P.db.map(x=>`<tr data-problem="${x.page}#${x.block}"><td>${where(x)}</td><td>#${x.block}</td><td><code>${x.ref}</code></td><td>${x.why}</td></tr>`).join('')}</table></div>`:''}
       ${window.UDKinds?UDKinds.problemsHtml(P.rules,where):''}
-      ${P.src.length?`<h2>Folder source</h2><div class="table-container"><table class="table"><tr><th>File</th><th>Problem</th></tr>${P.src.map(x=>`<tr><td>${x.source}</td><td>${x.message}</td></tr>`).join('')}</table></div>`:''}
-      ${P.more?'<p class="text-muted-foreground text-sm">There are more blocks than were read.</p>':''}`;}});
+      ${P.src.length?`<h2>${T.source}</h2><div class="table-container"><table class="table"><tr><th>${T.file}</th><th>${T.problem}</th></tr>${P.src.map(x=>`<tr><td>${x.source}</td><td>${x.message}</td></tr>`).join('')}</table></div>`:''}
+      ${P.more?`<p class="text-muted-foreground text-sm">${T.more}</p>`:''}`;}});
 async function loadProblems(){
   try{const r=await fetch('/api/problems',{credentials:'same-origin',headers:{Accept:'application/json'}});if(!r.ok)throw new Error(String(r.status));
     const a=await r.json();S.problems={db:a.database.map(x=>({page:esc(x.page),title:esc(x.title),block:esc(x.block),ref:esc(x.ref),why:esc(x.why)})),src:a.source.map(x=>({source:esc(x.source),message:esc(x.message)})),more:!!a.more,
@@ -3413,8 +3568,8 @@ async function trashGone(url,key,done){
   catch(e){toast(key==='all'?TX.msg.trashNotEmptied:TX.msg.notDeleted);}
   loadTrash();
 }
-function emptyTrash(){return trashGone('/api/trash','all','The trash is empty of what was yours.');}
-function purgeTrash(sid){return trashGone('/api/trash/'+encodeURIComponent(sid),sid,'Deleted for good.');}
+function emptyTrash(){return trashGone('/api/trash','all',TX.trash.emptied);}
+function purgeTrash(sid){return trashGone('/api/trash/'+encodeURIComponent(sid),sid,TX.trash.purged);}
 /* Sorting the children by name keeps lines and spaces where they are: each group between them is sorted on its own. */
 function sortKids(id,dir){
   const L=D[id].kids,old=L.slice(),groups=[[]];
@@ -3493,52 +3648,54 @@ function fcrumbs(root,cur){const out=[];for(let x=cur;x;x=FS.dirs[x]&&FS.dirs[x]
 function filesNav3(){
   const sec=S.sec.files;
   /* A small form of a panel: C22's small field and outline button side by side. */
-  const pform=(attrs,keep,value,label)=>`<form class="flex gap-1.5" ${attrs}><input class="input" data-size="sm" name="title" value="${value}" data-keep="${keep}" aria-label="${label}" required maxlength="200"><button type="submit" class="btn" data-variant="outline" data-size="sm">Make</button></form>`;
-  if(sec==='newfcoll')return `<div>${panel(`${ptitle('New collection')}${pform('data-fform="coll"','fcoll','Files','Name of the collection')}${hint('A collection of files of your own: the next step asks with whom to share it. Until then nobody else sees it.')}`)}</div>`;
-  const r=froot();if(!r)return '<p class="text-muted-foreground text-xs">Loading…</p>';
+  const pform=(attrs,keep,value,label)=>`<form class="flex gap-1.5" ${attrs}><input class="input" data-size="sm" name="title" value="${value}" data-keep="${keep}" aria-label="${label}" required maxlength="200"><button type="submit" class="btn" data-variant="outline" data-size="sm">${TX.fv.make}</button></form>`;
+  const F_=TX.fv,loading=`<p class="text-muted-foreground text-xs">${TX.trash.loading}</p>`;
+  if(sec==='newfcoll')return `<div>${panel(`${ptitle(F_.newColl)}${pform('data-fform="coll"','fcoll',F_.files,F_.collName)}${hint(F_.collHint)}`)}</div>`;
+  const r=froot();if(!r)return loading;
   const cur=FS.cur[r.id]||r.id,d=FS.dirs[cur];
-  if(!d){loadDir(cur);return '<p class="text-muted-foreground text-xs">Loading…</p>';}
-  const room=r.limit>0?`${fsize(r.used)} of ${fsize(r.limit)}`:`${fsize(r.used)} used`;
+  if(!d){loadDir(cur);return loading;}
+  const room=r.limit>0?F_.roomOf(fsize(r.used),fsize(r.limit)):F_.used(fsize(r.used));
   const rows=d.entries.map(e=>{const t=at(S.focus),key=SID[e.id],sel=t&&key&&t.d===key;
-    return e.t==='file'?`<li><div data-frow="${e.id}"><span data-toggle aria-hidden="true"></span><button type="button" data-act="fopen" data-id="${e.id}" title="${esc(e.n)}"${sel?' aria-current="page"':''}>${icon('page')}<span>${esc(e.n)}</span></button><small title="${e.versions} versions">${fsize(e.size)}</small></div></li>`
-      :`<li><div data-frow="${e.id}"><button type="button" data-toggle data-act="fdir" data-id="${e.id}" aria-expanded="false" aria-label="Open ${esc(e.n)}">${icon('chev')}</button><button type="button" data-act="fdir" data-id="${e.id}" title="${esc(e.n)}">${icon('folder')}<span>${esc(e.n)}</span></button></div></li>`;}).join('');
+    return e.t==='file'?`<li><div data-frow="${e.id}"><span data-toggle aria-hidden="true"></span><button type="button" data-act="fopen" data-id="${e.id}" title="${esc(e.n)}"${sel?' aria-current="page"':''}>${icon('page')}<span>${esc(e.n)}</span></button><small title="${F_.versions(e.versions)}">${fsize(e.size)}</small></div></li>`
+      :`<li><div data-frow="${e.id}"><button type="button" data-toggle data-act="fdir" data-id="${e.id}" aria-expanded="false" aria-label="${F_.open(esc(e.n))}">${icon('chev')}</button><button type="button" data-act="fdir" data-id="${e.id}" title="${esc(e.n)}">${icon('folder')}<span>${esc(e.n)}</span></button></div></li>`;}).join('');
   /* An upload under way: its name, C22's progress bar, its state. */
   const ups=FS.ups.filter(u=>u.dir===cur).map(u=>`<div class="flex flex-col gap-1" data-fup="${esc(u.name)}"><span class="text-xs">${esc(u.name)}</span><progress class="progress" max="${u.size||1}" value="${u.done}" aria-label="${esc(u.name)}"></progress><span class="text-muted-foreground text-xs">${u.err?esc(u.err):u.state}</span></div>`).join('');
-  const tools=d.canEdit?`<div class="flex flex-wrap gap-1.5">${pbtn(`data-act="fup" data-id="${cur}"`,'Upload','plus')}${pbtn(`data-act="fnewdir" data-id="${cur}"`,'New folder','folder')}</div>
-    <input type="file" multiple hidden data-fpick="${cur}" aria-label="Files to upload">`:hint(r.role==='tenant'?'Everyone reads this folder; its writers change it.':'You may only read here.');
-  const form=FS.form===cur?pform(`data-fform="dir" data-id="${cur}"`,`fdir:${cur}`,'New folder','Name of the folder'):'';
+  const tools=d.canEdit?`<div class="flex flex-wrap gap-1.5">${pbtn(`data-act="fup" data-id="${cur}"`,F_.upload,'plus')}${pbtn(`data-act="fnewdir" data-id="${cur}"`,F_.newFolder,'folder')}</div>
+    <input type="file" multiple hidden data-fpick="${cur}" aria-label="${F_.toUpload}">`:hint(r.role==='tenant'?F_.everyone:F_.readOnly);
+  const form=FS.form===cur?pform(`data-fform="dir" data-id="${cur}"`,`fdir:${cur}`,F_.newFolder,F_.folderName):'';
   /* The archive (T-34): the note that it is read only, and archiving or restoring for its owner and administrators. */
   const arch=(r.archived?`<p class="text-sm" role="status" data-archived-note><span class="badge" data-variant="secondary">${icon('box')} ${TA.archived}</span> ${TA.note}</p>`:'')
     +(r.archive&&cur===r.id?`<div>${pbtn(`data-act="${r.archived?'funarchive':'farchive'}" data-id="${r.id}"`,r.archived?TA.restore:TA.archive,'box')}</div>`:'');
   return `<div id="tree" class="flex flex-col gap-2" data-fdrop="${d.canEdit?cur:''}">${colLabel(esc(r.n))}${hint(`${fcrumbs(r.id,cur)} · ${room}`,' data-fpath')}${arch}${tools}${form}
-    <ul class="workspace-tree">${rows||(d.loading?'':'<li class="text-muted-foreground">Empty. Upload files or drop them here.</li>')}</ul>${ups}</div>`;
+    <ul class="workspace-tree">${rows||(d.loading?'':`<li class="text-muted-foreground">${F_.emptyFolder}</li>`)}</ul>${ups}</div>`;
 }
 /* A file opens in the window like any document: what the browser may show inline is shown, everything else is a
    download; the versions list who changed it and when, and an older one comes back as a new version. */
 const openFile=sid=>fbusy(()=>showFile(sid));
 async function showFile(sid){
   const key=keyOf(sid);
-  if(!D[key])pseudo(key,{t:'file',n:'…',path:'the content store',vis:'',stat:'',html:'<p class="text-muted-foreground text-sm">Loading…</p>'});
+  const F_=TX.fv;
+  if(!D[key])pseudo(key,{t:'file',n:'…',path:F_.store,vis:'',stat:'',html:`<p class="text-muted-foreground text-sm">${TX.trash.loading}</p>`});
   D[key].sid=sid;openDoc(key);render();
-  let f;try{f=await fget('/api/files/'+encodeURIComponent(sid));}catch(e){D[key].html='<p class="text-muted-foreground text-sm">This file could not be loaded.</p>';render();return;}
+  let f;try{f=await fget('/api/files/'+encodeURIComponent(sid));}catch(e){D[key].html=`<p class="text-muted-foreground text-sm">${F_.failed}</p>`;render();return;}
   const url=f.content,dl=url+'?download=1';
   /* The preview sits in C22's frame (figure.card): never wider than the window. A spreadsheet shows as tables (sheets.js,
      ADR-31), its PDF preview one click away. */
   const fig=(inner,attrs='')=>`<figure class="card items-center p-1"${attrs}>${inner}</figure>`;
-  const pdf=f.preview==='pdf'?fig('<p class="text-muted-foreground text-sm">Loading the preview…</p>',` data-pdf="${f.pdf}"`):'';
-  const preview=f.sheets?`<div data-sheets="${sid}"></div>${pdf?`<details><summary>PDF preview</summary>${pdf}</details>`:''}`
+  const pdf=f.preview==='pdf'?fig(`<p class="text-muted-foreground text-sm">${F_.loadingPreview}</p>`,` data-pdf="${f.pdf}"`):'';
+  const preview=f.sheets?`<div data-sheets="${sid}"></div>${pdf?`<details><summary>${F_.pdfPreview}</summary>${pdf}</details>`:''}`
     :f.preview==='image'?fig(`<a href="${url}" target="_blank" rel="noopener"><img class="max-w-full" src="${f.thumb}" alt="${esc(f.n)}"></a>`)
-    :pdf||(f.preview==='video'?fig(`<video class="max-w-full" src="${url}" controls preload="metadata"></video>`):`<div class="alert"><section>No preview of ${esc(f.type)}. Download it to open it.</section></div>`);
+    :pdf||(f.preview==='video'?fig(`<video class="max-w-full" src="${url}" controls preload="metadata"></video>`):`<div class="alert"><section>${F_.noPreview(esc(f.type))}</section></div>`);
   if(f.sheets&&window.UDSheets)UDSheets.forget(sid);
   if(window.UDFileNotes)UDFileNotes.forget(sid);
   // A version an agent uploaded with the content of a file it read, to where more may read it, is marked until a person
   // checks it (T-40, as the changes of agents after reading what fewer may read, T-38).
-  const vrows=f.history.map((v,k)=>[`${v.n}`,when(v.at),esc(v.who)+(v.wider?` <span class="badge" data-variant="outline" data-file-wider>after reading what fewer may read</span>`:''),fsize(v.size),`<a class="btn" data-variant="link" data-size="sm" href="${url}?v=${v.n}&amp;download=1">Download</a>`+(k&&(f.canEdit||f.canReview)?`<button type="button" class="btn" data-variant="link" data-size="sm" data-act="frestore" data-id="${sid}" data-n="${v.n}">Restore</button>`:'')+(v.wider&&(f.canEdit||f.canReview)?`<button type="button" class="btn" data-variant="link" data-size="sm" data-act="fcheck" data-id="${sid}" data-n="${v.n}">Checked</button>`:'')]);
-  Object.assign(D[key],{usedIn:(f.usedIn||[]).map(esc),n:esc(f.n),path:esc(f.place)+' › '+esc(f.n),place:esc(f.place),by:esc(f.by||f.owner),ch:when(f.ch),created:when(f.created,false),vis:'As its folder',share:f.share||null,tags:(f.tags||[]).map(esc),canEdit:!!f.canEdit,stat:`${fsize(f.size)} · ${f.versions} version${f.versions===1?"":"s"}`,fparent:f.parent,
-    html:`${preview}${f.share&&(f.share.open_by||[]).length?note(`Open over Samba by ${esc(f.share.open_by.join(', '))}: the web changes nothing of it until it is closed.`,' data-open-note'):''}<div class="flex flex-wrap gap-1.5" data-file-actions><a class="btn" data-variant="outline" data-size="xs" href="${dl}">${icon('down')}Download</a>${f.canEdit?`${pbtn(`data-act="fup" data-file="${sid}"`,'Upload a new version','plus')}${pbtn(`data-act="ftrash" data-id="${sid}"`,'Move to the trash','trash')}<input type="file" hidden data-fpick-file="${sid}" aria-label="New version">`:''}</div>
+  const vrows=f.history.map((v,k)=>[`${v.n}`,when(v.at),esc(v.who)+(v.wider?` <span class="badge" data-variant="outline" data-file-wider>${F_.wider}</span>`:''),fsize(v.size),`<a class="btn" data-variant="link" data-size="sm" href="${url}?v=${v.n}&amp;download=1">${F_.download}</a>`+(k&&(f.canEdit||f.canReview)?`<button type="button" class="btn" data-variant="link" data-size="sm" data-act="frestore" data-id="${sid}" data-n="${v.n}">${F_.restore}</button>`:'')+(v.wider&&(f.canEdit||f.canReview)?`<button type="button" class="btn" data-variant="link" data-size="sm" data-act="fcheck" data-id="${sid}" data-n="${v.n}">${F_.checked}</button>`:'')]);
+  Object.assign(D[key],{usedIn:(f.usedIn||[]).map(esc),n:esc(f.n),path:esc(f.place)+' › '+esc(f.n),place:esc(f.place),by:esc(f.by||f.owner),ch:when(f.ch),created:when(f.created,false),vis:F_.asFolder,share:f.share||null,tags:(f.tags||[]).map(esc),canEdit:!!f.canEdit,stat:F_.stat(fsize(f.size),f.versions),fparent:f.parent,
+    html:`${preview}${f.share&&(f.share.open_by||[]).length?note(F_.samba(esc(f.share.open_by.join(', '))),' data-open-note'):''}<div class="flex flex-wrap gap-1.5" data-file-actions><a class="btn" data-variant="outline" data-size="xs" href="${dl}">${icon('down')}${F_.download}</a>${f.canEdit?`${pbtn(`data-act="fup" data-file="${sid}"`,F_.uploadNew,'plus')}${pbtn(`data-act="ftrash" data-id="${sid}"`,F_.toTrash,'trash')}<input type="file" hidden data-fpick-file="${sid}" aria-label="${F_.newVersion}">`:''}</div>
       ${window.UDFileNotes?`<section data-file-notes="${sid}"></section>`:''}
-      <h2>Versions</h2>${f.canEdit||f.canReview?tableHtml(['Version','When','Who','Size',''],vrows):'<p class="text-muted-foreground text-sm">Versions are for whoever may edit this file.</p>'}
-      <h2>Used in</h2>${(f.usedIn||[]).length?`<ul class="text-sm" data-file-used>${f.usedIn.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="text-muted-foreground text-sm" data-file-used>No page shows or links to this file yet.</p>'}`});
+      <h2>${F_.versionsTitle}</h2>${f.canEdit||f.canReview?tableHtml([F_.version,F_.when,F_.who,F_.size,''],vrows):`<p class="text-muted-foreground text-sm">${F_.forEditors}</p>`}
+      <h2>${F_.usedIn}</h2>${(f.usedIn||[]).length?`<ul class="text-sm" data-file-used>${f.usedIn.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:`<p class="text-muted-foreground text-sm" data-file-used>${F_.unused}</p>`}`});
   render();
 }
 /* PDF, and Office files through the optional Office module, show in pdf.js, served by UnderDoc itself
@@ -3558,15 +3715,15 @@ function mountPDFs(){
       const v=(document.querySelector('script[src*="/assets/app/demo.js"]')?.src.split('?v=')[1])||'';
       import('/assets/app/pdfjs/viewer.mjs?v='+v).then(m=>m.show(box,url,{maxPages:Math.max(30,PDF_AT[url]||0)})).then(r=>{PDFS[url]={state:'done',nodes:[...box.children],pages:r.pages,shown:r.shown};render();})
         .catch(e=>{PDFS[url]={state:'failed',nodes:[],error:String(e)};render();});return;}
-    if(p.state==='done'&&!el.querySelector('canvas')){el.replaceChildren(...p.nodes);if(p.pages>p.shown){const n=document.createElement('p');n.className='text-muted-foreground text-sm';n.textContent=`The first ${p.shown} of ${p.pages} pages. Download the file for all of them.`;el.append(n);}}
-    else if(p.state==='failed'&&!el.dataset.failed){el.dataset.failed='1';el.innerHTML='<div class="alert"><section>The preview could not be drawn. Download the file to open it.</section></div>';}
+    if(p.state==='done'&&!el.querySelector('canvas')){el.replaceChildren(...p.nodes);if(p.pages>p.shown){const n=document.createElement('p');n.className='text-muted-foreground text-sm';n.textContent=TX.fv.pdfShown(p.shown,p.pages);el.append(n);}}
+    else if(p.state==='failed'&&!el.dataset.failed){el.dataset.failed='1';el.innerHTML=`<div class="alert"><section>${TX.fv.pdfFailed}</section></div>`;}
     if(p.state==='done')pdfScroll(el,url);});
 }
 new MutationObserver(()=>{if(document.querySelector('[data-pdf]'))mountPDFs();}).observe(document.documentElement,{childList:true,subtree:true});
 /* Attachments of a page: images pasted into it (ADR-28). They belong to the page; "Move to the files" makes one a file
    in the files of the space, or the user's own, and the page shows the file from then on. */
 async function uploadAttachment(key,f){
-  const up={name:f.name,size:f.size,done:0,state:'uploading',dir:null};
+  const up={name:f.name,size:f.size,done:0,state:TX.fv.uploading,dir:null};
   const done=await uploadOne(f,{page:D[key].sid},up);loadAttachments(key);return {url:done.url,name:f.name};
 }
 async function loadAttachments(key){
@@ -3575,7 +3732,7 @@ async function loadAttachments(key){
 }
 function attachmentsHtml(d){
   if(!d.atts||!d.atts.length)return '';const key=Object.keys(D).find(k=>D[k]===d);
-  return `<h3>Attachments</h3>${factList(d.atts.map(a=>[fsize(a.size),`<a href="${a.url}" target="_blank" rel="noopener">${esc(a.name)}</a>${a.wider?` <span class="badge" data-variant="outline" data-att-wider>after reading what fewer may read</span>`:''}${d.canEdit?` <button type="button" class="btn" data-variant="link" data-size="sm" data-act="fatt" data-id="${key}" data-att="${a.id}" data-keep="fatt:${key}:${a.id}">Move to the files</button>`:''}${a.wider&&d.canEdit?` <button type="button" class="btn" data-variant="link" data-size="sm" data-act="acheck" data-id="${key}" data-att="${a.id}" data-keep="acheck:${key}:${a.id}">Checked</button>`:''}`]))}`;
+  return `<h3>${TX.fv.attachments}</h3>${factList(d.atts.map(a=>[fsize(a.size),`<a href="${a.url}" target="_blank" rel="noopener">${esc(a.name)}</a>${a.wider?` <span class="badge" data-variant="outline" data-att-wider>${TX.fv.wider}</span>`:''}${d.canEdit?` <button type="button" class="btn" data-variant="link" data-size="sm" data-act="fatt" data-id="${key}" data-att="${a.id}" data-keep="fatt:${key}:${a.id}">${TX.fv.toFiles}</button>`:''}${a.wider&&d.canEdit?` <button type="button" class="btn" data-variant="link" data-size="sm" data-act="acheck" data-id="${key}" data-att="${a.id}" data-keep="acheck:${key}:${a.id}">${TX.fv.checked}</button>`:''}`]))}`;
 }
 async function moveAttachment(key,att){
   const sid=D[key].sid,top=COLL[key]&&D[COLL[key].id].sid;
@@ -3603,10 +3760,10 @@ async function uploadOne(f,target,up){
     if(r&&r.status!==408&&r.status<500){const a=await r.json().catch(()=>({}));keep.del(k);throw new Error(a.error||String(r.status));}
     /* A break of the network or a server that fails for a moment: a few tries, each waiting longer, then the upload
        waits for the same file to be chosen again. */
-    if(++tries>5)throw new Error('the connection broke, choose the file again to resume');
-    up.state=`waiting to resume (${tries})`;render();await pause(500*2**tries);
+    if(++tries>5)throw new Error(TX.fv.broke);
+    up.state=TX.fv.waiting(tries);render();await pause(500*2**tries);
   }
-  up.state='finishing';render();
+  up.state=TX.fv.finishing;render();
   const done=await fsend('/api/uploads/'+encodeURIComponent(u.id)+'/finish','POST');keep.del(k);return done;
 }
 /* The way of the browser (ADR-24): the uploader's browser reads the text of a PDF with pdf.js and gives it to the search,
@@ -3629,7 +3786,7 @@ async function browserOCR(id){
 }
 async function uploadFiles(files,target,dir){
   for(const f of files){
-    const up={name:f.name,size:f.size,done:0,state:'uploading',dir};FS.ups.push(up);render();
+    const up={name:f.name,size:f.size,done:0,state:TX.fv.uploading,dir};FS.ups.push(up);render();
     try{const done=await uploadOne(f,target,up);up.state='done';up.result=done;
       /* In a reviewed place the upload of an agent waits as a proposal (T-124): no file yet, the answer says so. */
       if(done.proposed)toast(done.message||TX.msg.proposed);
@@ -3684,7 +3841,7 @@ async function boot(){
     if(st.files){FS.pending=true;loadRoots().finally(()=>{FS.pending=false;render();});const m=location.pathname.match(/^\/o\/([0-9a-z]{10})$/);if(m&&!SID[m[1]])fileStart=m[1];}
     /* What a save over SMB could not bring in, said when the workspace opens; the profile lists it (ADR-30). */
     if((st.shareRefused||[]).length){const x=st.shareRefused[0],more=st.shareRefused.length-1;
-      setTimeout(()=>{S.toast=`Not saved from the share: ${x.library}/${x.path}, ${x.why}${more?`, and ${more} more`:''}. It stays there without a version; see Profile.`;render();setTimeout(()=>{S.toast='';render();},9000);},0);}
+      setTimeout(()=>{S.toast=TX.refused(x,more);render();setTimeout(()=>{S.toast='';render();},9000);},0);}
   }
   const kept=loadSettings(st&&st.settings);
   if(kept)applyN2(kept.n2);
