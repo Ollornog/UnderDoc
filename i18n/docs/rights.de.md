@@ -818,7 +818,10 @@ eines Eintrags zu einem Objekt, das die Person jetzt nicht lesen darf (auch ein 
 gibt sie auf Anfrage heraus. Titel von Objekten zeigen sich nur für das, was die Person jetzt lesen darf; JSON nennt, wie
 lange jede Klasse einen Eintrag behält, und unter `note`, was maskiert ist und dass der Export nicht die vollständige
 Auskunft nach Art. 15 ist. Ein Text, den eine Tabellenkalkulation ausführen würde, wird im CSV entschärft. Der Export ist
-ein Eintrag `log export`, vor der Antwort geschrieben: Ohne ihn gibt es keinen. Ein Agent holt keinen (403). Was ein
+ein Eintrag `log export`, vor der Antwort geschrieben: Ohne ihn gibt es keinen. Er nennt das Format, nie, wie viele
+Einträge hinausgingen: Sie enthalten die eigenen Lesezugriffe der Person, und zwei Zahlen sagten einer Administration
+oder der Audit-Rolle, wie viele Seiten die Person dazwischen geöffnet hat (Review von T-201); ein früher geschriebener
+Eintrag mit Zahl zeigt sie nur der Person selbst. Ein Agent holt keinen (403). Was ein
 Betreiber prüft, mit Vorlagen für die Information: [log-and-co-determination.md](log-and-co-determination.de.md).
 
 **Das Protokollprofil** ([T-135](../../backlog/T-135-the-log-profile-as-an-attachment-for-the-works.md)):

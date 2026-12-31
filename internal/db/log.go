@@ -275,12 +275,18 @@ func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry
 	// The expiry of the class access says that reads went, not how many (T-201): an hour's count of the reads that went
 	// is a count of the reads of an hour 90 days before, outside any release. The entry itself stays as it is, in the
 	// chain of the class audit.
+	// Likewise a self-disclosure export of another says its format, not how many entries went out (review of T-201):
+	// the export holds the person's own reads, so two counts told how many pages they opened in between. The export
+	// writes no count since; an entry written before keeps it for its actor only.
 	for i := range entries {
 		e := &entries[i]
 		if rest, ok := strings.CutPrefix(e.Detail, LogClassAccess+": "); ok && e.Action == LogExpired {
 			if _, tail, ok := strings.Cut(rest, " "); ok {
 				e.Detail, e.Masked = LogClassAccess+": "+tail, true
 			}
+		}
+		if format, _, ok := strings.Cut(e.Detail, ", "); ok && e.Action == LogExport && e.Actor != actor.ID {
+			e.Detail, e.Masked = format, true
 		}
 	}
 	var err error

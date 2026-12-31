@@ -745,7 +745,9 @@ sign-in link, a group or a lock), unless it is the person's own, also of those n
 (CSV: column `masked`); the controller gives them on request. Titles of objects show only of what the person may read
 now; JSON names how long each class keeps an entry and, in `note`, what is masked and that the export is not the full
 answer under Art. 15. A text a spreadsheet program would run is defused in the CSV. The export is an entry `log export`,
-written before the answer: without it there is none. An agent takes none (403). What an operator checks, with notice
+written before the answer: without it there is none. It names the format, never how many entries went out: they hold
+the person's own reads, and two counts told an administrator or the auditor how many pages the person opened in between
+(review of T-201); an entry written before with a count shows it to its actor only. An agent takes none (403). What an operator checks, with notice
 templates: [log-and-co-determination.md](log-and-co-determination.md).
 
 **The log profile** ([T-135](../backlog/T-135-the-log-profile-as-an-attachment-for-the-works.md)): `GET /api/log/profile?lang=en|de`

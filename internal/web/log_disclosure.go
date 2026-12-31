@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"encoding/csv"
 	"encoding/json"
-	"fmt"
 	"mime"
 	"net/http"
 	"strconv"
@@ -104,7 +103,9 @@ func (h *handler) apiLogMine(w http.ResponseWriter, r *http.Request) {
 		h.failed(w, err, "log")
 		return
 	}
-	if h.failed(w, h.options.DB.Log(r.Context(), user.ID, db.LogExport, "", fmt.Sprintf("%s, %d entries", format, len(out.Entries))), "log") {
+	// The entry names the format, never how many entries went out: they hold the person's own reads, and others read
+	// this entry (review of T-201).
+	if h.failed(w, h.options.DB.Log(r.Context(), user.ID, db.LogExport, "", format), "log") {
 		return
 	}
 	header := w.Header()
