@@ -580,6 +580,27 @@ const TX=UDI18n.table('shell', {
     agent: 'This request comes from an agent, not from a session: it may not manage rights, share or delete for good.',
     signOut: 'Sign out',
   },
+  lists: {
+    nothingYet: 'Nothing here yet.',
+    mayNot: 'Others may not change this collection.',
+    notMade: 'It could not be made.',
+    addSource: 'Add a source',
+    sources: [['SMB share', 'A Windows or NAS share'], ['WebDAV', 'A cloud folder over WebDAV'], ['SFTP', 'A folder on a server'], ['S3', 'An object store bucket']],
+    sourceHint: 'Later. A source you add shows here next to your files and the share, and every user sees only the sources they may use.',
+    myFilesYou: 'My files · only you',
+    share: 'Share',
+    allMine: 'All my files',
+    allShare: 'All of the share',
+    importLabel: 'Import',
+    fromBrowser: 'From a browser',
+    importHint: 'Every browser exports its bookmarks as one HTML file.',
+    subscribe: 'Subscribe',
+    addFeed: 'Add a feed',
+    newsHint: 'Later. Made-up entries.',
+    allOf: (name) => `All ${name.toLowerCase()}`,
+    nothingHere: 'Nothing here.',
+    mailHint: 'Comes with M-22. Made-up mail.',
+  },
 });
 const TYPE = new Proxy({folder:['folder',TX.types.folder],page:['page',TX.types.page],table:['table',TX.types.table],excel:['excel',TX.types.excel],images:['images',TX.types.images],view:['view',TX.types.view],db:['db',TX.types.db]},
   {get:(o,k)=>k in o||typeof k!=='string'?o[k]:['page',esc(k)]});
@@ -1560,7 +1581,7 @@ function modNav3(v){
     if(e.node){const k=keyOf(e.node.id),id=D[k]?k:addNode(e.node);return listRow(id,D[id].i||TYPE[D[id].t][0],D[id].n);}
     const m=UDModules.view(v).module;
     return `<li><div><span data-toggle aria-hidden="true"></span><button type="button" data-act="modact" data-id="${esc(m)}" data-name="${esc(e.act||'')}" data-arg="${esc(e.arg||'')}">${icon(e.icon||'plus')}<span>${esc(e.name||'')}</span></button></div></li>`;});
-  return `<div id="tree">${head?colLabel(esc(head.name)):''}<ul class="workspace-tree">${rows.join('')}</ul>${rows.length?'':hint('Nothing here yet.')}</div>`;
+  return `<div id="tree">${head?colLabel(esc(head.name)):''}<ul class="workspace-tree">${rows.join('')}</ul>${rows.length?'':hint(TX.lists.nothingYet)}</div>`;
 }
 /* What a module opens (H.open): a key of the workspace, or the ID of an object; one not loaded yet opens by its address,
    as a hit of the search does. */
@@ -1572,14 +1593,14 @@ function openByID(id){
 /* A new object of a kind of a module, made in a collection through the API (ADR-38), opens at once. */
 async function createModObject(kind,c){
   const parent=D[c]&&(D[c].sid||c);
-  try{const r=await fetch('/api/objects',{...same,method:'POST',body:JSON.stringify({kind,title:'New '+TYPE[kind][1].toLowerCase(),parent})});
+  try{const r=await fetch('/api/objects',{...same,method:'POST',body:JSON.stringify({kind,title:TX.quick.newThing(TYPE[kind][1]),parent})});
     if(!r.ok)throw new Error(String(r.status));
     const node=await r.json(),id=addNode({...node,t:node.t||node.kind,n:node.n||node.title,owner:S.user.name,mine:true});
     D[c].kids.push(id);rebuildPlaces();openDoc(id);render();}
-  catch(e){toast(e.message==='403'?'Others may not change this collection.':'It could not be made.');}
+  catch(e){toast(e.message==='403'?TX.lists.mayNot:TX.lists.notMade);}
 }
 function nav3Html(){
-  const v=S.view,sec=S.sec[v];
+  const v=S.view,sec=S.sec[v],N=TX.lists;
   if(v==='workspace') return `<div id="tree">${treeHtml()}</div>`;
   if(v==='search') return searchHtml();
   if(v==='rights') return window.UDRights?UDRights.nav3(sec,S.user):'';
@@ -1588,19 +1609,19 @@ function nav3Html(){
   if(PRIVV.some(x=>x[0]===v)) return privNav3(v,sec);
   if(v==='files'){
     if(FS.on&&sec!=='ext')return filesNav3();
-    if(sec==='ext') return `<div>${panel(`${ptitle('Add a source')}<div class="item-group" role="list">${[['SMB share','A Windows or NAS share'],['WebDAV','A cloud folder over WebDAV'],['SFTP','A folder on a server'],['S3','An object store bucket']].map(x=>pitem('button','type="button" disabled',x[0],x[1],'')).join('')}</div>${hint('Later. A source you add shows here next to your files and the share, and every user sees only the sources they may use.')}`)}</div>`;
-    const root=sec==='home'?'~':'',head=sec==='home'?'My files · only you':'Share';
-    return `<div id="tree">${colLabel(head)}<ul class="workspace-tree">${listRow('dir:'+root,'folder',sec==='home'?'All my files':'All of the share')}${FILEROWS[root].map(x=>diskRow(root,x)).join('')}</ul></div>`;}
+    if(sec==='ext') return `<div>${panel(`${ptitle(N.addSource)}<div class="item-group" role="list">${N.sources.map(x=>pitem('button','type="button" disabled',x[0],x[1],'')).join('')}</div>${hint(N.sourceHint)}`)}</div>`;
+    const root=sec==='home'?'~':'',head=sec==='home'?N.myFilesYou:N.share;
+    return `<div id="tree">${colLabel(head)}<ul class="workspace-tree">${listRow('dir:'+root,'folder',sec==='home'?N.allMine:N.allShare)}${FILEROWS[root].map(x=>diskRow(root,x)).join('')}</ul></div>`;}
   /* A view a module on brings beats what the mockup has under that name (News, Bookmarks). */
   if(modView(v))return modNav3(v);
   if(v==='bookmarks'){
-    if(sec==='import') return `<div id="tree">${colLabel('Import')}<ul class="workspace-tree">${listRow('bm:import','down','From a browser')}</ul>${muted('Every browser exports its bookmarks as one HTML file.')}</div>`;
+    if(sec==='import') return `<div id="tree">${colLabel(N.importLabel)}<ul class="workspace-tree">${listRow('bm:import','down',N.fromBrowser)}</ul>${muted(N.importHint)}</div>`;
     const f=BM.find(x=>x.id===sec);return `<div id="tree">${colLabel(f.n)}<ul class="workspace-tree">${f.items.map((b,k)=>listRow(`bm:${f.id}/${k}`,'globe',b.n)).join('')}</ul></div>`;}
   if(v==='news'){
-    if(sec==='sub') return `<div id="tree">${colLabel('Subscribe')}<ul class="workspace-tree">${listRow('news:sub','plus','Add a feed')}</ul></div>`;
-    const t=at(S.focus),its=NEWS.filter(n=>sec==='all'||n.f===sec);return `<div id="tree">${colLabel(FEEDS.find(x=>x.id===sec).n)}${msgList(its.map(n=>['news:'+n.id,FEEDS.find(x=>x.id===n.f).n,n.date,n.h,n.unread]))}${hint('Later. Made-up entries.')}</div>`;}
-  if(v==='resources'){const g=RES.find(x=>x.id===sec);return `<div id="tree">${colLabel(g.n)}<ul class="workspace-tree">${listRow('res:'+g.id,'list','All '+g.n.toLowerCase())}${g.rows.map(r=>listRow(resTarget(g,r),g.i,r[0])).join('')}</ul></div>`;}
-  if(v==='mail'){const t=at(S.focus),ms=MAILS.filter(m=>m.box===sec);return `<div id="tree">${colLabel(sec)}${(ms.length?msgList(ms.map(m=>['mail:'+m.id,m.from,m.date,m.subj,m.unread])):hint('Nothing here.'))}${hint('Comes with M-22. Made-up mail.')}</div>`;}
+    if(sec==='sub') return `<div id="tree">${colLabel(N.subscribe)}<ul class="workspace-tree">${listRow('news:sub','plus',N.addFeed)}</ul></div>`;
+    const t=at(S.focus),its=NEWS.filter(n=>sec==='all'||n.f===sec);return `<div id="tree">${colLabel(FEEDS.find(x=>x.id===sec).n)}${msgList(its.map(n=>['news:'+n.id,FEEDS.find(x=>x.id===n.f).n,n.date,n.h,n.unread]))}${hint(N.newsHint)}</div>`;}
+  if(v==='resources'){const g=RES.find(x=>x.id===sec);return `<div id="tree">${colLabel(g.n)}<ul class="workspace-tree">${listRow('res:'+g.id,'list',N.allOf(g.n))}${g.rows.map(r=>listRow(resTarget(g,r),g.i,r[0])).join('')}</ul></div>`;}
+  if(v==='mail'){const t=at(S.focus),ms=MAILS.filter(m=>m.box===sec);return `<div id="tree">${colLabel(sec)}${(ms.length?msgList(ms.map(m=>['mail:'+m.id,m.from,m.date,m.subj,m.unread])):hint(N.nothingHere))}${hint(N.mailHint)}</div>`;}
   return '';
 }
 /* A redraw replaces every element of the workspace. One that fell between the press and the release of the mouse took
