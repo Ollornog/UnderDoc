@@ -4,12 +4,13 @@ package db
 
 import (
 	"testing"
+	"time"
 )
 
 // TestOnlyTheAuditorReadsWhoReadWhat: the class access, who read which object, is the auditor's alone (T-186, the
 // maintainer's option B): an administrator, a delegated administrator and whoever manages the object read the other
 // classes and none of the reads of others, by object, by person and on every page; everyone reads their own; the
-// auditor reads them all, and an administrator who is also the auditor too.
+// auditor reads them all within a release (T-201), and an administrator who is also the auditor too.
 func TestOnlyTheAuditorReadsWhoReadWhat(t *testing.T) {
 	db, ctx := setup(t)
 	on := DefaultLogSettings()
@@ -63,15 +64,32 @@ func TestOnlyTheAuditorReadsWhoReadWhat(t *testing.T) {
 			t.Errorf("%s reads %d own reads, want 1", who.ID, n[LogClassAccess])
 		}
 	}
-	// The auditor reads the reads of others under pseudonyms, and by the pseudonym of carl his (T-133).
-	for _, who := range []Actor{{ID: anna.ID, Auditor: true}, {ID: anna.ID, Admin: true, Auditor: true}} {
+	// The auditor, and an administrator who is also the auditor, reads the reads of others only within a release a
+	// second person decided, by name (T-201): without one none, by the pseudonym of carl neither.
+	auditors := []Actor{{ID: anna.ID, Auditor: true}, {ID: anna.ID, Admin: true, Auditor: true}}
+	for _, who := range auditors {
+		for _, f := range append(filters, LogFilter{Actor: pseudonymOf(t, db, ctx, carl.ID), Reason: "a complaint"}) {
+			if n, others := classes(who, f); n[LogClassAccess] != 0 || others != 0 {
+				t.Errorf("%+v %+v: without a release the auditor reads %d reads (%d of others)", who, f, n[LogClassAccess], others)
+			}
+		}
+	}
+	now := time.Now()
+	id, err := db.AskLogRelease(ctx, auditors[0], LogReleaseAsk{Reason: "a complaint", Since: now.Add(-time.Hour), Until: now.Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.DecideLogRelease(ctx, Actor{ID: dora.ID, Admin: true}, id, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, who := range auditors {
 		for _, f := range filters {
 			want := 3
 			if f.Actor == carl.ID {
-				f.Actor, want = pseudonymOf(t, db, ctx, carl.ID), 1
+				want = 1
 			}
 			if n, others := classes(who, f); n[LogClassAccess] != want || others != want {
-				t.Errorf("%+v %+v: the auditor reads %d reads (%d of others), want %d", who, f, n[LogClassAccess], others, want)
+				t.Errorf("%+v %+v: within the release the auditor reads %d reads (%d of others), want %d", who, f, n[LogClassAccess], others, want)
 			}
 		}
 	}

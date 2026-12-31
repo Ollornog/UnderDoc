@@ -165,7 +165,9 @@ var ErrLogReason = errors.New("reading the log of another person needs a reason,
 // an auditor, and a query by another person of anyone, which needs a reason.
 // Such an entry is read by administrators and by who read, not by the managers of the object whose log was read.
 // The auditor reads the entries of others under pseudonyms, with the detail masked, but where a release of a second
-// person shows them (T-133, LogRelease); ?actor= takes a pseudonym too.
+// person shows them (T-133, LogRelease); ?actor= takes a pseudonym too. The reads of others (the class access) the
+// auditor reads only within such a release, by name, and outside one not at all, under no pseudonym and in no number
+// (T-201): a stable pseudonym beside the versions of the same page, which show names, would tell whom it stands for.
 func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry, error) {
 	if f.Limit <= 0 || f.Limit > 500 {
 		f.Limit = 100
@@ -179,7 +181,10 @@ func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry
 		return nil, ErrLogReason
 	}
 	// The auditor reads the entries of others under a pseudonym (T-133), but those a release they asked for shows; an
-	// administrator who is an auditor too reads by name what an administrator reads, the class access under pseudonyms.
+	// administrator who is an auditor too reads by name what an administrator reads. The class access of others shows
+	// only where a release shows names (h.hidden false), in its time span, on the objects kept at its decision (B-30)
+	// and of its pseudonym, and is left out otherwise, in the statement, before the limit, so that no page comes short
+	// (T-201).
 	// The steps of a release show by name: the list of the releases names who asked and who decided, and the same
 	// release under a pseudonym would tell whom it stands for. Whoever manages the object of a release reads none of
 	// its steps, as no reading of the log (an inquiry may be about them). A reading of the log shows by name too, with
@@ -209,7 +214,7 @@ func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry
 			  AND ($4 = 0 OR l.id < $4)
 			  AND ($5 OR l.actor = $1 OR (l.object <> '' AND l.action <> $7 AND NOT l.action = ANY($13) AND object_may(l.object, $1, 'manage')))
 			  AND (l.object = '' OR o.id IS NULL OR NOT object_private(l.object) OR object_may(l.object, $1, 'read'))
-			  AND (l.class <> $8 OR $9 OR l.actor = $1)
+			  AND (l.class <> $8 OR l.actor = $1 OR $9 AND NOT h.hidden)
 			ORDER BY l.id DESC LIMIT $6`, actor.ID, f.Object, byName, f.Before, all, f.Limit, LogRead, LogClassAccess, actor.Auditor,
 			actor.Auditor, actor.Admin, byPseudonym, releaseActions)
 		if err != nil {
@@ -265,6 +270,17 @@ func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry
 		} else {
 			// Of nobody (an expiry, a visitor of a link) only a detail that named someone is masked.
 			e.Masked = e.Detail != detail
+		}
+	}
+	// The expiry of the class access says that reads went, not how many (T-201): an hour's count of the reads that went
+	// is a count of the reads of an hour 90 days before, outside any release. The entry itself stays as it is, in the
+	// chain of the class audit.
+	for i := range entries {
+		e := &entries[i]
+		if rest, ok := strings.CutPrefix(e.Detail, LogClassAccess+": "); ok && e.Action == LogExpired {
+			if _, tail, ok := strings.Cut(rest, " "); ok {
+				e.Detail, e.Masked = LogClassAccess+": "+tail, true
+			}
 		}
 	}
 	var err error

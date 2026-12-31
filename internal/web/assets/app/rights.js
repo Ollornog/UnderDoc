@@ -127,7 +127,7 @@ window.UDRights = (() => {
       "link made": "link made", "link revoked": "link revoked", "link renewed": "link renewed", "link history": "old versions of a link", "link opened": "link opened", "link used": "link used",
       "link wrong password": "✗ wrong password of a link", "link upload": "upload through a link", "log kept": "log kept", "log expired": "log expired", "log read": "log read",
       "audit role": "auditor", "log export": "self-disclosure export" },
-    auditor: " You read it as an auditor, and change nothing here.",
+    auditor: " You read it as an auditor, and change nothing here; who read what shows only within a release.",
     readingLogged: " Each reading of the log of others is logged, by person only with a reason.",
     readingReason: " Reading it by another person needs a reason and is logged.",
     mine: "Your own entries for a self-disclosure:",
@@ -628,12 +628,13 @@ window.UDRights = (() => {
   }
 
   // releasesHtml shows the releases of the audit view (T-133) to administrators and auditors: the auditor reads the
-  // entries of others under pseudonyms and asks for the names of a time span, a second person releases them for 24
-  // hours or refuses. The server decides who may; who asked sees no button to decide.
+  // entries of others under pseudonyms, who read what not at all (T-201), and asks for the names of a time span, with
+  // who read what in it; a second person releases them for 24 hours or refuses. The server decides who may; who asked
+  // sees no button to decide.
   const R = UDI18n.table('logrelease', {
     actions: { "log release asked": "release asked", "log released": "released", "log release refused": "release refused", "log release withdrawn": "release withdrawn" },
     title: "Releases of the audit view",
-    about: "As an auditor you read the entries of others under pseudonyms. A second person, an administrator or another auditor, releases the names of a time span for 24 hours; who asked never releases. Once a pseudonym is released, its person is known beyond the release.",
+    about: "As an auditor you read the entries of others under pseudonyms, and who read what not at all. A second person, an administrator or another auditor, releases the names of a time span for 24 hours, with who read what in it; who asked never releases. Once a pseudonym is released, its person is known beyond the release.",
     reason: "Reason",
     since: "From",
     until: "Until",
@@ -649,7 +650,7 @@ window.UDRights = (() => {
     decidedBy: (who) => `decided by ${who}`,
     until24: (when) => `shows names until ${when}`,
     everything: "everything",
-    confirm: "Release the names for 24 hours? The auditor who asked then knows whom the pseudonyms of the release stand for, also in entries outside it.",
+    confirm: "Release the names for 24 hours, with who read what? The auditor who asked then knows whom the pseudonyms of the release stand for, also in entries outside it.",
   });
   function releasesHtml() {
     if (me.agent || !(me.admin || me.auditor)) return "";

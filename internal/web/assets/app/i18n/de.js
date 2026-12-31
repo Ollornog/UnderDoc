@@ -120,7 +120,7 @@ window.UD_DE = {
   logrelease: {
     actions: { 'log release asked': 'Freigabe beantragt', 'log released': 'freigegeben', 'log release refused': 'Freigabe abgelehnt', 'log release withdrawn': 'Freigabe zurückgezogen' },
     title: 'Freigaben der Audit-Ansicht',
-    about: 'Als Auditor liest du die Einträge anderer unter Pseudonymen. Eine zweite Person, eine Administratorin oder ein anderer Auditor, gibt die Namen eines Zeitraums für 24 Stunden frei; wer fragt, gibt nie selbst frei. Ist ein Pseudonym einmal freigegeben, ist seine Person auch über die Freigabe hinaus bekannt.',
+    about: 'Als Auditor liest du die Einträge anderer unter Pseudonymen, die Lesezugriffe anderer gar nicht. Eine zweite Person, eine Administratorin oder ein anderer Auditor, gibt die Namen eines Zeitraums für 24 Stunden frei, samt der Lesezugriffe darin; wer fragt, gibt nie selbst frei. Ist ein Pseudonym einmal freigegeben, ist seine Person auch über die Freigabe hinaus bekannt.',
     reason: 'Grund',
     since: 'Von',
     until: 'Bis',
@@ -136,7 +136,7 @@ window.UD_DE = {
     decidedBy: (who) => `entschieden von ${who}`,
     until24: (when) => `zeigt Namen bis ${when}`,
     everything: 'alles',
-    confirm: 'Die Namen für 24 Stunden freigeben? Der Auditor, der gefragt hat, weiß dann, für wen die Pseudonyme der Freigabe stehen, auch in Einträgen außerhalb davon.',
+    confirm: 'Die Namen für 24 Stunden freigeben, samt der Lesezugriffe? Der Auditor, der gefragt hat, weiß dann, für wen die Pseudonyme der Freigabe stehen, auch in Einträgen außerhalb davon.',
   },
   writing: {
     title: 'Wer hier schreibt',
@@ -1781,7 +1781,7 @@ window.UD_DE = {
       'link made': 'Link angelegt', 'link revoked': 'Link widerrufen', 'link renewed': 'Link erneuert', 'link history': 'alte Versionen eines Links', 'link opened': 'Link geöffnet', 'link used': 'Link benutzt',
       'link wrong password': '✗ falsches Passwort eines Links', 'link upload': 'Hochladen über einen Link', 'log kept': 'Protokoll aufbewahrt', 'log expired': 'Protokoll abgelaufen', 'log read': 'Protokoll gelesen',
       'audit role': 'Prüfer', 'log export': 'Export für die Selbstauskunft' },
-    auditor: ' Du liest als Prüfer und änderst hier nichts.',
+    auditor: ' Du liest als Prüfer und änderst hier nichts; wer was gelesen hat, zeigt sich nur innerhalb einer Freigabe.',
     readingLogged: ' Jedes Lesen des Protokolls anderer wird protokolliert, nach Person nur mit Begründung.',
     readingReason: ' Liest eine andere Person es, braucht es eine Begründung und wird protokolliert.',
     mine: 'Deine eigenen Einträge für eine Selbstauskunft:',

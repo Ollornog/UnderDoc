@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The auditor reads the access class only within a release by two
-status: offen
+status: erledigt
 id: T-201
 milestone: M-30
 points: 3

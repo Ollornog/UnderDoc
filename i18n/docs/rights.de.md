@@ -723,7 +723,8 @@ Administratoren und Auditoren lesen das ganze Protokoll im Reiter Rechte (und un
 Profils), alle anderen, was sie getan haben und was mit dem geschah, was sie verwalten. **Wer was gelesen hat (die Klasse
 `access`), liest nur der Auditor**
 ([T-186](../../backlog/T-186-only-the-auditor-reads-the-access-log-admins-see.md), Entscheidung des Maintainers vom
-2026-12-30): Administratoren, beauftragte Administratoren und wer ein Objekt verwaltet, lesen die anderen Klassen und
+2026-12-30), und nur innerhalb einer Freigabe durch zwei (T-201, unten): Administratoren, beauftragte Administratoren
+und wer ein Objekt verwaltet, lesen die anderen Klassen und
 nichts von den Lesezugriffen anderer, weder nach Objekt noch nach Person noch auf irgendeiner Seite; jeder liest die
 eigenen Lesezugriffe. `GET /api/log[?object=<id>&actor=<id>&before=<entry>&limit=<n>&reason=<text>]` antwortet mit den
 neuesten Einträgen zuerst, jeder mit seiner `class`. **Das Lesen des Protokolls anderer wird protokolliert** (T-44):
@@ -738,7 +739,8 @@ in der eigenen Antwort), und wo er nicht geschrieben werden kann, gibt es keine 
 wer gelesen hat, sehen ihn, die Verwalter des Objekts, dessen Protokoll gelesen wurde, nicht.
 
 **Der Auditor** (T-44, [ADR-35](../../backlog/ADR-35-what-the-gate-decides-and-what-the-app-decides.md)): Ein
-Betriebsrat oder eine Datenschutzbeauftragte liest das ganze Protokoll und ändert dafür nichts, weder seine
+Betriebsrat oder eine Datenschutzbeauftragte liest das ganze Protokoll, die Lesezugriffe anderer nur innerhalb einer
+Freigabe (T-201), und ändert dafür nichts, weder seine
 Einstellungen noch ein Recht. Das Gate macht zum Auditor, über die Rolle `UNDERDOC_AUDIT_ROLE` (`underdoc-audit`) oder
 das Recht `underdoc.audit` ([sign-in.md](sign-in.de.md)); ein Administrator ist dadurch keiner, und ein Agent ist keiner,
 auch nicht der eines Auditors. UnderDoc protokolliert die Rolle selbst: Eine Anmeldung in einer Sitzung, die sie mitbringt
@@ -755,8 +757,16 @@ er abgelaufen ist, und der nächste wird geschrieben, wenn das Gate die Rolle wi
 ([T-133](../../backlog/T-133-two-people-release-the-audit-view-pseudonymised-by.md), Migration 141). Der Auditor liest
 die Einträge anderer unter einem Pseudonym: `actor` und `actorName` sind `p-` und zwölf Hexziffern, `"pseudonym"` sagt
 es, `"masked": true`, und das Detail nennt niemanden des Mandanten außer dem Lesenden (wie die Selbstauskunft es
-maskiert). Ein Administrator, der auch Auditor ist, liest namentlich, was ein Administrator liest, und die Klasse
-`access` unter Pseudonymen. Das Pseudonym ist der SHA-256 eines Salts des Mandanten und des Kontos: in jedem Lesen
+maskiert). Ein Administrator, der auch Auditor ist, liest namentlich, was ein Administrator liest. **Wer was gelesen
+hat, nur innerhalb einer Freigabe** ([T-201](../../backlog/T-201-the-auditor-reads-the-access-class-only-within-a.md),
+Option C des Maintainers vom 2026-12-31): Die Lesezugriffe anderer (die Klasse `access`) liest der Auditor, auch ein
+Administrator, der Auditor ist, nur innerhalb einer Freigabe, die eine zweite Person entschieden hat, namentlich;
+außerhalb gar nicht, weder unter Pseudonym noch mit einem Filter noch auf irgendeiner Seite (die Datenbank lässt sie vor
+dem Limit weg, über `log_released()`). Ein festes Pseudonym eines Lesezugriffs neben den Versionen derselben Seite, die
+Namen zeigen, band es an die Person und damit jeden ihrer Lesezugriffe. Der Eintrag des Verfalls der Klasse `access`
+sagt, dass Lesezugriffe gingen, nicht wie viele (`access: entries older than 90 days`; der gespeicherte Eintrag behält
+seine Zahl, in der Kette). Dafür wird nichts gelöscht: Die Lesezugriffe bleiben für die Aufbewahrung ihrer Klasse,
+Kette, Verfall und das Löschen eines Mandanten sind wie zuvor. Das Pseudonym ist der SHA-256 eines Salts des Mandanten und des Kontos: in jedem Lesen
 dasselbe, in einem anderen Mandanten ein anderes. Das Salt verlässt die Datenbank nie: Die Rolle des Pools hat kein
 Recht auf `log_salts`, und `log_pseudonym()`, mit den Rechten seines Besitzers und an den Mandanten der Verbindung
 gebunden, gibt das Pseudonym und nie das Salt; es steht in keiner Antwort der API, keinem Export und keinem Protokoll.
@@ -767,7 +777,11 @@ Objekt (mit allem darunter) und einem Pseudonym (`POST /api/log/releases`); eine
 beauftragter) oder ein anderer Auditor, gibt frei oder lehnt ab (`POST /api/log/releases/{id}/release|refuse`), nie, wer
 gefragt hat, und nie ein Agent. 24 Stunden ab der Freigabe, nach der Uhr der Datenbank und nicht zu setzen, liest der
 Auditor, der gefragt hat, und sonst niemand, die Einträge in ihrem Zeitraum, unter ihrem Objekt und ihres Pseudonyms
-namentlich; ein Eintrag außerhalb bleibt unter seinem Pseudonym. Wer gefragt hat oder entscheiden darf, zieht sie vorher
+namentlich, die Lesezugriffe anderer darunter; ein Eintrag außerhalb bleibt unter seinem Pseudonym, ein Lesezugriff
+anderer außerhalb ungesehen. Ein Antrag braucht keinen Lesezugriff zu sehen: Begründung und Zeitraum genügen, Objekt und
+Pseudonym grenzen ein; ein Pseudonym stammt aus den anderen Klassen, daher grenzen ein Administrator, der auch Auditor
+ist und diese namentlich liest, und wer eine Person sucht, die nur gelesen hat, eine Freigabe über Objekt und Zeitraum
+ein, nicht über die Person. Wer gefragt hat oder entscheiden darf, zieht sie vorher
 zurück (`…/withdraw`). Administratoren und Auditoren listen die Freigaben (`GET /api/log/releases`); den Titel eines
 Objekts in etwas Privatem nur, wer es lesen darf. Jede Anfrage, Freigabe, Ablehnung und Rücknahme ist ein Eintrag der
 Klasse `audit`, namentlich zu lesen, da die Liste nennt, wer gefragt und wer entschieden hat: Derselbe Schritt unter
@@ -779,7 +793,15 @@ Pseudonym einer Person steht in ihrer Selbstauskunft wie jedes Lesen ihrer Eintr
 Anfrage. Grenzen, so gewollt: Sobald ein Pseudonym freigegeben war, weiß der Auditor, für wen es steht, auch in
 Einträgen außerhalb der Freigabe, solange das Salt bleibt; wo UnderDoc selbst eine Person neben einem Zeitpunkt zeigt
 (die Versionen einer Seite, wer bestätigt hat, dass Lesen protokolliert wird), kann der Zeitpunkt ein Pseudonym an sie
-binden; und in einem Mandanten, dessen einzige Person zugleich Administrator und Auditor ist, kann niemand freigeben.
+binden. Seit T-201 gilt beides nur für die anderen Klassen: Kein Lesezugriff anderer zeigt sich unter Pseudonym, also
+bindet keins von beiden die Lesezugriffe einer Person an sie; was eine Freigabe an Lesezugriffen zeigte, bleibt dem
+Auditor, der gefragt hat, bekannt. In einem Mandanten, dessen einzige Person zugleich Administrator und Auditor ist, kann
+niemand freigeben, und niemand liest die Lesezugriffe anderer. Die Nummern der Einträge (`id`, der Zeiger von
+`before=`) laufen durch das ganze Protokoll, eine Lücke zwischen zwei gelesenen Einträgen verrät also, wie viele
+Einträge dazwischen liegen, die man nicht liest, nicht wessen oder zu welchem Objekt: Einträge anderer für wen nur
+verwaltet, privater Objekte für alle und Lesezugriffe außerhalb einer Freigabe für den Auditor, wie für Administratoren
+seit T-186. Wer alle anderen Klassen liest, ein Administrator, der auch Auditor ist, kann so die Lesezugriffe eines
+Zeitraums ungefähr zählen, nie einen an eine Person oder ein Objekt binden.
 
 **Selbstauskunft** (T-44): `GET /api/log/mine?format=json|csv` (im Reiter Rechte, Abschnitt Protokoll) gibt, wer fragt,
 in einer Sitzung, was das Protokoll über ihn enthält: die eigenen Einträge, auch über die eigenen Agenten, und die

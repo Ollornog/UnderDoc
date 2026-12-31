@@ -15,9 +15,10 @@ What UnderDoc logs, who reads it, and what an operator in Germany or Austria che
 |---|---|
 | Five classes, each with its own retention | `versions`, `audit`, `ai` (each use of the module AI: purpose, model, sizes, never the text, [ai.md](ai.md#the-log)) and `feeds` (what the server fetched for the module News: host and count, never an address, [news.md](news.md)) 365 days, `access` 90 days by default, set per tenant within bounds; older entries are deleted every hour, and the deletion is logged |
 | Minimal by default | reads of people are off; an agent's read is never an entry, only the mark of what it read |
-| An auditor separate from the administrator | the role `underdoc-audit` (or the permission `underdoc.audit`) in the gate; reads the whole log, changes nothing; an administrator who gives it to themselves shows in the audit (`audit role`) |
+| An auditor separate from the administrator | the role `underdoc-audit` (or the permission `underdoc.audit`) in the gate; reads the whole log, the reads of others only within a release by two, changes nothing; an administrator who gives it to themselves shows in the audit (`audit role`) |
 | Reads for the auditor alone | who read what (`access`) only the auditor reads; administrators and whoever manages an object read the other classes (versions, audit, AI, feeds) and of the reads only their own (T-186) |
 | Pseudonymised for the auditor, released by two | the auditor reads the entries of others under a pseudonym; the names of a time span (optionally of one object or pseudonym) show for 24 hours after a second person, an administrator or another auditor, released them for a reason; never the one who asked, never an agent; every step is an entry of the class `audit` (T-133, [rights.md](rights.md#the-log)) |
+| Reads only within a release | who read what (`access`) the auditor reads only within such a release, by name; outside one not at all, not under a pseudonym and not as a number, also as an administrator; nothing is deleted for it (T-201) |
 | Access to the log is logged | each reading of the log of others by an administrator or an auditor, and each query by person of anyone (`log read`); a query by person needs a reason |
 | Changes to the audit show | the class `audit` is a hash chain per tenant; `underdoc log [--tenant <id>] check` finds an entry changed, or deleted outside the retention while younger than 30 days (an older one within the retention set it does not see), and names the head of the chain, which the operator keeps outside (for instance with the works council) and gives to the next check with `--head <seq>:<hash>`, **at least every 30 days**, keeping the new head only after a green check: only so does a chain written anew show. The retention and the check count the age of an entry of the class from when it joined the chain, not from its own date, so an entry dated back can neither hide young entries deleted behind it nor age away at once when imported. The application itself changes and deletes no entry: its database role only reads and adds, the retention runs in functions of the owner that keep at least 30 days on the clock of the database; whoever has the rights of the owner still can, and the head kept outside shows it ([rights.md](rights.md#the-chain-of-the-audit), ADR-41, ADR-46) |
 | Self-disclosure | everyone exports what the log holds about them, as JSON or CSV, in the tab Rights → Log, or `GET /api/log/mine?format=json\|csv`; the export is logged (`log export`) |
@@ -32,7 +33,7 @@ default one per week is kept for good.
 it; the entries of others show time, action and object, without who made them and without their detail, which names
 people, on every page and for one object too. Their own entries stay whole. Who did it is a reading by person: it needs
 a reason and is logged (`log read`), like a reading of an administrator. Administrators read entries whole, auditors
-under pseudonyms. Name this circle as recipients and cover it in the works agreement,
+under pseudonyms, and the reads of others only within a release. Name this circle as recipients and cover it in the works agreement,
 above all before switching reads on.
 
 **The release of the audit view needs two people.** The auditor asks, with a reason, for the names of a time span,
@@ -42,11 +43,12 @@ The steps of a release and the readings of the log show by name (the readings wi
 manages the object of a release does not read its steps; a reading by the pseudonym of a person is in their
 self-disclosure. An entry under a pseudonym names its person by none of their identifiers, and who confirmed reads is
 named to administrators only, everyone else reads the moment and the case. A release of an object covers what lay
-below it at the decision. Three limits hold by design: once a pseudonym was released, the auditor knows its person
-beyond the release; where UnderDoc shows a person beside a moment (the versions of a page), the moment can tie a
-pseudonym to them;
-and in a tenant whose only person is administrator and auditor at once, nobody can release, so the names stay hidden
-there.
+below it at the decision. The reads of others show only within a release, never under a pseudonym, so a release is
+what an inquiry into reads needs: a reason and a time span, optionally an object. Three limits hold by design: once a
+pseudonym was released, the auditor knows its person beyond the release; where UnderDoc shows a person beside a
+moment (the versions of a page), the moment can tie a pseudonym to them; both concern the other classes only, never
+the reads, since no read of others shows under a pseudonym (T-201). And in a tenant whose only person is
+administrator and auditor at once, nobody can release, so the names stay hidden there and the reads of others unread.
 
 **The self-disclosure** holds the person's own entries, also those of their agents, and the entries of others that
 name them in a known form: put into or out of a group, made or no longer an administrator of the instance, locked or
@@ -152,7 +154,8 @@ withdraws their consent under § 10 AVRAG.
 1. An occasion (a suspected misuse, a complaint, a security incident) is written down before the log is read.
 2. The auditor, an administrator or whoever manages the object reads by object or event first; by person only with a
    reason, which the log keeps.
-3. Where the agreement says so, a second person or the works council is there.
+3. Where the agreement says so, a second person or the works council is there. Who read what the auditor reads only
+   within a release a second person decided, for a reason and a time span (T-201), never before.
 4. What was read and why is in the log (`log read`); the person concerned may ask for the dates and purposes, and for
    who read where that is essential for their rights (CJEU C-579/21).
 5. Results go only to whom the agreement names, and are deleted when the occasion is closed.
@@ -171,7 +174,8 @@ placeholders; delete what does not apply.
 > and time: {as long as the document exists / our rule}), {each use of the AI, with purpose and model, without the
 > text (kept {ai} days),} changes of rights, accounts and settings, secrets shown,
 > changes over the network drive, the use of shared links, and what agents did on your behalf (kept {audit}
-> days){, and who opened which document (kept {access} days)}. Purposes: {security, traceability of rights, the
+> days){, and who opened which document (kept {access} days; the auditor reads it only after a second person
+> released it)}. Purposes: {security, traceability of rights, the
 > history of the content}. Legal basis: {Art. 6 (1) (f) GDPR, our legitimate interest in …; the works agreement of
 > {date}}. Recipients: administrators, those who manage a document (for that document), the auditor {name or role},
 > {hoster}. {Transfer to a third country: none / …}. Logging is part of using the system; {whether you must provide
@@ -192,7 +196,8 @@ placeholders; delete what does not apply.
 > Regel}), {jede Nutzung der KI mit Zweck und Modell, ohne den Text (Aufbewahrung {ai} Tage),} Änderungen an Rechten,
 > Konten und Einstellungen, angezeigte Geheimnisse, Änderungen über das Netzlaufwerk,
 > die Nutzung geteilter Links sowie Aktionen von Agenten in Ihrem Auftrag (Aufbewahrung {audit} Tage){ und wer welches
-> Dokument geöffnet hat (Aufbewahrung {access} Tage)}. Zwecke: {Sicherheit, Nachvollziehbarkeit der Rechte, Verlauf
+> Dokument geöffnet hat (Aufbewahrung {access} Tage; die Audit-Rolle liest es erst, nachdem eine zweite Person es
+> freigegeben hat)}. Zwecke: {Sicherheit, Nachvollziehbarkeit der Rechte, Verlauf
 > der Inhalte}. Rechtsgrundlage: {Art. 6 Abs. 1 lit. f DSGVO, unser berechtigtes Interesse an …; Betriebsvereinbarung
 > vom {Datum}}. Empfänger: Administratoren, die Verwalter eines Dokuments (für dieses Dokument), die Audit-Rolle {Name
 > oder Funktion}, {Hoster}. {Übermittlung in Drittländer: keine / …}. Die Protokollierung gehört zur Nutzung des

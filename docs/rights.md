@@ -656,8 +656,9 @@ action is an entry of the person it acts for, marked as an agent's (`via = 'agen
 Administrators and auditors read the whole log in the tab Rights (and under Audit log in the administration of the
 profile), everyone else what they did and what happened to what they manage. **Who read what (the class `access`) only
 the auditor reads** ([T-186](../backlog/T-186-only-the-auditor-reads-the-access-log-admins-see.md), the maintainer's
-decision of 2026-12-30): administrators, delegated administrators and whoever manages an object read the other classes
-and none of the reads of others, by object, by person and on every page; everyone reads their own reads. `GET /api/log[?object=<id>&actor=<id>&before=<entry>&limit=<n>&reason=<text>]`
+decision of 2026-12-30), and only within a release by two (T-201, below): administrators, delegated administrators and
+whoever manages an object read the other classes and none of the reads of others, by object, by person and on every
+page; everyone reads their own reads. `GET /api/log[?object=<id>&actor=<id>&before=<entry>&limit=<n>&reason=<text>]`
 answers the newest entries first, each with its `class`. **Reading the log of others is logged** (T-44): each reading
 of an administrator or an auditor is an entry `log read` of the class `audit`, with its filter (`all`, `actor <id>`, `before <entry>`)
 and its object; a reading by another person (`actor=` someone else) needs `reason=` (at most 200 characters, else 400),
@@ -669,7 +670,8 @@ of T-44); their own entries stay whole. What someone reads of their own entries 
 see it, the managers of the object whose log was read do not.
 
 **The auditor** (T-44, [ADR-35](../backlog/ADR-35-what-the-gate-decides-and-what-the-app-decides.md)): a works council
-or a data protection officer reads the whole log and changes nothing for it, not its settings, not a right. The gate
+or a data protection officer reads the whole log, the reads of others only within a release (T-201), and changes
+nothing for it, not its settings, not a right. The gate
 makes an auditor, by the role `UNDERDOC_AUDIT_ROLE` (`underdoc-audit`) or the permission `underdoc.audit`
 ([sign-in.md](sign-in.md)); an administrator is none for being one, and an agent is none, also of an auditor. UnderDoc
 logs the role itself: a sign-in in a session that brings it, or no longer brings it, writes an entry `audit role`
@@ -685,7 +687,14 @@ expired, and the next one is written when the gate changes the role again.
 migration 141). The auditor reads the entries of others under a pseudonym: `actor` and `actorName` are
 `p-` and twelve hex digits, `"pseudonym"` says it, `"masked": true`, and the detail names nobody of the tenant but the
 reader (as the self-disclosure masks it). An administrator who is an auditor too reads by name what an administrator
-reads, and the class `access` under pseudonyms. The pseudonym is the SHA-256 of a salt of the tenant and the account:
+reads. **Who read what only within a release** ([T-201](../backlog/T-201-the-auditor-reads-the-access-class-only-within-a.md),
+the maintainer's option C of 2026-12-31): the reads of others (the class `access`) the auditor, an administrator who is
+an auditor too included, reads only within a release decided by a second person, by name; outside one not at all, not
+under a pseudonym, by no filter and on no page (the database leaves them out before the limit, by `log_released()`).
+A stable pseudonym of a read beside the versions of the same page, which show names, tied it to the person, and with it
+every read of theirs. The entry of the expiry of the class `access` says that reads went, not how many (`access:
+entries older than 90 days`; the entry as stored keeps its number, in the chain). Nothing is deleted for it: the reads
+stay for the retention of their class, the chain, the expiry and the purge of a tenant are as before. The pseudonym is the SHA-256 of a salt of the tenant and the account:
 the same in every reading, another in another tenant. The salt never leaves the database: the role of the pool has
 no right on `log_salts`, and `log_pseudonym()`, with the rights of its owner and bound to the tenant of the
 connection, gives the pseudonym and never the salt; it is in no answer of the API, no export and no log. `?actor=`
@@ -699,8 +708,11 @@ moment of the decision: what is moved below it later stays outside, what is move
 pseudonym (`POST /api/log/releases`); a second person, an administrator (not a delegated one) or another auditor,
 releases or refuses it (`POST /api/log/releases/{id}/release|refuse`), never the one who asked and never an agent.
 For 24 hours from the release, on the clock of the database and not to be set, the auditor who asked, and nobody
-else, reads by name the entries in its time span, below its object and of its pseudonym; an entry outside it stays
-under its pseudonym. Who asked, or who may decide, withdraws it before (`…/withdraw`). Administrators and auditors
+else, reads by name the entries in its time span, below its object and of its pseudonym, the reads of others among
+them; an entry outside it stays under its pseudonym, a read of another outside it stays unseen. A request needs no
+read to see: a reason and a time span are enough, an object and a pseudonym narrow it; a pseudonym comes from the
+other classes, so an administrator who is an auditor too, who reads those by name, and whoever looks for a person
+who only read narrow a release by its object and time span, not by the person. Who asked, or who may decide, withdraws it before (`…/withdraw`). Administrators and auditors
 list the releases (`GET /api/log/releases`); the title of an object in something private only who may read it.
 Each request, release, refusal and withdrawal is an entry of the class `audit`, read by name, as the list names who
 asked and who decided: the same step under a pseudonym would tell whom it stands for. For the same reason a reading of
@@ -711,8 +723,14 @@ run out, or never decided, B-34) goes with the retention of the class `audit`, a
 only one that shows names now stays until it runs out. Limits, by design: once a
 pseudonym was released, the auditor knows whom it stands for, also in entries outside the release, as long as the salt
 stays; where UnderDoc itself shows a person beside a moment (the versions of a page), the moment can tie a pseudonym
-to them; and in a tenant whose only person
-is administrator and auditor at once, nobody can release.
+to them. Since T-201 both hold for the other classes only: no read of others shows under a pseudonym, so neither ties
+the reads of a person to them; what a release showed of reads stays known to the auditor who asked. In a tenant whose
+only person is administrator and auditor at once, nobody can release, and nobody reads the reads of others. The
+numbers of the entries (`id`, the cursor of `before=`) run on through the whole log, so a gap between two entries one
+reads tells how many entries lie between them one does not read, not whose or on which object: entries of others for
+whoever only manages, of private objects for everyone, and reads outside a release for the auditor, as for
+administrators since T-186. Whoever reads every other class, an administrator who is the auditor too, can so count the
+reads of a time span roughly, never tie one to a person or an object.
 
 **Self-disclosure** (T-44): `GET /api/log/mine?format=json|csv` (in the tab Rights, section Log) gives whoever asks,
 in a session, what the log holds about them: their own entries, also through their agents, and the entries of others

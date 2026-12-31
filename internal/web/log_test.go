@@ -52,16 +52,14 @@ func TestAccessAndChangesAreLogged(t *testing.T) {
 		}
 	}
 	// Anna and bob changed it (each once an hour), anna granted, made a link, and a visitor typed a wrong password; that
-	// bob opened it the administrator does not read, only the auditor (T-186).
+	// bob opened it the administrator does not read, only the auditor (T-186), within a release (T-201).
 	if count["change"] != 2 || count["open"] != 0 || count["grant"] != 1 || count["link made"] != 1 || count["link wrong password"] != 1 {
 		t.Errorf("the log of the page: %v\n%+v", count, entries)
 	}
 	audited := decode[[]apiEntry](t, s.send(http.MethodGet, "/api/log", "", auditorOf))
-	// Under the pseudonym of bob (T-133).
-	if !slices.ContainsFunc(audited, func(e apiEntry) bool {
-		return e.Action == "open" && strings.HasPrefix(e.Actor, "p-") && e.Object == page.ID
-	}) {
-		t.Errorf("the auditor reads that bob opened the page: %+v", audited)
+	// Only within a release a second person decided, not under the pseudonym of bob (T-201).
+	if slices.ContainsFunc(audited, func(e apiEntry) bool { return e.Action == "open" && e.Object == page.ID }) {
+		t.Errorf("without a release the auditor reads that bob opened the page: %+v", audited)
 	}
 	if !slices.ContainsFunc(entries, func(e apiEntry) bool { return e.Action == "change" && e.Actor == "1002" && e.Object == page.ID }) {
 		t.Errorf("bob's comment is a change of the page: %+v", entries)

@@ -52,9 +52,10 @@ func TestTheLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// bob's three openings are one, anna's two grants are two, carl's own line; anna's notes stay hers.
-	// The auditor reads the others under their pseudonyms (T-133).
-	if len(all) != 4 || all[0].Actor != carl.ID || all[len(all)-1].ActorName != pseudonymOf(t, db, ctx, bob.ID) || all[len(all)-1].ObjectTitle != "Team" {
+	// anna's two grants are two, carl's own line; anna's notes stay hers. The auditor reads the others under their
+	// pseudonyms (T-133), and bob's openings, one line, not at all without a release (T-201).
+	if len(all) != 3 || all[0].Actor != carl.ID || all[len(all)-1].ActorName != pseudonymOf(t, db, ctx, anna.ID) || all[len(all)-1].ObjectTitle != "Team" ||
+		slices.ContainsFunc(all, func(e Entry) bool { return e.Action == LogOpen && e.Actor != carl.ID }) {
 		t.Fatalf("an auditor reads the log without anna's notes: %+v", all)
 	}
 	mine, _ := db.LogEntries(ctx, Actor{ID: anna.ID}, LogFilter{})
