@@ -3139,7 +3139,7 @@ function edBarHtml(key,i){
 const edAPI=key=>{
   const call=async(url,init)=>{const r=await fetch(pageURL(key)+url,{...same,...init});
     if(r.status===409){const e=new Error('409');try{e.inUse=(await r.json()).inUse;}catch(x){}throw e;}
-    if(!r.ok){const e=new Error(String(r.status));try{e.detail=UDI18n.said((await r.json()).error);}catch(x){}throw e;}return r.status===204?null:r.json();};
+    if(!r.ok){const e=new Error(String(r.status));try{e.detail=(await r.json()).error;}catch(x){}throw e;}return r.status===204?null:r.json();};
   return {
     load:async()=>{const r=await fetch('/api/doc/'+pathOf(D[key].sid),{credentials:'same-origin',headers:{Accept:'application/json'}});if(!r.ok)throw new Error(String(r.status));return ((await r.json()).blocks||[]).map(b=>({id:b.id,md:b.md,usedIn:b.usedIn}));},
     edit:(id,md,ways,copied)=>call('/blocks/'+encodeURIComponent(id),{method:'PUT',body:JSON.stringify({md,...(ways?{ways}:{}),...(copied?{copied}:{})})}),
@@ -3188,7 +3188,7 @@ function makeEditor(key){
       /* A pasted or dropped image becomes an attachment of the page (ADR-28). */
       upload:f=>uploadAttachment(key,f),
       /* A text that breaks a blocking writing rule (T-20) says which and how to fix it. */
-      error:err=>toast(err&&err.message==='403'?TX.msg.mayNotChangePage:err&&err.message==='400'&&err.detail?TX.msg.stays(err.detail):TX.msg.saveFailed),
+      error:err=>toast(err&&err.message==='403'?TX.msg.mayNotChangePage:err&&err.message==='400'&&err.detail?TX.msg.stays(UDI18n.said(err.detail)):TX.msg.saveFailed),
       conflict:text=>{S.edNote=S.edNote||{};S.edNote[key]=text;if(EDS[key]===e){delete EDS[key];e.ed.discard();}d.loaded=false;loadDoc(key);},
       saved:edSaved(key),
       inUse:q=>askWays(q.inUse).then(m=>m&&Object.fromEntries(Object.entries(m).map(([ref,w])=>[ref.split('#')[1],w]))),

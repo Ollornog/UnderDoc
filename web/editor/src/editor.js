@@ -1862,7 +1862,7 @@ class PageEditor {
     try {
       res = await this.options.api.mark(at.block, at.start, at.end, name);
     } catch (err) {
-      return { error: err.detail || TX.cannotMark };
+      return { error: UDI18n.said(err.detail) || TX.cannotMark };
     }
     const now = segments(this.view.state).find((s) => s.id === at.block);
     if (!now || normalize(now.text) !== at.md) return { error: TX.textChanged };

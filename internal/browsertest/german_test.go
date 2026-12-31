@@ -54,7 +54,12 @@ func TestTheListGridInGerman(t *testing.T) {
 		t.Fatalf("the form: %s", b.eval(`document.getElementById('udlists')?.textContent`))
 	}
 
-	b.eval(`localStorage.setItem('ud.lang', 'en'); 1`)
+	// The account adopted the choice of this browser, so English is chosen there.
+	b.eval(`window.chosen = false; fetch('/api/language', {method: 'PUT', headers: {'Content-Type': 'application/json'},
+		body: JSON.stringify({language: 'en'})}).then(r => { window.chosen = r.ok; })`)
+	if !b.waitFor(`window.chosen`) {
+		t.Fatal("English at the account")
+	}
 	clean(t, "a list in English", b.open(base+"/o/"+list))
 	b.ready("Inventory")
 	if !b.waitFor(grid + `.includes('This list has no fields yet.') && document.documentElement.lang === 'en'`) {
