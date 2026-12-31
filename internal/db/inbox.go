@@ -13,14 +13,15 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/pagekind"
 )
 
-// The inbox of a person (T-97, T-36): their notices, the changes of agents to human documentation nobody checked, and
-// the proposals of agents in reviewed places (T-35) they may decide. It is a person's own work list: only in their
+// The inbox of a person (T-97, T-36): their notices, the changes of agents to human documentation and to lists nobody
+// checked, and the proposals of agents in reviewed places (T-35) they may decide. It is a person's own work list: only in their
 // browser session, never for an agent, a key or an app password, and it names only what the person may read and change.
 
 // inboxLimit is how many entries each list of the inbox shows; the counts say how many there are, not less.
 const inboxLimit = 200
 
-// InboxChange is one change of an agent to check: the page, the block, whom the agent works for and when.
+// InboxChange is one change of an agent to check: the page, the block, whom the agent works for and when. A list is one
+// entry without a block, however many of its rows and fields have a hint: they are checked in the list.
 type InboxChange struct {
 	Page, Title, Block string
 	By                 string
@@ -50,8 +51,9 @@ type Inbox struct {
 	Counts    InboxCounts
 }
 
-// InboxOf returns the inbox of the viewer, newest first in each list.
-func (db *DB) InboxOf(ctx context.Context, viewer string) (Inbox, error) {
+// InboxOf returns the inbox of the viewer, newest first in each list. A list counts unless its kind is one of off: the
+// kinds of modules that are off or hidden for the viewer (ADR-38), as in PagesToCheck.
+func (db *DB) InboxOf(ctx context.Context, viewer string, off ...string) (Inbox, error) {
 	if err := browserSession(ctx, viewer); err != nil {
 		return Inbox{}, err
 	}
@@ -60,7 +62,7 @@ func (db *DB) InboxOf(ctx context.Context, viewer string) (Inbox, error) {
 	if in.Notices, in.Counts.Notices, in.Counts.Unread, err = db.inboxNotices(ctx, viewer); err != nil {
 		return Inbox{}, err
 	}
-	if in.ToCheck, in.Counts.ToCheck, err = db.inboxToCheck(ctx, viewer); err != nil {
+	if in.ToCheck, in.Counts.ToCheck, err = db.inboxToCheck(ctx, viewer, off); err != nil {
 		return Inbox{}, err
 	}
 	if in.Proposals, in.Counts.Proposals, err = db.inboxProposals(ctx, viewer); err != nil {
@@ -104,11 +106,35 @@ func (db *DB) ReadNotice(ctx context.Context, id int64, viewer string) error {
 }
 
 // changeToCheck is an open change of an agent the viewer may check: on a page they may change, of human documentation,
-// or marked as written after reading narrower content (T-38), as AIChanges names them. The hints of lists are in the
-// filter of the search (PagesToCheck), not yet here.
+// or marked as written after reading narrower content (T-38), as AIChanges names them.
 const changeToCheck = `o.kind = 'page' AND ` + alive + ` AND (o.page_kind = ANY($2) OR c.wider) AND object_may(o.id, $1, 'write')`
 
-func (db *DB) inboxToCheck(ctx context.Context, viewer string) ([]InboxChange, int, error) {
+// listsToCheck names the lists the viewer may change that have an open hint on a row or field that is not in the trash
+// (T-169), one line each with the newest hint of it, and how many such lists there are: in every kind of place, as the
+// grid shows the hints.
+const listsToCheck = `SELECT o.id, o.title, max(m.at), bool_or(m.wider), (array_agg(coalesce(a.name, m.author) ORDER BY m.at DESC))[1], count(*) OVER ()
+	FROM objects o
+	JOIN (SELECT list, at, wider, author FROM list_row_marks m WHERE ` + liveRowMark + `
+		UNION ALL SELECT list, at, wider, author FROM list_field_marks m WHERE ` + liveFieldMark + `) m ON m.list = o.id
+	LEFT JOIN accounts a ON a.id = m.author
+	WHERE o.kind = $2 AND NOT o.kind = ANY($3) AND ` + alive + ` AND object_may(o.id, $1, 'write')
+	GROUP BY o.id, o.title ORDER BY max(m.at) DESC, o.id LIMIT $4`
+
+func (db *DB) inboxLists(ctx context.Context, viewer string, off []string) ([]InboxChange, int, error) {
+	rows, err := db.pool.Query(ctx, listsToCheck, viewer, KindList, append([]string{}, off...), inboxLimit)
+	if err != nil {
+		return nil, 0, err
+	}
+	total := 0
+	lists, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (InboxChange, error) {
+		var c InboxChange
+		err := row.Scan(&c.Page, &c.Title, &c.At, &c.Wider, &c.By, &total)
+		return c, err
+	})
+	return lists, total, err
+}
+
+func (db *DB) inboxToCheck(ctx context.Context, viewer string, off []string) ([]InboxChange, int, error) {
 	var total int
 	if err := db.pool.QueryRow(ctx, `SELECT count(*) FROM ai_changes c JOIN objects o ON o.id = c.page WHERE `+changeToCheck,
 		viewer, pagekind.PeopleKinds).Scan(&total); err != nil {
@@ -139,6 +165,11 @@ func (db *DB) inboxToCheck(ctx context.Context, viewer string) ([]InboxChange, i
 			break
 		}
 	}
+	lists, listCount, err := db.inboxLists(ctx, viewer, off)
+	if err != nil {
+		return nil, 0, err
+	}
+	out, total = append(out, lists...), total+listCount
 	sortNewest(out, func(c InboxChange) time.Time { return c.At })
 	if len(out) > inboxLimit {
 		out = out[:inboxLimit]

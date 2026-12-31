@@ -92,7 +92,7 @@ through the API, or through the MCP tools `read_list` and `change_list` while th
 - **Copies.** Copying is no check: the copy of a list keeps the hints, each row and field new in the copy; a copy an agent
   makes marks every row and field (T-128).
 - **To check.** A list with a hint is found by the filter *AI changes to check* of the search (T-152), for whoever reads
-  it, while the module is on. The inbox does not list it yet.
+  it, while the module is on. The [inbox](page-kinds.md#the-inbox) lists it once for whoever may change it (T-169).
 
 ## The API
 

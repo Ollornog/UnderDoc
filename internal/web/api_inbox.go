@@ -63,7 +63,7 @@ func (h *handler) apiInbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, _ := account.From(r.Context())
-	in, err := h.options.DB.InboxOf(r.Context(), user.ID)
+	in, err := h.options.DB.InboxOf(r.Context(), user.ID, h.kindsOff(r.Context())...)
 	if h.failed(w, err, "inbox") {
 		return
 	}

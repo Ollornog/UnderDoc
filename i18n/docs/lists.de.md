@@ -104,7 +104,8 @@ und `change_list` (T-153, [mcp.md](mcp.de.md#werkzeuge)); Löschen und Umordnen 
 - **Kopien.** Kopieren ist kein Prüfen: Die Kopie einer Liste behält die Hinweise, jede Zeile und jedes Feld neu in der
   Kopie; eine Kopie durch einen Agenten markiert jede Zeile und jedes Feld (T-128).
 - **Zu prüfen.** Eine Liste mit Hinweis findet der Filter *AI changes to check* der Suche (T-152), für alle, die sie
-  lesen, solange das Modul an ist. Der Eingang führt sie noch nicht.
+  lesen, solange das Modul an ist. Der [Eingang](page-kinds.de.md#die-inbox) führt sie einmal, für alle, die sie ändern
+  dürfen (T-169).
 
 ## Die API
 

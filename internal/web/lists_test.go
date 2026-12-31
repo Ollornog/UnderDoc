@@ -141,6 +141,11 @@ func TestListsThroughTheAPI(t *testing.T) {
 	if got := agent.do(http.MethodPost, list+"/rows/"+row.ID+"/takeback", "application/json", `{"version":3}`); got.Code != http.StatusForbidden {
 		t.Errorf("the agent takes back: %d %s", got.Code, got.Body.String())
 	}
+	// The inbox names the list while its hint is open (T-169).
+	listID := strings.TrimPrefix(list, "/api/lists/")
+	if inbox := send(http.MethodGet, "/api/inbox", "", http.StatusOK); !strings.Contains(inbox, `"page":"`+listID+`"`) {
+		t.Errorf("the inbox with a changed list: %s", inbox)
+	}
 	send(http.MethodPost, list+"/rows/"+row.ID+"/takeback", `{"version":2}`, http.StatusConflict)
 	send(http.MethodPost, list+"/rows/"+row.ID+"/takeback", `{"version":3}`, http.StatusNoContent)
 	if back := read(list); back.Marked != 0 || back.Rows[0].AI != nil || back.Rows[0].Values[field.ID] != "Plug" {

@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The inbox lists lists
-status: offen
+status: erledigt
 id: T-169
 milestone: M-6
 points: 2

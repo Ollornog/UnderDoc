@@ -365,7 +365,9 @@ zuerst:
   öffnet gleich die Vorschläge seiner Datei oder seines Ordners, denn die haben keine Seite.
 - **To check** (zu prüfen): die offenen [Hinweise auf KI-Änderungen](#änderungen-durch-agenten) auf Seiten, die die
   Person ändern darf, ein Eintrag je Block: menschliche Dokumentation oder eine Seite für Agenten, die als nach dem
-  Lesen engeren Inhalts geschrieben markiert ist (T-38).
+  Lesen engeren Inhalts geschrieben markiert ist (T-38). Eine [Liste](lists.de.md#änderungen-durch-agenten), die die
+  Person ändern darf und die einen Hinweis an einer Zeile oder einem Feld hat, ist ein Eintrag, solange das Modul Lists an
+  ist (T-169).
 - **Notices** (Hinweise): was der Person über ihre Seiten mitgeteilt wurde (eine Seite in ihre verschoben, ein
   eingebetteter Block weg), nur zu Seiten, die sie noch sieht. Öffnen markiert ihn als gelesen.
 

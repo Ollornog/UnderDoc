@@ -6,6 +6,9 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Changed
+- **The inbox lists lists with changes of agents to check (T-169, [docs/page-kinds.md](docs/page-kinds.md#the-inbox)).** A list the person may change with an open hint on a row or field is one entry under *To check*, while the module Lists is on; checking or taking back in the list takes it out.
+
 ### Fixed
 - **The gallery of web tools carries no speech bubbles (T-174).** Turned on its side, a phone shows the desktop form with three columns of cards, and the bubble of the folder's text beside each card title and version was cut off by the card. The gallery is no part of the text, so it has none. Found by the new browser test `TestTurningThePhone`, which turns the phone upright, on its side and back and finds everything in reach each time.
 - **`scripts/check-gate.sh` shows the refused invitation at the real gate (T-173).** `TestTheBuiltInGateInvites` invites while the role of the allowlist carries nothing of the administrators; after the gate gives it that permission, `TestRefusedInvitationAtTheBuiltInGate` finds the next invitation refused by the running UnderDoc and no account made in the gate.

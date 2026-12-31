@@ -337,7 +337,9 @@ the changes of agents to check and the unread notices. It has three sections, ne
   proposal of a file (a new file, a version, notes; T-124) opens the proposals of its file or folder at once, as those
   have no page.
 - **To check**: the open [hints of AI changes](#changes-by-agents) on pages the person may change, one entry per
-  block: human documentation, or a page of agents marked as written after reading narrower content (T-38).
+  block: human documentation, or a page of agents marked as written after reading narrower content (T-38). A
+  [list](lists.md#changes-by-agents) the person may change with a hint on a row or field is one entry, while the module
+  Lists is on (T-169).
 - **Notices**: what was told to the person about pages of theirs (a page moved into theirs, an embedded block gone),
   only of pages they still see. Opening one marks it read.
 

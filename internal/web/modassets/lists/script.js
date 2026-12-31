@@ -507,6 +507,8 @@
       const r = await H.api(`/api/lists/${encodeURIComponent(id)}/${what}/${encodeURIComponent(item)}/${kind}`, { method: 'POST', body: JSON.stringify({ version: Number(version) }) });
       if (!r.ok) error = await problem(r, true);
     } catch (e) { error = T.failed; }
+    // The inbox may have listed the list for this hint (T-169).
+    if (window.UDInbox) window.UDInbox.load();
     await Promise.all(viewsOf(id).map(load));
     if (error) { state(view).error = error; H.render(); }
   };
