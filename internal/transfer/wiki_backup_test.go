@@ -175,6 +175,12 @@ func TestWikiAfterBackup(t *testing.T) {
 	// The groups do not travel with a backup, so the file of rights differs in them; every other file is the same.
 	delete(before, WikiRights)
 	delete(after, WikiRights)
+	// No backup carries the trash, so a file the wiki had deleted (B-23: in the trash of its store) is not back.
+	for name := range before {
+		if strings.Contains(name, "/.archiv/dateien/") && strings.Contains(name, "-gone.pdf") {
+			delete(before, name)
+		}
+	}
 	compareFiles(t, after, before)
 	// The rule on a file of the store holds again: only AB sees the manual.
 	ctx := tenant.With(context.Background(), tenant.Main)

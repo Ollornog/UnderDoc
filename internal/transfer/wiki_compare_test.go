@@ -51,7 +51,7 @@ func TestWikiCompare(t *testing.T) {
 		counts[s.Dir] = s.Here
 	}
 	want := map[string]map[string]int{
-		"company": {ComparePages: 6, CompareRepo: 3, CompareStore: 5, CompareArchive: 5, CompareTools: 4, CompareMetaList: 1},
+		"company": {ComparePages: 6, CompareRepo: 3, CompareStore: 5, CompareArchive: 7, CompareTools: 4, CompareMetaList: 1},
 		"dept-xy": {ComparePages: 2}, "ich-ab": {ComparePages: 1}, "team": {ComparePages: 9},
 	}
 	for dir, w := range want {

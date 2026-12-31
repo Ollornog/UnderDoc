@@ -538,8 +538,17 @@ every content goes there first, checked against its hash, then everything comes 
 - The store becomes a collection of the view Files, linked as the files of its space, read and changed by whom the space
   gives it; a rule on `ablage/<folder>/<name>` holds for that file. Each folder is a folder, each file a file.
 - **Earlier versions:** an archived version of a file that is there becomes an earlier version of it, oldest first, with
-  the author and time of its sidecar; one without a sidecar keeps the time of its name. An archived version whose file is
-  gone comes in as a file at its place, with its sidecar beside it.
+  the author and time of its sidecar; one without a sidecar keeps the time of its name, is by whoever imports, and is
+  named. The archive itself is no folder in UnderDoc.
+- **Deleted files** (B-23): the wiki keeps a file it deletes in `.archiv`. Archived versions whose file is not there come
+  in as one file at its place, with all of them as its versions, in the trash of the store: nobody sees it as a file, and
+  the owner of the space finds it in their trash, as deleted by them, and brings it back to its folder (whoever imports
+  owns it as every file of the import and finds it too, where they read the space). Its time in the trash runs from the
+  import, so it is not purged the first night for its old day. The export of the server writes it back to `.archiv` as
+  it came; an export for a person (`--as`) carries no trash. No backup carries the trash, so after a backup and a
+  restore it is gone, as anything else in the trash.
+- **Derived text** in `.text/` is drawn anew here and left out; the comparison leaves out the same by the same rule
+  (B-22).
 - **meta.json** gives each file its description and tags, and its notes and summary, with the hash the summary was
   written for and the mark that an AI wrote it (T-59, [files.md](files.md#notes-and-a-summary)): shown and changed in
   UnderDoc, and written back into `meta.json` as they are there. The author, the day it expires and the fields the wiki

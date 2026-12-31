@@ -4,7 +4,9 @@ package main
 
 import (
 	"errors"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -232,6 +234,87 @@ func TestWikiMoveByOneOfItsPeople(t *testing.T) {
 	}
 	if o, err := here.Object(inMain(), company, ab.ID); err != nil || o.Owner != ab.ID {
 		t.Errorf("company: %+v, %v, want the owner %s", o, err, ab.ID)
+	}
+}
+
+// TestWikiMoveTrash: a file the wiki deleted comes in the trash of its store (B-23) as deleted by the owner of the
+// space, who sees it there and brings it back; its last author and the others of the space do not see it, whoever
+// imports not in a private space of someone else; an export for a person carries no trash, the export of the server
+// writes it back to .archiv.
+func TestWikiMoveTrash(t *testing.T) {
+	source := moveWiki()
+	for space, name := range map[string]string{"company": "gone.pdf", "me-ab": "mine.pdf"} {
+		source["spaces/"+space+"/store/.archiv/dateien/20261120-100000-"+name] = "%PDF " + name
+		source["spaces/"+space+"/store/.archiv/dateien/20261120-100000-"+name+".json"] = `{"ordner":"dateien","name":"` + name +
+			`","groesse":9,"sha256":"aa","von":"EF","erstellt":"2026-11-20 10:00"}`
+	}
+	wiki := t.TempDir()
+	writeFiles(t, wiki, source)
+	here, url := database(t)
+	moveAccounts(t, here)
+	useDatabase(t, url)
+	t.Setenv("UNDERDOC_STORE_DIR", t.TempDir())
+	if code, stdout, errOut := runCommand(t, "import", "--wiki", "--owner", "anna", wiki); code != 0 ||
+		!strings.Contains(errOut, "dateien/gone.pdf: deleted in the wiki, it comes in the trash of the store with 1 versions") {
+		t.Fatalf("import: exit %d, %q %q", code, stdout, errOut)
+	}
+	ids := map[string]string{"anna": accountOf(t, here, "anna")}
+	for _, login := range []string{"ab", "cd", "ef"} {
+		ids[login] = accountOf(t, here, login)
+	}
+	trash := func(login string) []string {
+		list, err := here.Trash(inMain(), ids[login])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, x := range list {
+			out = append(out, x.Title)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got := trash("ab"); !slices.Equal(got, []string{"gone.pdf", "mine.pdf"}) {
+		t.Errorf("the trash of the owner AB: %v", got)
+	}
+	// Whoever imports owns what the import made, as every file of it: the file of a space they read is in their trash
+	// too, the one of a private space of someone else is not.
+	if got := trash("anna"); !slices.Equal(got, []string{"gone.pdf"}) {
+		t.Errorf("the trash of anna, who imports: %v", got)
+	}
+	for _, login := range []string{"cd", "ef"} {
+		if got := trash(login); len(got) > 0 {
+			t.Errorf("the trash of %s: %v", login, got)
+		}
+	}
+	// Whoever runs the server writes it back to the archive; for a person, even one who reads the space, it is not there.
+	all := filepath.Join(t.TempDir(), "all")
+	if code, _, errOut := runCommand(t, "export", "--wiki", all); code != 0 {
+		t.Fatalf("export: %q", errOut)
+	}
+	if got := files(t, all)["spaces/company/store/.archiv/dateien/20261120-100000-gone.pdf"]; got != "%PDF gone.pdf" {
+		t.Errorf("the export of the server: %q", got)
+	}
+	mine := filepath.Join(t.TempDir(), "ef")
+	if code, _, errOut := runCommand(t, "export", "--wiki", "--history", "--as", "ef", mine); code != 0 {
+		t.Fatalf("export as ef: %q", errOut)
+	}
+	for name := range files(t, mine) {
+		if strings.Contains(name, "gone.pdf") || strings.Contains(name, "mine.pdf") {
+			t.Errorf("the export for ef holds %s", name)
+		}
+	}
+	if code, stdout, errOut := runCommand(t, "import", "--wiki", "--compare", wiki); code != 0 {
+		t.Errorf("compare: exit %d, %q %q", code, stdout, errOut)
+	}
+	// The owner brings it back, to its folder.
+	list, err := here.Trash(inMain(), ids["ab"])
+	if err != nil || len(list) != 2 {
+		t.Fatalf("trash %v, %v", list, err)
+	}
+	back, err := here.Restore(inMain(), list[0].ID, ids["ab"])
+	if err != nil || back.Parent == "" {
+		t.Errorf("restored %+v, %v", back, err)
 	}
 }
 

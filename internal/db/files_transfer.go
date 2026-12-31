@@ -51,6 +51,9 @@ type FileNode struct {
 	// Waiting is how many proposals of agents wait on it (T-124: a new file, a version, notes): no backup carries them,
 	// so an export names them.
 	Waiting int
+	// Trashed marks a file in the trash (B-23): an import puts it there, deleted by the owner of its root, and
+	// AllFilesWithTrash reads it so.
+	Trashed bool
 }
 
 // AttachmentRecord is an attachment of a page with the login of its author.
@@ -62,13 +65,26 @@ type AttachmentRecord struct {
 // AllFiles reads every root of the view Files with its tree and versions, and every attachment of a page, all that is
 // not in the trash, as a full backup on the server needs it.
 func (db *DB) AllFiles(ctx context.Context) ([]*FileNode, []AttachmentRecord, error) {
+	return db.allFiles(ctx, false)
+}
+
+// AllFilesWithTrash is AllFiles with the files in the trash whose folder is not (B-23), each marked Trashed: the export
+// of a wiki writes them back to the archive of its store, where the wiki keeps what it deleted.
+func (db *DB) AllFilesWithTrash(ctx context.Context) ([]*FileNode, []AttachmentRecord, error) {
+	return db.allFiles(ctx, true)
+}
+
+func (db *DB) allFiles(ctx context.Context, trash bool) ([]*FileNode, []AttachmentRecord, error) {
 	logins, err := db.logins(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	rows, err := db.pool.Query(ctx, `SELECT `+columns+`, coalesce(r.role, ''), CASE WHEN r.object IS NULL THEN '' ELSE `+writersOf+` END, coalesce(r.quota, -1), coalesce(r.account, '')
-		FROM objects o LEFT JOIN file_roots r ON r.object = o.id WHERE `+alive+` AND area = 'files' AND kind <> 'line' AND kind <> 'space'
-		ORDER BY position, created, id`)
+	rows, err := db.pool.Query(ctx, `SELECT `+columns+`, coalesce(r.role, ''), CASE WHEN r.object IS NULL THEN '' ELSE `+writersOf+` END, coalesce(r.quota, -1), coalesce(r.account, ''),
+		o.deleted_at IS NOT NULL
+		FROM objects o LEFT JOIN file_roots r ON r.object = o.id
+		WHERE (`+alive+` OR $1 AND o.kind = 'file' AND EXISTS (SELECT 1 FROM objects p WHERE p.id = o.parent AND p.deleted_at IS NULL))
+			AND area = 'files' AND kind <> 'line' AND kind <> 'space'
+		ORDER BY position, created, id`, trash)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -76,7 +92,7 @@ func (db *DB) AllFiles(ctx context.Context) ([]*FileNode, []AttachmentRecord, er
 		n := &FileNode{}
 		o := &n.Object
 		var account string
-		err := row.Scan(append(fields(o), &n.Role, &n.Writers, &n.Quota, &account)...)
+		err := row.Scan(append(fields(o), &n.Role, &n.Writers, &n.Quota, &account, &n.Trashed)...)
 		n.OwnerLogin, n.Login = logins[o.Owner], logins[account]
 		return n, err
 	})
@@ -277,6 +293,8 @@ func (db *DB) AllSpaceFiles(ctx context.Context) (map[string]string, error) {
 // FilesImported says what an import of files did.
 type FilesImported struct {
 	Roots, Objects, Versions, Attachments int
+	// Trashed is how many of the files came in the trash (B-23).
+	Trashed int
 	// Renamed maps each ID that was taken or not valid to the new one it got instead.
 	Renamed  map[string]string
 	Warnings []string
@@ -422,6 +440,9 @@ func importFilesIn(ctx context.Context, tx pgx.Tx, accounts map[string]string, o
 			n  *FileNode
 		}
 		var withEntries []madeNode
+		// The owner of the root each object lies below: a file that comes in the trash is deleted by them (B-23), so
+		// the owner of the space sees it there and brings it back, not whoever made its last version.
+		rootOwner := map[string]string{}
 		var write func(n *FileNode, parent string, position int) error
 		write = func(n *FileNode, parent string, position int) error {
 			o := n.Object
@@ -447,6 +468,11 @@ func importFilesIn(ctx context.Context, tx pgx.Tx, accounts map[string]string, o
 			}
 			if made.ID != o.ID && o.ID != "" {
 				result.Renamed[o.ID] = made.ID
+			}
+			if parent == "" {
+				rootOwner[made.ID] = o.Owner
+			} else {
+				rootOwner[made.ID] = rootOwner[parent]
 			}
 			if n.Reviewed && o.Kind != KindFile {
 				reviewed = append(reviewed, made.ID)
@@ -500,6 +526,17 @@ func importFilesIn(ctx context.Context, tx pgx.Tx, accounts map[string]string, o
 					return err
 				}
 				result.Versions++
+			}
+			// A file that came in the trash (B-23: deleted in a wiki, where deleting keeps it) goes there alone, as the
+			// deletion of one file does, from now on, so the time of the trash runs from the import, not from its old day.
+			if n.Trashed {
+				if o.Kind != KindFile || parent == "" {
+					return fmt.Errorf("%s: only a file in a folder comes in the trash", o.Title)
+				}
+				if _, err := tx.Exec(ctx, "UPDATE objects SET deleted_at = now(), deleted_by = $2 WHERE id = $1", made.ID, rootOwner[parent]); err != nil {
+					return err
+				}
+				result.Trashed++
 			}
 			for _, t := range n.Tables {
 				if err := importTable(ctx, tx, made.ID, o.Owner, t); err != nil {

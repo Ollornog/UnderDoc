@@ -583,8 +583,14 @@ func exportWikiAs(ctx context.Context, dir, as string, stdout, stderr io.Writer)
 			spaces = append(spaces, p.Node)
 		}
 	}
-	// The stores of the spaces: their roots of the files and the content store.
-	roots, _, err := database.AllFiles(ctx)
+	// The stores of the spaces: their roots of the files and the content store. Whoever runs the server gets the files in
+	// the trash too, which go back to the archive of their store (B-23); an export for a person never: may read is no
+	// check of the trash, and the trash is not theirs.
+	allFiles := database.AllFilesWithTrash
+	if as != "" {
+		allFiles = database.AllFiles
+	}
+	roots, _, err := allFiles(ctx)
 	if err != nil {
 		return err
 	}

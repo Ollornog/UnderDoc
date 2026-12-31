@@ -12,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -71,8 +72,8 @@ func fromDisk(name string) string {
 	return name
 }
 
-// The store of the company: files with their list, earlier versions with and without a sidecar, an archived file whose
-// file is gone, a web tool with its archive, a file the list does not name and an entry without a file.
+// The store of the company: files with their list, earlier versions with and without a sidecar, a file the wiki deleted
+// with two versions in the archive, a web tool with its archive, a file the list does not name and an entry without a file.
 var (
 	storePDF, storePDFOld, storePDFOlder = "%PDF-1.7 manual v3", "%PDF-1.7 manual v2", "%PDF-1.7 manual v1"
 	storePNG                             = "\x89PNG\r\n\x1a\nlid"
@@ -163,6 +164,8 @@ func storeCorpus() map[string]string {
 		"store:company/.archiv/dateien/20261130-090000a-manual.pdf":      storePDFOlder,
 		"store:company/.archiv/dateien/20261202-130000-gone.pdf":         "%PDF gone",
 		"store:company/.archiv/dateien/20261202-130000-gone.pdf.json":    `{"ordner":"dateien","name":"gone.pdf","groesse":9,"sha256":"aa","von":"AB","erstellt":"2026-11-01 10:00"}`,
+		"store:company/.archiv/dateien/20261020-100000-gone.pdf":         "%PDF gone v1",
+		"store:company/.archiv/dateien/20261020-100000-gone.pdf.json":    `{"ordner":"dateien","name":"gone.pdf","groesse":12,"sha256":"bb","von":"CD","erstellt":"2026-10-20 10:00"}`,
 		"store:company/tools/rechner/index.html":                         "<!doctype html><title>Calc</title>",
 		"store:company/tools/.meta/rechner.json":                         "{\n  \"name\": \"rechner\",\n  \"titel\": \"Calc\",\n  \"version\": 2\n}",
 		"store:company/tools/.archiv/rechner/20261101-100000/index.html": "<!doctype html><title>Calc 1</title>",
@@ -262,7 +265,7 @@ func mapFS(files map[string]string) fstest.MapFS {
 // expectedWarning tells the warnings the corpus brings on purpose.
 func expectedWarning(w string) bool {
 	for _, want := range []string{"(automatisch)\" was left out", "link [[nothing here]] finds no page", "link to Wiki/none.md finds no page",
-		"20261130-090000a-manual.pdf: an archived version without its sidecar", "gone.pdf: an archived version of a file that is not there",
+		"20261130-090000a-manual.pdf: an archived version without its sidecar", "dateien/gone.pdf: deleted in the wiki, it comes in the trash of the store with 2 versions",
 		"dateien/unlisted.txt: a file the list of the store does not name", "dateien/missing.pdf: the list of the store names a file that is not there",
 		`the table of "other.csv" finds no file`, `the table of "b.csv" finds no file`, `the table of "a.csv" finds no file`,
 		`the network plan "net.yaml" finds no file`, `the network plan "net-target.yaml" finds no file`,
@@ -330,7 +333,7 @@ func exportWikiAs(t *testing.T, database *db.DB, as context.Context) (map[string
 		spaces = append(spaces, p.Node)
 	}
 	ctx := tenant.With(context.Background(), tenant.Main)
-	roots, _, err := database.AllFiles(ctx)
+	roots, _, err := database.AllFilesWithTrash(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -904,6 +907,69 @@ func TestWikiStoreNeedsContent(t *testing.T) {
 	}
 	if _, err := database.ImportAll(tenant.With(context.Background(), tenant.Main), "anna", read.Set); err == nil || !strings.Contains(err.Error(), "no content store") {
 		t.Errorf("files without a content store: %v", err)
+	}
+}
+
+// TestWikiStoreDeleted: a file the wiki deleted, of which its archive keeps versions only, comes in the trash of the
+// store at its place with every version, and not as a file to see (B-23); the archive is no folder then; whoever owns
+// the store brings it back from the trash to its folder; the export writes it back to the archive (TestWikiRoundTrip).
+func TestWikiStoreDeleted(t *testing.T) {
+	database := open(t)
+	ctx := tenant.With(context.Background(), tenant.Main)
+	importWiki(t, database, wikiCorpus())
+	files := func(trash bool) map[string]*db.FileNode {
+		read := database.AllFiles
+		if trash {
+			read = database.AllFilesWithTrash
+		}
+		roots, _, err := read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]*db.FileNode{}
+		var walk func(n *db.FileNode, at string)
+		walk = func(n *db.FileNode, at string) {
+			for _, k := range n.Kids {
+				out[path.Join(at, k.Title)] = k
+				walk(k, path.Join(at, k.Title))
+			}
+		}
+		for _, r := range roots {
+			if r.Title == "Company" {
+				walk(r, "")
+			}
+		}
+		return out
+	}
+	alive, all := files(false), files(true)
+	if alive["dateien/manual.pdf"] == nil {
+		t.Fatalf("the files of the company: %v", slices.Sorted(maps.Keys(alive)))
+	}
+	for name := range alive {
+		if strings.Contains(name, "gone") || strings.HasPrefix(name, storeArchive) {
+			t.Errorf("%s is to see", name)
+		}
+	}
+	gone := all["dateien/gone.pdf"]
+	if gone == nil || !gone.Trashed || len(gone.Versions) != 2 || gone.Versions[0].Blob != shaOf("%PDF gone v1") ||
+		gone.Versions[1].Blob != shaOf("%PDF gone") || gone.Versions[1].Number != 2 {
+		t.Fatalf("the deleted file: %+v (all: %v)", gone, slices.Sorted(maps.Keys(all)))
+	}
+	if all["dateien/manual.pdf"].Trashed {
+		t.Error("a file to see came marked as in the trash")
+	}
+	trash, err := database.Trash(ctx, anna.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(trash) != 1 || trash[0].ID != gone.ID || !strings.HasSuffix(trash[0].Place, "dateien") {
+		t.Fatalf("the trash of anna: %+v", trash)
+	}
+	if _, err := database.Restore(ctx, gone.ID, anna.ID); err != nil {
+		t.Fatal(err)
+	}
+	if back := files(false)["dateien/gone.pdf"]; back == nil || len(back.Versions) != 2 || back.Trashed {
+		t.Errorf("the file brought back: %+v", back)
 	}
 }
 

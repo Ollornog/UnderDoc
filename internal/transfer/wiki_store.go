@@ -216,37 +216,39 @@ func (r *wikiReader) readStore(a *wikiArea, dir string, login func(code string) 
 			return nil, err
 		}
 	}
-	// An archived version belongs to the file of its name where there is one; else it stays a file at its place, with its
-	// sidecar beside it.
+	// An archived version is an earlier version of the file of its name where there is one. Else the wiki deleted that
+	// file, which keeps what it deletes: its versions come in as one file in the trash of the store, at its place, so it
+	// can be brought back and is not seen again (B-23). Either way its sidecar goes with it, out of the tree.
 	slices.SortFunc(archive, func(x, y archivedFile) int {
 		return cmp.Or(cmp.Compare(x.stamp, y.stamp), cmp.Compare(x.letter, y.letter))
 	})
+	deleted := map[string]*storeFile{}
 	for _, v := range archive {
-		rel := strings.TrimPrefix(strings.TrimPrefix(v.full, dir), "/")
 		sidecarPath := v.full + ".json"
+		sidecarRel := strings.TrimPrefix(strings.TrimPrefix(sidecarPath, dir), "/")
 		sidecar, err := fs.ReadFile(r.fsys, sidecarPath)
 		if err != nil {
 			sidecar = nil
 		}
+		v.sidecar = sidecar
+		if sidecar != nil {
+			delete(byPath, sidecarRel)
+			r.dropStoreFile(root, sidecarRel)
+		} else {
+			r.warn(v.full, "an archived version without its sidecar, it comes in dated by its name and by whoever imports")
+		}
 		if f := byPath[v.name]; f != nil {
-			v.sidecar = sidecar
-			if sidecar != nil {
-				delete(byPath, strings.TrimPrefix(strings.TrimPrefix(sidecarPath, dir), "/"))
-				r.dropStoreFile(root, strings.TrimPrefix(strings.TrimPrefix(sidecarPath, dir), "/"))
-			} else {
-				r.warn(v.full, "an archived version without its sidecar")
-			}
 			f.archive = append(f.archive, v)
 			continue
 		}
-		g, err := r.storeFile(v.full, rel)
-		if err != nil {
-			return nil, err
+		f := deleted[v.name]
+		if f == nil {
+			f = &storeFile{path: v.name, src: fileSource{Path: v.name}}
+			deleted[v.name] = f
 		}
-		r.warn(v.full, "an archived version of a file that is not there, it comes in as a file of its own")
-		parent := folder(path.Dir(rel))
-		parent.Kids = append(parent.Kids, g.node)
+		f.archive = append(f.archive, v)
 	}
+	r.dropEmptyArchive(a, root)
 	entries := map[string]*wikiFileMeta{}
 	for i := range src.Entries {
 		entries[src.Entries[i].key()] = &src.Entries[i]
@@ -280,27 +282,9 @@ func (r *wikiReader) readStore(a *wikiArea, dir string, login func(code string) 
 		}
 		// Earlier versions first, the file as it is last.
 		current := f.node.Versions[0]
-		var versions []db.FileVersion
-		for i, v := range f.archive {
-			g, err := r.storeFile(v.full, v.name)
-			if err != nil {
-				return nil, err
-			}
-			version := g.node.Versions[0]
-			version.Number, version.Name = i+1, path.Base(v.name)
-			var meta wikiFileMeta
-			if v.sidecar != nil && json.Unmarshal(v.sidecar, &meta) == nil {
-				version.Author = login(meta.By)
-				if at, err := time.ParseInLocation(metaTime, meta.Created, berlin()); err == nil {
-					version.At = at
-				}
-			}
-			if version.At.IsZero() {
-				version.At, _ = time.ParseInLocation(stampTime, v.stamp, berlin())
-			}
-			versions = append(versions, version)
-			f.src.Archive = append(f.src.Archive, archiveVersion{Number: i + 1, Name: strings.TrimPrefix(strings.TrimPrefix(v.full, dir), "/"),
-				Sidecar: v.sidecar, SHA256: version.Blob})
+		versions, err := r.archivedVersions(f, dir, login)
+		if err != nil {
+			return nil, err
 		}
 		current.Number = len(versions) + 1
 		f.node.Versions = append(versions, current)
@@ -309,6 +293,26 @@ func (r *wikiReader) readStore(a *wikiArea, dir string, login func(code string) 
 			return nil, err
 		}
 		f.node.Source = source
+	}
+	// The files the wiki deleted, each with every version it kept, in the trash at their place; the owner of the space
+	// deleted them, and the time of the trash runs from the import (importFilesIn).
+	for _, name := range slices.Sorted(mapKeys(deleted)) {
+		f := deleted[name]
+		versions, err := r.archivedVersions(f, dir, login)
+		if err != nil {
+			return nil, err
+		}
+		f.node = &db.FileNode{Object: db.Object{ID: id.New(), Kind: db.KindFile, Title: path.Base(name)}, Versions: versions,
+			Trashed: true}
+		if _, err := db.CleanFileName(f.node.Title); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		if f.node.Source, err = json.Marshal(f.src); err != nil {
+			return nil, err
+		}
+		parent := folder(path.Dir(name))
+		parent.Kids = append(parent.Kids, f.node)
+		r.warn(path.Join(dir, name), fmt.Sprintf("deleted in the wiki, it comes in the trash of the store with %d versions", len(versions)))
 	}
 	for _, key := range slices.Sorted(mapKeys(entries)) {
 		r.warn(key, "the list of the store names a file that is not there")
@@ -360,6 +364,63 @@ func notesOut(e *wikiFileMeta, n *db.FileNotes) {
 
 // dropStoreFile takes a file read as a file of its own out of the tree again: a sidecar that turned out to belong to an
 // archived version.
+// archivedVersions are the versions a file brings from the archive of its store, oldest first, numbered from 1; each is
+// by whom and when its sidecar says, else by whoever imports at the time of its name. They go into the record of the file
+// with the names they had, so an export writes them back there.
+func (r *wikiReader) archivedVersions(f *storeFile, dir string, login func(code string) string) ([]db.FileVersion, error) {
+	var versions []db.FileVersion
+	for i, v := range f.archive {
+		g, err := r.storeFile(v.full, v.name)
+		if err != nil {
+			return nil, err
+		}
+		version := g.node.Versions[0]
+		version.Number, version.Name = i+1, path.Base(v.name)
+		var meta wikiFileMeta
+		if v.sidecar != nil && json.Unmarshal(v.sidecar, &meta) == nil {
+			version.Author = login(meta.By)
+			if at, err := time.ParseInLocation(metaTime, meta.Created, berlin()); err == nil {
+				version.At = at
+			}
+		}
+		if version.At.IsZero() {
+			version.At, _ = time.ParseInLocation(stampTime, v.stamp, berlin())
+		}
+		versions = append(versions, version)
+		f.src.Archive = append(f.src.Archive, archiveVersion{Number: i + 1, Name: strings.TrimPrefix(strings.TrimPrefix(v.full, dir), "/"),
+			Sidecar: v.sidecar, SHA256: version.Blob})
+	}
+	return versions, nil
+}
+
+// dropEmptyArchive takes the folders of the archive of a store out that hold nothing once its versions went to their
+// files (B-23): the archive is no folder to see, only what lies in it beside the versions stays one.
+func (r *wikiReader) dropEmptyArchive(a *wikiArea, root *db.FileNode) {
+	var prune func(n *db.FileNode, at string) bool
+	prune = func(n *db.FileNode, at string) bool {
+		kept := n.Kids[:0]
+		for _, k := range n.Kids {
+			p := path.Join(at, k.Title)
+			if k.Kind == db.KindFolder && prune(k, p) {
+				delete(a.files, strings.ToLower(path.Join("ablage", p)))
+				continue
+			}
+			kept = append(kept, k)
+		}
+		n.Kids = kept
+		return len(kept) == 0
+	}
+	for i, k := range root.Kids {
+		if k.Kind == db.KindFolder && k.Title == storeArchive {
+			if prune(k, storeArchive) {
+				delete(a.files, strings.ToLower(path.Join("ablage", storeArchive)))
+				root.Kids = append(root.Kids[:i], root.Kids[i+1:]...)
+			}
+			return
+		}
+	}
+}
+
 func (r *wikiReader) dropStoreFile(root *db.FileNode, rel string) {
 	var walk func(n *db.FileNode) bool
 	walk = func(n *db.FileNode) bool {
@@ -448,18 +509,10 @@ func storeOut(root *db.FileNode, dir string, open func(sha string) (io.ReadClose
 			if len(k.Versions) == 0 {
 				continue
 			}
-			current := k.Versions[len(k.Versions)-1]
-			data, err := content(current.Blob)
-			if err != nil {
-				return err
-			}
-			if err := put(path.Join(dir, p), data); err != nil {
-				return err
-			}
-			written++
 			folderName, rest, nested := strings.Cut(p, "/")
 			described := nested && slices.Contains(storeFolders, folderName) && !strings.Contains(rest, "/")
-			for _, v := range k.Versions[:len(k.Versions)-1] {
+			// archive writes a version to the archive of the store: under the name it came with, else under its time.
+			archive := func(v db.FileVersion) error {
 				name, sidecar := "", []byte(nil)
 				for _, a := range rec.Archive {
 					if a.Number == v.Number && a.SHA256 == v.Blob {
@@ -482,9 +535,32 @@ func storeOut(root *db.FileNode, dir string, open func(sha string) (io.ReadClose
 					return err
 				}
 				if sidecar != nil {
-					if err := put(path.Join(dir, name+".json"), sidecar); err != nil {
+					return put(path.Join(dir, name+".json"), sidecar)
+				}
+				return nil
+			}
+			// A file in the trash goes back to the archive of the store, every version of it, where the wiki keeps what
+			// it deleted (B-23); it has no place there and no entry in the list.
+			if k.Trashed {
+				for _, v := range k.Versions {
+					if err := archive(v); err != nil {
 						return err
 					}
+				}
+				continue
+			}
+			current := k.Versions[len(k.Versions)-1]
+			data, err := content(current.Blob)
+			if err != nil {
+				return err
+			}
+			if err := put(path.Join(dir, p), data); err != nil {
+				return err
+			}
+			written++
+			for _, v := range k.Versions[:len(k.Versions)-1] {
+				if err := archive(v); err != nil {
+					return err
 				}
 			}
 			// A file the list did not name stays unnamed; a file new in UnderDoc gets an entry.
