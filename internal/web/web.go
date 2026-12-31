@@ -34,6 +34,7 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/search"
 	"github.com/Ollornog/UnderDoc/internal/share"
 	"github.com/Ollornog/UnderDoc/internal/sheet"
+	"github.com/Ollornog/UnderDoc/internal/skill"
 	"github.com/Ollornog/UnderDoc/internal/store"
 	"github.com/Ollornog/UnderDoc/internal/tenant"
 	"github.com/Ollornog/UnderDoc/internal/vault"
@@ -73,6 +74,8 @@ type Options struct {
 	// Vault seals secrets such as the passwords in the text and the app passwords of Samba. Without a key, these are not
 	// offered.
 	Vault *vault.Vault
+	// Skill is the skill the MCP server hands its agents (T-188, UNDERDOC_SKILL_DIR); nil offers none.
+	Skill *skill.Skill
 	// Modules is what the instance allows of the modules and has on by default (UNDERDOC_MODULES); the zero value
 	// allows every module with its own default.
 	Modules module.Policy

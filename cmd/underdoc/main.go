@@ -22,6 +22,7 @@
 //	UNDERDOC_SECRET_KEY_OLD the key before a rotation, until underdoc rekey ran (docs/secrets.md)
 //	UNDERDOC_MODULES        the modules allowed, each on by default or with ":off" off by default (none: every module)
 //	UNDERDOC_SOURCE_TARGETS the hosts and networks sources may reach, apart by commas (none: nothing; docs/connectors.md)
+//	UNDERDOC_SKILL_DIR      a skill the MCP server hands its agents, see skill.go and docs/mcp.md (none: no skill)
 //	UNDERDOC_OFFICE_URL     the optional Office module for previews, a Gotenberg service (none: no Office previews)
 //	UNDERDOC_TEXT_WAYS, _TEXT_MAX_SIZE, UNDERDOC_TESSERACT, UNDERDOC_AI_OCR_PAGES_USER, _TENANT
 //	                        how the text of files is read for the search (docs/files.md)
@@ -296,6 +297,9 @@ func serve(ctx context.Context, dir string, stdout io.Writer) error {
 		return err
 	}
 	options.Plugins = plugins
+	if options.Skill, err = readSkill(log); err != nil {
+		return err
+	}
 	gateConfig, err := readGateConfig(log)
 	if err != nil {
 		return err

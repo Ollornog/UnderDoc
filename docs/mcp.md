@@ -177,6 +177,7 @@ address is only ever looked up by its ID: nothing in it reaches a path on a disk
 | `read_web_tool` | One file of a web tool as text, the start file unless named, an earlier version with `version`, a long file in parts with `from`; agents read web tools and never make or change one |
 | `read_list` | A list: its fields with ID, name, type and choices, then up to 20 rows (`offset` for more) with ID, version and values by the IDs of the fields as JSON, each row and field an agent changed and nobody checked with its hint; the content between the border (module Lists, [lists.md](lists.md#changes-by-agents), T-153) |
 | `change_list` | Add and change fields and rows of a list the person may edit, in the order `add_fields`, `change_fields`, `add_rows`, `change_rows` (a row against the version read), at most 50 in a call; it stops at the first that cannot be and names what it saved before. Each change carries the hint of AI; deleting and reordering is for a person in the browser; a list in a reviewed place is refused, with no proposal (module Lists) |
+| `get_skill` | The skill of the instance for agents: without arguments the steps and the list of files, with `file` one file ([below](#a-skill-for-agents), only where the operator gives one, T-188) |
 | `source_search` | One search over the outside systems connected as sources the person may use: "Search for: …", one line per hit with its address `<source>:<ref>`, at most 20, and a line for a source that did not answer (module Sources, [connectors.md](connectors.md)) |
 | `source_read` | One record of a source by its address, its text between the border (module Sources) |
 | `act_<source>_<action>` | An action a kind of connector brings, which changes something in its system; one tool each, for whoever may use the source (module Sources) |
@@ -222,7 +223,54 @@ The server's instructions are short (well below the 4,096 characters clients tak
 the audiences of the page kinds, who reads what ([above](#who-reads-what-an-agent-writes)), the limits of answers and how
 to work, and that the basic terms and abbreviations of the instance are never guessed: the rules page is their one
 source. Everything else is on the rules page. `TestMCPInstructionsAreShort` measures them as a client receives them
-(T-37).
+(T-37). An instance with a [skill](#a-skill-for-agents) puts a few lines about it in front.
+
+## A skill for agents
+
+An operator can give the agents of an instance a skill (T-188): files a client keeps on its own machine and reads when
+they apply, such as Claude Code's skills, and a block for the user's CLAUDE.md. It lives in a folder beside the instance,
+outside the repository, named by `UNDERDOC_SKILL_DIR`; without it, nothing changes.
+
+```text
+/etc/underdoc/skill/
+  SKILL.md            name and version in its front matter
+  writing.md          further pages, also in folders
+  claude-block.md     optional: the block for the user's CLAUDE.md
+```
+
+```markdown
+---
+name: team-wiki
+version: 3
+description: How to work with the team wiki.
+---
+# Team wiki
+```
+
+- **Name and version** come from the front matter of `SKILL.md`: the name (small letters, digits, dashes) is the folder
+  the client keeps the skill in, the version any short word of letters, digits and `. _ + -`. A client compares the
+  version for equality, not for order, so **raise it with every change**.
+- **The instructions say the rest:** they start with the name, the version and the tool, and tell a client that can write
+  files to call `get_skill` where its local copy is missing or has another version. A client needs nothing but these
+  lines, also one whose older skill of another server names another tool to update it: that tool is not here, and there
+  is no alias for it.
+- **`get_skill`** answers, without arguments, the steps and the list of files, with `{"file": "writing.md"}` that file
+  exactly as written. The text comes from the operator, so it stands without the border of what people wrote.
+- **The block** begins and ends with two different comments of one line each, each standing there once, such as
+  `<!-- team-wiki start -->` and `<!-- team-wiki end -->`. A client replaces what stands between them, both included, and
+  appends the block where they are missing. So keep the markers from version to version; to take over the block an
+  older server's skill wrote, use its markers, and its folder name as `name`, or the person ends up with both.
+- **The folder of the client belongs to the skill:** the steps tell it to remove files there that the skill no longer has.
+
+Rules for the folder; the start stops and names what breaks them:
+
+- Only regular files ending in `.md`. A link (also one inside the folder) is refused, so nothing outside comes in; the
+  folder itself may be a link. Hidden files and folders are passed over.
+- At most 32 files of 48,000 bytes each, 256 KiB together, a block of at most 16,000 bytes, four folders deep, UTF-8.
+- It is read at the start: a changed skill needs a restart.
+
+**Everyone who signs in can read every file of the skill**, also an account that reads no page: put nothing into it that
+not all of them may know, and no secret. There is one skill per instance, also with [many tenants](tenants.md).
 
 ## Writing
 

@@ -149,9 +149,12 @@ var (
 // is on (ADR-25).
 func (h *handler) mcpServer(r *http.Request, cache *mcp.SchemaCache) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "underdoc", Title: "UnderDoc", Version: mcpVersion()},
-		&mcp.ServerOptions{Instructions: mcpInstructions, SchemaCache: cache, Logger: h.log})
+		&mcp.ServerOptions{Instructions: instructionsFor(h.options.Skill), SchemaCache: cache, Logger: h.log})
 	t := &mcpTools{h: h, r: r}
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
+	if h.options.Skill != nil {
+		t.addSkillTool(server, readOnly)
+	}
 	mcp.AddTool(server, &mcp.Tool{Name: "context", Annotations: readOnly,
 		Description: "Start here. The topic tree to a depth with the address of each entry, the rules page of this instance, " +
 			"who you act for with what an agent may do, and open hints."}, t.context)

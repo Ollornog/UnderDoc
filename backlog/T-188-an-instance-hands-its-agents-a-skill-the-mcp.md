@@ -2,7 +2,7 @@
 type: Task
 title: 'An instance hands its agents a skill: the MCP instructions name its version and a tool returns
   its files'
-status: offen
+status: erledigt
 id: T-188
 milestone: M-13
 points: 5

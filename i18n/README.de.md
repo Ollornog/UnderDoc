@@ -70,6 +70,7 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 | `UNDERDOC_HEALTH_ADDR` | Adresse von `GET /healthz`: `ok` oder `not ready`, danach die Revision des Quellstands und die letzte Migration der Datenbank, damit ein altes Programm von außen auffällt | `127.0.0.1:8081` |
 | `UNDERDOC_SCAN_INTERVAL` | Wie oft der Ordner geprüft wird | `2s` |
 | `UNDERDOC_SOURCE_TARGETS` | Hosts und Netze, die Quellen fremder Systeme erreichen dürfen, durch Komma oder Leerzeichen getrennt. Ein Eintrag ohne Port erlaubt nur 443 und 80, ein anderer Port steht im Eintrag (`host:port`, `netz:port`, IPv6 in eckigen Klammern); private Adressen brauchen ihr Netz oder ihre Adresse ([connectors.de.md](docs/connectors.de.md#erlaubte-ziele)) | keine: nichts |
+| `UNDERDOC_SKILL_DIR` | Ein Ordner mit einem Skill, den der MCP-Server seinen Agenten gibt: `SKILL.md`, seine Seiten und ein Block für die CLAUDE.md ([mcp.de.md](docs/mcp.de.md#ein-skill-für-agenten)) | keiner: kein Skill |
 | `UNDERDOC_DEV_UI` | `1` zeigt alle Bausteine unter `/dev/ui` | aus |
 
 **Die Suche** (ADR-24) läuft über einen Suchdienst, als Vorgabe Meilisearch, wahlweise OpenSearch: Fehlercodes werden genau so gefunden, wie

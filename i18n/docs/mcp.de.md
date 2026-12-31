@@ -182,6 +182,7 @@ Host). Eine Adresse wird immer nur über ihre ID nachgeschlagen: Nichts davon er
 | `read_web_tool` | Eine Datei eines Web-Tools als Text, ohne Angabe die Startdatei, mit `version` eine frühere Version, eine lange Datei in Teilen mit `from`; Agenten lesen Web-Tools und machen oder ändern nie eins |
 | `read_list` | Eine Liste: ihre Felder mit ID, Name, Typ und Auswahlen, dann bis zu 20 Zeilen (`offset` für mehr) mit ID, Fassung und Werten nach den IDs der Felder als JSON, jede Zeile und jedes Feld, das ein Agent änderte und niemand prüfte, mit seinem Hinweis; der Inhalt zwischen der Grenze (Modul Listen, [lists.md](../../docs/lists.md#changes-by-agents), T-153) |
 | `change_list` | Felder und Zeilen einer Liste hinzufügen und ändern, die die Person bearbeiten darf, in der Folge `add_fields`, `change_fields`, `add_rows`, `change_rows` (eine Zeile gegen die gelesene Fassung), höchstens 50 je Aufruf; hält beim ersten an, das nicht geht, und nennt, was davor gespeichert ist. Jede Änderung trägt den KI-Hinweis; Löschen und Umordnen bleibt einer Person im Browser; eine Liste an einem geprüften Ort wird abgelehnt, ohne Vorschlag (Modul Listen) |
+| `get_skill` | Der Skill der Instanz für Agenten: ohne Argumente die Schritte und die Dateiliste, mit `file` eine Datei ([unten](#ein-skill-für-agenten), nur wo der Betreiber einen stellt, T-188) |
 | `source_search` | Eine Suche über die als Quellen angebundenen Fremdsysteme, die die Person nutzen darf: „Search for: …“, eine Zeile je Treffer mit seiner Adresse `<quelle>:<ref>`, höchstens 20, und eine Zeile für eine Quelle, die nicht geantwortet hat (Modul Quellen, [connectors.de.md](connectors.de.md)) |
 | `source_read` | Einen Datensatz einer Quelle über seine Adresse, sein Text zwischen der Grenze (Modul Quellen) |
 | `act_<quelle>_<aktion>` | Eine Aktion, die eine Konnektor-Art mitbringt und die in ihrem System etwas ändert; je ein Werkzeug, für wen die Quelle nutzen darf (Modul Quellen) |
@@ -226,7 +227,61 @@ PUT /api/rules-page    {"page": "<id>"}   Administratoren im Browser; "" für ke
 Die Anweisungen des Servers sind kurz (deutlich unter den 4.096 Zeichen, die Clients nehmen): die Grenzen des Agenten,
 die Adressen, die Zielgruppen der Seitenarten, die Grenzen der Antworten und wie gearbeitet wird, und dass die
 Grundbegriffe und Abkürzungen der Instanz nie geraten werden: Die Regelseite ist ihre einzige Quelle. Alles andere steht
-auf der Regelseite. `TestMCPInstructionsAreShort` misst sie so, wie ein Client sie bekommt (T-37).
+auf der Regelseite. `TestMCPInstructionsAreShort` misst sie so, wie ein Client sie bekommt (T-37). Eine Instanz mit
+einem [Skill](#ein-skill-für-agenten) stellt ein paar Zeilen dazu voran.
+
+## Ein Skill für Agenten
+
+Ein Betreiber kann den Agenten einer Instanz einen Skill geben (T-188): Dateien, die ein Client auf seinem eigenen
+Rechner hält und liest, wenn sie passen, wie die Skills von Claude Code, und ein Block für die CLAUDE.md des Nutzers. Er
+liegt in einem Ordner neben der Instanz, außerhalb des Repositorys, benannt durch `UNDERDOC_SKILL_DIR`; ohne ihn ändert
+sich nichts.
+
+```text
+/etc/underdoc/skill/
+  SKILL.md            Name und Version im Frontmatter
+  writing.md          weitere Seiten, auch in Ordnern
+  claude-block.md     optional: der Block für die CLAUDE.md des Nutzers
+```
+
+```markdown
+---
+name: team-wiki
+version: 3
+description: How to work with the team wiki.
+---
+# Team wiki
+```
+
+- **Name und Version** kommen aus dem Frontmatter von `SKILL.md`: Der Name (kleine Buchstaben, Ziffern, Bindestriche)
+  ist der Ordner, in dem der Client den Skill hält, die Version ein kurzes Wort aus Buchstaben, Ziffern und `. _ + -`.
+  Ein Client vergleicht die Version auf Gleichheit, nicht auf Reihenfolge, deshalb **bei jeder Änderung hochzählen**.
+- **Die Anweisungen sagen den Rest:** Sie beginnen mit Name, Version und Werkzeug und sagen einem Client, der Dateien
+  schreiben kann, `get_skill` aufzurufen, wo seine lokale Kopie fehlt oder eine andere Version hat. Ein Client braucht
+  nur diese Zeilen, auch einer, dessen älterer Skill eines anderen Servers ein anderes Werkzeug zum Aktualisieren nennt:
+  Dieses Werkzeug gibt es hier nicht, und einen Alias dafür auch nicht.
+- **`get_skill`** antwortet ohne Argumente mit den Schritten und der Dateiliste, mit `{"file": "writing.md"}` mit
+  dieser Datei genau wie geschrieben. Der Text kommt vom Betreiber, deshalb steht er ohne die Grenze um Geschriebenes
+  von Menschen.
+- **Der Block** beginnt und endet mit zwei verschiedenen Kommentaren von je einer Zeile, die je einmal darin stehen, etwa
+  `<!-- team-wiki start -->` und `<!-- team-wiki end -->`. Ein Client ersetzt, was zwischen ihnen steht, beide
+  eingeschlossen, und hängt den Block an, wo sie fehlen. Behalte die Marker also von Version zu Version; um den Block zu
+  übernehmen, den der Skill eines älteren Servers geschrieben hat, nimm dessen Marker und dessen Ordnernamen als `name`,
+  sonst hat die Person am Ende beides.
+- **Der Ordner des Clients gehört dem Skill:** Die Schritte sagen ihm, Dateien darin zu entfernen, die der Skill nicht
+  mehr hat.
+
+Regeln für den Ordner; der Start bricht ab und nennt, was dagegen verstößt:
+
+- Nur normale Dateien, die auf `.md` enden. Ein Link (auch einer innerhalb des Ordners) wird abgelehnt, so kommt nichts
+  von außen hinein; der Ordner selbst darf ein Link sein. Versteckte Dateien und Ordner werden übergangen.
+- Höchstens 32 Dateien mit je 48.000 Bytes, zusammen 256 KiB, ein Block mit höchstens 16.000 Bytes, vier Ordner tief,
+  UTF-8.
+- Gelesen wird beim Start: Ein geänderter Skill braucht einen Neustart.
+
+**Jeder, der sich anmeldet, kann jede Datei des Skills lesen**, auch ein Konto, das keine Seite liest: Schreib nichts
+hinein, was nicht alle wissen dürfen, und kein Geheimnis. Es gibt einen Skill je Instanz, auch mit
+[mehreren Mandanten](tenants.de.md).
 
 ## Schreiben
 
