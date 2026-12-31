@@ -1,7 +1,7 @@
 ---
 type: Bug
 title: A search test fails when OpenSearch is slow to create its index
-status: offen
+status: erledigt
 id: B-20
 milestone: M-30
 points: 1

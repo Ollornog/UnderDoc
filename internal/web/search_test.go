@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
 	"github.com/Ollornog/UnderDoc/internal/db"
@@ -54,9 +55,7 @@ func withSearch(t *testing.T, engine search.Engine, gate ...*account.Gate) *sear
 	s.http = handler
 	if engine != nil {
 		s.indexer = search.NewIndexer(engine, database, tenant.Main, log, database.SearchSource(), s.store.SearchSource())
-		if err := s.indexer.Prepare(ctx); err != nil {
-			t.Fatal(err)
-		}
+		awaitIndex(ctx, t, s.indexer)
 		t.Cleanup(func() { _ = engine.Drop(context.Background(), tenant.Main) })
 		s.store.Watch(func(ids []string) {
 			keys := make([]search.Key, len(ids))
@@ -69,6 +68,25 @@ func withSearch(t *testing.T, engine search.Engine, gate ...*account.Gate) *sear
 		})
 	}
 	return s
+}
+
+// awaitIndex waits until the index is ready, as serve does (Indexer.Run): Prepare until it succeeds. A service under
+// load may take longer to make an index than one request of the engine waits (B-20), and goes on making it then. The
+// application never gives up; a test does, so a broken service still fails it.
+func awaitIndex(ctx context.Context, t *testing.T, indexer *search.Indexer) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Minute)
+	for {
+		err := indexer.Prepare(ctx)
+		if err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+		t.Log("the index is not ready yet:", err)
+		time.Sleep(time.Second)
+	}
 }
 
 func (s *searchSite) drain() {
