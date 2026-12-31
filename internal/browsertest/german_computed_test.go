@@ -4,7 +4,55 @@
 
 package browsertest
 
-import "testing"
+import (
+	"context"
+	"strconv"
+	"testing"
+
+	"github.com/Ollornog/UnderDoc/internal/db"
+	"github.com/Ollornog/UnderDoc/internal/db/pgtest"
+	"github.com/Ollornog/UnderDoc/internal/web"
+)
+
+// The list of problems is German in every column (B-37): what the folder source ran into, why a link of it leads
+// nowhere, and what the writing rules say.
+func TestTheListOfProblemsInGerman(t *testing.T) {
+	database, err := db.Open(context.Background(), pgtest.URL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(database.Close)
+	b, base := setupWith(t, web.Options{DB: database}, map[string]string{"broken.md": "# Broken\n\n![Map](gone.png)\n"})
+	clean(t, "the workspace", b.open(base+"/o/plan"))
+	b.ready("Network plan")
+	b.eval(`window.made = null; (async () => {
+		const json = {'Content-Type': 'application/json'}, post = async (u, v) => (await fetch(u, {method: 'POST', headers: json, body: JSON.stringify(v)})).json();
+		const team = await post('/api/collections', {title: 'Team'});
+		const page = await post('/api/pages', {title: 'Rack', parent: team.id});
+		await post('/api/pages/' + page.id + '/blocks', {md: 'Text.', after: ''});
+		window.made = page.id;
+	})()`)
+	if !b.waitFor(`!!window.made`) {
+		t.Fatal("the page for the test was not made")
+	}
+	speakGerman(b)
+	clean(t, "the workspace in German", b.open(base+"/"))
+	b.ready("")
+	n2 := b.rect("[aria-label=Nav2]")
+	bottom, _ := strconv.ParseFloat(b.eval(`String(document.querySelector('[aria-label=Nav2]').getBoundingClientRect().bottom)`), 64)
+	for _, kind := range []string{"mousePressed", "mouseReleased"} {
+		b.call("Input.dispatchMouseEvent", map[string]any{"type": kind, "x": n2.X, "y": bottom - 6, "button": "right", "buttons": 2, "clickCount": 1}, nil)
+	}
+	if !b.waitFor(`!!document.querySelector('[data-cm-panel]')`) {
+		t.Fatal("no menu on the free part of nav2")
+	}
+	b.clickOn(probe(b, `[data-cm-panel] button`, "Probleme"), 1)
+	text := `(document.querySelector('article.typeset')?.textContent || '')`
+	if !b.waitFor(text + `.includes('gone.png: kein solches Bild') && ` + text + `.includes('Die Seite hat keine Art') && ` + text + `.includes('Wähle ihre Art')`) {
+		t.Fatalf("the list: %s", b.eval(text+`.slice(0, 900)`))
+	}
+	b.shot("problems-german")
+}
 
 // What the server computes for a page is German in a German browser (B-36): the note and the count of a data table, the
 // columns of a table of fields and the headings of the automatic sections, which the script says.

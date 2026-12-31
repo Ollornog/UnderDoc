@@ -298,6 +298,39 @@ test('why a table of a spreadsheet does not show is said in German, the values k
   assert.equal(said('sheets'), 'Blätter');
 });
 
+// The list of problems says in German what the writing rules and the folder source say in English (B-37). The sentences
+// are read from the Go sources, so a new one without German words turns this red.
+test('every writing rule and every message of the folder source has German words', () => {
+  const window = { UD_DE: german() };
+  vm.runInNewContext(readFileSync(join(app, 'i18n.js'), 'utf8'), { window, document: { documentElement: { dataset: { language: 'de' } } }, localStorage: { getItem: () => null }, navigator: { language: 'de-DE' } });
+  const { said, why } = window.UDI18n;
+  const source = (file) => readFileSync(join(root, 'internal', file), 'utf8');
+  const fill = (s) => s.replace(/%[sq]/g, 'Plan').replace(/%d/g, '7');
+
+  const rules = source('pagekind/rules.go').match(/var texts = map\[string\]\[2\]string\{\n([\s\S]*?)\n\}/)[1];
+  // Two literals are no sentence by themselves: the list of kinds stands between them, and the detail of a reference is
+  // one of two.
+  const sentences = [...rules.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(m[0]))
+    .filter((s) => !['Choose one of: ', ', ', ', or none.', 'The reference has %s.'].includes(s));
+  assert.ok(sentences.length > 30, `only ${sentences.length} sentences of the rules were read`);
+  sentences.push('Choose one of: how-to, overview, or none.', 'The reference has no headings.', 'The reference has the heading "Ports" twice.');
+  const reports = [...source('library/library.go').matchAll(/lib\.report\([a-z.]+Source, (?:fmt\.Sprintf\()?("(?:[^"\\]|\\.)*")/g)]
+    .map((m) => JSON.parse(m[1])).filter((s) => s !== 'broken.Reference');
+  assert.ok(reports.length >= 5, `only ${reports.length} messages of the folder source were read`);
+  const reasons = [...source('markdown/render.go').matchAll(/r\.fail\(destination, ("[^"]*")\)/g)].map((m) => JSON.parse(m[1]));
+  assert.ok(reasons.length >= 4, 'the reasons of the renderer were not read');
+  // The rules are said as kinds.js says them, the folder source as the list of problems does.
+  for (const s of sentences) assert.notEqual(said(fill(s)), fill(s), `no German for ${s}`);
+  for (const s of [...reports, ...reasons, 'no such page', 'ambiguous, fits a.md, b.md']) assert.notEqual(why(fill(s)), fill(s), `no German for ${s}`);
+  assert.equal(said('"x" is not a kind of page.'), '"x" ist keine Seitenart.');
+  assert.equal(said('The value 50 m is copied from Plan.'), 'Der Wert 50 m ist aus Plan kopiert.');
+  assert.equal(why('id "x" is already used by a.md, so this page got a path as its ID'), 'die ID "x" ist schon von a.md belegt, deshalb hat diese Seite einen Pfad als ID bekommen');
+  assert.equal(why('id "x" mixes letters of Latin and Cyrillic that look alike, so this page got a path as its ID'), 'die ID "x" mischt ähnlich aussehende Buchstaben aus Latein und Kyrillisch, deshalb hat diese Seite einen Pfad als ID bekommen');
+  // A reason of a link follows the link itself.
+  assert.equal(why('gone.png: no such image'), 'gone.png: kein solches Bild');
+  assert.equal(why('[[Plan]]: ambiguous, fits a.md, b.md'), '[[Plan]]: mehrdeutig, passt auf a.md, b.md');
+});
+
 test('text outside the tables only gets less', () => {
   const actual = Object.fromEntries(scripts.map((f) => [relative(root, f), textsOf(relative(root, f)).length]).filter(([, n]) => n > 0));
   const listed = existsSync(pendingFile) ? JSON.parse(readFileSync(pendingFile, 'utf8')) : null;

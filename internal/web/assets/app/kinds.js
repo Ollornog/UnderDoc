@@ -308,12 +308,15 @@ window.UDKinds = (() => {
     if (b) act(b.dataset.reviewAct);
   });
 
+  // What a rule says is English from the server, for programs; the person reads it in the chosen language.
+  const words = (text) => esc(UDI18n.said(text));
+
   /** findingsHtml lists what the page breaks, for whoever may change it: folded, with the fix of each. */
   function findingsHtml(d) {
     const list = findings(d);
     if (!d.canEdit || !list.length) return '';
     const item = (f) =>
-      `<li data-finding="${esc(f.code)}"${f.block ? ` data-block-ref="${esc(f.block)}"` : ''}><span class="badge" data-variant="${f.level === 'error' ? 'destructive' : 'outline'}">${esc(f.level === 'error' ? T.errorWord : T.warningWord)} ${esc(f.code)}</span> ${f.block ? `<small class="text-muted-foreground">${esc(T.block(f.block))}</small> ` : ''}${esc(f.message)} <span class="text-muted-foreground">${esc(f.fix)}</span></li>`;
+      `<li data-finding="${esc(f.code)}"${f.block ? ` data-block-ref="${esc(f.block)}"` : ''}><span class="badge" data-variant="${f.level === 'error' ? 'destructive' : 'outline'}">${esc(f.level === 'error' ? T.errorWord : T.warningWord)} ${esc(f.code)}</span> ${f.block ? `<small class="text-muted-foreground">${esc(T.block(f.block))}</small> ` : ''}${words(f.message)} <span class="text-muted-foreground">${words(f.fix)}</span></li>`;
     return `<div class="alert" data-findings><section><details><summary>${esc(T.hints(list.length))}</summary><ul>${list.map(item).join('')}</ul></details></section></div>`;
   }
 
@@ -411,7 +414,7 @@ window.UDKinds = (() => {
       .flatMap((p) =>
         p.findings.map(
           (f) =>
-            `<tr data-rule="${esc(p.page)}:${esc(f.code)}"><td>${p.kind === 'folder' ? `${esc(T.folder)} ${esc(p.title)}` : where(p)}</td><td><code>${esc(f.code)}</code>${f.block ? ` <small>#${esc(f.block)}</small>` : ''}</td><td>${esc(f.message)} <span class="text-muted-foreground">${esc(f.fix)}</span></td></tr>`,
+            `<tr data-rule="${esc(p.page)}:${esc(f.code)}"><td>${p.kind === 'folder' ? `${esc(T.folder)} ${esc(p.title)}` : where(p)}</td><td><code>${esc(f.code)}</code>${f.block ? ` <small>#${esc(f.block)}</small>` : ''}</td><td>${words(f.message)} <span class="text-muted-foreground">${words(f.fix)}</span></td></tr>`,
         ),
       )
       .join('');

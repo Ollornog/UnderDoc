@@ -57,6 +57,7 @@ window.UDI18n = (() => {
     const at = message.indexOf(': ');
     if (out === message && at > 0) return `${message.slice(0, at)}: ${why(message.slice(at + 2))}`;
     out = out.replace(/(mehr als \d+ )(.+)$/, (all, before, what) => before + said(what));
+    out = out.replace(/(Buchstaben aus )(.+?)(, deshalb)/, (all, before, scripts, after) => before + said(scripts) + after);
     return out.replace(/(\d{1,2} [A-Z][a-z]{2} \d{4})\)$/, (all, day) => `${new Date(day).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })})`);
   }
 

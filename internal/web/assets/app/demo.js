@@ -3653,7 +3653,7 @@ D['problems:']=fill({t:'problems',n:TX.probs.title,w:'wide',tool:true,path:TX.pr
       ${P.more?`<p class="text-muted-foreground text-sm">${T.more}</p>`:''}`;}});
 async function loadProblems(){
   try{const r=await fetch('/api/problems',{credentials:'same-origin',headers:{Accept:'application/json'}});if(!r.ok)throw new Error(String(r.status));
-    const a=await r.json();S.problems={db:a.database.map(x=>({page:esc(x.page),title:esc(x.title),block:esc(x.block),ref:esc(x.ref),why:esc(UDI18n.why(x.why))})),src:a.source.map(x=>({source:esc(x.source),message:esc(x.message)})),more:!!a.more,
+    const a=await r.json();S.problems={db:a.database.map(x=>({page:esc(x.page),title:esc(x.title),block:esc(x.block),ref:esc(x.ref),why:esc(UDI18n.why(x.why))})),src:a.source.map(x=>({source:esc(x.source),message:esc(UDI18n.why(x.message))})),more:!!a.more,
       /* Pages and folders that break the writing rules of their kind (T-20); kinds.js escapes the findings. */
       rules:(a.rules||[]).map(x=>({page:esc(x.page),title:esc(x.title),kind:x.kind,findings:x.findings||[]}))};}
   catch(e){S.problems={db:[],src:[],rules:[],more:false};toast(TX.msg.problemsUnread);return;}
