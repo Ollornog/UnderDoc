@@ -114,8 +114,7 @@ func TestCopyCarriesThePageFields(t *testing.T) {
 	team, _ := db.createShared(ctx, anna, "Team")
 	a, _ := db.CreatePage(ctx, anna, "A", team.ID)
 	kid, _ := db.CreatePage(ctx, anna, "Kid", a.ID)
-	plus := 7
-	full := Fields{Category: "network", By: "Anna", Plus: &plus, Status: "open", NetPlan: "underdoc:abc123", NetPlanTarget: "file:target.yaml"}
+	full := Fields{Category: "network", By: "Anna", Plus: People{"AB", "CD"}, Status: "open", NetPlan: "underdoc:abc123", NetPlanTarget: "file:target.yaml"}
 	if _, err := db.SetPageFields(ctx, a.ID, anna.ID, full); err != nil {
 		t.Fatal(err)
 	}

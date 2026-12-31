@@ -476,8 +476,8 @@ underdoc export --wiki --history --as anna ./out                  # with the ver
   `Tags: #a #b`, which gives its tags where UnderDoc can keep them as they are, the blank lines between the blocks, line ends
   (CRLF where all were), a byte order mark, and Latin-1 where the file was not UTF-8. `type` and `art` give the kind
   (`pagekind.FromTeamWiki`, [page-kinds.md](page-kinds.md)), `description` the description, `geprüft: <code> <date>`
-  marks every block checked. `id` stays in the front matter as it was. `kategorie`, `von`, `plus`, `status`,
-  `netzplan` and `netzplan_soll` become the fields of the page ([network-plans.md](network-plans.md#a-team-wiki)); an
+  marks every block checked. `id` stays in the front matter as it was. `kategorie`, `von`, `plus` (names apart by
+  commas), `status`, `netzplan`, `netzplan_soll`, `lists` and `lists_sort` become the fields of the page ([network-plans.md](network-plans.md#a-team-wiki)); an
   `übersicht.md`, and a `start.md` at the top or in `Wiki/`, without a kind of their own become overviews.
 - **Tables** (`daten`, `daten2` to `daten9` with `_titel`, `_filter` and `_spalten`, `daten_zusammen` with
   `daten_zusammen_titel`) become data blocks at the end of the page ([data-pages.md](data-pages.md)), one per table or

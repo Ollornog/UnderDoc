@@ -202,7 +202,7 @@ func repoCorpus() map[string]string {
 		"company/Wiki/geräte.md": "---\ntype: Thema\n---\n# Devices beside the folder\n\nA page with the name of a folder.\n",
 		// Old line ends, a check, numbers, and the front matter of a data page that UnderDoc keeps as it is.
 		"company/Wiki/geräte/übersicht.md": strings.ReplaceAll("---\nid: geräte-übersicht\ntype: Thema\nart: referenz\nstatus: aktiv\n"+
-			"description: Devices of the office\ngeprüft: AB 2026-11-02\nowner: AB\nplus: 3\n"+
+			"description: Devices of the office\ngeprüft: AB 2026-11-02\nowner: AB\nplus: [AB, CD]\n"+
 			"daten: datei:list.csv\ndaten_titel: All devices\ndaten_filter: Typ=Laser|Typ~Ink&!Raum\n"+
 			"daten_spalten: Name, Größe in cm, Raum\ndaten2: other.csv\ndaten2_spalten: \"fixed\", src:field\n---\n"+
 			"# Devices\n\nTags: #devices\n\n"+
@@ -221,7 +221,7 @@ func repoCorpus() map[string]string {
 			"#### Small\n\nText with <ip> and <Kunde>.",
 		"team/Wiki/notes.md": "---\ntype: Thema\n---\n# Notes\n\n## First steps\n\nBack to [the printer](firma:Wiki/geräte/drucker.md).\n\n" +
 			"## Eingebettet in (automatisch)\n\n- y\n",
-		"team/Wiki/ideen/idee-1.md": "---\ntype: Thema\nkategorie: tools\nvon: CD\ndescription: A better queue\nplus: 5\nstatus: offen\n---\n" +
+		"team/Wiki/ideen/idee-1.md": "---\ntype: Thema\nkategorie: tools\nvon: CD\ndescription: A better queue\nplus: CD, EF\nstatus: offen\n---\n" +
 			"# Idea one\n\nText.\n",
 		"team/Wiki/netz/plan.md": "---\ntype: Plan\nnetzplan: net.yaml\nnetzplan_soll: net-target.yaml\n---\n# Network\n\n" +
 			"## Netzplan (automatisch)\n\n| a | b |\n",
@@ -537,7 +537,7 @@ func TestWikiAfterChanges(t *testing.T) {
 	// name; the deleted one takes them out; the new one stays a block.
 	want["company/Wiki/geräte/übersicht.md"] = strings.Replace(strings.Replace(want["company/Wiki/geräte/übersicht.md"],
 		"daten: datei:list.csv\r\ndaten_titel: All devices\r\ndaten_filter: Typ=Laser|Typ~Ink&!Raum\r\ndaten_spalten: Name, Größe in cm, Raum\r\ndaten2: other.csv\r\ndaten2_spalten: \"fixed\", src:field\r\n---",
-		"---", 1), "plus: 3\r\n---", "plus: 3\r\ndaten: list.csv\r\ndaten_titel: All devices\r\ndaten_filter: Typ=Laser\r\ndaten_spalten: Name, Größe in cm, Raum\r\n"+
+		"---", 1), "plus: [AB, CD]\r\n---", "plus: [AB, CD]\r\ndaten: list.csv\r\ndaten_titel: All devices\r\ndaten_filter: Typ=Laser\r\ndaten_spalten: Name, Größe in cm, Raum\r\n"+
 		"daten2: other.csv\r\ndaten2_spalten: \"fixed\", src:field\r\n---", 1)
 	want["team/Wiki/daten/joined.md"] = "---\ntype: Register\n---\n# Joined\n\nTwo lists in one.\n"
 	want["team/log.md"] += "\n```data\nsource: file:new.csv\n```\n"

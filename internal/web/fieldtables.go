@@ -13,9 +13,9 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/route"
 )
 
-// The tables of ideas and projects (T-66, docs/network-plans.md#tables-of-ideas-and-projects): a page of the kind
-// overview or register lists, below its text, the pages with fields below its folder, one table per folder, with the
-// columns that hold a value. Computed when the page shows, for its reader: a page the reader may not read is in no
+// The tables of ideas and projects (T-66, B-19, docs/network-plans.md#tables-of-ideas-and-projects): a page of the kind
+// overview or register whose field lists turns them on lists, below its text, the pages below its folder or the folder it
+// names, one table per folder, with the columns that hold a value. Computed when the page shows, for its reader: a page the reader may not read is in no
 // table, and a folder the reader may not read gives its table no name.
 
 // fieldTableText holds the words of the tables, in one place for the translation (T-32).
@@ -45,11 +45,12 @@ var fieldColumns = []fieldColumn{
 	{fieldTableText.Category, func(p db.FieldPage) string { return p.Fields.Category }},
 	{fieldTableText.By, func(p db.FieldPage) string { return p.Fields.By }},
 	{fieldTableText.Description, func(p db.FieldPage) string { return p.Description }},
+	// How many back the page, each once, and who (B-19).
 	{fieldTableText.Plus, func(p db.FieldPage) string {
-		if p.Fields.Plus == nil {
+		if len(p.Fields.Plus) == 0 {
 			return ""
 		}
-		return strconv.Itoa(*p.Fields.Plus)
+		return strconv.Itoa(len(p.Fields.Plus)) + " (" + p.Fields.Plus.String() + ")"
 	}},
 	{fieldTableText.Status, func(p db.FieldPage) string { return p.Fields.Status }},
 }

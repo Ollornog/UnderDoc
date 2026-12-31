@@ -1,7 +1,7 @@
 ---
 type: Bug
 title: An overview table lists every page below it that has a status
-status: offen
+status: erledigt
 id: B-19
 milestone: M-31
 points: 5

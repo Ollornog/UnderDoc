@@ -501,7 +501,8 @@ func (h *handler) apiDescription(w http.ResponseWriter, r *http.Request) {
 // their address; who may change the page sets them, all at once, an empty one removes it.
 func (h *handler) apiFields(w http.ResponseWriter, r *http.Request) {
 	var in db.Fields
-	user, ok := h.change(w, r, 4<<10, &in)
+	// All fields at their longest in the longest UTF-8 and escaped: 500 people of plus are the most of it (B-19).
+	user, ok := h.change(w, r, 256<<10, &in)
 	if !ok {
 		return
 	}
@@ -513,11 +514,31 @@ func (h *handler) apiFields(w http.ResponseWriter, r *http.Request) {
 		}
 		*f = v
 	}
+	lists, err := listsAddress(in.Lists)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	in.Lists = lists
 	f, err := h.options.DB.SetPageFields(r.Context(), r.PathValue("id"), user.ID, in)
 	if h.failed(w, err, "fields") {
 		return
 	}
 	writeJSON(w, http.StatusOK, f)
+}
+
+// listsAddress reads what an overview lists (B-19) as people write it: here, or a folder by its address as planAddress
+// reads one, which it gives as `underdoc:<id>`.
+func listsAddress(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" || strings.EqualFold(s, db.ListsHere) {
+		return strings.ToLower(s), nil
+	}
+	ref, err := parseRef(s)
+	if err != nil || ref.Folder != "" || ref.FilePage != 0 || ref.Address.Block != "" || ref.Address.Object == "" {
+		return "", errors.New("lists is here, or a folder by its address, such as underdoc:<id>")
+	}
+	return uriScheme + ref.Address.Object, nil
 }
 
 // planAddress reads the address of the file of a network plan as people write it (`underdoc:<id>`, `/o/<id>`, the ID

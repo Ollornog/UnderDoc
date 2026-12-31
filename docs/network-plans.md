@@ -12,13 +12,17 @@ section, tables and a diagram, with the target compared against the actual plan.
 |---|---|---|
 | `category` | the category of an idea or a project | 80 characters |
 | `by` | who it is from, such as a code of a person | 80 characters |
-| `plus` | how many back an idea | a count from 0 to 1,000,000 |
+| `plus` | who backs an idea: the short names of the people, each counted once however it is written | 500 names of 80 characters |
 | `status` | where it stands | 80 characters |
 | `netplan` | the file of the actual network plan, by its address (`underdoc:<id>`) | 300 characters |
 | `netplan_target` | the file of the target network plan | 300 characters |
+| `lists` | on an overview or a register: turns its tables on, `here` for the pages below its own folder, or a folder by its address | 300 characters |
+| `lists_sort` | the order of the rows of those tables (below) | 300 characters, 5 columns |
 
-Whoever may change a page sets its fields in its settings (the gear), all at once; an empty one goes. Category, by, plus
-and status show under the title. Agents set them with `set_front_matter` and `fields` ([mcp.md](mcp.md)); the API is
+Whoever may change a page sets its fields in its settings (the gear), all at once; an empty one goes. Plus is typed with
+the names apart by commas, the whole in square brackets or not. Category, by, plus (how many, then who) and status show
+under the title; `lists` and `lists_sort` are offered in the settings of an overview or a register only. Until B-19 plus
+was a count; a count stored then reads as no one, never as a person of that name. Agents set them with `set_front_matter` and `fields` ([mcp.md](mcp.md)); the API is
 `PUT /api/pages/<id>/fields` with the fields as a JSON object. A file is named as people write it (`underdoc:<id>`,
 `/o/<id>` or the ID); `file:<name>` is a file an import has not found. The export writes them as `fields:` in the front
 matter of the page ([export.md](export.md)); a team wiki keeps them in its own keys (below). A copy of the page keeps
@@ -26,12 +30,21 @@ its fields, those of the pages below it too; the files of its network plan are t
 
 ## Tables of ideas and projects
 
-A page of the kind overview or register lists, below its text, the pages with fields below its folder (its own folder
-included, down to 20 levels): one automatic section per folder, named by the folder, holding a table of its pages with
-category, by, plus or status (T-66). The columns are the page (a link), category, by, description, plus and status,
-those that hold a value in that table; the folders come in their order, the pages by title, at most 200 pages. So the
-start page of a team wiki lists its ideas and its projects, and the overview of the folder of ideas its ideas. A page with
-only a network plan is in no table.
+A page of the kind overview or register whose field `lists` turns them on lists, below its text, the pages below its
+folder (`here`) or below the folder `lists` names, down to 20 levels: one automatic section per folder, named by the
+folder, holding a table of its pages (T-66, B-19). Every page below is listed, whatever fields it holds, except the
+overview itself and the pages of the kind overview; an overview without `lists` shows no table, so a wiki where nearly
+every page has a status does not fill its overviews with them. The columns are the page (a link), category, by,
+description, plus (how many back it, then who) and status, those that hold a value in that table; the folders come in
+their order, the pages by title, or in the order of `lists_sort` within each folder; at most 200 pages, the first by
+title. So the overview of the folder of ideas lists its ideas, and a start page that names the folder of the projects
+its projects.
+
+**The order** (`lists_sort`) is one line of columns apart by commas, the first deciding first: `column` rising,
+`-column` falling, `column=value` the pages whose cell is the value first. The columns are `title`, `category`, `by`,
+`description`, `plus` (by how many back a page) and `status`. Cells that both are numbers compare as numbers, others as
+text without regard to case, and an empty cell comes last either way. The ideas of a team wiki, open ones first and
+those most backed first, are `status=open, -plus, title`; its projects by category, then title, `category, title`.
 
 **Rights:** each table holds only the pages the reader may read, none in the trash; a folder the reader may not read
 gives its table no name ("Pages with fields"). Through MCP, `read` counts the tables by the names of their folders and
@@ -190,6 +203,10 @@ Every key may be left out. The numbers are `vlan`, `speed` and `priority`; ports
 
 The import of a team wiki ([export.md](export.md#a-git-markdown-wiki)) makes the keys of its front matter the fields:
 `kategorie` → category, `von` → by, `plus` → plus, `status` → status, `netzplan` → netplan, `netzplan_soll` →
-netplan_target, a plan by the file of the store of its space (`datei:` before the name goes), else `file:<name>`. A value
-a field cannot hold stays in the front matter only, with a warning. The front matter keeps its lines; the export writes
-back only the keys whose field changed, in quotes where the line had them, a file by its name, plus as a number.
+netplan_target, `lists` → lists, `lists_sort` → lists_sort, a plan by the file of the store of its space (`datei:` before
+the name goes), else `file:<name>`. Plus is a list of short names apart by commas, in square brackets or not, each
+counted once; a number there is a count, not people. A team wiki decides by its folders which overviews show tables, so
+who moves it in writes `lists: here` into the front matter of those overviews. A value a field cannot hold stays in the
+front matter only, with a warning. The front matter keeps its lines; the export writes back only the keys whose field
+changed, in quotes where the line had them, a file by its name, plus as names apart by commas, in square brackets where
+the line had them.

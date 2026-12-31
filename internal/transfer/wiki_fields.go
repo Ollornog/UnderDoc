@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -28,10 +29,21 @@ var wikiFields = []struct {
 	{"status", func(f *db.Fields) *string { return &f.Status }},
 	{"netzplan", func(f *db.Fields) *string { return &f.NetPlan }},
 	{"netzplan_soll", func(f *db.Fields) *string { return &f.NetPlanTarget }},
+	// Whether an overview shows its tables and in what order (B-19): a team wiki keys this by its folders, so who moves
+	// it in writes these keys into the front matter of those overviews.
+	{"lists", func(f *db.Fields) *string { return &f.Lists }},
+	{"lists_sort", func(f *db.Fields) *string { return &f.ListsSort }},
 }
 
-// wikiPlus is the key of the count of plus of an idea.
+// wikiPlus is the key of the people who back an idea: their short names apart by commas, in square brackets or not,
+// each counted once (B-19).
 const wikiPlus = "plus"
+
+// isCount tells a value that is a number, which plus no longer holds.
+func isCount(v string) bool {
+	_, err := strconv.Atoi(strings.TrimSpace(v))
+	return err == nil
+}
 
 // isPlanKey tells the keys that name a file of the store.
 func isPlanKey(key string) bool { return key == "netzplan" || key == "netzplan_soll" }
@@ -55,13 +67,20 @@ func (r *wikiReader) fields(p *wikiPage) {
 		}
 	}
 	if v, ok := p.values[wikiPlus]; ok && strings.TrimSpace(v) != "" {
-		n, err := strconv.Atoi(strings.TrimSpace(v))
-		if f.Plus = &n; err != nil || n < 0 || n > db.MaxPlus {
-			r.warn(p.path, fmt.Sprintf("plus %q is no count from 0 to %d, it is kept in the front matter only", v, db.MaxPlus))
+		f.Plus = db.PeopleOf(v)
+		_, err := db.CheckFields(f)
+		switch {
+		case isCount(v):
+			r.warn(p.path, fmt.Sprintf("plus %q is a count, not the people who back the page; it is kept in the front matter only", v))
+			f.Plus = nil
+		case err != nil:
+			r.warn(p.path, fmt.Sprintf("plus %q is not at most %d names of at most 80 characters, it is kept in the front matter only", v, db.MaxPlus))
 			f.Plus = nil
 		}
 	}
-	if f.Empty() {
+	// As the database keeps them, people that stand twice once, so an unchanged page is written back as it came.
+	f, err := db.CheckFields(f)
+	if err != nil || f.Empty() {
 		return
 	}
 	p.node.Fields = f
@@ -102,10 +121,11 @@ func (r *renderer) fieldsOut(front string, now db.Fields, was *db.Fields, self *
 		// As the line had it: in quotes where it was quoted, plain where YAML reads it back so.
 		front = setFront(front, w.key, v)
 	}
-	if (now.Plus == nil) != (before.Plus == nil) || now.Plus != nil && *now.Plus != *before.Plus {
-		v := ""
-		if now.Plus != nil {
-			v = strconv.Itoa(*now.Plus)
+	if !slices.Equal(now.Plus, before.Plus) {
+		// In square brackets where the line had them.
+		v := now.Plus.String()
+		if was := strings.TrimSpace(frontValues(front)[wikiPlus]); v != "" && strings.HasPrefix(was, "[") {
+			v = "[" + v + "]"
 		}
 		front = setFrontRaw(front, wikiPlus, v)
 	}

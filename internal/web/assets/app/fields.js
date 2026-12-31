@@ -19,26 +19,42 @@ window.UDFields = (() => {
       status: 'Status',
       netplan: 'Network plan (actual)',
       netplan_target: 'Network plan (target)',
+      lists: 'Tables of',
+      lists_sort: 'Order of the tables',
       search_terms: 'Search terms',
     },
+    people: 'The short names of the people who back the page, apart by commas; each counts once.',
+    lists: 'here for the pages below the folder of this overview, or a folder by its address; empty shows no tables.',
+    order: 'Columns apart by commas, the first deciding first: status=open puts those first, -plus most backed first, title.',
     terms: 'Other spellings and abbreviations the search finds this page by, apart by commas.',
     save: 'Keep the fields',
     saved: 'Fields kept.',
-    invalid: 'A field is one line: category, by and status at most 80 characters, plus a count from 0, a file by its address, at most 20 search terms of at most 80 characters.',
+    invalid: 'A field is one line: category, by and status at most 80 characters, plus at most 500 names, a file or folder by its address, an order of at most 5 columns, at most 20 search terms of at most 80 characters.',
     notAllowed: 'Only who may change this page sets its fields.',
     failed: 'The fields could not be saved.',
   });
 
-  // The fields in the order they show; the files of a plan show in its section, not under the title.
-  const KEYS = ['category', 'by', 'plus', 'status', 'netplan', 'netplan_target', 'search_terms'];
+  // The fields in the order they show; the files of a plan show in its section, not under the title. Lists and its
+  // order belong to an overview or a register, which shows the tables (B-19).
+  const KEYS = ['category', 'by', 'plus', 'status', 'netplan', 'netplan_target', 'lists', 'lists_sort', 'search_terms'];
   const SHOWN = ['category', 'by', 'plus', 'status'];
+  const LISTS = ['lists', 'lists_sort'];
+  // Lists of words, apart by commas; the server checks them word by word.
+  const LISTED = ['plus', 'search_terms'];
+  const ABOUT = { plus: 'people', lists: 'lists', lists_sort: 'order', search_terms: 'terms' };
+
+  /** shown is the text of a field under the title: plus as how many back the page, and who. */
+  function shown(k, v) {
+    if (k === 'plus') return `${v.length} (${v.join(', ')})`;
+    return String(v);
+  }
 
   /** head shows the fields of a page under its title, as outline badges with their names in words. */
   function head(d) {
     const f = d && d.db && d.fields;
     if (!f) return '';
-    const items = SHOWN.filter((k) => f[k] !== undefined && f[k] !== '').map(
-      (k) => `<span class="badge" data-variant="outline" data-field="${k}">${esc(T.names[k])}: ${esc(String(f[k]))}</span>`,
+    const items = SHOWN.filter((k) => f[k] !== undefined && f[k] !== '' && !(Array.isArray(f[k]) && !f[k].length)).map(
+      (k) => `<span class="badge" data-variant="outline" data-field="${k}">${esc(T.names[k])}: ${esc(shown(k, f[k]))}</span>`,
     );
     return items.length ? `<div class="flex flex-wrap gap-1" data-fields>${items.join('')}</div>` : '';
   }
@@ -47,13 +63,13 @@ window.UDFields = (() => {
   function editor(key, d, may) {
     if (!d || !d.db || !d.blocks || d.t === 'notes' || !may) return '';
     const f = d.fields || {};
-    const inputs = KEYS.map((k) => {
+    const tables = d.kind === 'overview' || d.kind === 'register';
+    const inputs = KEYS.filter((k) => tables || !LISTS.includes(k) || f[k]).map((k) => {
       const v = f[k] === undefined ? '' : [].concat(f[k]).join(', ');
-      const type = k === 'plus' ? ' type="number" min="0" step="1"' : ' type="text"';
-      // The list of search terms is checked by the server, term by term.
-      const max = k === 'plus' || k === 'search_terms' ? '' : ` maxlength="${k.startsWith('netplan') ? 300 : 80}"`;
+      const max = LISTED.includes(k) ? '' : ` maxlength="${k.startsWith('netplan') || LISTS.includes(k) ? 300 : 80}"`;
       const id = `udfield-${k}`;
-      const about = k === 'search_terms' ? hint(esc(T.terms)) : '';
+      const about = ABOUT[k] ? hint(esc(T[ABOUT[k]])) : '';
+      const type = ' type="text"';
       return `<div class="field"><label class="label" for="${id}">${esc(T.names[k])}</label><input class="input" id="${id}" data-size="sm"${type}${max} data-fieldin="${k}" data-keep="udfield:${esc(key)}:${k}" value="${esc(v)}">${about}</div>`;
     }).join('');
     return `<h3>${esc(T.fields)}</h3><div class="grid gap-2" data-fieldform="${esc(key)}">${inputs}<button type="button" class="btn" data-variant="outline" data-size="sm" data-fieldsave="${esc(key)}">${esc(T.save)}</button></div>${hint(esc(T.hint))}`;
@@ -73,11 +89,8 @@ window.UDFields = (() => {
         continue;
       }
       if (v === '') continue;
-      body[k] = k === 'plus' ? Number(v) : v;
-    }
-    if (body.plus !== undefined && !(Number.isInteger(body.plus) && body.plus >= 0)) {
-      toast(T.invalid);
-      return;
+      // The people of plus as a team wiki writes them, in square brackets or not.
+      body[k] = k === 'plus' ? v.replace(/^\[(.*)\]$/, '$1').split(',').map((t) => t.trim()).filter(Boolean) : v;
     }
     try {
       const r = await fetch(`/api/pages/${encodeURIComponent(d.sid)}/fields`, {

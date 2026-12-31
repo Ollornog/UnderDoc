@@ -120,10 +120,10 @@ func TestNetworkPlan(t *testing.T) {
 	}
 
 	// An agent sets the fields through set_front_matter.
-	if got, _ := call(t, session, "set_front_matter", map[string]any{"page": one, "fields": map[string]any{"category": "netz", "plus": 2}}); !strings.Contains(got, "Set fields") {
+	if got, _ := call(t, session, "set_front_matter", map[string]any{"page": one, "fields": map[string]any{"category": "netz", "plus": []string{"AB", "ab", "CD"}}}); !strings.Contains(got, "Set fields") {
 		t.Errorf("set_front_matter with fields:\n%s", got)
 	}
-	if _, doc := section(nil, one); doc.Fields == nil || doc.Fields.Category != "netz" || doc.Fields.Plus == nil || *doc.Fields.Plus != 2 || doc.Fields.NetPlan != "" {
+	if _, doc := section(nil, one); doc.Fields == nil || doc.Fields.Category != "netz" || doc.Fields.Plus.String() != "AB, CD" || doc.Fields.NetPlan != "" {
 		t.Errorf("the fields an agent set: %+v", doc.Fields)
 	}
 }

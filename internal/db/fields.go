@@ -3,32 +3,97 @@
 package db
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"go.yaml.in/yaml/v4"
 
+	"github.com/Ollornog/UnderDoc/internal/datapage"
+	"github.com/Ollornog/UnderDoc/internal/id"
 	"github.com/Ollornog/UnderDoc/internal/pagekind"
 )
 
 // Fields are the fields of a page (T-65, T-66, migration 066): short facts it holds besides its text, as a team wiki
 // keeps them in its front matter. Category, By, Plus and Status make the tables of ideas and projects on overviews;
-// NetPlan and NetPlanTarget name the YAML files of a network plan, the actual one and the target, by their address
-// (`underdoc:<id>`, or `file:<name>` for a file an import has not found). Each is one line. SearchTerms are further
-// spellings and abbreviations the search also finds the page by (T-63), as who writes it adds them.
+// Plus names the people who back an idea, each once (B-19). NetPlan and NetPlanTarget name the YAML files of a network
+// plan, the actual one and the target, by their address (`underdoc:<id>`, or `file:<name>` for a file an import has not
+// found). Lists turns on the tables of an overview (B-19): `here` for the pages below its own folder, or the address of
+// a folder; ListsSort orders their rows (datapage.ParseSort). Each is one line. SearchTerms are further spellings and
+// abbreviations the search also finds the page by (T-63), as who writes it adds them.
 type Fields struct {
 	Category      string `json:"category,omitempty" yaml:"category,omitempty"`
 	By            string `json:"by,omitempty" yaml:"by,omitempty"`
-	Plus          *int   `json:"plus,omitempty" yaml:"plus,omitempty"`
+	Plus          People `json:"plus,omitempty" yaml:"plus,omitempty"`
 	Status        string `json:"status,omitempty" yaml:"status,omitempty"`
 	NetPlan       string `json:"netplan,omitempty" yaml:"netplan,omitempty"`
 	NetPlanTarget string `json:"netplan_target,omitempty" yaml:"netplan_target,omitempty"`
+	Lists         string `json:"lists,omitempty" yaml:"lists,omitempty"`
+	ListsSort     string `json:"lists_sort,omitempty" yaml:"lists_sort,omitempty"`
 	// Nil is a list that is not named, which keeps the stored one; an empty list removes it.
 	SearchTerms []string `json:"search_terms,omitzero" yaml:"search_terms,omitempty"`
 }
+
+// People are the people of a field such as plus, each a short name, each once (B-19). Until B-19 plus was a count; a
+// count kept from then reads as no one, never as a person of that name.
+type People []string
+
+// UnmarshalJSON reads a list of names; a number, a count from before B-19, is no one.
+func (p *People) UnmarshalJSON(raw []byte) error {
+	if t := bytes.TrimSpace(raw); len(t) > 0 && (t[0] == '-' || t[0] >= '0' && t[0] <= '9') {
+		*p = nil
+		return nil
+	}
+	var list []string
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return err
+	}
+	*p = list
+	return nil
+}
+
+// UnmarshalYAML reads a list of names, or one line with the names apart by commas as PeopleOf reads it; a number, a
+// count from before B-19 in an export, is no one.
+func (p *People) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind == yaml.ScalarNode {
+		if node.Tag == "!!int" || node.Tag == "!!float" {
+			*p = nil
+			return nil
+		}
+		*p = PeopleOf(node.Value)
+		return nil
+	}
+	var list []string
+	if err := node.Decode(&list); err != nil {
+		return err
+	}
+	*p = list
+	return nil
+}
+
+// PeopleOf reads people as a team wiki writes them in one line: names apart by commas, the whole in square brackets or
+// not. Empty names are left out; cleaning drops the doubles.
+func PeopleOf(s string) People {
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]") {
+		s = s[1 : len(s)-1]
+	}
+	var out People
+	for _, name := range strings.Split(s, ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// String gives the people apart by commas, as PeopleOf reads them back.
+func (p People) String() string { return strings.Join(p, ", ") }
 
 // Limits of the fields, in characters.
 const (
@@ -36,26 +101,25 @@ const (
 	maxFieldFile = 300
 	// MaxSearchTerms is the most search terms a page has; each is one line of at most 80 characters.
 	MaxSearchTerms = 20
-	// MaxPlus is the highest count of plus.
-	MaxPlus = 1_000_000
+	// MaxPlus is the most people of plus; each name is one line of at most 80 characters.
+	MaxPlus = 500
 )
 
+// ListsHere is the value of Lists that lists the pages below the overview's own folder.
+const ListsHere = "here"
+
 // ErrFields is a field that is not one line within its limit, or a count of plus out of its range.
-var ErrFields = errors.New("a field is one line: category, by and status of at most 80 characters, a network plan file of at most 300, plus a count from 0 to 1000000, at most 20 search terms of at most 80 characters")
+var ErrFields = errors.New("a field is one line: category, by and status of at most 80 characters, a network plan file of at most 300, plus at most 500 names of at most 80 characters, lists here or a folder as underdoc:<id>, lists_sort an order such as status=open, -plus, title, at most 20 search terms of at most 80 characters")
 
 // Empty tells that a page holds no field.
 func (f Fields) Empty() bool {
-	return f.Category == "" && f.By == "" && f.Plus == nil && f.Status == "" && f.NetPlan == "" && f.NetPlanTarget == "" && len(f.SearchTerms) == 0
-}
-
-// Listed tells that a page holds a field the tables of ideas and projects show.
-func (f Fields) Listed() bool {
-	return f.Category != "" || f.By != "" || f.Plus != nil || f.Status != ""
+	return f.Category == "" && f.By == "" && len(f.Plus) == 0 && f.Status == "" && f.NetPlan == "" && f.NetPlanTarget == "" &&
+		f.Lists == "" && f.ListsSort == "" && len(f.SearchTerms) == 0
 }
 
 // clean trims the fields and checks their limits.
 func (f Fields) clean() (Fields, error) {
-	for _, s := range []*string{&f.Category, &f.By, &f.Status, &f.NetPlan, &f.NetPlanTarget} {
+	for _, s := range []*string{&f.Category, &f.By, &f.Status, &f.NetPlan, &f.NetPlanTarget, &f.Lists, &f.ListsSort} {
 		*s = strings.TrimSpace(*s)
 		if strings.ContainsAny(*s, "\r\n") || !utf8.ValidString(*s) {
 			return Fields{}, ErrFields
@@ -71,12 +135,58 @@ func (f Fields) clean() (Fields, error) {
 			return Fields{}, ErrFields
 		}
 	}
-	if f.Plus != nil && (*f.Plus < 0 || *f.Plus > MaxPlus) {
+	if _, ok := listsRoot(f.Lists); !ok && f.Lists != "" {
+		return Fields{}, ErrFields
+	}
+	if strings.EqualFold(f.Lists, ListsHere) {
+		f.Lists = ListsHere
+	}
+	if _, err := datapage.ParseSort(f.ListsSort); err != nil {
 		return Fields{}, ErrFields
 	}
 	var err error
+	if f.Plus, err = cleanPeople(f.Plus); err != nil {
+		return Fields{}, err
+	}
 	f.SearchTerms, err = cleanTerms(f.SearchTerms)
 	return f, err
+}
+
+// listsRoot reads the value of Lists: here (the overview's folder, "") or a folder by its address; ok is false for
+// anything else, also for no value.
+func listsRoot(v string) (folder string, ok bool) {
+	if strings.EqualFold(v, ListsHere) {
+		return "", true
+	}
+	if rest, found := strings.CutPrefix(v, "underdoc:"); found && id.Valid(rest) {
+		return rest, true
+	}
+	return "", false
+}
+
+// cleanPeople trims the names, drops the empty ones and those that stand twice, however they are written, and checks
+// the limits. No one is nil.
+func cleanPeople(people People) (People, error) {
+	var out People
+	seen := map[string]bool{}
+	for _, name := range people {
+		if strings.ContainsAny(name, "\r\n\x00") || !utf8.ValidString(name) {
+			return nil, ErrFields
+		}
+		name = strings.Join(strings.Fields(name), " ")
+		if name == "" || seen[strings.ToLower(name)] {
+			continue
+		}
+		if utf8.RuneCountInString(name) > maxFieldText {
+			return nil, ErrFields
+		}
+		seen[strings.ToLower(name)] = true
+		out = append(out, name)
+	}
+	if len(out) > MaxPlus {
+		return nil, ErrFields
+	}
+	return out, nil
 }
 
 // cleanTerms trims the search terms, drops the empty ones and those that stand twice, however they are written, and
@@ -236,10 +346,11 @@ type FieldPage struct {
 	Folder, FolderTitle    string
 }
 
-// FieldPages returns the pages with fields of the tables (category, by, plus or status) below the folder of an overview,
-// the overview's own folder included, that the viewer reads and that are not in the trash: the ideas and projects a start
-// page or the overview of a folder lists, folder by folder in their order. Only a page of the kind overview or register
-// has them. At most maxAuto pages.
+// FieldPages returns the pages an overview lists in its tables (B-19): only where its field lists turns them on, the
+// pages below its own folder (here) or below the folder it names, down to 20 levels, whatever fields they hold, that
+// the viewer reads and that are not in the trash, the overview itself and the pages of the kind overview left out: the
+// ideas and projects of a team wiki. Folder by folder in their order, in each by title, or in the order of lists_sort.
+// Only a page of the kind overview or register has them. At most maxAuto pages, the first by title.
 func (db *DB) FieldPages(ctx context.Context, overviewID, viewer string) ([]FieldPage, error) {
 	o, err := db.Object(ctx, overviewID, viewer)
 	if err != nil {
@@ -248,24 +359,35 @@ func (db *DB) FieldPages(ctx context.Context, overviewID, viewer string) ([]Fiel
 	if o.Kind != KindPage || (o.PageKind != pagekind.Overview && o.PageKind != pagekind.Register) || o.Parent == "" {
 		return nil, nil
 	}
+	own, err := db.PageFields(ctx, o.ID, viewer)
+	if err != nil {
+		return nil, err
+	}
+	root, ok := listsRoot(own.Lists)
+	if !ok {
+		return nil, nil
+	}
+	if root == "" {
+		root = o.Parent
+	}
 	// The title of each folder is decided once per folder, not per page (B-14).
 	rows, err := db.pool.Query(ctx, `WITH RECURSIVE below AS (
 			SELECT id, 1 AS depth FROM objects WHERE parent = $2
 			UNION ALL SELECT c.id, b.depth + 1 FROM objects c JOIN below b ON c.parent = b.id WHERE b.depth < 20
 		), hits AS MATERIALIZED (
 			SELECT o.id, o.title, o.description, o.fields, o.parent, p.position AS folder_position FROM objects o JOIN objects p ON p.id = o.parent
-			WHERE o.id IN (SELECT id FROM below) AND o.kind = 'page' AND o.id <> $3
-			  AND (o.fields ?| array['category', 'by', 'plus', 'status']) AND `+alive+` AND `+visible+`
+			WHERE o.id IN (SELECT id FROM below) AND o.kind = 'page' AND o.id <> $3 AND o.page_kind <> $5
+			  AND `+alive+` AND `+visible+`
 			ORDER BY p.position, o.parent, lower(o.title), o.id LIMIT $4
 		), folders AS MATERIALIZED (
 			SELECT f.id, f.title FROM objects f WHERE f.id IN (SELECT DISTINCT parent FROM hits) AND object_may(f.id, $1, 'read')
 		)
 		SELECT h.id, h.title, h.description, h.fields, h.parent, coalesce(f.title, '') FROM hits h LEFT JOIN folders f ON f.id = h.parent
-		ORDER BY h.folder_position, h.parent, lower(h.title), h.id`, viewer, o.Parent, o.ID, maxAuto)
+		ORDER BY h.folder_position, h.parent, lower(h.title), h.id`, viewer, root, o.ID, maxAuto, pagekind.Overview)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (FieldPage, error) {
+	pages, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (FieldPage, error) {
 		var p FieldPage
 		var raw []byte
 		if err := row.Scan(&p.ID, &p.Title, &p.Description, &raw, &p.Folder, &p.FolderTitle); err != nil {
@@ -274,4 +396,41 @@ func (db *DB) FieldPages(ctx context.Context, overviewID, viewer string) ([]Fiel
 		p.Fields, err = decodeFields(raw)
 		return p, err
 	})
+	if err != nil {
+		return nil, err
+	}
+	// The order of lists_sort holds within each folder; a stored order is checked, so it reads.
+	order, _ := datapage.ParseSort(own.ListsSort)
+	for start := 0; start < len(pages); {
+		end := start
+		for end < len(pages) && pages[end].Folder == pages[start].Folder {
+			end++
+		}
+		datapage.SortRows(order, pages[start:end], FieldPage.Cell)
+		start = end
+	}
+	return pages, nil
+}
+
+// Cell is the text of a page in a column of its table, by the name of a field (title, category, by, description, plus,
+// status), as an order compares it: plus by the number of its people.
+func (p FieldPage) Cell(column string) string {
+	switch strings.ToLower(strings.TrimSpace(column)) {
+	case "title", "page":
+		return p.Title
+	case "category":
+		return p.Fields.Category
+	case "by":
+		return p.Fields.By
+	case "description":
+		return p.Description
+	case "plus":
+		if len(p.Fields.Plus) == 0 {
+			return ""
+		}
+		return strconv.Itoa(len(p.Fields.Plus))
+	case "status":
+		return p.Fields.Status
+	}
+	return ""
 }

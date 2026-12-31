@@ -286,13 +286,13 @@ func TestAgentChangesOfThePageWait(t *testing.T) {
 	agent := asAgent(anna)
 	team, folder, guide, _, _ := reviewedGuide(t, db)
 	free, _ := db.CreateFolder(asPerson(anna), anna, "Scratch", team.ID)
-	plus := 2
+	plus := People{"AB", "CD"}
 	steps := map[string]error{}
 	_, steps["title"] = db.Rename(agent, guide.ID, anna.ID, "Restore files")
 	_, steps["tags"] = db.SetTags(agent, guide.ID, anna.ID, []string{"backup"})
 	_, steps["kind"] = db.SetPageKind(agent, guide.ID, anna.ID, pagekind.Reference)
 	_, steps["description"] = db.SetDescription(agent, guide.ID, anna.ID, "How to restore.")
-	_, steps["fields"] = db.SetPageFields(agent, guide.ID, anna.ID, Fields{Category: "ops", Plus: &plus})
+	_, steps["fields"] = db.SetPageFields(agent, guide.ID, anna.ID, Fields{Category: "ops", Plus: plus})
 	_, steps["move out"] = db.Move(agent, guide.ID, anna.ID, free.ID, "")
 	steps["trash"] = db.Delete(agent, guide.ID, anna.ID)
 	for what, err := range steps {

@@ -5,6 +5,7 @@ package db
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -88,7 +89,7 @@ func TestAcceptEveryKindOfProposal(t *testing.T) {
 	agent := asAgent(anna)
 	team, folder, guide, first, second := reviewedGuide(t, db)
 	elsewhere, _ := db.CreateFolder(asPerson(anna), anna, "Elsewhere", folder.ID)
-	plus := 3
+	plus := People{"AB", "CD", "EF"}
 	steps := []struct {
 		name    string
 		propose func() error
@@ -104,11 +105,11 @@ func TestAcceptEveryKindOfProposal(t *testing.T) {
 		{"description", func() error { _, err := db.SetDescription(agent, guide.ID, anna.ID, "How to restore."); return err },
 			func() bool { o, _ := db.Object(inMain(), guide.ID, bob.ID); return o.Description == "How to restore." }},
 		{"fields", func() error {
-			_, err := db.SetPageFields(agent, guide.ID, anna.ID, Fields{Category: "ops", Plus: &plus})
+			_, err := db.SetPageFields(agent, guide.ID, anna.ID, Fields{Category: "ops", Plus: plus})
 			return err
 		}, func() bool {
 			f, _ := db.PageFields(inMain(), guide.ID, bob.ID)
-			return f.Category == "ops" && f.Plus != nil && *f.Plus == 3
+			return f.Category == "ops" && slices.Equal(f.Plus, plus)
 		}},
 		{"move within the place", func() error { _, err := db.Move(agent, guide.ID, anna.ID, elsewhere.ID, ""); return err },
 			func() bool { o, _ := db.Object(inMain(), guide.ID, bob.ID); return o.Parent == elsewhere.ID }},

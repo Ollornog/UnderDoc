@@ -50,14 +50,14 @@ func TestNetworkPlanSection(t *testing.T) {
 	b.typeInto(`[data-fieldin="netplan"]`, "underdoc:"+actual)
 	b.typeInto(`[data-fieldin="netplan_target"]`, "underdoc:"+target)
 	// What is typed stays when an answer of the server draws the workspace anew, as the versions of the settings do, also
-	// in the number field with the focus, which has no selection to put back.
-	b.typeInto(`[data-fieldin="plus"]`, "2")
+	// in the field with the focus. Plus names people, apart by commas (B-19).
+	b.typeInto(`[data-fieldin="plus"]`, "AB, CD")
 	b.drain()
 	b.eval(`(() => { window.drawn = false; setTimeout(() => { render(); window.drawn = true; }); return 1; })()`)
 	if !b.waitFor(`window.drawn`) {
 		t.Errorf("the redraw did not finish")
 	}
-	typed := "plus=2 status=active netplan=underdoc:" + actual + " netplan_target=underdoc:" + target
+	typed := "plus=AB, CD status=active netplan=underdoc:" + actual + " netplan_target=underdoc:" + target
 	if got := b.eval(`[...document.querySelectorAll('[data-fieldin]')].filter(n => n.value).map(n => n.dataset.fieldin + '=' + n.value).join(' ')`); got != typed {
 		t.Errorf("a redraw took what was typed: %q", got)
 	}
@@ -68,7 +68,8 @@ func TestNetworkPlanSection(t *testing.T) {
 		t.Errorf("the redraw: %v", errors)
 	}
 	b.pressOn(`[data-fieldsave]`) // scrolls to it: after the redraw it may be out of view
-	if !b.waitFor(`document.querySelector('.workspace-main > header [data-field="status"]')?.textContent === 'Status: active'`) {
+	if !b.waitFor(`document.querySelector('.workspace-main > header [data-field="status"]')?.textContent === 'Status: active'
+		&& document.querySelector('.workspace-main > header [data-field="plus"]')?.textContent === 'Plus: 2 (AB, CD)'`) {
 		t.Fatalf("the fields under the title: %s", b.eval(`document.querySelector('.workspace-main > header')?.innerText`))
 	}
 	if !b.waitFor(`(() => { const s = document.querySelector('article.typeset [data-auto="netplan"]'); return !!s && s.querySelector('h2')?.textContent.startsWith('Network plan')
