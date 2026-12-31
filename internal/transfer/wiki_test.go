@@ -630,6 +630,12 @@ func TestWikiParts(t *testing.T) {
 			t.Errorf("value %s = %q, want %q", k, values[k], want)
 		}
 	}
+	// Who checked a page, a key beyond ASCII that the import reads all the same.
+	checked := (&wikiReader{byWikiID: map[string][]*wikiPage{}}).pageOf(&wikiArea{pages: map[string]*wikiPage{}}, "p.md", "p.md",
+		[]byte("---\n  geprüft:AB 2026-11-02 \n---\n# P\n"))
+	if checked.CheckedName != "AB" || checked.CheckedAt.Format(time.DateOnly) != "2026-11-02" {
+		t.Errorf("checked: %q %v", checked.CheckedName, checked.CheckedAt)
+	}
 	for _, k := range []string{"9digit", "with space", "ümlaut"} {
 		if v, ok := values[k]; ok {
 			t.Errorf("%q is no key, but holds %q", k, v)

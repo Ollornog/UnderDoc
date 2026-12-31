@@ -164,7 +164,7 @@ func TestWikiMove(t *testing.T) {
 func TestWikiMoveAccounts(t *testing.T) {
 	files := moveWiki()
 	files["underdoc-rights.yaml"] = strings.Replace(files["underdoc-rights.yaml"],
-		`    CD: {id: "302"}`+"\n"+`    EF: {id: "303"}`, `    CD: {id: "302", login: cd, name: CD}`+"\n"+`    EF: {id: "303", login: ef}`, 1)
+		`    CD: {id: "302"}`+"\n"+`    EF: {id: "303"}`, `    CD: {id: "302", login: cd, name: CD}`+"\n"+`    EF: {id: "303", login: ef, locked: true}`, 1)
 	wiki := t.TempDir()
 	writeFiles(t, wiki, files)
 	here, url := database(t)
@@ -183,12 +183,16 @@ func TestWikiMoveAccounts(t *testing.T) {
 	}
 	code, stdout, errOut = runCommand(t, "import", "--wiki", "--owner", "anna", wiki)
 	if code != 0 || !strings.Contains(stdout, "made the accounts cd, ef, bound to their ids until the first sign-in\n") ||
-		!strings.Contains(stdout, "imported 18 objects in 4 spaces and 2 groups") {
+		!strings.Contains(stdout, "imported 18 objects in 4 spaces and 2 groups, locked 1 accounts") {
 		t.Fatalf("import: exit %d, %q %q", code, stdout, errOut)
 	}
 	cd, err := here.AccountByRemoteID(inMain(), "302")
-	if err != nil || cd.Login != "cd" || cd.Name != "CD" {
+	if err != nil || cd.Login != "cd" || cd.Name != "CD" || cd.Locked {
 		t.Fatalf("the account made for CD: %+v, %v", cd, err)
+	}
+	// An account the import makes for a person the wiki locked is locked from the start.
+	if ef, err := here.AccountByRemoteID(inMain(), "303"); err != nil || !ef.Locked {
+		t.Fatalf("the account made for EF: %+v, %v", ef, err)
 	}
 	if code, stdout, errOut := runCommand(t, "import", "--wiki", "--compare", wiki); code != 0 || !strings.Contains(stdout, "no differences") {
 		t.Fatalf("compare: exit %d, %q %q", code, stdout, errOut)

@@ -427,6 +427,26 @@ func TestHistoryLimits(t *testing.T) {
 		t.Errorf("with all: %d versions, the first %+v, warnings %q", n, p.History[0], read.Warnings)
 	}
 
+	// A page taken out of the files before the import, not in Git (T-189: a page the wiki makes itself): its history
+	// brings no page, nor anything onto another.
+	taken := t.TempDir()
+	repo, err = git.PlainInit(taken, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit(t, repo, taken, map[string]string{"a.md": "# A\n\none\n", "made.md": "# Made\n\none\n"}, nil, "A", start)
+	commit(t, repo, taken, map[string]string{"made.md": "# Made\n\ntwo\n"}, nil, "A", start.Add(time.Hour))
+	if err := os.Remove(filepath.Join(taken, "made.md")); err != nil {
+		t.Fatal(err)
+	}
+	read, err = ReadWiki(os.DirFS(taken), WikiOptions{Title: "T", Git: func(string) string { return taken }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kids := read.Set.Tops[0].Node.Kids; len(kids) != 1 || kids[0].Title != "A" || len(kids[0].History) != 1 {
+		t.Errorf("a page taken out before the import: %+v", kids)
+	}
+
 	// The root commit gone, as in a shallow clone.
 	shallow := t.TempDir()
 	repo, err = git.PlainInit(shallow, false)

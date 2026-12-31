@@ -239,10 +239,19 @@ func frontValues(front string) map[string]string {
 // `-` that begins with a letter or `_`, a colon, and the value, with or without a blank after the colon.
 var wikiFrontLine = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$`)
 
+// wikiOtherKeys are the keys beyond ASCII the import reads all the same, as the wiki writes them: who checked a page.
+var wikiOtherKeys = []string{"geprüft"}
+
 // frontLine reads a line of front matter: its key and its value as written, without the blanks around it.
 func frontLine(line string) (key, raw string, ok bool) {
-	m := wikiFrontLine.FindStringSubmatch(strings.TrimSpace(line))
+	line = strings.TrimSpace(line)
+	m := wikiFrontLine.FindStringSubmatch(line)
 	if m == nil {
+		for _, k := range wikiOtherKeys {
+			if rest, found := strings.CutPrefix(line, k+":"); found {
+				return k, strings.TrimSpace(rest), true
+			}
+		}
 		return "", "", false
 	}
 	return m[1], strings.TrimSpace(m[2]), true
