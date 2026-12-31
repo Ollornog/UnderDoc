@@ -8,6 +8,35 @@ import (
 	"testing"
 )
 
+func TestLanguageOfAnAccount(t *testing.T) {
+	db := open(t)
+	ctx := inMain()
+	if got, err := db.Language(ctx, anna.ID); err != nil || got != "" {
+		t.Fatalf("an account starts with no language: %q %v", got, err)
+	}
+	if err := db.SetLanguage(ctx, anna.ID, "de"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := db.Language(ctx, anna.ID); got != "de" {
+		t.Errorf("the language comes back: %q", got)
+	}
+	if got, _ := db.Language(ctx, bob.ID); got != "" {
+		t.Errorf("it is Anna's alone: %q", got)
+	}
+	if err := db.SetLanguage(ctx, anna.ID, "fr"); !errors.Is(err, ErrLanguage) {
+		t.Errorf("a language the interface does not speak: %v", err)
+	}
+	if err := db.SetLanguage(ctx, "nobody", "de"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("an account that is not there: %v", err)
+	}
+	if err := db.SetLanguage(ctx, anna.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := db.Language(ctx, anna.ID); got != "" {
+		t.Errorf("back to what the browser asks for: %q", got)
+	}
+}
+
 func TestSettingsOfAnAccount(t *testing.T) {
 	db := open(t)
 	ctx := inMain()

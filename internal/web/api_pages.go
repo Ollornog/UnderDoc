@@ -139,7 +139,7 @@ func (h *handler) failed(w http.ResponseWriter, err error, what string) bool {
 		writeJSON(w, http.StatusAccepted, answer)
 	case errors.As(err, &rule):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "findings": rule.Findings})
-	case errors.Is(err, db.ErrTitle), errors.Is(err, db.ErrKind), errors.Is(err, db.ErrBlock), errors.Is(err, db.ErrPlace), errors.Is(err, db.ErrTooMany), errors.Is(err, db.ErrSettings), errors.Is(err, db.ErrComment), errors.Is(err, db.ErrTag), errors.Is(err, db.ErrDescription), errors.Is(err, db.ErrTool), errors.Is(err, db.ErrFields), errors.Is(err, db.ErrView), errors.Is(err, db.ErrAlign), errors.Is(err, db.ErrTemplate), errors.Is(err, db.ErrRole), errors.Is(err, db.ErrGroupName),
+	case errors.Is(err, db.ErrTitle), errors.Is(err, db.ErrKind), errors.Is(err, db.ErrBlock), errors.Is(err, db.ErrPlace), errors.Is(err, db.ErrTooMany), errors.Is(err, db.ErrSettings), errors.Is(err, db.ErrLanguage), errors.Is(err, db.ErrComment), errors.Is(err, db.ErrTag), errors.Is(err, db.ErrDescription), errors.Is(err, db.ErrTool), errors.Is(err, db.ErrFields), errors.Is(err, db.ErrView), errors.Is(err, db.ErrAlign), errors.Is(err, db.ErrTemplate), errors.Is(err, db.ErrRole), errors.Is(err, db.ErrGroupName),
 		errors.Is(err, db.ErrLogKeep), errors.Is(err, db.ErrLogConfirm), errors.Is(err, db.ErrLogReason), errors.Is(err, db.ErrFileName), errors.Is(err, db.ErrSambaName), errors.Is(err, db.ErrNoSamba),
 		errors.Is(err, db.ErrConfirmName), errors.Is(err, db.ErrArchivePlace), errors.Is(err, db.ErrRulesPage), errors.Is(err, db.ErrWriting),
 		errors.Is(err, db.ErrLogReleaseAsk):
@@ -1117,6 +1117,22 @@ func (h *handler) apiSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.failed(w, h.options.DB.SaveSettings(r.Context(), user.ID, in), "settings") {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// apiLanguage keeps the language of the interface the account chose, "" for what the browser asks for (T-179). The
+// account is the one of the request; there is no way to name another.
+func (h *handler) apiLanguage(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Language string `json:"language"`
+	}
+	user, ok := h.change(w, r, 1<<10, &in)
+	if !ok {
+		return
+	}
+	if h.failed(w, h.options.DB.SetLanguage(r.Context(), user.ID, in.Language), "language") {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -17,6 +17,34 @@ const MaxSettings = 64 << 10
 // ErrSettings is settings that are not one JSON object of at most MaxSettings bytes.
 var ErrSettings = errors.New("settings must be one JSON object of at most 64 KiB")
 
+// ErrLanguage is a language the interface does not speak.
+var ErrLanguage = errors.New("the language is en, de or empty")
+
+// Language returns the language an account chose for the interface: en, de, or "" for what the browser asks for.
+func (db *DB) Language(ctx context.Context, accountID string) (string, error) {
+	var lang string
+	err := db.pool.QueryRow(ctx, "SELECT language FROM accounts WHERE id = $1", accountID).Scan(&lang)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return lang, err
+}
+
+// SetLanguage keeps the language an account chose for the interface; "" goes back to what the browser asks for.
+func (db *DB) SetLanguage(ctx context.Context, accountID, lang string) error {
+	if lang != "" && lang != "en" && lang != "de" {
+		return ErrLanguage
+	}
+	tag, err := db.pool.Exec(ctx, "UPDATE accounts SET language = $2 WHERE id = $1", accountID, lang)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // Settings returns the settings of the workspace of an account: one JSON object, empty until it saves some.
 func (db *DB) Settings(ctx context.Context, accountID string) (json.RawMessage, error) {
 	var raw string

@@ -5,7 +5,7 @@ window.UD_DE = {
   language: {
     title: 'Sprache',
     row: 'Oberfläche',
-    hint: 'Deutsch deckt bisher einen ersten Teil der Oberfläche ab, der Rest bleibt englisch. Dieser Browser behält die Wahl; sie lädt die Seite neu.',
+    hint: 'Solange du nicht wählst, folgt die Oberfläche der Sprache des Browsers. Dein Konto behält die Wahl; sie lädt die Seite neu.',
   },
   phone: {
     empty: 'Leer',

@@ -1959,11 +1959,12 @@ const CALS=[{id:'me',n:'Personal',i:'cal',ev:{3:'Dentist',12:'Review',24:'Vacati
 /* i18n:mock */
 const BOARDS=[{id:'quick',n:'Quick notes',i:'note',doc:'qn'},{id:'ideas',n:'Ideas',i:'spark',doc:'nb:ideas'}];
 const SORT={todo:TL,cal:CALS,notes:BOARDS,bookmarks:BM};
-/* The choice of the language (T-32), kept in this browser (i18n.js); a change loads the page again. */
+/* The choice of the language (T-32, T-179), kept at the account and in this browser (i18n.js); a change loads the page
+   again. */
 const TLANG=UDI18n.table('language', {
     title: 'Language',
     row: 'Interface',
-    hint: 'German covers a first part of the interface so far, the rest stays English. This browser keeps the choice; choosing loads the page again.',
+    hint: 'Until you choose, the interface follows the language of the browser. Your account keeps the choice; choosing loads the page again.',
   });
 const PROFSET=[['acct','user'],['look','sun'],['navi','panel'],['docs','page'],['lang','globe'],['notif','mail']].map(([id,ico])=>[id,id==='lang'?TLANG.title:TX.prof.set[id],ico]);
 const PROFADM=[['mods','grid'],['users','user'],['src','db'],['store','hd'],['signin','lock'],['audit','list']].map(([id,ico])=>[id,TX.prof.adm[id],ico]);

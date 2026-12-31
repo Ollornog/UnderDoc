@@ -1,16 +1,27 @@
 // SPDX-License-Identifier: MIT
 
-// The language of the interface (T-32). English is the source and stands in the T tables of the scripts; the German
-// words stand in i18n/de.js under the same names. A script asks for its table once, as UDI18n.table('name', {...}),
-// and gets it in the language chosen in the profile. German is chosen by the person only, not by the browser, as long as
-// parts of the interface are not translated yet (tests/i18n-pending.json counts them). A change of the language
-// loads the page again. It is loaded after i18n/de.js and before every other script of the workspace.
+// The language of the interface (T-32, T-179). English is the source and stands in the T tables of the scripts; the
+// German words stand in i18n/de.js under the same names. A script asks for its table once, as UDI18n.table('name',
+// {...}), and gets it in the language chosen: in the profile, kept at the account (<html data-language>) and in this
+// browser; else what the browser asks for. A change of the language loads the page again. It is loaded after
+// i18n/de.js and before every other script of the workspace.
 window.UDI18n = (() => {
   'use strict';
 
-  let lang = 'en';
-  try { if (localStorage.getItem('ud.lang') === 'de') lang = 'de'; } catch { /* private window */ }
-  document.documentElement.lang = lang;
+  const root = document.documentElement;
+  const known = (l) => l === 'en' || l === 'de';
+  let stored = '';
+  try { stored = localStorage.getItem('ud.lang') || ''; } catch { /* private window */ }
+  const chosen = (root.dataset && root.dataset.language) || '';
+  const asks = String((navigator.languages && navigator.languages[0]) || navigator.language || '');
+  let lang = [chosen, stored, asks.toLowerCase().split('-')[0]].find(known) || 'en';
+  root.lang = lang;
+
+  // What this browser chose before the account could keep it goes to the account once.
+  const keep = (value) => (root.dataset && 'accountLanguage' in root.dataset
+    ? fetch('/api/language', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language: value }) }).catch(() => {})
+    : Promise.resolve());
+  if (!chosen && known(stored)) keep(stored);
 
   const plain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -28,8 +39,9 @@ window.UDI18n = (() => {
     locale: lang === 'de' ? 'de-DE' : 'en-US',
     table: (name, source) => (lang === 'de' ? merge(source, window.UD_DE && window.UD_DE[name]) : source),
     set(value) {
-      try { localStorage.setItem('ud.lang', value); } catch { return; }
-      if (value !== lang) location.reload();
+      if (!known(value)) return;
+      try { localStorage.setItem('ud.lang', value); } catch { /* private window: the account keeps it */ }
+      keep(value).then(() => { if (value !== lang) location.reload(); });
     },
   };
 })();

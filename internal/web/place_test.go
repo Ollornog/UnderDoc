@@ -210,6 +210,29 @@ func TestSettingsThroughTheAPI(t *testing.T) {
 	}
 }
 
+// The language of the interface is the account's of the request: no field of the body names another one.
+func TestLanguageThroughTheAPI(t *testing.T) {
+	s := withDatabase(t)
+	page := func(header string) string {
+		return s.send(http.MethodGet, "/", "", map[string]string{"Accept-Language": header}).Body.String()
+	}
+	if got := page("de-DE,de;q=0.9"); strings.Contains(got, "data-language=") || !strings.Contains(got, "data-account-language") {
+		t.Errorf("no choice yet: %.300q", got)
+	}
+	if got := s.send(http.MethodPut, "/api/language", `{"language":"de"}`, map[string]string{"Sec-Fetch-Site": "cross-site"}).Code; got != http.StatusForbidden {
+		t.Errorf("from another site = %d", got)
+	}
+	if got := s.send(http.MethodPut, "/api/language", `{"language":"fr"}`, sameSite).Code; got != http.StatusBadRequest {
+		t.Errorf("an unknown language = %d", got)
+	}
+	if got := s.send(http.MethodPut, "/api/language", `{"language":"de","account":"someone-else"}`, sameSite).Code; got != http.StatusNoContent {
+		t.Fatalf("saving = %d", got)
+	}
+	if got := page("en-US"); !strings.Contains(got, `data-language="de"`) {
+		t.Errorf("the page carries the choice: %.300q", got)
+	}
+}
+
 func TestAccessThroughTheAPI(t *testing.T) {
 	s := withDatabase(t)
 	team := s.sharedCollection(`{"title":"Team"}`, sameSite)

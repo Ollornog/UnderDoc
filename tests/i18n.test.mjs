@@ -214,20 +214,30 @@ test('every English table has its German words, and no German word is left over'
   assert.deepEqual(differences(en, de, 'table'), []);
 });
 
-test('German is chosen by the person only, and what has no German word stays English', () => {
-  const load = (stored) => {
+test('the language is the account\'s choice, then this browser\'s, then what the browser asks for; a word German lacks stays English', () => {
+  const load = ({ account = '', stored = null, asks = 'en-US', signedIn = false } = {}) => {
     const window = { UD_DE: { x: { a: 'A-de', nested: { b: 'B-de' } } } };
+    const sent = [];
+    const dataset = { ...(account && { language: account }), ...(signedIn && { accountLanguage: '' }) };
     vm.runInNewContext(readFileSync(join(app, 'i18n.js'), 'utf8'), {
       window,
-      document: { documentElement: {} },
+      document: { documentElement: { dataset } },
       localStorage: { getItem: () => stored },
-      navigator: { language: 'de-DE' },
+      navigator: { language: asks, languages: [asks] },
+      fetch: (url, o) => { sent.push([url, o.method, o.body]); return Promise.resolve(); },
     });
-    return window.UDI18n.table('x', { a: 'A', c: 'C', nested: { b: 'B', d: 'D' } });
+    return { t: window.UDI18n.table('x', { a: 'A', c: 'C', nested: { b: 'B', d: 'D' } }), lang: window.UDI18n.lang, sent };
   };
-  assert.deepEqual({ ...load(null) }, { a: 'A', c: 'C', nested: { b: 'B', d: 'D' } });
-  const de = load('de');
+  assert.deepEqual({ ...load().t }, { a: 'A', c: 'C', nested: { b: 'B', d: 'D' } });
+  const de = load({ asks: 'de-DE' }).t;
   assert.deepEqual([de.a, de.c, de.nested.b, de.nested.d], ['A-de', 'C', 'B-de', 'D']);
+  assert.equal(load({ asks: 'fr-FR' }).lang, 'en');
+  assert.equal(load({ stored: 'en', asks: 'de-DE' }).lang, 'en');
+  assert.equal(load({ account: 'de', stored: 'en' }).lang, 'de');
+  // A choice this browser kept before goes to the account that has none, and only then.
+  assert.deepEqual(load({ stored: 'de', signedIn: true }).sent, [['/api/language', 'PUT', '{"language":"de"}']]);
+  assert.deepEqual(load({ stored: 'de', account: 'en', signedIn: true }).sent, []);
+  assert.deepEqual(load({ stored: 'de' }).sent, []);
 });
 
 test('text outside the tables only gets less', () => {

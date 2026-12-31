@@ -268,6 +268,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	// Objects of the kinds of modules (ADR-38).
 	doc("POST /api/objects", h.apiCreateObject)
 	mux.HandleFunc("PUT /api/settings", h.apiSettings)
+	mux.HandleFunc("PUT /api/language", h.apiLanguage)
 	doc("POST /api/objects/{id}/access", h.apiAccess)
 	// The rights of ADR-29 and ADR-36 hold for documents and files alike.
 	mux.HandleFunc("GET /api/objects/{id}/rights", h.apiRights)
@@ -692,6 +693,9 @@ type appView struct {
 	Version string
 	Demo    bool
 	Scripts []string
+	// Language is the one the account chose, "" for what the browser asks for; Account says one can be kept.
+	Language string
+	Account  bool
 }
 
 // app answers every address of the workspace with the same page; the browser shows the object the address names.
@@ -701,7 +705,7 @@ func (h *handler) app(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out bytes.Buffer
-	if err := h.pages.ExecuteTemplate(&out, "app", appView{Version: h.assetVersion, Demo: r.URL.Path == "/dev/ui", Scripts: h.scripts(r)}); err != nil {
+	if err := h.pages.ExecuteTemplate(&out, "app", appView{Version: h.assetVersion, Demo: r.URL.Path == "/dev/ui", Scripts: h.scripts(r), Language: h.chosenLanguage(r), Account: h.hasAccount(r)}); err != nil {
 		h.log.Error("template failed", slog.String("template", "app"), slog.String("error", err.Error()))
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
