@@ -1,7 +1,7 @@
 ---
 type: Task
 title: A browser test clicks a source of an attachment
-status: offen
+status: erledigt
 id: T-164
 milestone: M-13
 points: 2
