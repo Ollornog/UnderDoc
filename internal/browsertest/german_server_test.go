@@ -46,8 +46,10 @@ func TestWhatTheServerNamesInGerman(t *testing.T) {
 		t.Fatalf("no sources: %s", b.eval(sourcesText))
 	}
 	b.pressOn(`[data-src-act="add"]`)
-	if !b.waitFor(`!!document.querySelector('form[data-src-form] [data-src-kind]')`) {
-		t.Fatalf("no form: %s", b.eval(sourcesText))
+	// The people to choose from come on their own and the form is drawn again, longer: a button reached before that has
+	// moved out of view by the click.
+	if !b.waitFor(`!!document.querySelector('form[data-src-form] input[name=persons]')`) {
+		t.Fatalf("no form with the people to choose from: %s", b.eval(sourcesText))
 	}
 	b.setField(`form[data-src-form] [data-src-kind]`, "records")
 	form := `(document.querySelector('form[data-src-form]')?.textContent || '')`
