@@ -809,6 +809,15 @@ func (db *DB) finishUpload(ctx context.Context, uploadID, viewer, sha string, si
 				return err
 			}
 		}
+		// The page of an attachment is locked before the upload's row goes (B-25), as every writer of a page locks it: the
+		// row of uploads takes the counter of the tenant's storage (migration 021), and a person writing the page held it and
+		// waited for the counter while this waited for the page to number the attachment, a deadlock. FOR NO KEY UPDATE, as
+		// numbering it does: a new upload into the page holds it for key share while it counts its bytes.
+		if u.Page != "" {
+			if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR NO KEY UPDATE", u.Page); err != nil {
+				return err
+			}
+		}
 		tag, err := tx.Exec(ctx, "DELETE FROM uploads WHERE id = $1 AND owner = $2 AND received = size", uploadID, viewer)
 		if err != nil {
 			return err
