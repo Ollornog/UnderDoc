@@ -169,7 +169,8 @@ func (b *browser) submit(form string, values map[string]string) {
 }
 
 // TestTheRightsDialog: from the settings of a page, its owner grants a person a role, breaks the inheritance and makes a
-// link; the facts panel names who sees the page; the link shows the page to anyone (ADR-29).
+// link; the facts panel names who sees the page; the link shows the page to anyone (ADR-29). Who writes here shows the
+// mode the page takes from its collection, with the choice to set another (T-187, B-24).
 func TestTheRightsDialog(t *testing.T) {
 	b, base := setupWithDatabase(t)
 	b.signInWith("bob", "Bob Kern", "")
@@ -183,6 +184,10 @@ func TestTheRightsDialog(t *testing.T) {
 	b.ready("Team")
 	// Everyone reads the whole collection: on the page that is a role from above.
 	b.eval(`(() => { const x = new XMLHttpRequest(); x.open('PUT', '/api/objects/` + team + `/grants', false); x.setRequestHeader('Content-Type', 'application/json'); x.send(JSON.stringify({kind: 'tenant', who: '', role: 'read'})); return x.status; })()`)
+	// Only people write in the collection: the page takes that mode from above.
+	if got := b.eval(`(() => { const x = new XMLHttpRequest(); x.open('PUT', '/api/objects/` + team + `/writing', false); x.setRequestHeader('Content-Type', 'application/json'); x.send(JSON.stringify({mode: 'people'})); return String(x.status); })()`); got != "204" {
+		t.Fatalf("people only on the collection: %s", got)
+	}
 	b.clickOn(rowNamed(b, "A")+` [data-act="open"]`, 1)
 	b.ready("A")
 	b.clickOn(`[data-win="0"] [data-act="gear"]`, 1)
@@ -193,8 +198,13 @@ func TestTheRightsDialog(t *testing.T) {
 	// From C22's rights block: owner and inheritance are entries with their action, a role from above names its origin and
 	// the role as one split badge, each grant has the icon of its kind (T-12).
 	if got := b.eval(`[...document.querySelectorAll('#udrights .item-group > .item h4')].map(n => n.textContent).join(' | ') + ' / ' +
-		[...document.querySelectorAll('#udrights [data-inherited] li')].map(n => n.querySelector('svg')?.dataset.iconLu + ' ' + n.innerText.replace(/\s+/g, ' ').trim() + ' ' + [...n.querySelectorAll('.badge-split > span')].map(x => x.textContent).join('|')).join(', ')`); got != "Owner | Takes the roles from above | Agents / user Anna Berg from above manage from above|manage, globe Everyone from above read from above|read" {
+		[...document.querySelectorAll('#udrights [data-inherited] li')].map(n => n.querySelector('svg')?.dataset.iconLu + ' ' + n.innerText.replace(/\s+/g, ' ').trim() + ' ' + [...n.querySelectorAll('.badge-split > span')].map(x => x.textContent).join('|')).join(', ')`); got != "Owner | Takes the roles from above | Who writes here / user Anna Berg from above manage from above|manage, globe Everyone from above read from above|read" {
 		t.Errorf("the parts of the rights dialog: %q", got)
+	}
+	// Who writes here names the mode and where it comes from, and offers the choice, set to the one from above (T-187).
+	if got := b.eval(`(() => { const f = document.querySelector('#udrights [data-agents]'), s = f?.querySelector('select[data-writing]');
+		return (f?.querySelector('p')?.textContent.split('.')[0] || '') + ' / ' + (s ? s.value + '|' + s.selectedOptions[0].textContent + '|' + [...s.options].map(o => o.value).join(',') : 'no choice'); })()`); got != "People only from Team / |As above|,none,people,together,agents" {
+		t.Errorf("who writes here: %q", got)
 	}
 	// Whether the old versions go along with a change that adds readers is asked, with no as the answer given (T-40); the
 	// answer goes with the request.
