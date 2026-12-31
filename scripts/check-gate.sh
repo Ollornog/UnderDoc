@@ -18,8 +18,9 @@
 #      gate's signature counts; scripts/gate/mint_identity.py signs identity tokens with the gate's own key, and
 #      TestSignedIdentityOfTheBuiltInGate sends them straight at UnderDoc beside Caddy: the valid one gets in, headers
 #      without a token, headers changed beside a valid one, a token of another host and an expired one do not.
-#      Then the gate gives underdoc-user, the role of UnderDoc's allowlist, the permission of administrators, and
-#      UnderDoc started anew refuses to (T-131).
+#      Then the gate gives underdoc-user, the role of UnderDoc's allowlist, the permission of administrators: the
+#      running UnderDoc refuses the next invitation (T-158, TestRefusedInvitationAtTheBuiltInGate), and UnderDoc
+#      started anew refuses to (T-131). TestTheBuiltInGateInvites of step 4 invited before.
 #   6. Many tenants (T-116, docs/tenants.md#with-the-built-in-gate): the same stack again from fresh volumes, the gate
 #      with the table [tenants] of TinySesam's template and two tenants (scripts/gate/seed_tenants.py), Caddy with the
 #      sign-in hosts and the workspaces of the tenants in its two host names, UnderDoc with UNDERDOC_TENANTS=many and
@@ -207,6 +208,9 @@ compose run --rm --no-deps -T --entrypoint python tinysesam -I -c 'from tinysesa
 from tinysesam.gateway import config_from_env
 with TinySesam(config_from_env()) as gate:
     gate.grant_permission("underdoc-user", "underdoc.administer", app="underdoc")' >/dev/null 2>"$work/grant.log" || { cat "$work/grant.log" >&2; fail "the gate does not grant the permission"; }
+# Before UnderDoc is started anew: the running one refuses the next invitation at the real gate (T-158, T-173).
+go test -count=1 -tags gate -run '^TestRefusedInvitationAtTheBuiltInGate$' -v ./internal/account/ | tee "$work/invite.log" || { logs tinysesam underdoc; fail "UnderDoc invites with a role that the gate has made an administrator's since its start"; }
+grep -q '^=== RUN   TestRefusedInvitationAtTheBuiltInGate$' "$work/invite.log" || fail "TestRefusedInvitationAtTheBuiltInGate did not run"
 if timeout 90 docker compose -p "$run" --env-file "$work/empty.env" -f deploy/gate/compose.yml -f "$work/run.yml" \
     run --rm --no-deps -T underdoc >"$work/refused.log" 2>&1; then
     fail "UnderDoc starts with a role of administrators on its allowlist"

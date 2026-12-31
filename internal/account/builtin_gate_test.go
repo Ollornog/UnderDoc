@@ -37,6 +37,7 @@ const (
 
 // stackFacts are what scripts/gate/seed.py made in the gate for this run, all made up.
 type stackFacts struct {
+	Key           string            `json:"key"`
 	Password      string            `json:"password"`
 	Lead          int               `json:"lead"`
 	Boss          int               `json:"boss"`

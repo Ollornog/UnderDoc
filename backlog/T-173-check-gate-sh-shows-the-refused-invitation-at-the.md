@@ -1,7 +1,7 @@
 ---
 type: Task
 title: check-gate.sh shows the refused invitation at the real gate
-status: offen
+status: erledigt
 id: T-173
 milestone: M-32
 points: 1
