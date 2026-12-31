@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Only the auditor reads the access log, admins see the operating classes
-status: offen
+status: erledigt
 id: T-186
 milestone: M-31
 points: 2

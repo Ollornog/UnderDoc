@@ -51,9 +51,14 @@ func TestAccessAndChangesAreLogged(t *testing.T) {
 			t.Errorf("a private page is logged: %+v", e)
 		}
 	}
-	// Anna and bob changed it (each once an hour), bob opened it (once), anna granted, made a link, and a visitor typed a wrong password.
-	if count["change"] != 2 || count["open"] != 1 || count["grant"] != 1 || count["link made"] != 1 || count["link wrong password"] != 1 {
+	// Anna and bob changed it (each once an hour), anna granted, made a link, and a visitor typed a wrong password; that
+	// bob opened it the administrator does not read, only the auditor (T-186).
+	if count["change"] != 2 || count["open"] != 0 || count["grant"] != 1 || count["link made"] != 1 || count["link wrong password"] != 1 {
 		t.Errorf("the log of the page: %v\n%+v", count, entries)
+	}
+	audited := decode[[]apiEntry](t, s.send(http.MethodGet, "/api/log", "", auditorOf))
+	if !slices.ContainsFunc(audited, func(e apiEntry) bool { return e.Action == "open" && e.Actor == "1002" && e.Object == page.ID }) {
+		t.Errorf("the auditor reads that bob opened the page: %+v", audited)
 	}
 	if !slices.ContainsFunc(entries, func(e apiEntry) bool { return e.Action == "change" && e.Actor == "1002" && e.Object == page.ID }) {
 		t.Errorf("bob's comment is a change of the page: %+v", entries)
@@ -67,10 +72,10 @@ func TestAccessAndChangesAreLogged(t *testing.T) {
 	if i := slices.IndexFunc(entries, func(e apiEntry) bool { return e.Action == "grant" }); i < 0 || !strings.Contains(entries[i].Detail, "1002 comment") {
 		t.Errorf("the grant says what: %+v", entries)
 	}
-	// Bob manages Team now, so he reads what happened there, not the setting of the log; carl, who manages nothing, reads
-	// what he did alone.
+	// Bob manages Team now, so he reads what happened there, not the setting of the log, and his own read, which the
+	// administrator does not; carl, who manages nothing, reads what he did alone.
 	bobs := decode[[]apiEntry](t, s.send(http.MethodGet, "/api/log", "", plain))
-	if len(bobs) != len(entries)-1 || !slices.ContainsFunc(bobs, func(e apiEntry) bool { return e.Action == "open" && e.Actor == "1002" }) {
+	if len(bobs) != len(entries) || !slices.ContainsFunc(bobs, func(e apiEntry) bool { return e.Action == "open" && e.Actor == "1002" }) {
 		t.Errorf("bob reads what happened to what he manages: %d of %d", len(bobs), len(entries))
 	}
 	s.send(http.MethodGet, "/api/doc/"+page.ID, "", carlOf)

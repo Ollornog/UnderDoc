@@ -154,7 +154,9 @@ type LogFilter struct {
 var ErrLogReason = errors.New("reading the log of another person needs a reason, at most 200 characters")
 
 // LogEntries returns the newest entries first. Administrators and auditors read the whole log (auditors only read it,
-// T-44); everyone else what they did themselves and what happened to the objects they manage (ADR-29). Reading the log
+// T-44); everyone else what they did themselves and what happened to the objects they manage (ADR-29). Who read what
+// (the class access) only the auditor reads (T-186): administrators and managers read the other classes, everyone their
+// own reads. Reading the log
 // of others is logged itself (T-44, action "log read", with the filter and the reason): a query of an administrator or
 // an auditor, and a query by another person of anyone, which needs a reason.
 // Such an entry is read by administrators and by who read, not by the managers of the object whose log was read.
@@ -175,7 +177,8 @@ func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry
 		WHERE ($2 = '' OR l.object = $2) AND ($3 = '' OR l.actor = $3) AND ($4 = 0 OR l.id < $4)
 		  AND ($5 OR l.actor = $1 OR (l.object <> '' AND l.action <> $7 AND object_may(l.object, $1, 'manage')))
 		  AND (l.object = '' OR o.id IS NULL OR NOT object_private(l.object) OR object_may(l.object, $1, 'read'))
-		ORDER BY l.id DESC LIMIT $6`, actor.ID, f.Object, f.Actor, f.Before, all, f.Limit, LogRead)
+		  AND (l.class <> $8 OR $9 OR l.actor = $1)
+		ORDER BY l.id DESC LIMIT $6`, actor.ID, f.Object, f.Actor, f.Before, all, f.Limit, LogRead, LogClassAccess, actor.Auditor)
 	if err != nil {
 		return nil, err
 	}

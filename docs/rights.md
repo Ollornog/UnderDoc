@@ -577,7 +577,10 @@ action is an entry of the person it acts for, marked as an agent's (`via = 'agen
 `audit` (a use of AI stays `ai`); an agent's read is never an entry, only the state of what it read (`agent_reads`, T-38).
 
 Administrators and auditors read the whole log in the tab Rights (and under Audit log in the administration of the
-profile), everyone else what they did and what happened to what they manage. `GET /api/log[?object=<id>&actor=<id>&before=<entry>&limit=<n>&reason=<text>]`
+profile), everyone else what they did and what happened to what they manage. **Who read what (the class `access`) only
+the auditor reads** ([T-186](../backlog/T-186-only-the-auditor-reads-the-access-log-admins-see.md), the maintainer's
+decision of 2026-12-30): administrators, delegated administrators and whoever manages an object read the other classes
+and none of the reads of others, by object, by person and on every page; everyone reads their own reads. `GET /api/log[?object=<id>&actor=<id>&before=<entry>&limit=<n>&reason=<text>]`
 answers the newest entries first, each with its `class`. **Reading the log of others is logged** (T-44): each reading
 of an administrator or an auditor is an entry `log read` of the class `audit`, with its filter (`all`, `actor <id>`, `before <entry>`)
 and its object; a reading by another person (`actor=` someone else) needs `reason=` (at most 200 characters, else 400),
