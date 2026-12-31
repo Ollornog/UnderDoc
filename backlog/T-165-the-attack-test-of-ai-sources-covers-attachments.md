@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The attack test of AI sources covers attachments of another tenant
-status: offen
+status: erledigt
 id: T-165
 milestone: M-13
 points: 1
