@@ -57,7 +57,14 @@ no such statement (T-157).
   revoked and a function of the owner (`SECURITY DEFINER`) is the only way to what it guards.
 - Row-level security keeps tenants apart by the setting `underdoc.tenant`, which the pool sets itself for each request:
   it holds against a query that forgets the tenant, not against statements the application chooses to send. The border
-  of this decision is between the pool and the owner, not between the tenants.
+  of this decision is between the pool and the owner, not between the tenants. So `tenants`, `tenant_hosts` and
+  `schema_migrations` have no row-level security: the hoster administers the tenants and their hosts through the pool
+  (create, rename, lock, archive, give and take a host), which writes both tables, but `archived_at` (B-31) and never
+  `schema_migrations`. A host the pool turns to another tenant opens no way it lacks: it may set `underdoc.tenant` itself.
+  A tenant with accounts or a log is not deleted by the pool, the foreign keys hold it, only by `log_purge`.
+- A migration that changes rows of the tenants (a backfill) goes through them and sets `underdoc.tenant` for each, as
+  021 does: an owner that is no superuser is held by row-level security too and would find no row (B-40, migration 173).
+  Its test migrates as such an owner as well (`pgtest.OwnerMigrates`).
 - Operators change their setup: make the login role, move the old address to `UNDERDOC_MIGRATE_DATABASE_URL`
   ([docs/secrets.md](../docs/secrets.md#two-roles-of-the-database)). A setup of a superuser had a role `underdoc_app`
   without login already: it gets `ALTER ROLE underdoc_app LOGIN PASSWORD '…'` instead of `CREATE ROLE`. The stack of

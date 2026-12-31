@@ -43,10 +43,7 @@ func execAll(t *testing.T, conn *pgx.Conn, statements ...string) {
 func inBothSetups(t *testing.T, f func(t *testing.T, urls URLs, owner string)) {
 	t.Run("a superuser migrates", func(t *testing.T) { f(t, pgtest.URL(t), pgtest.Owner) })
 	t.Run("the owner migrates", func(t *testing.T) {
-		urls := pgtest.URL(t)
-		owner := "owner_" + pgtest.Database(urls)
-		execAll(t, superConn(t, urls), "CREATE ROLE "+owner+" LOGIN", "ALTER DATABASE "+pgtest.Database(urls)+" OWNER TO "+owner)
-		urls.Migrate = pgtest.As(urls, owner)
+		urls, owner := pgtest.OwnerMigrates(t, pgtest.URL(t))
 		f(t, urls, owner)
 	})
 }

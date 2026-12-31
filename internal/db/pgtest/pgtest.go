@@ -244,6 +244,29 @@ func URL(t *testing.T) dburl.URLs {
 	return dburl.URLs{App: address(App, name), Migrate: address(Owner, name)}
 }
 
+// OwnerMigrates makes a role that owns the database of urls and is no superuser, the setup docs/secrets.md recommends,
+// and returns urls with it as the role that migrates, and its name. The superuser of the test server passes row-level
+// security, the owner does not: a migration that changes rows of the tenants (a backfill) is tested with this one too
+// (B-40), or a backfill that sees no tenant passes unseen.
+func OwnerMigrates(t *testing.T, urls dburl.URLs) (dburl.URLs, string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	admin, err := pgx.Connect(ctx, address(Owner, Database(urls)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = admin.Close(context.Background()) }()
+	role := "owner_" + Database(urls)
+	for _, sql := range []string{"CREATE ROLE " + role + " LOGIN", "ALTER DATABASE " + Database(urls) + " OWNER TO " + role} {
+		if _, err := admin.Exec(ctx, sql); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	urls.Migrate = As(urls, role)
+	return urls, role
+}
+
 // As is the address of the database of urls for another role of the server.
 func As(urls dburl.URLs, role string) string { return address(role, Database(urls)) }
 
