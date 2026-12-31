@@ -2832,8 +2832,8 @@ async function uploadFiles(files,target,dir){
     render();
   }
   setTimeout(()=>{FS.ups=FS.ups.filter(u=>u.err);render();},2500);
-  if(dir)await loadDir(dir);
-  if(target.file)await openFile(target.file);
+  /* A new version shows in the window at once: the file loads beside its folder, not after it (T-162). */
+  await Promise.all([dir?loadDir(dir):null,target.file?openFile(target.file):null]);
   await loadRoots();
 }
 function filesAct(act,a){

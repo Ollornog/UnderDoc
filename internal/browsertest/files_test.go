@@ -148,13 +148,22 @@ func TestFilesByHand(t *testing.T) {
 		t.Fatalf("no preview of the image: %s", b.eval(`document.querySelector('article.typeset')?.innerHTML.slice(0, 400)`))
 	}
 	b.shot("file-in-window")
-	// A new version through its button, then the first one back.
+	// A new version through its button, then the first one back. The file is asked for beside its folder, not after the
+	// folder came (T-162): the requests are logged as they start and end.
 	b.filesSettled()
+	b.eval(`(() => { window.__requests = []; const was = window.fetch; window.fetch = (u, o) => {
+		const url = String(u); window.__requests.push('start ' + url);
+		return was(u, o).finally(() => window.__requests.push('end ' + url)); }; return 1; })()`)
 	b.choose(probe(b, `article.typeset [data-file-actions] button`, "Upload a new version"), writeTemp(t, "other.png", append(picture, 0)))
 	b.uploaded("other.png")
 	versions := `document.querySelectorAll('article.typeset table tr').length - 1`
 	if !b.waitFor(versions + ` === 2`) {
 		t.Fatalf("versions: %s", b.eval(versions))
+	}
+	order := `(() => { const r = window.__requests, file = r.findIndex(x => /^start \/api\/files\/[^/?]+$/.test(x)),
+		list = r.findIndex(x => /^end \/api\/files\/[^/?]+\/list$/.test(x)); return file >= 0 && list >= 0 && file < list; })()`
+	if b.eval(order) != "true" {
+		t.Errorf("the new version waited for its folder: %s", b.eval(`window.__requests.join(', ')`))
 	}
 	b.filesSettled()
 	b.clickOn(probe(b, `article.typeset [data-act="frestore"]`, "Restore"), 1)

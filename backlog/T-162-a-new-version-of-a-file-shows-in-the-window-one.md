@@ -1,7 +1,7 @@
 ---
 type: Task
 title: A new version of a file shows in the window one request sooner
-status: offen
+status: erledigt
 id: T-162
 milestone: M-15
 points: 1
