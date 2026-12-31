@@ -143,7 +143,9 @@ first. The folder of the workspace and the folders of users among Files, and pri
   and a new place in a parent takes `FOR NO KEY UPDATE`, so a write in a page directly in a space and a move into that
   space do not deadlock (B-7); a finishing upload locks its folder `FOR NO KEY UPDATE`, so it does not deadlock with an
   upload starting into the same folder over the storage counter (B-7), and an upload ending as an attachment locks its
-  page before it counts, as every writer of the page does (B-25). Read stays as
+  page before it counts, as every writer of the page does (B-25); an upload ending as a new file and an accepted
+  attachment or new file lock their folder or page before they count too, as a file over Samba does, while a new version
+  counts before it locks its file, as every writer of versions does (B-32). Read stays as
   the entries say, and so does **manage**: who may
   read the archive can still be set, opening up only read and manage (above). Copying out needs read here and create
   there. The owner and administrators still transfer it.

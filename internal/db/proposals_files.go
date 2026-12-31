@@ -281,6 +281,26 @@ func (db *DB) acceptFile(ctx context.Context, p proposalRow, o Object, viewer st
 		if _, err := db.proposal(ctx, tx, p.id, true); err != nil {
 			return err
 		}
+		// The folder, the file or the page is locked while the change is made, as for an upload (FOR NO KEY UPDATE,
+		// B-7), and must still be out of the trash then: put there since it was read, nothing comes into it (N10 of review
+		// round 8). A page or a folder is locked before the proposal goes (B-32), as an upload ending there locks it: the
+		// row of the proposal takes the counter of the tenant's storage (migration 021), and a person writing the page held
+		// it and waited for the counter. A file keeps the order of every writer of versions, the counter before the file.
+		lockPlace := func() error {
+			var live bool
+			if err := tx.QueryRow(ctx, "SELECT o.deleted_at IS NULL FROM objects o WHERE id = $1 FOR NO KEY UPDATE", o.ID).Scan(&live); err != nil {
+				return err
+			}
+			if !live {
+				return ErrProposalStale
+			}
+			return nil
+		}
+		if p.op != ProposeVersion {
+			if err := lockPlace(); err != nil {
+				return err
+			}
+		}
 		// The proposal goes first, so the room it took is free for what it becomes.
 		if _, err := tx.Exec(ctx, "DELETE FROM proposals WHERE id = $1", p.id); err != nil {
 			return err
@@ -295,15 +315,10 @@ func (db *DB) acceptFile(ctx context.Context, p proposalRow, o Object, viewer st
 		if err := db.checkRoom(ctx, tx, root, p.size); err != nil {
 			return err
 		}
-		// The folder, the file or the page is locked while the change is made, as for an upload (FOR NO KEY UPDATE,
-		// B-7), and must still be out of the trash then: put there since it was read, nothing comes into it (N10 of review
-		// round 8).
-		var live bool
-		if err := tx.QueryRow(ctx, "SELECT o.deleted_at IS NULL FROM objects o WHERE id = $1 FOR NO KEY UPDATE", o.ID).Scan(&live); err != nil {
-			return err
-		}
-		if !live {
-			return ErrProposalStale
+		if p.op == ProposeVersion {
+			if err := lockPlace(); err != nil {
+				return err
+			}
 		}
 		var err error
 		switch p.op {

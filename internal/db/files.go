@@ -796,10 +796,10 @@ func (db *DB) finishUpload(ctx context.Context, uploadID, viewer, sha string, si
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1)", lockBlobs); err != nil {
 			return err
 		}
-		// An upload of an agent into a reviewed place waits as a proposal (T-124). The one-time link of an agent carries
-		// no sign-in, so neither mayDo nor the guard of the database sees the agent (T-35): it is decided here, in the
-		// transaction and under the lock of the mode, so a place switched to reviewed since the upload began, or while it
-		// ends, takes it as a proposal.
+		// An upload of an agent into a reviewed place waits as a proposal (T-124). Through a one-time link it is the
+		// agent's too: the handler of the link carries the agent as the one who signed in (u.ViaLink says so as well). It
+		// is decided here, in the transaction and under the lock of the mode, so a place switched to reviewed since the
+		// upload began, or while it ends, takes it as a proposal.
 		if byAgent {
 			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1)", lockReviewed); err != nil {
 				return err
@@ -812,9 +812,15 @@ func (db *DB) finishUpload(ctx context.Context, uploadID, viewer, sha string, si
 		// The page of an attachment is locked before the upload's row goes (B-25), as every writer of a page locks it: the
 		// row of uploads takes the counter of the tenant's storage (migration 021), and a person writing the page held it and
 		// waited for the counter while this waited for the page to number the attachment, a deadlock. FOR NO KEY UPDATE, as
-		// numbering it does: a new upload into the page holds it for key share while it counts its bytes.
-		if u.Page != "" {
-			if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR NO KEY UPDATE", u.Page); err != nil {
+		// numbering it does: a new upload into the page holds it for key share while it counts its bytes. The folder of a
+		// new file likewise (B-32): a file over Samba locks the folder and then counts its first version. A new version of
+		// a file keeps the order of every writer of versions, the counter before the file (addVersion).
+		place := u.Page
+		if u.File == "" && place == "" {
+			place = u.Parent
+		}
+		if place != "" {
+			if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR NO KEY UPDATE", place); err != nil {
 				return err
 			}
 		}

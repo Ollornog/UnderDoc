@@ -160,7 +160,10 @@ Benutzer unter Dateien und private Notizen werden nie archiviert.
   `FOR NO KEY UPDATE`, sodass ein Schreiben auf einer Seite direkt in einem Raum und eine Verschiebung in diesen Raum
   nicht verklemmen (B-7); ein abschließender Upload sperrt seinen Ordner `FOR NO KEY UPDATE`, sodass er nicht mit einem
   in denselben Ordner startenden Upload über den Speicherzähler verklemmt (B-7), und ein als Anhang endender Upload
-  sperrt seine Seite, bevor er zählt, wie jeder, der die Seite schreibt (B-25). Lesen bleibt, wie die Einträge sagen,
+  sperrt seine Seite, bevor er zählt, wie jeder, der die Seite schreibt (B-25); ein als neue Datei endender Upload und
+  ein angenommener Anhang oder eine angenommene neue Datei sperren ihren Ordner oder ihre Seite ebenfalls, bevor sie
+  zählen, wie eine Datei über Samba, während eine neue Version zählt, bevor sie ihre Datei sperrt, wie jeder, der
+  Versionen schreibt (B-32). Lesen bleibt, wie die Einträge sagen,
   und **manage** ebenso: Wer das Archiv lesen darf, lässt sich noch setzen, wobei nur read und manage geöffnet werden
   (oben). Hinauskopieren braucht hier read und dort create. Besitzer und Administratoren übertragen ihn weiterhin.
 - **In der Datenbank** markieren die Spalten `objects.archived` und `archived_by` (Migration 037) einen Raum; eine
