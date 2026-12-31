@@ -4,14 +4,242 @@
 // tab through UDRights.nav3 and opens the dialog through UDRights.open; this script keeps what it loaded and asks the
 // workspace to draw again when something arrives.
 window.UDRights = (() => {
+  const TX = UDI18n.table('rights', {
+    roles: { read: "Read", comment: "Comment", edit: "Edit", members: "Members", manage: "Manage" },
+    roleWord: { read: "read", comment: "comment", edit: "edit", members: "members", manage: "manage", owner: "owner", custom: "custom" },
+    actionWord: { read: "Read", comment: "Comment", create: "Create", write: "Write", delete: "Delete", share: "Share", manage: "Manage" },
+    modes: { read: "Read", comment: "Comment", edit: "Edit", upload: "Upload only" },
+    values: { inherit: "Inherit", allow: "Allow", deny: "Deny" },
+    via: { owner: "owns it", "owner above": "owns what lies above", person: "as a person", group: "through a group", tenant: "as everyone", link: "through a link" },
+    role: "Role",
+    custom: "Custom",
+    withSubgroups: "With subgroups",
+    saveActions: "Save the actions",
+    groups: "Groups",
+    people: "People",
+    group: (name) => `Group ${name}`,
+    groupWord: "group",
+    fromSignIn: "from the sign-in",
+    local: "local",
+    everyoneHere: "Everyone in this workspace",
+    everyoneFilter: "everyone workspace",
+    search: "Search a person or group …",
+    who: "Who",
+    nobodyFound: "Nobody found.",
+    chooseSomeone: "Choose someone",
+    person: "Person",
+    takeBackFor: (whom) => `Take back: ${whom}`,
+    takeBack: "Take back",
+    sections: { groups: "Groups", users: "Users", links: "Share links", check: "Access check", agents: "My agents", log: "Log" },
+    gate: { active: "active in the gate", disabled: "locked in the gate", disabled_operator: "locked by the gate's operator", deleting: "being deleted in the gate",
+      unmanaged: "managed by the gate's operator, not by UnderDoc", unbound: "bound to no account of the gate", unknown: "the gate did not answer",
+      key: "the gate refuses UnderDoc's key: its operator gives UnderDoc a new one" },
+    account: "Account",
+    locked: "❌ locked in UnderDoc",
+    notLocked: "✅ not locked in UnderDoc",
+    signedIn: "has signed in",
+    notSignedIn: "has not signed in yet",
+    unlock: "Unlock",
+    lock: "Lock",
+    removeFromMine: "Remove from my groups",
+    newSignInLink: "New sign-in link",
+    resetAccess: "Reset access",
+    handOver: (until) => `Hand this sign-in link over yourself; it is shown once and works until ${until}.`,
+    signInLink: "Sign-in link",
+    copy: "Copy",
+    confirmReset: (code) => `Confirm the reset in the gate, with the code ${code}: `,
+    openConfirmation: "Open the confirmation in the gate",
+    waitingGate: "Waiting for the gate …",
+    notReset: (state) => `✗ The access was not reset (${state}).`,
+    login: "Login",
+    loginAria: "Login of the colleague to invite",
+    name: "Name",
+    colleagueName: "Name of the colleague",
+    mailOptional: "Mail (optional)",
+    colleagueMail: "Mail of the colleague",
+    invite: "Invite",
+    historyTitle: "Only where you manage what the group reads",
+    historyGroup: "Give the old versions along, where you manage them",
+    loading: "Loading…",
+    takeOut: "Take out",
+    groupInside: "group inside",
+    insideFromSignIn: "from the sign-in, inside",
+    groupAdmin: "group admin",
+    add: "Add",
+    groupToPut: "Group to put inside",
+    fromSignInParen: " (from the sign-in)",
+    putInside: "Put inside",
+    makeAdmin: "Make group admin",
+    newInside: "New group inside",
+    newInsideName: "Name of the new group inside",
+    make: "Make",
+    noPerson: "No person directly.",
+    noAdmin: "No group admin.",
+    persons: (n) => `${n} ${n === 1 ? "person" : "persons"}`,
+    groupsInside: (n) => `${n} ${n === 1 ? "group" : "groups"} inside`,
+    localWord: "local",
+    readOnlySignIn: "from the sign-in, read only",
+    insideOf: (list) => `inside ${list}`,
+    youManage: "✓ you manage it",
+    archivedGroup: "archived: what is allowed to it holds for nobody",
+    restore: "Restore",
+    archive: "Archive",
+    members: "Members",
+    newGroup: "New group",
+    groupName: "Name of the group",
+    purpose: "What it is for (optional)",
+    description: "Description",
+    makeGroup: "Make the group",
+    groupsAll: "Every group of this workspace. A group holds persons and other groups, and what is granted to it holds for the groups inside it. Groups from the sign-in come with it and can only be read here.",
+    groupsMine: "The groups you belong to, and those you manage as a group admin.",
+    noGroup: "No group yet.",
+    myAgents: "My agents",
+    agentsNote: "Agents act for you without a session of yours, such as an assistant signed in with a token. They never manage rights, share, delete for good or read passwords. Narrow here what else they may do.",
+    save: "Save",
+    readsNote: "What your agents read counts for their next write for this long: a write to where more people read than read it is marked for you to check. Checking such a mark starts it anew.",
+    hoursAria: "Hours the reads of my agents count",
+    hours: "hours",
+    users: "Users",
+    delegatedNote: "As a delegated administrator you invite, lock and give new sign-in links to the accounts of every group, but not to administrators.",
+    lockedShort: "❌ locked",
+    usersNote: "Who works in this workspace. Administrators manage their rights.",
+    adminNote: "Administrators manage rights, not content. They hold the role of the app at the sign-in gate; an account marked on the command line in an emergency shows ✓ marked, and the mark can be taken back here.",
+    takeBackMark: "Take back the mark",
+    notBound: "not bound to the gate yet",
+    markedAdmin: "✓ marked administrator",
+    whatMay: "What may they do",
+    shareLinks: "Share links",
+    linksAll: "Every link of this workspace.",
+    linksMine: "The links you made, and those on what you manage.",
+    linksWhere: "A link is made in the rights of a document, folder or file.",
+    linkModes: { read: "read", comment: "comment", edit: "edit", upload: "upload only" },
+    noLink: "No link.",
+    of: "Of",
+    mode: "Mode",
+    madeBy: "Made by",
+    ends: "Ends",
+    never: "never",
+    passwordMark: "🔒 password",
+    opened: (n) => `${n} opened`,
+    oldForLink: "Old versions for whoever takes the link later",
+    revoke: "Revoke",
+    logWords: { open: "opened", change: "changed", grant: "role", inherit: "inheritance", owner: "owner", group: "group", member: "member", admin: "administrator",
+      "link made": "link made", "link revoked": "link revoked", "link renewed": "link renewed", "link history": "old versions of a link", "link opened": "link opened", "link used": "link used",
+      "link wrong password": "✗ wrong password of a link", "link upload": "upload through a link", "log kept": "log kept", "log expired": "log expired", "log read": "log read",
+      "audit role": "auditor", "log export": "self-disclosure export" },
+    auditor: " You read it as an auditor, and change nothing here.",
+    readingLogged: " Each reading of the log of others is logged, by person only with a reason.",
+    readingReason: " Reading it by another person needs a reason and is logged.",
+    mine: "Your own entries for a self-disclosure:",
+    exportLogged: "The export is logged.",
+    profile: "The log profile, an attachment for a works agreement:",
+    log: "Log",
+    everything: "Everything of this workspace.",
+    ownLog: "What you did, and what happened to what you manage.",
+    perHour: "Opening and changing count once an hour.",
+    newer: "Newer entries",
+    nothingLogged: "Nothing logged yet.",
+    anotherPerson: "another person",
+    agentMark: " (agent)",
+    someoneLink: "someone with a link",
+    transfer: "Transfer",
+    whoeverLeft: "Whoever left owns what is listed with Transfer. Give it to someone else: you see its title and its rights, not its content.",
+    nothingOwn: "Nothing of their own: what they see comes from everyone.",
+    show: "Show",
+    onlyOwner: (who) => `Private: only ${who} sees it.`,
+    ownerIs: (who) => `Owner: ${who}`,
+    noRolesAbove: " · takes no roles from above",
+    fromAboveTitle: "From above",
+    asAgent: "As an agent · ",
+    roleIs: (role) => `Role: ${role}`,
+    noRole: "No role: sees nothing of it",
+    whatMaySomeone: "What may someone do",
+    whoSees: "Who sees something",
+    address: "Address or ID, such as /o/7k2m9q4x1c",
+    addressAria: "Address of the object",
+    asTheirAgent: "As their agent",
+    check: "Check",
+    decided: { owner: "owns it", "owner above": "owns what lies above", link: "through a link", private: "private", none: "no entry up to the top",
+      agents: "denied to agents", "agents default": "agents never do this", "agents own": "the person does not let their agents do this", unknown: "nobody known" },
+    everyone: "everyone",
+    groupHolder: (name) => `group ${name}`,
+    agents: "Agents",
+    forHolder: (value, holder) => `${value} for ${holder}`,
+    onTitle: (title) => `on ${title}`,
+    valueWord: { allow: "allow", deny: "deny" },
+    action: "Action",
+    decidedBy: "Decided by",
+    allowed: "✅ allowed",
+    denied: "❌ denied",
+    everyoneName: "Everyone",
+    nothingGranted: "Nothing granted here.",
+    fromAbove: "from above",
+    giveOld: "Give the old versions along to whoever reads it newly",
+    asTenant: (yes) => `Old versions as the tenant sets it (${yes ? "yes" : "no"})`,
+    oldLater: "Old versions for later readers",
+    noOldLater: "No old versions for later readers",
+    privateNote: (who) => `Private: only ${who} sees it. Nothing private is shared, also not with administrators.`,
+    owner: "Owner",
+    takesRoles: "Takes the roles from above",
+    takesNoRoles: "Takes no roles from above",
+    breakInherit: "Break the inheritance",
+    takeAgain: "Take from above again",
+    sambaPerFolder: "Samba knows rights per folder only: roles granted on this file hold in the web only, and the share shows it as its folder does.",
+    onShare: "On the share:",
+    shared: "Shared over Samba",
+    notShared: "Not shared over Samba",
+    stopSharing: "Stop sharing over Samba",
+    shareSamba: "Share over Samba",
+    withoutSub: "without subgroups",
+    oldForEveryone: "Old versions for whoever reads it later through everyone",
+    actions: "Actions",
+    noAgentsAbove: "No agents from above",
+    deniedHere: (what) => `Denied here: ${what}`,
+    asPersons: "As their persons may, but never manage, share, delete for good or read passwords",
+    noAgentsHere: "No agents here",
+    letAgents: "Let agents in",
+    markState: { on: "On", off: "Off" },
+    markDefault: (on) => `Default (${on ? "on" : "off"})`,
+    markAgents: "Mark agents' writes",
+    markNote: "A write of an agent after reading what fewer may read is marked for a person to check",
+    grant: "Grant",
+    broken: "Breaking copied what held from above, the nearest entry of each, allow or deny; take back here what shall not hold, and check the access check.",
+    rightsHere: "Rights here",
+    rightsOf: (title) => `Rights: ${title}`,
+    rightsIntro: "Presets for people, groups and everyone, single actions on request, inherited by what lies below. The nearest entry wins, and on one level deny beats allow.",
+    close: "Close",
+    newCollection: "New collection",
+    newIntro: "It is yours alone, not private: share it with everyone, groups or people now or later. Each holds the role given and passes it to what lies inside.",
+    steps: "Steps",
+    shareWith: "Share with",
+    cancel: "Cancel",
+    back: "Back",
+    next: "Next",
+    onlyMe: "Only you. Nobody else sees it until you share it, here or later in its rights.",
+    notSharedWith: (list) => `Made, but not shared with ${list}. Its rights share it.`,
+    newAddress: "The address of the new link",
+    shownOnce: "Shown this once: only its hash is kept.",
+    released: "Embedded here, shared only if released",
+    endsOn: "Ends on",
+    passwordOptional: "Password (optional)",
+    linkPassword: "Password of the link",
+    makeLink: "Make a link",
+    askArchive: (name) => `Archive the group ${name}? What is allowed to it holds for nobody until it is restored; what is denied to it still holds.`,
+    askLock: (name) => `Lock the account of ${name}? They come into UnderDoc no more, by no way, until it is unlocked; nothing of theirs is lost.`,
+    askRemove: (name) => `Take ${name} out of every group you administer? Their account stays as it is.`,
+    askReset: (name) => `Reset the access of ${name}? Their password, factors and keys go, and a new sign-in link is the way back in. You confirm it in the gate.`,
+    askRevoke: "Revoke this link? It leads nowhere from then on.",
+    askTransfer: "Give this to someone else? Whoever had it keeps the role edit. You see nothing of it unless you hold a role.",
+    askOwner: "Give this to someone else? You keep the role edit.",
+  });
   // Members (T-34) manages members and rights like Manage, but deletes nothing and archives nothing.
-  const ROLES = [["read", "Read"], ["comment", "Comment"], ["edit", "Edit"], ["members", "Members"], ["manage", "Manage"]];
-  const ROLEWORD = { read: "read", comment: "comment", edit: "edit", members: "members", manage: "manage", owner: "owner", custom: "custom" };
+  const ROLES = ["read", "comment", "edit", "members", "manage"].map((k) => [k, TX.roles[k]]);
+  const ROLEWORD = TX.roleWord;
   const ACTIONS = ["read", "comment", "create", "write", "delete", "share", "manage"];
-  const ACTIONWORD = { read: "Read", comment: "Comment", create: "Create", write: "Write", delete: "Delete", share: "Share", manage: "Manage" };
-  const MODES = [["read", "Read"], ["comment", "Comment"], ["edit", "Edit"], ["upload", "Upload only"]];
-  const VALUES = [["", "Inherit"], ["allow", "Allow"], ["deny", "Deny"]];
-  const VIA = { owner: "owns it", "owner above": "owns what lies above", person: "as a person", group: "through a group", tenant: "as everyone", link: "through a link" };
+  const ACTIONWORD = TX.actionWord;
+  const MODES = ["read", "comment", "edit", "upload"].map((k) => [k, TX.modes[k]]);
+  const VALUES = [["", TX.values.inherit], ["allow", TX.values.allow], ["deny", TX.values.deny]];
+  const VIA = TX.via;
   const st = { logCase: "", people: null, groups: null, links: null, users: null, log: null, keep: null, agents: null, held: null, heldFor: "", check: null, who: null, members: {}, open: {}, error: "", busy: false,
     // Accounts through the gate (T-33): what each account is in the gate, a sign-in link shown once, a reset under way.
     acct: {}, signin: null, reset: null };
@@ -20,7 +248,7 @@ window.UDRights = (() => {
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const when = (s) => (s ? new Date(s).toLocaleString(UDI18n.locale) : "");
-  const day = (s) => (s ? new Date(s).toLocaleDateString(UDI18n.locale) : "never");
+  const day = (s) => (s ? new Date(s).toLocaleDateString(UDI18n.locale) : TX.never);
 
   async function api(method, url, body) {
     const init = { method, credentials: "same-origin", headers: { Accept: "application/json" } };
@@ -75,7 +303,7 @@ window.UDRights = (() => {
   // roleSelect picks a preset (ADR-36): the roles of ADR-29 as sets of actions. Entries that are no preset show as Custom,
   // which cannot be picked: it comes from the single actions.
   const roleSelect = (name, current, disabled) =>
-    `<select class="select" name="${name}" data-rsel="${name}"${disabled ? " disabled" : ""} aria-label="Role">${current === "custom" ? '<option value="custom" selected disabled>Custom</option>' : ""}${ROLES.map((r) => `<option value="${r[0]}"${r[0] === current ? " selected" : ""}>${r[1]}</option>`).join("")}</select>`;
+    `<select class="select" name="${name}" data-rsel="${name}"${disabled ? " disabled" : ""} aria-label="${TX.role}">${current === "custom" ? `<option value="custom" selected disabled>${TX.custom}</option>` : ""}${ROLES.map((r) => `<option value="${r[0]}"${r[0] === current ? " selected" : ""}>${r[1]}</option>`).join("")}</select>`;
   // summary says entries in words: what is allowed and what is denied.
   const summary = (actions) => {
     const a = ACTIONS.filter((x) => (actions || {})[x] === "allow").map((x) => ACTIONWORD[x]);
@@ -89,7 +317,7 @@ window.UDRights = (() => {
         `<label class="label" for="udact-${esc(g.kind)}-${esc(g.who)}-${a}">${ACTIONWORD[a]}</label><select class="select" id="udact-${esc(g.kind)}-${esc(g.who)}-${a}" name="${a}" data-action="${a}">${VALUES.filter((v) => g.kind !== "agents" || v[0] !== "allow")
           .map((v) => `<option value="${v[0]}"${((g.actions || {})[a] || "") === v[0] ? " selected" : ""}>${v[1]}</option>`)
           .join("")}</select>`,
-    ).join("")}</div>${g.kind === "group" ? `<label class="label"><input class="input" type="checkbox" name="subgroups"${g.subgroups === false ? "" : " checked"}> With subgroups</label>` : ""}<div><button class="btn" data-variant="outline" data-size="sm" type="submit">Save the actions</button></div></form>`;
+    ).join("")}</div>${g.kind === "group" ? `<label class="label"><input class="input" type="checkbox" name="subgroups"${g.subgroups === false ? "" : " checked"}> ${TX.withSubgroups}</label>` : ""}<div><button class="btn" data-variant="outline" data-size="sm" type="submit">${TX.saveActions}</button></div></form>`;
   // whoSelect picks everyone, a group or a person in one combobox, grouped, an icon per kind (C22's rights block). Its
   // behaviour is Basecoat's core and combobox alone, which take over nothing but .combobox, so the menus the workspace
   // draws stay the app's. The choice is the hidden input named name; everyone is chosen until someone else is, as the
@@ -102,18 +330,18 @@ window.UDRights = (() => {
     const p = st.people || { people: [], groups: [] };
     const id = `udwho-${name}`;
     const groups = p.groups.length
-      ? `<hr role="separator"><div role="group" aria-labelledby="${id}-groups"><div role="heading" id="${id}-groups">Groups</div>${p.groups.map((g) => whoOption(`group:${g.id}`, `Group ${g.name}`, `${g.name} group`, KIND_ICON.group, g.source === "synced" ? "from the sign-in" : "local")).join("")}</div>`
+      ? `<hr role="separator"><div role="group" aria-labelledby="${id}-groups"><div role="heading" id="${id}-groups">${TX.groups}</div>${p.groups.map((g) => whoOption(`group:${g.id}`, TX.group(g.name), `${g.name} ${TX.groupWord}`, KIND_ICON.group, g.source === "synced" ? TX.fromSignIn : TX.local)).join("")}</div>`
       : "";
-    const people = `<hr role="separator"><div role="group" aria-labelledby="${id}-people"><div role="heading" id="${id}-people">People</div>${p.people.map((x) => whoOption(`person:${x.id}`, x.name, `${x.name} ${x.login}`, KIND_ICON.person, x.login)).join("")}</div>`;
-    const tenant = withTenant ? whoOption("tenant:", "Everyone in this workspace", "everyone workspace", KIND_ICON.tenant, "") : "";
-    return `<div class="combobox w-full max-w-xs" id="${id}" data-who-pick data-popover-fixed><input type="text" class="input" id="${id}-input" role="combobox" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}-listbox" placeholder="Search a person or group …" aria-label="Who">${WHO_CHEVRON}<div id="${id}-popover" data-popover aria-hidden="true"><div role="listbox" id="${id}-listbox" aria-orientation="vertical" aria-labelledby="${id}-input" data-empty="Nobody found.">${(tenant + groups + people).replace(/^<hr role="separator">/, "")}</div></div><input type="hidden" name="${name}" value="${withTenant ? "tenant:" : ""}"></div>`;
+    const people = `<hr role="separator"><div role="group" aria-labelledby="${id}-people"><div role="heading" id="${id}-people">${TX.people}</div>${p.people.map((x) => whoOption(`person:${x.id}`, x.name, `${x.name} ${x.login}`, KIND_ICON.person, x.login)).join("")}</div>`;
+    const tenant = withTenant ? whoOption("tenant:", TX.everyoneHere, TX.everyoneFilter, KIND_ICON.tenant, "") : "";
+    return `<div class="combobox w-full max-w-xs" id="${id}" data-who-pick data-popover-fixed><input type="text" class="input" id="${id}-input" role="combobox" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}-listbox" placeholder="${TX.search}" aria-label="${TX.who}">${WHO_CHEVRON}<div id="${id}-popover" data-popover aria-hidden="true"><div role="listbox" id="${id}-listbox" aria-orientation="vertical" aria-labelledby="${id}-input" data-empty="${TX.nobodyFound}">${(tenant + groups + people).replace(/^<hr role="separator">/, "")}</div></div><input type="hidden" name="${name}" value="${withTenant ? "tenant:" : ""}"></div>`;
   };
   // personSelect chooses an account. With choose, nobody is chosen until someone is, and without is left out: a form that
   // gives something away must not have a default that sends it somewhere by itself.
   const personSelect = (name, current, choose, without) => {
     const p = st.people || { people: [] };
-    const first = choose ? '<option value="" selected disabled>Choose someone</option>' : "";
-    return `<select class="select" name="${name}" aria-label="Person"${choose ? " required" : ""}>${first}${p.people.filter((x) => x.id !== without).map((x) => `<option value="${esc(x.id)}"${x.id === current ? " selected" : ""}>${esc(x.name)} (${esc(x.login)})</option>`).join("")}</select>`;
+    const first = choose ? `<option value="" selected disabled>${TX.chooseSomeone}</option>` : "";
+    return `<select class="select" name="${name}" aria-label="${TX.person}"${choose ? " required" : ""}>${first}${p.people.filter((x) => x.id !== without).map((x) => `<option value="${esc(x.id)}"${x.id === current ? " selected" : ""}>${esc(x.name)} (${esc(x.login)})</option>`).join("")}</select>`;
   };
   // small is a small outline button of C22: xs in the panel of the workspace, sm in the dialog.
   const small = (attrs, label, inDialog) => `<button class="btn" data-variant="outline" data-size="${inDialog ? "sm" : "xs"}" type="button" ${attrs}>${label}</button>`;
@@ -121,7 +349,7 @@ window.UDRights = (() => {
   // ghost button with the cross, named for whom.
   const fact = (attrs, name, sub, side) =>
     `<article class="item" data-variant="outline" data-size="sm" role="listitem" ${attrs}><section><h4 class="font-medium">${name}</h4>${sub ? `<p class="text-muted-foreground text-sm">${sub}</p>` : ""}</section>${side ? `<aside class="flex flex-wrap items-center gap-2">${side}</aside>` : ""}</article>`;
-  const takeBack = (attrs, whom) => `<button class="btn" data-variant="ghost" data-size="icon-sm" type="button" ${attrs} aria-label="Take back: ${whom}" title="Take back">${X_ICON}</button>`;
+  const takeBack = (attrs, whom) => `<button class="btn" data-variant="ghost" data-size="icon-sm" type="button" ${attrs} aria-label="${TX.takeBackFor(whom)}" title="${TX.takeBack}">${X_ICON}</button>`;
   const submit = (label) => `<button class="btn" data-variant="outline" data-size="xs" type="submit">${label}</button>`;
   const problem = () => (st.error ? `<p class="text-sm" role="alert" data-rights-error>✗ ${esc(st.error)}</p>` : "");
   // The parts of the panel in nav3, from C22: a heading, a quiet hint, entries of a list (an .item with a quiet line and
@@ -134,7 +362,7 @@ window.UDRights = (() => {
 
   // --- The tab Rights
 
-  const SECTIONS = [["groups", "Groups", "user"], ["users", "Users", "user"], ["links", "Share links", "link"], ["check", "Access check", "search"], ["agents", "My agents", "ai"], ["log", "Log", "list"]];
+  const SECTIONS = [["groups", "user"], ["users", "user"], ["links", "link"], ["check", "search"], ["agents", "ai"], ["log", "list"]].map(([k, i]) => [k, TX.sections[k], i]);
 
   function nav3(sec, user) {
     me = user || me;
@@ -151,36 +379,34 @@ window.UDRights = (() => {
 
   // --- Accounts through the gate (T-33, docs/accounts.md): only where the instance has the gate's account API, only for a
   // person in the browser. The server decides who may do what; these only show it.
-  const GATE = { active: "active in the gate", disabled: "locked in the gate", disabled_operator: "locked by the gate's operator", deleting: "being deleted in the gate",
-    unmanaged: "managed by the gate's operator, not by UnderDoc", unbound: "bound to no account of the gate", unknown: "the gate did not answer",
-    key: "the gate refuses UnderDoc's key: its operator gives UnderDoc a new one" };
+  const GATE = TX.gate;
   // accountButton opens what can be done with an account in the gate.
-  const accountButton = (id) => (me.accounts ? small(`data-ract="account" data-id="${esc(id)}" aria-expanded="${!!st.acct[id]}"`, "Account") : "");
+  const accountButton = (id) => (me.accounts ? small(`data-ract="account" data-id="${esc(id)}" aria-expanded="${!!st.acct[id]}"`, TX.account) : "");
   // accountDetail is the state of an account in UnderDoc and the gate, with its buttons, below its entry.
   function accountDetail(id) {
     const a = st.acct[id];
     if (!a) return "";
     if (a.error) return `<div class="ps-4" data-account="${esc(id)}">${hint("✗ " + esc(a.error))}</div>`;
-    const words = `${a.locked ? "❌ locked in UnderDoc" : "✅ not locked in UnderDoc"} · ${esc(GATE[a.gate] || a.gate)}${a.gate === "active" || a.gate === "disabled" ? (a.signedIn ? " · has signed in" : " · has not signed in yet") : ""}`;
+    const words = `${a.locked ? TX.locked : TX.notLocked} · ${esc(GATE[a.gate] || a.gate)}${a.gate === "active" || a.gate === "disabled" ? ` · ${a.signedIn ? TX.signedIn : TX.notSignedIn}` : ""}`;
     const buttons = [
-      a.lock ? small(`data-ract="lock" data-id="${esc(id)}" data-on="${a.locked ? "0" : "1"}" data-name="${esc(a.name)}"`, a.locked ? "Unlock" : "Lock") : "",
-      a.remove ? small(`data-ract="removeacct" data-id="${esc(id)}" data-name="${esc(a.name)}"`, "Remove from my groups") : "",
-      a.link ? small(`data-ract="signinlink" data-id="${esc(id)}"`, "New sign-in link") : "",
-      a.reset ? small(`data-ract="reset" data-id="${esc(id)}" data-name="${esc(a.name)}"`, "Reset access") : "",
+      a.lock ? small(`data-ract="lock" data-id="${esc(id)}" data-on="${a.locked ? "0" : "1"}" data-name="${esc(a.name)}"`, a.locked ? TX.unlock : TX.lock) : "",
+      a.remove ? small(`data-ract="removeacct" data-id="${esc(id)}" data-name="${esc(a.name)}"`, TX.removeFromMine) : "",
+      a.link ? small(`data-ract="signinlink" data-id="${esc(id)}"`, TX.newSignInLink) : "",
+      a.reset ? small(`data-ract="reset" data-id="${esc(id)}" data-name="${esc(a.name)}"`, TX.resetAccess) : "",
     ].join("");
     return `<div class="flex flex-col gap-1 ps-4" data-account="${esc(id)}">${hint(words, " data-account-state")}${buttons ? `<div class="flex flex-wrap gap-1">${buttons}</div>` : ""}${signinFor(id)}${resetFor(id)}</div>`;
   }
   // signinBox shows a sign-in link once, to hand over: UnderDoc keeps it nowhere.
   const signinBox = (l) =>
-    `<div class="flex flex-col gap-1" data-signin-link>${hint(`Hand this sign-in link over yourself; it is shown once and works until ${esc(new Date(l.expires * 1000).toLocaleString(UDI18n.locale))}.${l.warning ? " " + esc(l.warning) : ""}`)}<div class="flex items-center gap-2"><input class="input" readonly value="${esc(l.link)}" aria-label="Sign-in link">${small('data-ract="copy"', "Copy")}</div></div>`;
+    `<div class="flex flex-col gap-1" data-signin-link>${hint(`${TX.handOver(esc(new Date(l.expires * 1000).toLocaleString(UDI18n.locale)))}${l.warning ? " " + esc(l.warning) : ""}`)}<div class="flex items-center gap-2"><input class="input" readonly value="${esc(l.link)}" aria-label="${TX.signInLink}">${small('data-ract="copy"', TX.copy)}</div></div>`;
   const signinFor = (key) => (st.signin && st.signin.for === key ? signinBox(st.signin) : "");
   function resetFor(id) {
     const r = st.reset;
     if (!r || r.account !== id) return "";
     if (r.state === "pending")
-      return `<div class="flex flex-col gap-1" data-reset>${hint(`Confirm the reset in the gate, with the code ${esc(r.matchCode)}: `)}<a class="text-sm underline" href="${esc(r.approveUrl)}" target="_blank" rel="noopener noreferrer">Open the confirmation in the gate</a>${hint("Waiting for the gate …")}</div>`;
+      return `<div class="flex flex-col gap-1" data-reset>${hint(TX.confirmReset(esc(r.matchCode)))}<a class="text-sm underline" href="${esc(r.approveUrl)}" target="_blank" rel="noopener noreferrer">${TX.openConfirmation}</a>${hint(TX.waitingGate)}</div>`;
     if (r.state === "ok") return signinBox(r);
-    return hint(`✗ The access was not reset (${esc(r.state)}).`, " data-reset");
+    return hint(TX.notReset(esc(r.state)), " data-reset");
   }
   async function waitReset(id, approval) {
     while (st.reset && st.reset.approval === approval) {
@@ -211,19 +437,19 @@ window.UDRights = (() => {
   }
   // inviteForm invites a colleague into a local group: the gate makes the account, UnderDoc puts them into the group.
   const inviteForm = (g) =>
-    `<form class="flex flex-wrap items-center gap-2" data-rform="invite" data-g="${esc(g.id)}"><input class="input" name="login" data-keep="inv-login:${esc(g.id)}" maxlength="200" required placeholder="Login" aria-label="Login of the colleague to invite"><input class="input" name="name" data-keep="inv-name:${esc(g.id)}" maxlength="200" placeholder="Name" aria-label="Name of the colleague"><input class="input" type="email" name="email" data-keep="inv-mail:${esc(g.id)}"maxlength="320" placeholder="Mail (optional)" aria-label="Mail of the colleague">${submit("Invite")}</form>${signinFor("group:" + g.id)}`;
+    `<form class="flex flex-wrap items-center gap-2" data-rform="invite" data-g="${esc(g.id)}"><input class="input" name="login" data-keep="inv-login:${esc(g.id)}" maxlength="200" required placeholder="${TX.login}" aria-label="${TX.loginAria}"><input class="input" name="name" data-keep="inv-name:${esc(g.id)}" maxlength="200" placeholder="${TX.name}" aria-label="${TX.colleagueName}"><input class="input" type="email" name="email" data-keep="inv-mail:${esc(g.id)}"maxlength="320" placeholder="${TX.mailOptional}" aria-label="${TX.colleagueMail}">${submit(TX.invite)}</form>${signinFor("group:" + g.id)}`;
 
   // groupHistory asks whoever adds to a group whether the old versions of what it reads go along to the new readers
   // (T-48), as the rights dialog does; default no, and only taken where they manage what the group reads, which it says
   // (N18).
-  const groupHistory = `<label class="label" title="Only where you manage what the group reads"><input class="input" type="checkbox" name="history" data-group-history> Give the old versions along, where you manage them</label>`;
+  const groupHistory = `<label class="label" title="${TX.historyTitle}"><input class="input" type="checkbox" name="history" data-group-history> ${TX.historyGroup}</label>`;
 
   // groupsHtml lists the groups (ADR-36): local ones contain persons, groups and groups from the sign-in; whoever manages a
   // group (administrators, its group admins and those of a group above it) changes its members, groups and admins and
   // makes groups inside it.
   function groupsHtml() {
     load("groups", "/api/groups");
-    if (st.groups === null) return hint("Loading…");
+    if (st.groups === null) return hint(TX.loading);
     const names = Object.fromEntries((st.people ? st.people.groups : st.groups).map((g) => [g.id, g.name]));
     const rows = st.groups.map((g) => {
       const open = st.members[g.id];
@@ -231,86 +457,83 @@ window.UDRights = (() => {
       const may = g.admin && local && !g.archived;
       let detail = "";
       if (open) {
-        const people = open.members.map((m) => entry("", esc(m.name), esc(m.login), (may ? small(`data-ract="unmember" data-g="${esc(g.id)}" data-id="${esc(m.id)}"`, "Take out") : "") + (m.id !== me.id ? accountButton(m.id) : "")) + accountDetail(m.id)).join("");
-        const inner = open.groups.map((x) => entry(`data-subgroup="${esc(x.name)}"`, `${KIND_ICON.group} ${esc(x.name)}`, x.source === "local" ? "group inside" : "from the sign-in, inside", may ? small(`data-ract="ungroup" data-g="${esc(g.id)}" data-id="${esc(x.id)}"`, "Take out") : "")).join("");
-        const admins = open.admins.map((m) => entry("", esc(m.name), "group admin", may ? small(`data-ract="unadmin" data-g="${esc(g.id)}" data-id="${esc(m.id)}"`, "Take back") : "")).join("");
+        const people = open.members.map((m) => entry("", esc(m.name), esc(m.login), (may ? small(`data-ract="unmember" data-g="${esc(g.id)}" data-id="${esc(m.id)}"`, TX.takeOut) : "") + (m.id !== me.id ? accountButton(m.id) : "")) + accountDetail(m.id)).join("");
+        const inner = open.groups.map((x) => entry(`data-subgroup="${esc(x.name)}"`, `${KIND_ICON.group} ${esc(x.name)}`, x.source === "local" ? TX.groupInside : TX.insideFromSignIn, may ? small(`data-ract="ungroup" data-g="${esc(g.id)}" data-id="${esc(x.id)}"`, TX.takeOut) : "")).join("");
+        const admins = open.admins.map((m) => entry("", esc(m.name), TX.groupAdmin, may ? small(`data-ract="unadmin" data-g="${esc(g.id)}" data-id="${esc(m.id)}"`, TX.takeBack) : "")).join("");
         const others = (st.people ? st.people.groups : []).filter((x) => x.id !== g.id && !open.groups.some((y) => y.id === x.id));
         const forms = may
-          ? `<form class="flex flex-wrap items-center gap-2" data-rform="member" data-g="${esc(g.id)}">${personSelect("account", "")}${groupHistory}${submit("Add")}</form>
-            <form class="flex flex-wrap items-center gap-2" data-rform="subgroup" data-g="${esc(g.id)}"><select class="select" name="group" aria-label="Group to put inside">${others.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}${x.source === "local" ? "" : " (from the sign-in)"}</option>`).join("")}</select>${groupHistory}${submit("Put inside")}</form>
-            <form class="flex flex-wrap items-center gap-2" data-rform="groupadmin" data-g="${esc(g.id)}">${personSelect("account", "")}${submit("Make group admin")}</form>
-            <form class="flex flex-wrap items-center gap-2" data-rform="group" data-parent="${esc(g.id)}"><input class="input" name="name" data-keep="grp-name:${esc(g.id)}" maxlength="200" required placeholder="New group inside" aria-label="Name of the new group inside"><input type="hidden" name="description" value="">${submit("Make")}</form>`
+          ? `<form class="flex flex-wrap items-center gap-2" data-rform="member" data-g="${esc(g.id)}">${personSelect("account", "")}${groupHistory}${submit(TX.add)}</form>
+            <form class="flex flex-wrap items-center gap-2" data-rform="subgroup" data-g="${esc(g.id)}"><select class="select" name="group" aria-label="${TX.groupToPut}">${others.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}${x.source === "local" ? "" : TX.fromSignInParen}</option>`).join("")}</select>${groupHistory}${submit(TX.putInside)}</form>
+            <form class="flex flex-wrap items-center gap-2" data-rform="groupadmin" data-g="${esc(g.id)}">${personSelect("account", "")}${submit(TX.makeAdmin)}</form>
+            <form class="flex flex-wrap items-center gap-2" data-rform="group" data-parent="${esc(g.id)}"><input class="input" name="name" data-keep="grp-name:${esc(g.id)}" maxlength="200" required placeholder="${TX.newInside}" aria-label="${TX.newInsideName}"><input type="hidden" name="description" value="">${submit(TX.make)}</form>`
           : "";
         const invite = me.accounts && local && !g.archived && (may || me.delegate) ? inviteForm(g) : "";
-        detail = `<div class="flex flex-col gap-2 ps-4" data-group-detail="${esc(g.name)}">${people ? entries("", people) : hint("No person directly.")}${inner ? entries("data-subgroups", inner) : ""}${admins ? entries("data-admins", admins) : hint("No group admin.")}${forms}${invite}</div>`;
+        detail = `<div class="flex flex-col gap-2 ps-4" data-group-detail="${esc(g.name)}">${people ? entries("", people) : hint(TX.noPerson)}${inner ? entries("data-subgroups", inner) : ""}${admins ? entries("data-admins", admins) : hint(TX.noAdmin)}${forms}${invite}</div>`;
       }
       const inside = (g.parents || []).map((id) => names[id] || id);
-      const sub = `${g.members} ${g.members === 1 ? "person" : "persons"}${g.groups ? ` · ${g.groups} ${g.groups === 1 ? "group" : "groups"} inside` : ""} · ${local ? "local" : "from the sign-in, read only"}${inside.length ? " · inside " + inside.map(esc).join(", ") : ""}${may ? " · ✓ you manage it" : ""}${g.archived ? " · archived: what is allowed to it holds for nobody" : ""}${g.description ? " · " + esc(g.description) : ""}`;
+      const sub = `${TX.persons(g.members)}${g.groups ? ` · ${TX.groupsInside(g.groups)}` : ""} · ${local ? TX.localWord : TX.readOnlySignIn}${inside.length ? ` · ${TX.insideOf(inside.map(esc).join(", "))}` : ""}${may ? ` · ${TX.youManage}` : ""}${g.archived ? ` · ${TX.archivedGroup}` : ""}${g.description ? " · " + esc(g.description) : ""}`;
       const archive = !g.archive ? "" : g.archived
-        ? small(`data-ract="restoregroup" data-g="${esc(g.id)}"`, "Restore")
-        : small(`data-ract="archivegroup" data-g="${esc(g.id)}" data-name="${esc(g.name)}"`, "Archive");
+        ? small(`data-ract="restoregroup" data-g="${esc(g.id)}"`, TX.restore)
+        : small(`data-ract="archivegroup" data-g="${esc(g.id)}" data-name="${esc(g.name)}"`, TX.archive);
       return entry(`data-group="${esc(g.name)}"`, esc(g.name), sub,
-        small(`data-ract="members" data-g="${esc(g.id)}" aria-expanded="${!!open}"`, "Members") + archive) + detail;
+        small(`data-ract="members" data-g="${esc(g.id)}" aria-expanded="${!!open}"`, TX.members) + archive) + detail;
     });
     const make = me.admin
-      ? `<form class="grid gap-2" data-rform="group">${head("New group")}<input class="input" name="name" data-keep="grp-name:" maxlength="200" required placeholder="Name" aria-label="Name of the group"><input class="input" name="description" data-keep="grp-desc"maxlength="1000" placeholder="What it is for (optional)" aria-label="Description"><div>${submit("Make the group")}</div></form>`
+      ? `<form class="grid gap-2" data-rform="group">${head(TX.newGroup)}<input class="input" name="name" data-keep="grp-name:" maxlength="200" required placeholder="${TX.name}" aria-label="${TX.groupName}"><input class="input" name="description" data-keep="grp-desc"maxlength="1000" placeholder="${TX.purpose}" aria-label="${TX.description}"><div>${submit(TX.makeGroup)}</div></form>`
       : "";
-    return `${head("Groups")}${hint(me.admin ? "Every group of this workspace. A group holds persons and other groups, and what is granted to it holds for the groups inside it. Groups from the sign-in come with it and can only be read here." : "The groups you belong to, and those you manage as a group admin.")}${rows.length ? entries("", rows.join("")) : hint("No group yet.")}${make}`;
+    return `${head(TX.groups)}${hint(me.admin ? TX.groupsAll : TX.groupsMine)}${rows.length ? entries("", rows.join("")) : hint(TX.noGroup)}${make}`;
   }
 
   // agentsHtml says what one's own agents may do (ADR-36): every sign-in that is not a session, such as an assistant with
   // a token. Agents never manage rights, share, delete for good or read passwords; here each person narrows the rest.
   function agentsHtml() {
     load("agents", "/api/me/agents");
-    if (st.agents === null) return hint("Loading…");
-    return `${head("My agents")}${hint("Agents act for you without a session of yours, such as an assistant signed in with a token. They never manage rights, share, delete for good or read passwords. Narrow here what else they may do.")}<form class="grid gap-2" data-rform="agents">${st.agents.possible
+    if (st.agents === null) return hint(TX.loading);
+    return `${head(TX.myAgents)}${hint(TX.agentsNote)}<form class="grid gap-2" data-rform="agents">${st.agents.possible
       .map((a) => `<label class="label"><input class="input" type="checkbox" name="act" data-keep="agent-act:${esc(a)}" value="${esc(a)}"${st.agents.actions.includes(a) ? " checked" : ""}> ${esc(ACTIONWORD[a] || a)}</label>`)
-      .join("")}<div>${submit("Save")}</div></form>${hint("What your agents read counts for their next write for this long: a write to where more people read than read it is marked for you to check. Checking such a mark starts it anew.")}<form class="flex items-center gap-2" data-rform="readhours"><input class="input" type="number" name="hours" data-keep="agent-hours" min="1" max="168" value="${esc(String(st.agents.readHours || 12))}" aria-label="Hours the reads of my agents count"> hours ${submit("Save")}</form>`;
+      .join("")}<div>${submit(TX.save)}</div></form>${hint(TX.readsNote)}<form class="flex items-center gap-2" data-rform="readhours"><input class="input" type="number" name="hours" data-keep="agent-hours" min="1" max="168" value="${esc(String(st.agents.readHours || 12))}" aria-label="${TX.hoursAria}"> ${TX.hours} ${submit(TX.save)}</form>`;
   }
 
   function usersHtml() {
     // A delegated administrator manages the accounts of every group, so sees the users with their accounts (T-33).
     if (!me.admin && me.delegate && me.accounts) {
       load("users", "/api/users");
-      if (st.users === null) return hint("Loading…");
-      return `${head("Users")}${hint("As a delegated administrator you invite, lock and give new sign-in links to the accounts of every group, but not to administrators.")}${entries("", st.users.map((u) => entry(`data-user="${esc(u.login)}"`, esc(u.name), `${esc(u.login)}${u.locked ? " · ❌ locked" : ""}`, u.id !== me.id ? accountButton(u.id) : "") + accountDetail(u.id)).join(""))}`;
+      if (st.users === null) return hint(TX.loading);
+      return `${head(TX.users)}${hint(TX.delegatedNote)}${entries("", st.users.map((u) => entry(`data-user="${esc(u.login)}"`, esc(u.name), `${esc(u.login)}${u.locked ? ` · ${TX.lockedShort}` : ""}`, u.id !== me.id ? accountButton(u.id) : "") + accountDetail(u.id)).join(""))}`;
     }
     if (!me.admin) {
       const p = st.people;
-      if (p === null) return hint("Loading…");
-      return `${head("Users")}${hint("Who works in this workspace. Administrators manage their rights.")}${entries("", p.people.map((x) => entry("", esc(x.name), esc(x.login), "")).join(""))}`;
+      if (p === null) return hint(TX.loading);
+      return `${head(TX.users)}${hint(TX.usersNote)}${entries("", p.people.map((x) => entry("", esc(x.name), esc(x.login), "")).join(""))}`;
     }
     load("users", "/api/users");
-    if (st.users === null) return hint("Loading…");
-    return `${head("Users")}${hint("Administrators manage rights, not content. They hold the role of the app at the sign-in gate; an account marked on the command line in an emergency shows ✓ marked, and the mark can be taken back here.")}${entries("", st.users
+    if (st.users === null) return hint(TX.loading);
+    return `${head(TX.users)}${hint(TX.adminNote)}${entries("", st.users
       .map((u) => {
-        const act = u.admin ? small(`data-ract="admin" data-id="${esc(u.id)}" data-on="0"`, "Take back the mark") : "";
-        return entry(`data-user="${esc(u.login)}"`, esc(u.name), `${esc(u.login)}${u.bound ? "" : " · not bound to the gate yet"}${u.admin ? " · ✓ marked administrator" : ""}${u.locked ? " · ❌ locked" : ""}${u.groups.length ? " · " + u.groups.map(esc).join(", ") : ""}`, act + small(`data-ract="heldby" data-id="${esc(u.id)}"`, "What may they do") + (u.id !== me.id ? accountButton(u.id) : "")) + accountDetail(u.id) + (st.heldFor === u.id ? heldHtml() : "");
+        const act = u.admin ? small(`data-ract="admin" data-id="${esc(u.id)}" data-on="0"`, TX.takeBackMark) : "";
+        return entry(`data-user="${esc(u.login)}"`, esc(u.name), `${esc(u.login)}${u.bound ? "" : ` · ${TX.notBound}`}${u.admin ? ` · ${TX.markedAdmin}` : ""}${u.locked ? ` · ${TX.lockedShort}` : ""}${u.groups.length ? " · " + u.groups.map(esc).join(", ") : ""}`, act + small(`data-ract="heldby" data-id="${esc(u.id)}"`, TX.whatMay) + (u.id !== me.id ? accountButton(u.id) : "")) + accountDetail(u.id) + (st.heldFor === u.id ? heldHtml() : "");
       })
       .join(""))}`;
   }
 
   function linksHtml() {
     load("links", "/api/links");
-    if (st.links === null) return hint("Loading…");
-    return `${head("Share links")}${hint(`${me.admin ? "Every link of this workspace." : "The links you made, and those on what you manage."} A link is made in the rights of a document, folder or file.`)}${linkRows(st.links, true)}`;
+    if (st.links === null) return hint(TX.loading);
+    return `${head(TX.shareLinks)}${hint(`${me.admin ? TX.linksAll : TX.linksMine} ${TX.linksWhere}`)}${linkRows(st.links, true)}`;
   }
 
-  const MODEWORD = { read: "read", comment: "comment", edit: "edit", upload: "upload only" };
+  const MODEWORD = TX.linkModes;
   function linkRows(links, withTitle, inDialog) {
-    if (!links.length) return inDialog ? '<p class="text-sm text-muted-foreground">No link.</p>' : hint("No link.");
-    return `<div class="table-container"><table class="table" data-links><thead><tr>${withTitle ? "<th>Of</th>" : ""}<th>Mode</th><th>Made by</th><th>Ends</th><th></th></tr></thead><tbody>${links
+    if (!links.length) return inDialog ? `<p class="text-sm text-muted-foreground">${TX.noLink}</p>` : hint(TX.noLink);
+    return `<div class="table-container"><table class="table" data-links><thead><tr>${withTitle ? `<th>${TX.of}</th>` : ""}<th>${TX.mode}</th><th>${TX.madeBy}</th><th>${TX.ends}</th><th></th></tr></thead><tbody>${links
       .map(
         (l) =>
-          `<tr data-link="${esc(l.id)}">${withTitle ? `<td>${esc(l.title)}</td>` : ""}<td>${MODEWORD[l.mode] || esc(l.mode)}${l.password ? " · 🔒 password" : ""}${l.users ? ` · ${l.users} opened` : ""}</td><td>${esc(l.creator)}<br><small>${when(l.created)}</small></td><td>${day(l.expires)}${inDialog ? `<div data-later-link>${laterSelect(`data-link-history data-id="${esc(l.id)}"`, l.history, "Old versions for whoever takes the link later")}</div>` : ""}</td><td>${small(`data-ract="revoke" data-id="${esc(l.id)}"`, "Revoke", inDialog)}</td></tr>`,
+          `<tr data-link="${esc(l.id)}">${withTitle ? `<td>${esc(l.title)}</td>` : ""}<td>${MODEWORD[l.mode] || esc(l.mode)}${l.password ? ` · ${TX.passwordMark}` : ""}${l.users ? ` · ${TX.opened(l.users)}` : ""}</td><td>${esc(l.creator)}<br><small>${when(l.created)}</small></td><td>${day(l.expires)}${inDialog ? `<div data-later-link>${laterSelect(`data-link-history data-id="${esc(l.id)}"`, l.history, TX.oldForLink)}</div>` : ""}</td><td>${small(`data-ract="revoke" data-id="${esc(l.id)}"`, TX.revoke, inDialog)}</td></tr>`,
       )
       .join("")}</tbody></table></div>`;
   }
 
-  const ACTION = { open: "opened", change: "changed", grant: "role", inherit: "inheritance", owner: "owner", group: "group", member: "member", admin: "administrator",
-    "link made": "link made", "link revoked": "link revoked", "link renewed": "link renewed", "link history": "old versions of a link", "link opened": "link opened", "link used": "link used",
-    "link wrong password": "✗ wrong password of a link", "link upload": "upload through a link", "log kept": "log kept", "log expired": "log expired", "log read": "log read",
-    "audit role": "auditor", "log export": "self-disclosure export" };
+  const ACTION = TX.logWords;
   // named turns the IDs of accounts and groups in a line of the log into their names, where they are known.
   function named(text) {
     const p = st.people || { people: [], groups: [] };
@@ -372,15 +595,15 @@ window.UDRights = (() => {
 
   function logHtml() {
     load("log", "/api/log?limit=200");
-    if (st.log === null) return hint("Loading…");
+    if (st.log === null) return hint(TX.loading);
     const all = me.admin || me.auditor;
-    const reader = me.auditor && !me.admin ? " You read it as an auditor, and change nothing here." : "";
-    const logged = all ? " Each reading of the log of others is logged, by person only with a reason." : " Reading it by another person needs a reason and is logged.";
-    const mine = `<p class="text-sm" data-mine>Your own entries for a self-disclosure: <a href="/api/log/mine?format=csv" download>CSV</a> · <a href="/api/log/mine?format=json" download>JSON</a>. The export is logged.</p><p class="text-sm" data-profile>The log profile, an attachment for a works agreement: <a href="/api/log/profile?lang=en" download>English</a> · <a href="/api/log/profile?lang=de" download>Deutsch</a>.</p>`;
-    return `${head("Log")}${hint(`${all ? "Everything of this workspace." : "What you did, and what happened to what you manage."}${reader} Opening and changing count once an hour.${logged}`)}${me.agent ? "" : mine}${keepHtml()}${
+    const reader = me.auditor && !me.admin ? TX.auditor : "";
+    const logged = all ? TX.readingLogged : TX.readingReason;
+    const mine = `<p class="text-sm" data-mine>${TX.mine} <a href="/api/log/mine?format=csv" download>CSV</a> · <a href="/api/log/mine?format=json" download>JSON</a>. ${TX.exportLogged}</p><p class="text-sm" data-profile>${TX.profile} <a href="/api/log/profile?lang=en" download>English</a> · <a href="/api/log/profile?lang=de" download>Deutsch</a>.</p>`;
+    return `${head(TX.log)}${hint(`${all ? TX.everything : TX.ownLog}${reader} ${TX.perHour}${logged}`)}${me.agent ? "" : mine}${keepHtml()}${
       st.log.length
-        ? `<ol class="timeline" data-size="sm" data-log>${st.log.map(logEntry).join("")}</ol><div>${small('data-ract="reloadlog"', "Newer entries")}</div>`
-        : hint("Nothing logged yet.")
+        ? `<ol class="timeline" data-size="sm" data-log>${st.log.map(logEntry).join("")}</ol><div>${small('data-ract="reloadlog"', TX.newer)}</div>`
+        : hint(TX.nothingLogged)
     }`;
   }
 
@@ -390,7 +613,7 @@ window.UDRights = (() => {
     const what = ACTION[e.action] || esc(e.action);
     const badge = `<span class="badge" data-variant="${e.action === "link wrong password" ? "destructive" : "outline"}">${what}</span>`;
     const detail = `${e.objectTitle ? esc(e.objectTitle) : ""}${e.objectTitle && e.detail ? " · " : ""}${e.detail ? named(e.detail) : ""}`;
-    const who = e.masked ? "another person" + (e.agent ? " (agent)" : "") : e.actor ? esc(e.actorName) + (e.agent ? " (agent)" : "") : e.action === "log expired" ? "UnderDoc" : "someone with a link";
+    const who = e.masked ? TX.anotherPerson + (e.agent ? TX.agentMark : "") : e.actor ? esc(e.actorName) + (e.agent ? TX.agentMark : "") : e.action === "log expired" ? "UnderDoc" : TX.someoneLink;
     return `<li data-entry="${esc(e.action)}" data-class="${esc(e.class || "")}"><header>${badge}<span>${who}</span><time datetime="${esc(e.at)}">${when(e.at)}</time></header>${detail ? `<p>${detail}</p>` : ""}</li>`;
   }
 
@@ -399,41 +622,40 @@ window.UDRights = (() => {
   function heldHtml() {
     return st.held
       ? st.held.length
-        ? `${entries("data-held", st.held.map((x) => entry(`data-held-row="${esc(x.object)}"`, esc(x.title), `${ROLEWORD[x.role] || esc(x.role)} · ${VIA[x.via] || esc(x.via)}${x.name ? " " + esc(x.name) : ""}`, me.admin && x.via === "owner" && st.heldFor !== me.id ? `<form class="flex items-center gap-2" data-rform="transfer" data-id="${esc(x.object)}">${personSelect("to", "", true, st.heldFor)}${submit("Transfer")}</form>` : "")).join(""))}${me.admin && st.held.some((x) => x.via === "owner") && st.heldFor !== me.id ? hint("Whoever left owns what is listed with Transfer. Give it to someone else: you see its title and its rights, not its content.") : ""}`
-        : hint("Nothing of their own: what they see comes from everyone.")
+        ? `${entries("data-held", st.held.map((x) => entry(`data-held-row="${esc(x.object)}"`, esc(x.title), `${ROLEWORD[x.role] || esc(x.role)} · ${VIA[x.via] || esc(x.via)}${x.name ? " " + esc(x.name) : ""}`, me.admin && x.via === "owner" && st.heldFor !== me.id ? `<form class="flex items-center gap-2" data-rform="transfer" data-id="${esc(x.object)}">${personSelect("to", "", true, st.heldFor)}${submit(TX.transfer)}</form>` : "")).join(""))}${me.admin && st.held.some((x) => x.via === "owner") && st.heldFor !== me.id ? hint(TX.whoeverLeft) : ""}`
+        : hint(TX.nothingOwn)
       : "";
   }
 
   function checkHtml() {
-    const forWhom = me.admin ? `<form class="flex items-center gap-2" data-rform="held">${personSelect("account", st.heldFor || me.id)}${submit("Show")}</form>` : "";
+    const forWhom = me.admin ? `<form class="flex items-center gap-2" data-rform="held">${personSelect("account", st.heldFor || me.id)}${submit(TX.show)}</form>` : "";
     const held = heldHtml();
     const who = st.who
-      ? `<div class="flex flex-col gap-2" data-who>${st.who.private ? hint(`Private: only ${esc(st.who.ownerName)} sees it.`) : `${hint(`Owner: ${esc(st.who.ownerName)}${st.who.inherit ? "" : " · takes no roles from above"}`)}${grantList(st.who.own, false)}${st.who.inherited.length ? `<h4 class="text-sm font-medium">From above</h4>${grantList(st.who.inherited, true)}` : ""}`}</div>`
+      ? `<div class="flex flex-col gap-2" data-who>${st.who.private ? hint(TX.onlyOwner(esc(st.who.ownerName))) : `${hint(`${TX.ownerIs(esc(st.who.ownerName))}${st.who.inherit ? "" : TX.noRolesAbove}`)}${grantList(st.who.own, false)}${st.who.inherited.length ? `<h4 class="text-sm font-medium">${TX.fromAboveTitle}</h4>${grantList(st.who.inherited, true)}` : ""}`}</div>`
       : "";
-    const check = st.check ? `<p class="text-muted-foreground text-xs" data-check>${st.check.agent ? "As an agent · " : ""}${st.check.role ? `Role: ${ROLEWORD[st.check.role] || esc(st.check.role)}` : "No role: sees nothing of it"}</p>${decisions(st.check.actions)}` : "";
-    return `${head("What may someone do")}${forWhom}${held}
-      ${head("Who sees something")}<form class="grid gap-2" data-rform="who"><input class="input" name="object" data-keep="who-object" required placeholder="Address or ID, such as /o/7k2m9q4x1c" aria-label="Address of the object">${me.admin ? personSelect("account", me.id) : ""}<label class="label"><input class="input" type="checkbox" name="agent" data-keep="who-agent"> As their agent</label><div>${submit("Check")}</div></form>${who}${check}`;
+    const check = st.check ? `<p class="text-muted-foreground text-xs" data-check>${st.check.agent ? TX.asAgent : ""}${st.check.role ? TX.roleIs(ROLEWORD[st.check.role] || esc(st.check.role)) : TX.noRole}</p>${decisions(st.check.actions)}` : "";
+    return `${head(TX.whatMaySomeone)}${forWhom}${held}
+      ${head(TX.whoSees)}<form class="grid gap-2" data-rform="who"><input class="input" name="object" data-keep="who-object" required placeholder="${TX.address}" aria-label="${TX.addressAria}">${me.admin ? personSelect("account", me.id) : ""}<label class="label"><input class="input" type="checkbox" name="agent" data-keep="who-agent"> ${TX.asTheirAgent}</label><div>${submit(TX.check)}</div></form>${who}${check}`;
   }
 
   // decisions shows, for each action, whether it is allowed and what decided it, with where that comes from (ADR-36), so
   // a deny is never a riddle. ✅ and ❌ say it, never a colour alone.
-  const DECIDED = { owner: "owns it", "owner above": "owns what lies above", link: "through a link", private: "private", none: "no entry up to the top",
-    agents: "denied to agents", "agents default": "agents never do this", "agents own": "the person does not let their agents do this", unknown: "nobody known" };
-  const holderName = (d) => (d.kind === "tenant" ? "everyone" : d.kind === "group" ? `group ${esc(d.name)}` : d.kind === "agents" ? "Agents" : esc(d.name));
-  const decided = (d) => (d.via === "entry" ? `${d.value} for ${holderName(d)}` : DECIDED[d.via] || esc(d.via)) + (d.title ? ` · on ${esc(d.title)}` : "");
+  const DECIDED = TX.decided;
+  const holderName = (d) => (d.kind === "tenant" ? TX.everyone : d.kind === "group" ? TX.groupHolder(esc(d.name)) : d.kind === "agents" ? TX.agents : esc(d.name));
+  const decided = (d) => (d.via === "entry" ? TX.forHolder(TX.valueWord[d.value] || d.value, holderName(d)) : DECIDED[d.via] || esc(d.via)) + (d.title ? ` · ${TX.onTitle(esc(d.title))}` : "");
   const decisions = (list) =>
     list && list.length
-      ? `<div class="table-container"><table class="table" data-decisions><thead><tr><th>Action</th><th></th><th>Decided by</th></tr></thead><tbody>${list.map((d) => `<tr data-decision="${esc(d.action)}"><td>${esc(ACTIONWORD[d.action] || d.action)}</td><td>${d.allowed ? "✅ allowed" : "❌ denied"}</td><td>${decided(d)}</td></tr>`).join("")}</tbody></table></div>`
+      ? `<div class="table-container"><table class="table" data-decisions><thead><tr><th>${TX.action}</th><th></th><th>${TX.decidedBy}</th></tr></thead><tbody>${list.map((d) => `<tr data-decision="${esc(d.action)}"><td>${esc(ACTIONWORD[d.action] || d.action)}</td><td>${d.allowed ? TX.allowed : TX.denied}</td><td>${decided(d)}</td></tr>`).join("")}</tbody></table></div>`
       : "";
 
-  const grantName = (g) => (g.kind === "tenant" ? "Everyone" : g.kind === "group" ? `Group ${esc(g.name)}` : g.kind === "agents" ? "Agents" : esc(g.name));
+  const grantName = (g) => (g.kind === "tenant" ? TX.everyoneName : g.kind === "group" ? TX.group(esc(g.name)) : g.kind === "agents" ? TX.agents : esc(g.name));
   // grantList lists roles as entries; a role from above names where it comes from and the role as one split badge.
   const grantList = (list, from) =>
     list.length
       ? entries("", list.map((g) => (from ? entry("", kindName(g), g.role === "custom" ? summary(g.actions) : "", fromAbove(g)) : entry("", kindName(g), g.role === "custom" ? summary(g.actions) : ROLEWORD[g.role] || esc(g.role), ""))).join(""))
-      : hint("Nothing granted here.");
+      : hint(TX.nothingGranted);
   const kindName = (g) => `<span class="inline-flex items-center gap-2">${KIND_ICON[g.kind] || ""}${g.name === undefined ? shareName(g) : grantName(g)}</span>`;
-  const fromAbove = (g) => `<span class="badge-split"><span>from above</span><span>${ROLEWORD[g.role] || esc(g.role)}</span></span>${g.role === "custom" ? ` <span class="text-muted-foreground text-xs">${summary(g.actions)}</span>` : ""}`;
+  const fromAbove = (g) => `<span class="badge-split"><span>${TX.fromAbove}</span><span>${ROLEWORD[g.role] || esc(g.role)}</span></span>${g.role === "custom" ? ` <span class="text-muted-foreground text-xs">${summary(g.actions)}</span>` : ""}`;
 
   // --- The rights dialog
 
@@ -441,7 +663,7 @@ window.UDRights = (() => {
   // Whoever opens something up to more readers is asked whether its old versions go along (T-40): by default they stay
   // with the owner and the managers. The answer goes with every change of this dialog that may add readers.
   const historyToggle = () =>
-    `<label class="label"><input class="input" type="checkbox" data-history${dlg.history ? " checked" : ""}> Give the old versions along to whoever reads it newly</label>`;
+    `<label class="label"><input class="input" type="checkbox" data-history${dlg.history ? " checked" : ""}> ${TX.giveOld}</label>`;
   /* Unticked, no choice is sent: the entry or link keeps none, and later readers through it get what the tenant sets (T-67). */
   const withHist = (body) => (dlg.history ? { ...body, history: true } : body);
   // laterSelect is the choice kept on an entry of the tenant or on a link for whoever begins to read through it later,
@@ -451,9 +673,9 @@ window.UDRights = (() => {
     const r = dlg.rights;
     const now = kept === true ? "yes" : kept === false ? "no" : "tenant";
     const opts = [
-      ["tenant", `Old versions as the tenant sets it (${r.laterReaders ? "yes" : "no"})`],
-      ["yes", "Old versions for later readers", !r.history && now !== "yes"],
-      ["no", "No old versions for later readers"],
+      ["tenant", TX.asTenant(r.laterReaders)],
+      ["yes", TX.oldLater, !r.history && now !== "yes"],
+      ["no", TX.noOldLater],
     ];
     return `<select class="select" data-size="sm" ${attrs} aria-label="${esc(label)}">${opts.map(([v, w, off]) => `<option value="${v}"${now === v ? " selected" : ""}${off ? " disabled" : ""}>${esc(w)}</option>`).join("")}</select>`;
   }
@@ -517,21 +739,21 @@ window.UDRights = (() => {
     }
     const d = dialogEl();
     const r = dlg.rights;
-    let body = '<p class="text-sm text-muted-foreground">Loading…</p>';
-    if (r && r.private) body = `<p class="text-sm text-muted-foreground">Private: only ${esc(r.ownerName)} sees it. Nothing private is shared, also not with administrators.</p>`;
+    let body = `<p class="text-sm text-muted-foreground">${TX.loading}</p>`;
+    if (r && r.private) body = `<p class="text-sm text-muted-foreground">${TX.privateNote(esc(r.ownerName))}</p>`;
     else if (r) {
       const may = r.manage;
-      const owner = fact("", "Owner", `<span data-owner>${esc(r.ownerName)}</span>`, r.role === "owner" || me.admin ? `<form class="flex items-center gap-2" data-rform="owner">${personSelect("to", r.owner)}<button class="btn" data-variant="outline" data-size="sm" type="submit">Transfer</button></form>` : "");
+      const owner = fact("", TX.owner, `<span data-owner>${esc(r.ownerName)}</span>`, r.role === "owner" || me.admin ? `<form class="flex items-center gap-2" data-rform="owner">${personSelect("to", r.owner)}<button class="btn" data-variant="outline" data-size="sm" type="submit">${TX.transfer}</button></form>` : "");
       // A file in a library shared over Samba keeps the rights of its folder on the share (ADR-29, ADR-30): it cannot
       // break the inheritance, and what is granted on it holds in the web only.
       const sm = r.samba || null;
       const perFolder = sm && sm.shared && sm.file;
       const mayBreak = may && !(perFolder && r.inherit);
-      const inherit = fact("", r.inherit ? "Takes the roles from above" : "Takes no roles from above", "", mayBreak ? small(`data-ract="inherit" data-on="${r.inherit ? "0" : "1"}"`, r.inherit ? "Break the inheritance" : "Take from above again", true) : "");
+      const inherit = fact("", r.inherit ? TX.takesRoles : TX.takesNoRoles, "", mayBreak ? small(`data-ract="inherit" data-on="${r.inherit ? "0" : "1"}"`, r.inherit ? TX.breakInherit : TX.takeAgain, true) : "");
       const samba = sm
-        ? `${perFolder ? '<p class="text-sm text-muted-foreground" data-samba-per-folder>Samba knows rights per folder only: roles granted on this file hold in the web only, and the share shows it as its folder does.</p>' : ""}${sm.path ? `<p class="text-sm" data-samba-path>On the share: <code>${esc(sm.path)}</code></p>` : ""}`
+        ? `${perFolder ? `<p class="text-sm text-muted-foreground" data-samba-per-folder>${TX.sambaPerFolder}</p>` : ""}${sm.path ? `<p class="text-sm" data-samba-path>${TX.onShare} <code>${esc(sm.path)}</code></p>` : ""}`
         : "";
-      const sambaRoot = sm && sm.root !== undefined && sm.root !== null ? fact("data-samba-root", sm.root ? "Shared over Samba" : "Not shared over Samba", "", may ? small(`data-ract="samba" data-on="${sm.root ? "0" : "1"}"`, sm.root ? "Stop sharing over Samba" : "Share over Samba", true) : "") : "";
+      const sambaRoot = sm && sm.root !== undefined && sm.root !== null ? fact("data-samba-root", sm.root ? TX.shared : TX.notShared, "", may ? small(`data-ract="samba" data-on="${sm.root ? "0" : "1"}"`, sm.root ? TX.stopSharing : TX.shareSamba, true) : "") : "";
       // Each holder shows its preset; Actions opens its seven actions, each inherit, allow or deny (ADR-36).
       const holders = r.own.filter((g) => g.kind !== "agents");
       const own = holders.length
@@ -539,17 +761,17 @@ window.UDRights = (() => {
             .map((g) => {
               const key = `${g.kind}:${g.who}`;
               const open = !!dlg.actions[key];
-              const row = `<tr data-grant="${esc(key)}"><td>${kindName(g)}${g.role === "custom" ? `<p class="text-muted-foreground text-xs" data-summary>${summary(g.actions)}</p>` : ""}${g.kind === "group" && g.subgroups === false ? '<p class="text-muted-foreground text-xs">without subgroups</p>' : ""}${may && g.kind === "tenant" && g.actions.read === "allow" ? `<div data-later-tenant>${laterSelect("data-tenant-history", g.history, "Old versions for whoever reads it later through everyone")}</div>` : ""}</td><td class="w-40">${may ? `<form data-rform="role" data-kind="${esc(g.kind)}" data-who="${esc(g.who)}">${roleSelect("role", g.role)}</form>` : ROLEWORD[g.role] || esc(g.role)}</td><td class="w-28 text-end">${may ? small(`data-ract="actions" data-key="${esc(key)}" aria-expanded="${open}"`, "Actions", true) : ""}${may ? takeBack(`data-ract="ungrant" data-kind="${esc(g.kind)}" data-who="${esc(g.who)}"`, grantName(g)) : ""}</td></tr>`;
+              const row = `<tr data-grant="${esc(key)}"><td>${kindName(g)}${g.role === "custom" ? `<p class="text-muted-foreground text-xs" data-summary>${summary(g.actions)}</p>` : ""}${g.kind === "group" && g.subgroups === false ? `<p class="text-muted-foreground text-xs">${TX.withoutSub}</p>` : ""}${may && g.kind === "tenant" && g.actions.read === "allow" ? `<div data-later-tenant>${laterSelect("data-tenant-history", g.history, TX.oldForEveryone)}</div>` : ""}</td><td class="w-40">${may ? `<form data-rform="role" data-kind="${esc(g.kind)}" data-who="${esc(g.who)}">${roleSelect("role", g.role)}</form>` : ROLEWORD[g.role] || esc(g.role)}</td><td class="w-28 text-end">${may ? small(`data-ract="actions" data-key="${esc(key)}" aria-expanded="${open}"`, TX.actions, true) : ""}${may ? takeBack(`data-ract="ungrant" data-kind="${esc(g.kind)}" data-who="${esc(g.who)}"`, grantName(g)) : ""}</td></tr>`;
               return row + (open && may ? `<tr data-actions-of="${esc(key)}"><td colspan="3">${actionsForm(g)}</td></tr>` : "");
             })
             .join("")}</tbody></table></div>`
-        : '<p class="text-sm text-muted-foreground">Nothing granted here.</p>';
+        : `<p class="text-sm text-muted-foreground">${TX.nothingGranted}</p>`;
       // Agents (ADR-36): every sign-in that is not a session. No agents is a deny on read for them here; a deny above
       // holds as a ceiling whatever breaks the inheritance.
       const agentsHere = r.own.find((g) => g.kind === "agents");
       const noAgents = !!(agentsHere && agentsHere.actions.read === "deny");
       const agentsAbove = (r.agents || []).filter((g) => g.actions.read === "deny");
-      const agentsSub = agentsAbove.length ? "No agents from above" : agentsHere ? `Denied here: ${summary(agentsHere.actions)}` : "As their persons may, but never manage, share, delete for good or read passwords";
+      const agentsSub = agentsAbove.length ? TX.noAgentsAbove : agentsHere ? TX.deniedHere(summary(agentsHere.actions)) : TX.asPersons;
       // Who writes here (T-187): No agents (the deny on read above) and the mode of the place, one choice where it can
       // be set; elsewhere the switch of No agents and the mode that holds.
       const wr = r.writing || null;
@@ -560,24 +782,24 @@ window.UDRights = (() => {
       const agents =
         wr && wr.maySet
           ? fact("data-agents", W.title, writeSub, `<select class="select" data-size="sm" data-writing aria-label="${esc(W.title)}">${["", "none", "people", "together", "agents"].map((v) => `<option value="${v}"${current === v ? " selected" : ""}>${esc(v === "" ? W.above : W.mode[v])}</option>`).join("")}</select>`)
-          : fact("data-agents", noAgents ? "No agents here" : W.title, writeSub, may ? small(`data-ract="noagents" data-on="${noAgents ? "0" : "1"}"`, noAgents ? "Let agents in" : "No agents here", true) : "");
+          : fact("data-agents", noAgents ? TX.noAgentsHere : W.title, writeSub, may ? small(`data-ract="noagents" data-on="${noAgents ? "0" : "1"}"`, noAgents ? TX.letAgents : TX.noAgentsHere, true) : "");
       // The mark of agents' writes after reading narrower content, for a space (T-38).
       const m = r.agentMark;
-      const MARKWORD = { on: "On", off: "Off", default: `Default (${m && m.default ? "on" : "off"})` };
+      const MARKWORD = { on: TX.markState.on, off: TX.markState.off, default: TX.markDefault(m && m.default) };
       const agentMark = m
-        ? fact("data-agent-mark", "Mark agents' writes", `${m.on ? "✅" : "❌"} A write of an agent after reading what fewer may read is marked for a person to check`,
-            may ? `<select class="select" data-size="sm" data-agentmark aria-label="Mark agents' writes">${["default", "on", "off"].map((v) => `<option value="${v}"${m.set === v ? " selected" : ""}>${esc(MARKWORD[v])}</option>`).join("")}</select>` : "")
+        ? fact("data-agent-mark", TX.markAgents, `${m.on ? "✅" : "❌"} ${TX.markNote}`,
+            may ? `<select class="select" data-size="sm" data-agentmark aria-label="${TX.markAgents}">${["default", "on", "off"].map((v) => `<option value="${v}"${m.set === v ? " selected" : ""}>${esc(MARKWORD[v])}</option>`).join("")}</select>` : "")
         : "";
-      const add = may ? `<form class="flex flex-wrap items-center gap-2" data-rform="grant">${whoSelect("who", true)}${roleSelect("role", "read")}<button class="btn" data-size="sm" type="submit">Grant</button></form>` : "";
+      const add = may ? `<form class="flex flex-wrap items-center gap-2" data-rform="grant">${whoSelect("who", true)}${roleSelect("role", "read")}<button class="btn" data-size="sm" type="submit">${TX.grant}</button></form>` : "";
       const inherited = r.inherited.length
-        ? `<div class="grid gap-2"><h3 class="text-sm font-medium">From above</h3><ul class="grid gap-2 text-sm" data-inherited>${r.inherited.map((g) => `<li class="flex flex-wrap items-center justify-between gap-2">${kindName(g)}${fromAbove(g)}</li>`).join("")}</ul></div>`
+        ? `<div class="grid gap-2"><h3 class="text-sm font-medium">${TX.fromAboveTitle}</h3><ul class="grid gap-2 text-sm" data-inherited>${r.inherited.map((g) => `<li class="flex flex-wrap items-center justify-between gap-2">${kindName(g)}${fromAbove(g)}</li>`).join("")}</ul></div>`
         : "";
       // The note after breaking stays out of the entry: an entry cuts its line short.
-      const broken = r.inherit ? "" : '<p class="text-muted-foreground text-sm">Breaking copied what held from above, the nearest entry of each, allow or deny; take back here what shall not hold, and check the access check.</p>';
-      body = `<div class="item-group" role="list">${owner}${inherit}${agents}${agentMark}${sambaRoot}</div>${broken}${samba}<div class="grid gap-2"><h3 class="text-sm font-medium">Rights here</h3>${may && r.history ? historyToggle() : ""}${own}${add}</div>${inherited}${may ? linksPart() : ""}`;
+      const broken = r.inherit ? "" : `<p class="text-muted-foreground text-sm">${TX.broken}</p>`;
+      body = `<div class="item-group" role="list">${owner}${inherit}${agents}${agentMark}${sambaRoot}</div>${broken}${samba}<div class="grid gap-2"><h3 class="text-sm font-medium">${TX.rightsHere}</h3>${may && r.history ? historyToggle() : ""}${own}${add}</div>${inherited}${may ? linksPart() : ""}`;
     }
     // The section scrolls within the height C22 gives a dialog (the viewport less a margin), not one of its own.
-    d.innerHTML = `<div><header><h2 id="udrights-title">Rights: ${esc(dlg.title)}</h2><p>Presets for people, groups and everyone, single actions on request, inherited by what lies below. The nearest entry wins, and on one level deny beats allow.</p></header><section class="scrollbar -mx-4 grid min-h-0 gap-4 overflow-y-auto px-4">${problem()}${body}</section><footer><button class="btn" data-variant="outline" data-ract="close">Close</button></footer></div>`;
+    d.innerHTML = `<div><header><h2 id="udrights-title">${TX.rightsOf(esc(dlg.title))}</h2><p>${TX.rightsIntro}</p></header><section class="scrollbar -mx-4 grid min-h-0 gap-4 overflow-y-auto px-4">${problem()}${body}</section><footer><button class="btn" data-variant="outline" data-ract="close">${TX.close}</button></footer></div>`;
   }
 
   // --- A new collection, and with whom it is shared from the start
@@ -631,8 +853,8 @@ window.UDRights = (() => {
   // shareName is the name of whom a share goes to; grantName and kindName take it as the name of a grant.
   const shareName = (x) => {
     const p = st.people || { people: [], groups: [] };
-    if (x.kind === "tenant") return "Everyone";
-    if (x.kind === "group") return `Group ${esc((p.groups.find((g) => g.id === x.who) || { name: x.who }).name)}`;
+    if (x.kind === "tenant") return TX.everyoneName;
+    if (x.kind === "group") return TX.group(esc((p.groups.find((g) => g.id === x.who) || { name: x.who }).name));
     return esc((p.people.find((q) => q.id === x.who) || { name: x.who }).name);
   };
 
@@ -659,17 +881,17 @@ window.UDRights = (() => {
       return;
     }
     const body = nw.done
-      ? `<header><h2 id="udrights-title">New collection</h2></header><section><p class="text-sm" data-new-done>${esc(nw.done)}</p></section><footer><button class="btn" data-variant="outline" data-ract="close" type="button">Close</button></footer>`
-      : `<form id="udnew" data-rform="new" data-steps><header><h2 id="udrights-title">New collection</h2><p>It is yours alone, not private: share it with everyone, groups or people now or later. Each holds the role given and passes it to what lies inside.</p><ol class="steps" aria-label="Steps"><li aria-current="step">Name</li><li>Share with</li></ol></header>
+      ? `<header><h2 id="udrights-title">${TX.newCollection}</h2></header><section><p class="text-sm" data-new-done>${esc(nw.done)}</p></section><footer><button class="btn" data-variant="outline" data-ract="close" type="button">${TX.close}</button></footer>`
+      : `<form id="udnew" data-rform="new" data-steps><header><h2 id="udrights-title">${TX.newCollection}</h2><p>${TX.newIntro}</p><ol class="steps" aria-label="${TX.steps}"><li aria-current="step">${TX.name}</li><li>${TX.shareWith}</li></ol></header>
         <section class="scrollbar -mx-4 grid min-h-0 gap-4 overflow-y-auto px-4"><div data-new-problem${st.error ? "" : " hidden"}>${problem()}</div>
-        <fieldset class="grid gap-2" data-step><legend class="sr-only">Name</legend><div class="field"><label class="label" for="udnew-title">Name</label><input class="input" id="udnew-title" name="title" data-new-title required maxlength="200" autocomplete="off" value="${esc(nw.title)}"${nw.busy ? " disabled" : ""}></div></fieldset>
-        <fieldset class="grid gap-3" data-step data-share-step><legend class="text-sm font-medium">Share with</legend><div data-new-list>${shareList()}</div><div class="flex flex-wrap items-center gap-2" data-new-who>${shareChoice()}</div></fieldset></section>
-        <footer><button class="btn" data-variant="outline" data-ract="close" type="button">Cancel</button><button class="btn" data-variant="outline" type="button" data-step-back hidden>Back</button><button class="btn" type="button" data-step-next hidden>Next</button><button class="btn" type="submit" data-step-done${nw.busy ? " disabled" : ""}>Make</button></footer></form>`;
+        <fieldset class="grid gap-2" data-step><legend class="sr-only">${TX.name}</legend><div class="field"><label class="label" for="udnew-title">${TX.name}</label><input class="input" id="udnew-title" name="title" data-new-title required maxlength="200" autocomplete="off" value="${esc(nw.title)}"${nw.busy ? " disabled" : ""}></div></fieldset>
+        <fieldset class="grid gap-3" data-step data-share-step><legend class="text-sm font-medium">${TX.shareWith}</legend><div data-new-list>${shareList()}</div><div class="flex flex-wrap items-center gap-2" data-new-who>${shareChoice()}</div></fieldset></section>
+        <footer><button class="btn" data-variant="outline" data-ract="close" type="button">${TX.cancel}</button><button class="btn" data-variant="outline" type="button" data-step-back hidden>${TX.back}</button><button class="btn" type="button" data-step-next hidden>${TX.next}</button><button class="btn" type="submit" data-step-done${nw.busy ? " disabled" : ""}>${TX.make}</button></footer></form>`;
     d.innerHTML = nw.done ? `<div>${body}</div>` : body;
     if (window.C22 && window.C22.init) window.C22.init(d);
   }
 
-  const shareChoice = () => `${whoSelect("who", true)}${roleSelect("role", "read", nw.busy)}${small('data-ract="newshare"' + (nw.busy ? " disabled" : ""), "Add", true)}`;
+  const shareChoice = () => `${whoSelect("who", true)}${roleSelect("role", "read", nw.busy)}${small('data-ract="newshare"' + (nw.busy ? " disabled" : ""), TX.add, true)}`;
 
   function shareList() {
     return nw.shares.length
@@ -679,7 +901,7 @@ window.UDRights = (() => {
               `<tr data-new-share="${esc(x.kind)}:${esc(x.who)}"><td>${kindName(x)}</td><td class="w-40">${roleSelect("nrole" + i, x.role, nw.busy).replace("data-rsel=", `data-nshare="${i}" data-rsel=`)}</td><td class="w-10 text-end">${takeBack(`data-ract="newunshare" data-i="${i}"${nw.busy ? " disabled" : ""}`, shareName(x))}</td></tr>`,
           )
           .join("")}</tbody></table></div>`
-      : '<p class="text-sm text-muted-foreground" data-only-me>Only you. Nobody else sees it until you share it, here or later in its rights.</p>';
+      : `<p class="text-sm text-muted-foreground" data-only-me>${TX.onlyMe}</p>`;
   }
 
   // make sends the new collection, then grants each share; a share that fails leaves the collection less shared, never
@@ -709,7 +931,7 @@ window.UDRights = (() => {
     st.log = null;
     if (nw.onMade) nw.onMade(made);
     if (failed.length) {
-      nw.done = `Made, but not shared with ${failed.join(", ")}. Its rights share it.`;
+      nw.done = TX.notSharedWith(failed.join(", "));
       drawNew();
       return;
     }
@@ -720,14 +942,14 @@ window.UDRights = (() => {
   function linksPart() {
     if (dlg.links === null) return "";
     const made = dlg.made
-      ? `<div class="input-group" data-made-link><input class="input" readonly value="${esc(dlg.made)}" aria-label="The address of the new link"><button class="btn" data-variant="outline" data-ract="copy" type="button">Copy</button></div><p class="text-sm text-muted-foreground">Shown this once: only its hash is kept.</p>`
+      ? `<div class="input-group" data-made-link><input class="input" readonly value="${esc(dlg.made)}" aria-label="${TX.newAddress}"><button class="btn" data-variant="outline" data-ract="copy" type="button">${TX.copy}</button></div><p class="text-sm text-muted-foreground">${TX.shownOnce}</p>`
       : "";
     const release = dlg.shareables && dlg.shareables.length
-      ? `<fieldset class="grid gap-2"><legend class="text-sm">Embedded here, shared only if released</legend>${dlg.shareables.map((s) => `<label class="label"><input class="input" type="checkbox" name="release" value="${esc(s.id)}"> ${esc(s.title)}</label>`).join("")}</fieldset>`
+      ? `<fieldset class="grid gap-2"><legend class="text-sm">${TX.released}</legend>${dlg.shareables.map((s) => `<label class="label"><input class="input" type="checkbox" name="release" value="${esc(s.id)}"> ${esc(s.title)}</label>`).join("")}</fieldset>`
       : "";
-    return `<div class="grid gap-2"><h3 class="text-sm font-medium">Share links</h3>${linkRows(dlg.links, false, true)}${made}
-      <form class="grid gap-2" data-rform="link"><div class="grid grid-cols-2 gap-2"><select class="select" name="mode" aria-label="Mode">${MODES.map((m) => `<option value="${m[0]}">${m[1]}</option>`).join("")}</select>
-      <input class="input" type="date" name="expires" aria-label="Ends on"></div><input class="input" type="password" name="password" autocomplete="new-password" placeholder="Password (optional)" aria-label="Password of the link">${release}<div><button class="btn" data-size="sm" type="submit">Make a link</button></div></form></div>`;
+    return `<div class="grid gap-2"><h3 class="text-sm font-medium">${TX.shareLinks}</h3>${linkRows(dlg.links, false, true)}${made}
+      <form class="grid gap-2" data-rform="link"><div class="grid grid-cols-2 gap-2"><select class="select" name="mode" aria-label="${TX.mode}">${MODES.map((m) => `<option value="${m[0]}">${m[1]}</option>`).join("")}</select>
+      <input class="input" type="date" name="expires" aria-label="${TX.endsOn}"></div><input class="input" type="password" name="password" autocomplete="new-password" placeholder="${TX.passwordOptional}" aria-label="${TX.linkPassword}">${release}<div><button class="btn" data-size="sm" type="submit">${TX.makeLink}</button></div></form></div>`;
   }
 
   // --- What a person does
@@ -786,7 +1008,7 @@ window.UDRights = (() => {
         act(() => api("PUT", `/api/groups/${encodeURIComponent(a.g)}/members/${encodeURIComponent(a.id)}`, { member: false }), "groups").then(() => b.dataset.g && refreshMembers(a.g));
         return;
       case "archivegroup":
-        if (!window.confirm(`Archive the group ${a.name}? What is allowed to it holds for nobody until it is restored; what is denied to it still holds.`)) return;
+        if (!window.confirm(TX.askArchive(a.name))) return;
         act(() => api("DELETE", `/api/groups/${encodeURIComponent(a.g)}`), "groups", "people");
         return;
       case "restoregroup":
@@ -805,7 +1027,7 @@ window.UDRights = (() => {
         return;
       case "lock": {
         const on = a.on === "1";
-        if (on && !window.confirm(`Lock the account of ${a.name}? They come into UnderDoc no more, by no way, until it is unlocked; nothing of theirs is lost.`)) return;
+        if (on && !window.confirm(TX.askLock(a.name))) return;
         act(async () => {
           await api("PUT", `/api/accounts/${encodeURIComponent(a.id)}/lock`, { locked: on });
           await loadAccount(a.id);
@@ -814,7 +1036,7 @@ window.UDRights = (() => {
       }
       case "removeacct":
         // A group admin locks nobody: they take the person out of the groups they administer (B-7).
-        if (!window.confirm(`Take ${a.name} out of every group you administer? Their account stays as it is.`)) return;
+        if (!window.confirm(TX.askRemove(a.name))) return;
         act(async () => {
           await api("PUT", `/api/accounts/${encodeURIComponent(a.id)}/lock`, { locked: true });
           delete st.acct[a.id];
@@ -828,7 +1050,7 @@ window.UDRights = (() => {
         });
         return;
       case "reset":
-        if (!window.confirm(`Reset the access of ${a.name}? Their password, factors and keys go, and a new sign-in link is the way back in. You confirm it in the gate.`)) return;
+        if (!window.confirm(TX.askReset(a.name))) return;
         act(async () => {
           const r = await api("POST", `/api/accounts/${encodeURIComponent(a.id)}/reset`);
           st.reset = { account: a.id, approval: r.approval, approveUrl: r.approveUrl, matchCode: r.matchCode, state: "pending" };
@@ -862,7 +1084,7 @@ window.UDRights = (() => {
         return;
 
       case "revoke":
-        if (!window.confirm("Revoke this link? It leads nowhere from then on.")) return;
+        if (!window.confirm(TX.askRevoke)) return;
         act(() => api("DELETE", `/api/links/${encodeURIComponent(a.id)}`), "links");
         return;
       case "inherit":
@@ -1020,7 +1242,7 @@ window.UDRights = (() => {
         return;
       case "transfer":
         if (!v("to")) return;
-        if (!window.confirm("Give this to someone else? Whoever had it keeps the role edit. You see nothing of it unless you hold a role.")) return;
+        if (!window.confirm(TX.askTransfer)) return;
         act(async () => {
           await api("PUT", `/api/objects/${encodeURIComponent(f.dataset.id)}/owner`, { to: v("to") });
           st.held = await api("GET", `/api/rights/held?account=${encodeURIComponent(st.heldFor)}`);
@@ -1078,7 +1300,7 @@ window.UDRights = (() => {
         return;
       }
       case "owner":
-        if (!window.confirm("Give this to someone else? You keep the role edit.")) return;
+        if (!window.confirm(TX.askOwner)) return;
         act(() => api("PUT", objectPath("/owner"), { to: v("to") }));
         return;
       case "grant": {

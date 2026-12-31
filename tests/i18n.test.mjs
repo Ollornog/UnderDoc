@@ -158,6 +158,8 @@ const NOT_TEXT = {
   // browser gives dragged files.
   'internal/web/assets/app/demo.js': ['UnderDoc', 'Nav1', 'Nav2', 'Nav3', 'English', 'Deutsch', 'dropgap held', 'Files'],
   'internal/web/assets/app/kinds.js': ['an agent moved'],
+  // The names of the languages in their own words, and two actions of the log the server names.
+  'internal/web/assets/app/rights.js': ['English', 'Deutsch', 'link wrong password', 'log expired'],
   'internal/web/assets/app/phone.js': ['Nav1'],
   'internal/web/modassets/bookmarks/script.js': ['" target="_blank" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer">'],
   'internal/web/modassets/lists/script.js': ['Row', 'Field'],
