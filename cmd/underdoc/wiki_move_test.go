@@ -70,7 +70,7 @@ func TestWikiMove(t *testing.T) {
 	writeFiles(t, wiki, moveWiki())
 	first, url := database(t)
 	moveAccounts(t, first)
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 	t.Setenv("UNDERDOC_STORE_DIR", t.TempDir())
 	code, stdout, errOut := runCommand(t, "import", "--wiki", "--dry-run", "--owner", "anna", wiki)
 	if code != 0 || !strings.Contains(stdout, "would import 18 objects in 4 spaces, 2 groups and 4 files") || !strings.Contains(stdout, "took ") ||
@@ -147,7 +147,7 @@ func TestWikiMove(t *testing.T) {
 	// The rehearsal again on a fresh database: the same import gives the same comparison.
 	second, secondURL := database(t)
 	moveAccounts(t, second)
-	t.Setenv("UNDERDOC_DATABASE_URL", secondURL)
+	useDatabase(t, secondURL)
 	t.Setenv("UNDERDOC_STORE_DIR", t.TempDir())
 	if code, stdout, errOut := runCommand(t, "import", "--wiki", "--owner", "anna", wiki); code != 0 {
 		t.Fatalf("import into a fresh database: exit %d, %q %q", code, stdout, errOut)
@@ -171,7 +171,7 @@ func TestWikiMoveAccounts(t *testing.T) {
 	if _, _, err := here.AddAccount(inMain(), "301", "ab", "AB", ""); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 	t.Setenv("UNDERDOC_STORE_DIR", t.TempDir())
 	code, stdout, errOut := runCommand(t, "import", "--wiki", "--dry-run", "--owner", "anna", wiki)
 	if code != 0 || !strings.Contains(stdout, "accounts it would make, bound to their ids until the first sign-in (2):\n  cd\n  ef\n") ||
@@ -225,7 +225,7 @@ func TestWikiMoveAccounts(t *testing.T) {
 	if _, _, err := other.AddAccount(inMain(), "399", "ef", "Someone else", ""); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("UNDERDOC_DATABASE_URL", otherURL)
+	useDatabase(t, otherURL)
 	code, stdout, errOut = runCommand(t, "import", "--wiki", "--owner", "anna", wiki)
 	if code != 1 || !strings.Contains(errOut, `the account for 303: another account has the login "ef" here`) {
 		t.Errorf("import with a login taken: exit %d, %q %q", code, stdout, errOut)
