@@ -1,5 +1,7 @@
 # Export and import
 
+<p><b>English</b> · <a href="../i18n/docs/export.de.md">Deutsch</a></p>
+
 Pages live in the database as blocks (ADR-19), and Markdown stays the way in and out. `underdoc export` writes every
 collection as normal files at any time (ADR-13, the way out), and `underdoc import` reads such files, or any folder of
 Markdown files like the folder source, into a new collection.
