@@ -349,6 +349,96 @@ const TX=UDI18n.table('shell', {
     close: 'Close',
     closeDoc: (name) => `Close ${name}`,
   },
+  win: {
+    openIn: (n) => `Open in window ${n}`,
+    allTabs: 'All tabs of this window',
+    closeWindow: 'Close window',
+    ai: 'AI assistant',
+    tab: 'Tab',
+    openedBefore: 'Opened here before',
+    nothingYet: 'Nothing yet.',
+    tabsOf: 'Tabs of this window',
+    emptyGeneral: 'empty general tab',
+    window: (n) => `Window ${n}`,
+    emptyTitle: 'Empty.',
+    emptyHint: 'What a list opens lands here, in the active window.',
+    inDoc: 'In this document',
+    sections: (n) => `${n} sections`,
+    contents: 'Contents',
+    find: 'Find on this page',
+    prevHit: 'Previous hit',
+    nextHit: 'Next hit',
+    path: 'Path',
+    othersMay: 'What others may do here',
+    editing: 'Editing',
+    reading: 'Reading',
+    editingHint: 'Editing. Click to read',
+    readingHint: 'Reading. Click to edit',
+    readOnly: 'Read only',
+    readOnlyWhy: (why) => `Read only. ${why}`,
+    tools: 'Tools',
+    source: 'Source view',
+    alsoColumn: 'Show also in a new column',
+    comments: 'Comments',
+    commentsN: (n) => `Comments, ${n}`,
+    noComments: 'No comments here: this page comes from the folder source, read only. Comments are kept on pages of the database.',
+    settings: 'Document settings',
+    more: 'More',
+    windowTabs: 'Window and tabs',
+    windowTabsHint: 'Window and tabs: keep as a tab, a new column, opened before',
+  },
+  tabMenu: {
+    clear: 'Clear',
+    close: 'Close',
+    middle: 'Also a middle click',
+    others: 'Close others',
+    right: 'Close to the right',
+    left: 'Close to the left',
+    all: 'Close all',
+    keep: 'Keep as a tab of its own',
+    duplicate: 'Duplicate',
+    copyPath: 'Copy path',
+    newLeft: 'Move to new column, left',
+    newRight: 'Move to new column, right',
+    moveLeft: 'Move to the window on the left',
+    moveRight: 'Move to the window on the right',
+    closeWindow: 'Close window',
+  },
+  quick: {
+    into: 'Into',
+    where: 'Where it goes',
+    notes: 'Quick notes',
+    typeNote: 'Just type, Enter keeps it as a note',
+    typePage: 'Just type, Enter makes a page',
+    newLabel: 'New',
+    card: 'A card in Quick notes. It can move to a collection later.',
+    page: (coll) => `A Markdown page at the top of ${coll}. Drag it to its place.`,
+    template: 'From a template',
+    pick: 'Pick a collection for other types.',
+    startAs: 'Or start as',
+    later: 'Comes later',
+    pageMd: 'Page, Markdown',
+    newThing: (type) => `New ${type.toLowerCase()}`,
+    notSaved: 'not saved, this is a mockup',
+    you: 'you',
+    now: 'now',
+    asColl: 'As its collection',
+    stat: 'new',
+    empty: 'Empty. Drag it in the list to where it belongs.',
+  },
+  mockFiles: {
+    notPlaced: '△ not placed',
+    myFiles: 'My files',
+    share: 'Share',
+    ownFolder: 'your own folder',
+    theShare: 'the share',
+    files: 'Files',
+    onlyYou: 'Only you',
+    follows: 'Follows the disk or share',
+    entries: (n) => `${n} entries`,
+    note: 'Moving something here does not move it in your workspace, and the reverse holds too. Lock files stay hidden in normal use. Upload and share access come with M-2.',
+    head: ['Name', 'Size', 'Changed', 'In your workspace', 'Tags'],
+  },
 });
 const TYPE = new Proxy({folder:['folder',TX.types.folder],page:['page',TX.types.page],table:['table',TX.types.table],excel:['excel',TX.types.excel],images:['images',TX.types.images],view:['view',TX.types.view],db:['db',TX.types.db]},
   {get:(o,k)=>k in o||typeof k!=='string'?o[k]:['page',esc(k)]});
@@ -993,49 +1083,49 @@ function winHtml(w,i){
   const t=at(i),has=t&&t.d;
   /* Solo: no tab row, the window takes its place (C22). A phone has one window and no tab row: the open documents are a
      sheet of its bar (T-105). */
-  const head=phone()?'':solo()?'':`<div class="workspace-tabs"><div role="tablist" aria-label="Open in window ${i+1}">${w.tabs.map((x,k)=>tabHtml(x,k,i)).join('')}</div>
-    ${ghostBtn(`data-act="tablist" data-w="${i}" aria-expanded="${S.tlist===i}" aria-label="All tabs of this window" title="All tabs of this window"`,'list')}${S.wins.length>1?ghostBtn(`data-act="closewin" data-w="${i}" aria-label="Close window" title="Close window"`,'x'):''}${i===S.wins.length-1&&S.mods.ai?ghostBtn(`${off('tool','aid')} data-act="aid" aria-pressed="${S.aid}" aria-label="AI assistant" title="AI assistant"`,'ai'):''}</div>`;
+  const head=phone()?'':solo()?'':`<div class="workspace-tabs"><div role="tablist" aria-label="${TX.win.openIn(i+1)}">${w.tabs.map((x,k)=>tabHtml(x,k,i)).join('')}</div>
+    ${ghostBtn(`data-act="tablist" data-w="${i}" aria-expanded="${S.tlist===i}" aria-label="${TX.win.allTabs}" title="${TX.win.allTabs}"`,'list')}${S.wins.length>1?ghostBtn(`data-act="closewin" data-w="${i}" aria-label="${TX.win.closeWindow}" title="${TX.win.closeWindow}"`,'x'):''}${i===S.wins.length-1&&S.mods.ai?ghostBtn(`${off('tool','aid')} data-act="aid" aria-pressed="${S.aid}" aria-label="${TX.win.ai}" title="${TX.win.ai}"`,'ai'):''}</div>`;
   /* The menus of the tab row open at their tab or button (S.menuAt), as C22's context menus. */
-  const at0=S.menuAt||{x:0,y:0},pop=(S.newAt===i?newMenuHtml('tab'):'')+(S.tmenu&&S.tmenu.w===i?ctxMenu('Tab',tabMenuHtml(i,S.tmenu.t),S.tmenu.x,S.tmenu.y,' data-menu="tab"'):'')
-    +(S.hist===i?ctxMenu('Opened here before',`<div role="heading">Opened here before</div>${olderOf(w).map(x=>`<button type="button" role="menuitem" data-act="open" data-id="${x}">${icon(TYPE[D[x].t][0])}${D[x].n}</button>`).join('')||'<div role="heading">Nothing yet.</div>'}`,at0.x,at0.y,' data-menu="hist"'):'')
-    +(S.tlist===i?ctxMenu('Tabs of this window',`<div role="heading">Tabs of this window</div>${w.tabs.map((x,k)=>`<button type="button" role="menuitemradio" data-act="sel" data-w="${i}" data-t="${k}" aria-checked="${k===w.a}">${x.d?icon(TYPE[D[x.d].t][0])+D[x.d].n:'<em>empty general tab</em>'}</button>`).join('')}`,at0.x,at0.y,' data-menu="tabs"'):'');
+  const at0=S.menuAt||{x:0,y:0},pop=(S.newAt===i?newMenuHtml('tab'):'')+(S.tmenu&&S.tmenu.w===i?ctxMenu(TX.win.tab,tabMenuHtml(i,S.tmenu.t),S.tmenu.x,S.tmenu.y,' data-menu="tab"'):'')
+    +(S.hist===i?ctxMenu(TX.win.openedBefore,`<div role="heading">${TX.win.openedBefore}</div>${olderOf(w).map(x=>`<button type="button" role="menuitem" data-act="open" data-id="${x}">${icon(TYPE[D[x].t][0])}${D[x].n}</button>`).join('')||`<div role="heading">${TX.win.nothingYet}</div>`}`,at0.x,at0.y,' data-menu="hist"'):'')
+    +(S.tlist===i?ctxMenu(TX.win.tabsOf,`<div role="heading">${TX.win.tabsOf}</div>${w.tabs.map((x,k)=>`<button type="button" role="menuitemradio" data-act="sel" data-w="${i}" data-t="${k}" aria-checked="${k===w.a}">${x.d?icon(TYPE[D[x.d].t][0])+D[x.d].n:`<em>${TX.win.emptyGeneral}</em>`}</button>`).join('')}`,at0.x,at0.y,' data-menu="tabs"'):'');
   const ai=i===S.wins.length-1&&S.aid&&S.mods.ai?aiHtml():'';
   /* C22's drop zones of a window, hidden until a drag points at one. */
-  const open=`<section class="workspace-window" data-win="${i}"${S.wins.length>1&&i===S.focus?' data-focus':''} aria-label="Window ${i+1}">`;
-  if(!has) return `${open}${head}${pop}<main class="workspace-main"><div data-drop-zone="start" hidden></div><div data-drop-zone="end" hidden></div><div data-drop-zone="here" hidden></div><section data-sc="${i}"><p class="text-muted-foreground">Empty.<br>What a list opens lands here, in the active window.</p></section>${ai}</main></section>`;
+  const open=`<section class="workspace-window" data-win="${i}"${S.wins.length>1&&i===S.focus?' data-focus':''} aria-label="${TX.win.window(i+1)}">`;
+  if(!has) return `${open}${head}${pop}<main class="workspace-main"><div data-drop-zone="start" hidden></div><div data-drop-zone="end" hidden></div><div data-drop-zone="here" hidden></div><section data-sc="${i}"><p class="text-muted-foreground">${TX.win.emptyTitle}<br>${TX.win.emptyHint}</p></section>${ai}</main></section>`;
   const d=D[t.d],{h,hs,to}=bodyHtml(t,i),mode=d.toc,ids=hs.map((x,j)=>to?to[j]:`w${i}h${j}`);
   /* On a phone the tools are in the menu ⋯ of the head of the screen (T-105); the sections stay a chip at the start of
      the page. */
   const ph=phone(),toolBtn=(attrs,ico)=>`<button type="button" class="btn" data-variant="ghost" data-size="icon-sm" ${attrs}>${icon(ico)}</button>`;
   /* The sections of the document: a menu under a small button in the tools, or a contents column beside the document. */
-  const marker=hs.length&&mode==='marker'&&!t.src?`<div class="dropdown-menu"><button type="button" class="btn" data-variant="outline" data-size="xs" data-act="fly" data-w="${i}" aria-haspopup="menu" aria-expanded="${t.fly}" title="In this document">${icon('list')}<span>${hs.length} sections</span></button><div data-popover data-align="end" aria-hidden="${!t.fly}"><div role="menu" aria-label="In this document"><div role="group"><div role="heading">In this document</div>${hs.map((x,j)=>`<button type="button" role="menuitem" data-act="jump" data-w="${i}" data-id="${ids[j]}"${t.at===ids[j]?' aria-current="true"':''}>${x}</button>`).join('')}</div></div></div></div>`:'';
+  const marker=hs.length&&mode==='marker'&&!t.src?`<div class="dropdown-menu"><button type="button" class="btn" data-variant="outline" data-size="xs" data-act="fly" data-w="${i}" aria-haspopup="menu" aria-expanded="${t.fly}" title="${TX.win.inDoc}">${icon('list')}<span>${TX.win.sections(hs.length)}</span></button><div data-popover data-align="end" aria-hidden="${!t.fly}"><div role="menu" aria-label="${TX.win.inDoc}"><div role="group"><div role="heading">${TX.win.inDoc}</div>${hs.map((x,j)=>`<button type="button" role="menuitem" data-act="jump" data-w="${i}" data-id="${ids[j]}"${t.at===ids[j]?' aria-current="true"':''}>${x}</button>`).join('')}</div></div></div></div>`:'';
   const lv=j=>d.blocks&&d.levels&&d.levels[j]>1?` data-level="${d.levels[j]}"`:'';
   /* Until the reader scrolls, the first section is the one they are in. */
   if(hs.length&&!ids.includes(t.at))t.at=ids[0];
-  const toc=hs.length&&mode==='side'&&!t.src?`<nav class="toc" data-variant="compact" data-marker="bar" aria-label="Contents" data-reading="${i}">${hs.map((x,j)=>`<a href="#${ids[j]}" data-act="jump" data-w="${i}" data-id="${ids[j]}"${lv(j)}${t.at===ids[j]?' aria-current="true"':''}>${x}</a>`).join('')}</nav>`:'';
-  const find=t.find?`<div class="input-group"><span data-align="inline-start" aria-hidden="true">${icon('search')}</span><input class="input" data-findq="${i}" type="search" value="${esc(t.q)}" placeholder="Find on this page" aria-label="Find on this page"><span data-align="inline-end" data-findc="${i}"></span><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-align="inline-end" data-act="findnav" data-w="${i}" data-id="-1" aria-label="Previous hit" title="Previous hit">${icon('up')}</button><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-align="inline-end" data-act="findnav" data-w="${i}" data-id="1" aria-label="Next hit" title="Next hit">${icon('down')}</button></div>`:'';
+  const toc=hs.length&&mode==='side'&&!t.src?`<nav class="toc" data-variant="compact" data-marker="bar" aria-label="${TX.win.contents}" data-reading="${i}">${hs.map((x,j)=>`<a href="#${ids[j]}" data-act="jump" data-w="${i}" data-id="${ids[j]}"${lv(j)}${t.at===ids[j]?' aria-current="true"':''}>${x}</a>`).join('')}</nav>`:'';
+  const find=t.find?`<div class="input-group"><span data-align="inline-start" aria-hidden="true">${icon('search')}</span><input class="input" data-findq="${i}" type="search" value="${esc(t.q)}" placeholder="${TX.win.find}" aria-label="${TX.win.find}"><span data-align="inline-end" data-findc="${i}"></span><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-align="inline-end" data-act="findnav" data-w="${i}" data-id="-1" aria-label="${TX.win.prevHit}" title="${TX.win.prevHit}">${icon('up')}</button><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-align="inline-end" data-act="findnav" data-w="${i}" data-id="1" aria-label="${TX.win.nextHit}" title="${TX.win.nextHit}">${icon('down')}</button></div>`:'';
   /* The heading is not content. The path sits above the title in the head, the tags and what others may do to its right,
      the tools at the end. Created, changed and the rest are metadata. */
   const crumbs=placeOf(t.d),parts=String(crumbs).split(' › '),chain=crumbIds(t.d);
   /* Each place above a document of the workspace is a link that opens it (T-29); a place told as text stays text. */
-  const place=`<nav class="breadcrumb" aria-label="Path" title="${crumbs}"><ol>${chain?chain.map((x,k)=>(k?`<li aria-hidden="true">${icon('chev')}</li>`:'')+`<li><a href="${addressOf(x)}" data-act="open" data-id="${x}" data-crumb>${D[x].n}</a></li>`).join(''):parts.map((x,k)=>(k?`<li aria-hidden="true">${icon('chev')}</li>`:'')+`<li><span>${x}</span></li>`).join('')}</ol></nav>`;
-  const ac=othersOf(t.d),badge=ac==='edit'?'':`<span class="badge" data-variant="secondary" title="What others may do here">${icon(ac==='read'?'lock':'quote')}${ACC[ac]}</span>`;
+  const place=`<nav class="breadcrumb" aria-label="${TX.win.path}" title="${crumbs}"><ol>${chain?chain.map((x,k)=>(k?`<li aria-hidden="true">${icon('chev')}</li>`:'')+`<li><a href="${addressOf(x)}" data-act="open" data-id="${x}" data-crumb>${D[x].n}</a></li>`).join(''):parts.map((x,k)=>(k?`<li aria-hidden="true">${icon('chev')}</li>`:'')+`<li><span>${x}</span></li>`).join('')}</ol></nav>`;
+  const ac=othersOf(t.d),badge=ac==='edit'?'':`<span class="badge" data-variant="secondary" title="${TX.win.othersMay}">${icon(ac==='read'?'lock':'quote')}${ACC[ac]}</span>`;
   /* Reading or editing, as a large button left of the title: the state in words and icon, a click turns it (2026-11-09). */
   const ed=editing(t)&&d.blocks&&d.canEdit,mode2=a=>`<button type="button" class="btn" data-mode data-variant="outline" data-act="edit" data-w="${i}" ${a}>`;
-  const status=d.blocks&&d.canEdit?`${mode2(`aria-pressed="${!!ed}" aria-label="${ed?'Editing':'Reading'}" title="${ed?'Editing. Click to read':'Reading. Click to edit'}"`)}${icon(ed?'pencil':'book')}</button>`
-    :d.blocks||d.doc?`${mode2(`disabled aria-label="Read only" title="Read only. ${noEdit(t.d)}"`)}${icon('lock')}</button>`:'';
+  const status=d.blocks&&d.canEdit?`${mode2(`aria-pressed="${!!ed}" aria-label="${ed?TX.win.editing:TX.win.reading}" title="${ed?TX.win.editingHint:TX.win.readingHint}"`)}${icon(ed?'pencil':'book')}</button>`
+    :d.blocks||d.doc?`${mode2(`disabled aria-label="${TX.win.readOnly}" title="${TX.win.readOnlyWhy(noEdit(t.d))}"`)}${icon('lock')}</button>`:'';
   const n=cmtCount(d);
   /* Tags and what others may do stand right of the path. */
   const marks=tagBadges(d.tags,'tagsearch')+badge;
   /* On a phone the tools are the menu ⋯ in the head of the screen; the sections and the field of Find stay at the start
      of the page (T-105). */
-  const tools=ph?'':`<div role="toolbar" aria-label="Tools">${marker}${find}
-    ${toolBtn(`data-act="find" data-w="${i}" aria-pressed="${t.find}" aria-label="Find on this page" title="Find on this page"`,'search')}
-    ${d.doc?toolBtn(`data-act="src" data-w="${i}" aria-pressed="${t.src}" aria-label="Source view" title="Source view"`,'code'):''}
-    ${S.wins.length<4?toolBtn(`data-act="split"${off('tool','split')} data-w="${i}" aria-label="Show also in a new column" title="Show also in a new column"`,'split'):''}
-    ${cmtShown(t.d)?toolBtn(`data-act="cmt" data-w="${i}" aria-pressed="${t.cmt}" aria-label="Comments" title="Comments${n?', '+n:''}"${n?` data-count="${n}"`:''}`,'chat'):fromSource(t.d)?toolBtn(`disabled aria-label="Comments" title="No comments here: this page comes from the folder source, read only. Comments are kept on pages of the database."`,'chat'):''}
-    ${toolBtn(`data-act="gear" data-w="${i}" aria-pressed="${t.gear}" aria-label="Document settings" title="Document settings"`,'gear')}
-    <div class="dropdown-menu">${toolBtn(`data-act="menu" data-w="${i}" aria-haspopup="menu" aria-expanded="${S.menu===i}" aria-label="More" title="More"`,'more')}${S.menu===i?menuHtml(i):''}</div></div>`;
+  const W_=TX.win,tools=ph?'':`<div role="toolbar" aria-label="${W_.tools}">${marker}${find}
+    ${toolBtn(`data-act="find" data-w="${i}" aria-pressed="${t.find}" aria-label="${W_.find}" title="${W_.find}"`,'search')}
+    ${d.doc?toolBtn(`data-act="src" data-w="${i}" aria-pressed="${t.src}" aria-label="${W_.source}" title="${W_.source}"`,'code'):''}
+    ${S.wins.length<4?toolBtn(`data-act="split"${off('tool','split')} data-w="${i}" aria-label="${W_.alsoColumn}" title="${W_.alsoColumn}"`,'split'):''}
+    ${cmtShown(t.d)?toolBtn(`data-act="cmt" data-w="${i}" aria-pressed="${t.cmt}" aria-label="${W_.comments}" title="${n?W_.commentsN(n):W_.comments}"${n?` data-count="${n}"`:''}`,'chat'):fromSource(t.d)?toolBtn(`disabled aria-label="${W_.comments}" title="${W_.noComments}"`,'chat'):''}
+    ${toolBtn(`data-act="gear" data-w="${i}" aria-pressed="${t.gear}" aria-label="${W_.settings}" title="${W_.settings}"`,'gear')}
+    <div class="dropdown-menu">${toolBtn(`data-act="menu" data-w="${i}" aria-haspopup="menu" aria-expanded="${S.menu===i}" aria-label="${W_.more}" title="${W_.more}"`,'more')}${S.menu===i?menuHtml(i):''}</div></div>`;
   /* The document column is C22's article.typeset with its width; the blocks of a page are its div[data-block] wrappers,
      and C22 keeps room for their handles beside it. A view (a list of to-dos, the month, a board, a saved search) stands
      straight in the window's section, as C22's views do. */
@@ -1046,17 +1136,18 @@ function winHtml(w,i){
     <section data-sc="${i}">${ph?whead:''}${toc}${inner}</section>${t.gear?gearHtml(t,i,hs.length>0):''}${t.cmt&&cmtShown(t.d)?cmtHtml(t,i):''}${ai}${statusHtml(d)}</main></section>`;
 }
 /* More in the tools of a window: C22's dropdown menu under its button, drawn open by this script. */
-function menuHtml(i){return `<div data-popover data-align="end" aria-hidden="false"><div role="menu" aria-label="More">${tabMenuHtml(i,S.wins[i].a)}</div></div>`;}
+function menuHtml(i){return `<div data-popover data-align="end" aria-hidden="false"><div role="menu" aria-label="${TX.win.more}">${tabMenuHtml(i,S.wins[i].a)}</div></div>`;}
 /* One menu for a tab, from a right click on it or from the dots: the same choices in both places. */
 function tabMenuHtml(i,k){
   const w=S.wins[i],t=w.tabs[k],n=w.tabs.length,has=!!t.d,room=S.wins.length<4;
   const B=(act,label,extra='')=>`<button type="button" role="menuitem" data-act="${act}" data-w="${i}" data-t="${k}" ${extra}>${mi(act)}${label}</button>`;
-  return [has?B('close',t.general?'Clear':'Close','title="Also a middle click"'):'',n>1?B('closeothers','Close others'):'',k<n-1?B('closeright','Close to the right'):'',
-    k>0?B('closeleft','Close to the left'):'',B('closeall','Close all'),
-    has?'<hr role="separator">'+(t.general?B('keep','Keep as a tab of its own'):B('dup','Duplicate'))+B('copypath','Copy path'):'',
-    has&&(room||S.wins.length>1)?'<hr role="separator">':'',has&&room?B('newwin','Move to new column, left',`data-id="${i}"${off('tool','newwin')}`)+B('newwin','Move to new column, right',`data-id="${i+1}"${off('tool','newwin')}`):'',
-    has&&i>0?B('move','Move to the window on the left',`data-id="${i-1}"`):'',has&&i<S.wins.length-1?B('move','Move to the window on the right',`data-id="${i+1}"`):'',
-    S.wins.length>1?'<hr role="separator">'+B('closewin','Close window'):''].join('');
+  const M=TX.tabMenu;
+  return [has?B('close',t.general?M.clear:M.close,`title="${M.middle}"`):'',n>1?B('closeothers',M.others):'',k<n-1?B('closeright',M.right):'',
+    k>0?B('closeleft',M.left):'',B('closeall',M.all),
+    has?'<hr role="separator">'+(t.general?B('keep',M.keep):B('dup',M.duplicate))+B('copypath',M.copyPath):'',
+    has&&(room||S.wins.length>1)?'<hr role="separator">':'',has&&room?B('newwin',M.newLeft,`data-id="${i}"${off('tool','newwin')}`)+B('newwin',M.newRight,`data-id="${i+1}"${off('tool','newwin')}`):'',
+    has&&i>0?B('move',M.moveLeft,`data-id="${i-1}"`):'',has&&i<S.wins.length-1?B('move',M.moveRight,`data-id="${i+1}"`):'',
+    S.wins.length>1?'<hr role="separator">'+B('closewin',M.closeWindow):''].join('');
 }
 function closeWhere(i,keep){
   const w=S.wins[i],cur=w.tabs[w.a];
@@ -1068,16 +1159,16 @@ function closeWhere(i,keep){
 function newMenuHtml(where){
   const into=S.into,q=into==='qn',caps=t=>`<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">${t}</h3>`;
   /* C22's New of the top row: where it goes as segments, a field, a hint, templates and types as entries of a grid. */
-  const body=`<div class="flex items-center gap-2 text-sm"><span class="text-muted-foreground">Into</span><div class="button-group flex-wrap" role="group" aria-label="Where it goes">${[['qn','Quick notes','note'],...C.filter(c=>!isDeco(c.id)).map(c=>[c.id,c.n,c.i])].map(x=>`<button type="button" class="btn" data-variant="outline" data-size="xs" data-act="into" data-id="${x[0]}" aria-pressed="${into===x[0]}"${x[0]==='qn'?off('tool','qn'):''}>${icon(x[2])}${x[1]}</button>`).join('')}</div></div>
-    <input class="input" data-quick data-keep="quick" placeholder="${q?'Just type, Enter keeps it as a note':'Just type, Enter makes a page'}" aria-label="New">
-    <p class="text-muted-foreground text-sm">${q?'A card in Quick notes. It can move to a collection later.':'A Markdown page at the top of '+C.find(c=>c.id===into).n+'. Drag it to its place.'}</p>
-    ${!q&&D[into]&&D[into].db&&S.tpls.length?`${caps('From a template')}<div class="grid grid-cols-2 gap-2">${S.tpls.map(x=>`<a href="#" class="item" data-variant="outline" data-size="sm" data-act="newtpl" data-id="${x.id}"><figure>${icon('page')}</figure><section><h4 class="font-semibold">${esc(x.n)}</h4><p class="text-muted-foreground line-clamp-2 text-xs">${esc(x.desc||x.place)}</p></section></a>`).join('')}</div>`:''}
-    ${q?'<p class="text-muted-foreground text-sm">Pick a collection for other types.</p>':`${caps('Or start as')}<div class="grid grid-cols-2 gap-2">${addTypes().map(k=>{const l=later('add',k);return `<a${l?' aria-disabled="true" data-later="1" title="Comes later"':` href="#" data-act="newdoc" data-id="${k}"`} class="item" data-size="sm"><figure>${icon(TYPE[k][0])}</figure><section><h4>${k==='page'?'Page, Markdown':TYPE[k][1]}</h4></section></a>`;}).join('')}</div>`}`;
+  const Q=TX.quick,body=`<div class="flex items-center gap-2 text-sm"><span class="text-muted-foreground">${Q.into}</span><div class="button-group flex-wrap" role="group" aria-label="${Q.where}">${[['qn',Q.notes,'note'],...C.filter(c=>!isDeco(c.id)).map(c=>[c.id,c.n,c.i])].map(x=>`<button type="button" class="btn" data-variant="outline" data-size="xs" data-act="into" data-id="${x[0]}" aria-pressed="${into===x[0]}"${x[0]==='qn'?off('tool','qn'):''}>${icon(x[2])}${x[1]}</button>`).join('')}</div></div>
+    <input class="input" data-quick data-keep="quick" placeholder="${q?Q.typeNote:Q.typePage}" aria-label="${Q.newLabel}">
+    <p class="text-muted-foreground text-sm">${q?Q.card:Q.page(C.find(c=>c.id===into).n)}</p>
+    ${!q&&D[into]&&D[into].db&&S.tpls.length?`${caps(Q.template)}<div class="grid grid-cols-2 gap-2">${S.tpls.map(x=>`<a href="#" class="item" data-variant="outline" data-size="sm" data-act="newtpl" data-id="${x.id}"><figure>${icon('page')}</figure><section><h4 class="font-semibold">${esc(x.n)}</h4><p class="text-muted-foreground line-clamp-2 text-xs">${esc(x.desc||x.place)}</p></section></a>`).join('')}</div>`:''}
+    ${q?`<p class="text-muted-foreground text-sm">${Q.pick}</p>`:`${caps(Q.startAs)}<div class="grid grid-cols-2 gap-2">${addTypes().map(k=>{const l=later('add',k);return `<a${l?` aria-disabled="true" data-later="1" title="${Q.later}"`:` href="#" data-act="newdoc" data-id="${k}"`} class="item" data-size="sm"><figure>${icon(TYPE[k][0])}</figure><section><h4>${k==='page'?Q.pageMd:TYPE[k][1]}</h4></section></a>`;}).join('')}</div>`}`;
   /* In the top row it is the popover of the New button; from the tab row of a window a card at the place of the double
      click. */
-  if(where==='bar')return `<div data-popover aria-hidden="false" class="w-80" data-menu="quick" role="dialog" aria-label="New"><div class="flex flex-col gap-3">${body}</div></div>`;
+  if(where==='bar')return `<div data-popover aria-hidden="false" class="w-80" data-menu="quick" role="dialog" aria-label="${Q.newLabel}"><div class="flex flex-col gap-3">${body}</div></div>`;
   const p=S.newPos||{x:16,y:16};
-  return `<section class="card fixed z-50 w-80 gap-3 py-3 shadow-lg" data-menu="quick" role="dialog" aria-label="New" data-style="left:${p.x}px;top:${p.y}px"><div class="flex flex-col gap-3 px-3">${body}</div></section>`;
+  return `<section class="card fixed z-50 w-80 gap-3 py-3 shadow-lg" data-menu="quick" role="dialog" aria-label="${Q.newLabel}" data-style="left:${p.x}px;top:${p.y}px"><div class="flex flex-col gap-3 px-3">${body}</div></section>`;
 }
 /* What New keeps of typed text: a note in Quick notes, or a page at the top of the chosen collection. The New of the top
    row and the sheet of the phone (T-105) both end here; false where nothing was made (a toast says why). */
@@ -1092,8 +1183,8 @@ function keepTyped(v){
 }
 function createIn(cid,k,text){
   const id='new'+(++S.newN),first=(text||'').split('\n')[0].trim();
-  D[id]={t:k,n:first?first.slice(0,48):'New '+TYPE[k][1].toLowerCase(),w:'slim',toc:'marker',tags:[],kids:[],path:'not saved, this is a mockup',by:'you',ch:'now',vis:'As its collection',...none,stat:'new',
-    html:text?`<p>${esc(text)}</p>`:'<p class="text-muted-foreground text-sm">Empty. Drag it in the list to where it belongs.</p>'};
+  const Q=TX.quick;D[id]={t:k,n:first?first.slice(0,48):Q.newThing(TYPE[k][1]),w:'slim',toc:'marker',tags:[],kids:[],path:Q.notSaved,by:Q.you,ch:Q.now,vis:Q.asColl,...none,stat:Q.stat,
+    html:text?`<p>${esc(text)}</p>`:`<p class="text-muted-foreground text-sm">${Q.empty}</p>`};
   C.find(c=>c.id===cid).top.unshift(id);S.open[cid]=true;rebuildPlaces();S.just=id;return id;
 }
 /* Files and Resources are contexts of the left list. What they open lands in the same windows as everything else. */
@@ -1115,9 +1206,9 @@ const fileTarget=(dir,x)=>isDir(dir,x)?'dir:'+subOf(dir,x):FILEDOC[x[0]]||'file:
 const pseudo=(id,o)=>{D[id]={w:'wide',toc:'marker',tags:[],kids:[],uses:{},usedIn:[],...o};};
 const openBtn=(id,label,icon)=>`<a href="#" class="font-medium underline underline-offset-4" data-act="open" data-id="${id}">${icon?ic(icon)+' ':''}${label}</a>`;
 Object.keys(FILEROWS).forEach(dir=>{
-  const rows=FILEROWS[dir].map(x=>{const hid=x[2]==='hidden',r=[hid?x[0]:openBtn(fileTarget(dir,x),x[0]),x[2],x[3],x[4]?x[4]:'<span class="text-destructive">△ not placed</span>',FILETAGS[x[0]]?'#'+FILETAGS[x[0]]:''];r.dim=hid;return r;});
-  pseudo('dir:'+dir,{t:'dir',n:dir==='~'?'My files':dir===''?'Share':dir.split('/').pop()+'/',path:dir==='~'?'your own folder':dir===''?'the share':dir+'/',place:'Files › '+(dir.startsWith('~')?dir.replace('~','My files'):'Share'+(dir?' › '+dir:'')),vis:dir.startsWith('~')?'Only you':'Follows the disk or share',stat:`${FILEROWS[dir].length} entries`,
-    html:`<div class="alert"><section>Moving something here does not move it in your workspace, and the reverse holds too. Lock files stay hidden in normal use. Upload and share access come with M-2.</section></div>`+tableHtml(['Name','Size','Changed','In your workspace','Tags'],rows)});
+  const rows=FILEROWS[dir].map(x=>{const hid=x[2]==='hidden',r=[hid?x[0]:openBtn(fileTarget(dir,x),x[0]),x[2],x[3],x[4]?x[4]:`<span class="text-destructive">${TX.mockFiles.notPlaced}</span>`,FILETAGS[x[0]]?'#'+FILETAGS[x[0]]:''];r.dim=hid;return r;});
+  const M=TX.mockFiles;pseudo('dir:'+dir,{t:'dir',n:dir==='~'?M.myFiles:dir===''?M.share:dir.split('/').pop()+'/',path:dir==='~'?M.ownFolder:dir===''?M.theShare:dir+'/',place:M.files+' › '+(dir.startsWith('~')?dir.replace('~',M.myFiles):M.share+(dir?' › '+dir:'')),vis:dir.startsWith('~')?M.onlyYou:M.follows,stat:M.entries(FILEROWS[dir].length),
+    html:`<div class="alert"><section>${M.note}</section></div>`+tableHtml(M.head,rows)});
   FILEROWS[dir].forEach(x=>{if(x[4]||x[2]==='hidden'||isDir(dir,x))return;pseudo('file:'+subOf(dir,x),{t:'dir',n:x[0],path:subOf(dir,x),place:'Files › '+dir,vis:'Follows the disk or share',stat:x[2],tags:FILETAGS[x[0]]?[FILETAGS[x[0]]]:[],html:'<div class="alert"><section>This file lies on the disk but has no place in your workspace yet.</section></div>'});});
 });
 TYPE.mail=['mail',TX.types.mail];
