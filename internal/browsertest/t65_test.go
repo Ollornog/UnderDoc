@@ -5,6 +5,7 @@
 package browsertest
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -49,6 +50,10 @@ func TestNetworkPlanSection(t *testing.T) {
 	b.typeInto(`[data-fieldin="status"]`, "active")
 	b.typeInto(`[data-fieldin="netplan"]`, "underdoc:"+actual)
 	b.typeInto(`[data-fieldin="netplan_target"]`, "underdoc:"+target)
+	// Who does what (T-194): the next step is longer than a short field.
+	step := "Ask EF: the #2 switch, " + strings.Repeat("then wait ", 10) + "end"
+	b.typeInto(`[data-fieldin="owner"]`, "CD")
+	b.typeInto(`[data-fieldin="next_step"]`, step)
 	// What is typed stays when an answer of the server draws the workspace anew, as the versions of the settings do, also
 	// in the field with the focus. Plus names people, apart by commas (B-19).
 	b.typeInto(`[data-fieldin="plus"]`, "AB, CD")
@@ -57,7 +62,7 @@ func TestNetworkPlanSection(t *testing.T) {
 	if !b.waitFor(`window.drawn`) {
 		t.Errorf("the redraw did not finish")
 	}
-	typed := "plus=AB, CD status=active netplan=underdoc:" + actual + " netplan_target=underdoc:" + target
+	typed := "plus=AB, CD status=active owner=CD next_step=" + step + " netplan=underdoc:" + actual + " netplan_target=underdoc:" + target
 	if got := b.eval(`[...document.querySelectorAll('[data-fieldin]')].filter(n => n.value).map(n => n.dataset.fieldin + '=' + n.value).join(' ')`); got != typed {
 		t.Errorf("a redraw took what was typed: %q", got)
 	}
@@ -69,7 +74,9 @@ func TestNetworkPlanSection(t *testing.T) {
 	}
 	b.pressOn(`[data-fieldsave]`) // scrolls to it: after the redraw it may be out of view
 	if !b.waitFor(`document.querySelector('.workspace-main > header [data-field="status"]')?.textContent === 'Status: active'
-		&& document.querySelector('.workspace-main > header [data-field="plus"]')?.textContent === 'Plus: 2 (AB, CD)'`) {
+		&& document.querySelector('.workspace-main > header [data-field="plus"]')?.textContent === 'Plus: 2 (AB, CD)'
+		&& document.querySelector('.workspace-main > header [data-field="owner"]')?.textContent === 'Owner: CD'
+		&& document.querySelector('.workspace-main > header [data-field="next_step"]')?.textContent === 'Next step: ` + step + `'`) {
 		t.Fatalf("the fields under the title: %s", b.eval(`document.querySelector('.workspace-main > header')?.innerText`))
 	}
 	if !b.waitFor(`(() => { const s = document.querySelector('article.typeset [data-auto="netplan"]'); return !!s && s.querySelector('h2')?.textContent.startsWith('Network plan')

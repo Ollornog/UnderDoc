@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 
-// The fields of a page (T-65, T-66, docs/network-plans.md, docs/data-pages.md): category, by, plus and status, which the
-// tables of ideas and projects on an overview list, the files of a network plan, which its automatic section shows, and
-// the search terms, the spellings and abbreviations the page is also found by (T-63).
+// The fields of a page (T-65, T-66, T-194, docs/network-plans.md, docs/data-pages.md): category, by, plus and status,
+// which the tables of ideas and projects on an overview list, owner, progress and next step, who does what, the files of
+// a network plan, which its automatic section shows, and the search terms, the spellings and abbreviations the page is
+// also found by (T-63).
 // This part draws them under the title of a page and lets whoever may change the page set them in its settings. It uses
 // the state and helpers of demo.js (D, render, toast, esc, hint), which loads after it and calls it while drawing. Every
 // word it shows stands in T, so a translation (T-32) finds them in one place.
@@ -11,12 +12,15 @@ window.UDFields = (() => {
 
   const T = UDI18n.table('fields', {
     fields: 'Fields',
-    hint: 'Short facts of the page: the tables of an overview list category, by, plus and status; the files of a network plan show as its plan. Name a file by its address, such as underdoc:<id>.',
+    hint: 'Short facts of the page: the tables of an overview list category, by, plus and status; owner, progress and next step say who does what, for a data block of pages; the files of a network plan show as its plan. Name a file by its address, such as underdoc:<id>.',
     names: {
       category: 'Category',
       by: 'By',
       plus: 'Plus',
       status: 'Status',
+      owner: 'Owner',
+      progress: 'Progress',
+      next_step: 'Next step',
       netplan: 'Network plan (actual)',
       netplan_target: 'Network plan (target)',
       lists: 'Tables of',
@@ -29,15 +33,17 @@ window.UDFields = (() => {
     terms: 'Other spellings and abbreviations the search finds this page by, apart by commas.',
     save: 'Keep the fields',
     saved: 'Fields kept.',
-    invalid: 'A field is one line: category, by and status at most 80 characters, plus at most 500 names, a file or folder by its address, an order of at most 5 columns, at most 20 search terms of at most 80 characters.',
+    invalid: 'A field is one line: category, by, status, owner and progress at most 80 characters, the next step at most 500, plus at most 500 names, a file or folder by its address, an order of at most 5 columns, at most 20 search terms of at most 80 characters.',
     notAllowed: 'Only who may change this page sets its fields.',
     failed: 'The fields could not be saved.',
   });
 
   // The fields in the order they show; the files of a plan show in its section, not under the title. Lists and its
   // order belong to an overview or a register, which shows the tables (B-19).
-  const KEYS = ['category', 'by', 'plus', 'status', 'netplan', 'netplan_target', 'lists', 'lists_sort', 'search_terms'];
-  const SHOWN = ['category', 'by', 'plus', 'status'];
+  // The next step shows as a line of its own under the badges: it may be a sentence.
+  const KEYS = ['category', 'by', 'plus', 'status', 'owner', 'progress', 'next_step', 'netplan', 'netplan_target', 'lists', 'lists_sort', 'search_terms'];
+  const SHOWN = ['category', 'by', 'plus', 'status', 'owner', 'progress'];
+  const LONG = { next_step: 500 };
   const LISTS = ['lists', 'lists_sort'];
   // Lists of words, apart by commas; the server checks them word by word.
   const LISTED = ['plus', 'search_terms'];
@@ -56,6 +62,9 @@ window.UDFields = (() => {
     const items = SHOWN.filter((k) => f[k] !== undefined && f[k] !== '' && !(Array.isArray(f[k]) && !f[k].length)).map(
       (k) => `<span class="badge" data-variant="outline" data-field="${k}">${esc(T.names[k])}: ${esc(shown(k, f[k]))}</span>`,
     );
+    if (f.next_step) {
+      items.push(`<p class="w-full text-sm" data-field="next_step">${esc(T.names.next_step)}: ${esc(f.next_step)}</p>`);
+    }
     return items.length ? `<div class="flex flex-wrap gap-1" data-fields>${items.join('')}</div>` : '';
   }
 
@@ -66,7 +75,7 @@ window.UDFields = (() => {
     const tables = d.kind === 'overview' || d.kind === 'register';
     const inputs = KEYS.filter((k) => tables || !LISTS.includes(k) || f[k]).map((k) => {
       const v = f[k] === undefined ? '' : [].concat(f[k]).join(', ');
-      const max = LISTED.includes(k) ? '' : ` maxlength="${k.startsWith('netplan') || LISTS.includes(k) ? 300 : 80}"`;
+      const max = LISTED.includes(k) ? '' : ` maxlength="${LONG[k] || (k.startsWith('netplan') || LISTS.includes(k) ? 300 : 80)}"`;
       const id = `udfield-${k}`;
       const about = ABOUT[k] ? hint(esc(T[ABOUT[k]])) : '';
       const type = ' type="text"';

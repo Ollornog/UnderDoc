@@ -27,10 +27,15 @@ import (
 // a folder; ListsSort orders their rows (datapage.ParseSort). Each is one line. SearchTerms are further spellings and
 // abbreviations the search also finds the page by (T-63), as who writes it adds them.
 type Fields struct {
-	Category      string `json:"category,omitempty" yaml:"category,omitempty"`
-	By            string `json:"by,omitempty" yaml:"by,omitempty"`
-	Plus          People `json:"plus,omitempty" yaml:"plus,omitempty"`
-	Status        string `json:"status,omitempty" yaml:"status,omitempty"`
+	Category string `json:"category,omitempty" yaml:"category,omitempty"`
+	By       string `json:"by,omitempty" yaml:"by,omitempty"`
+	Plus     People `json:"plus,omitempty" yaml:"plus,omitempty"`
+	Status   string `json:"status,omitempty" yaml:"status,omitempty"`
+	// Who does what (T-194): who owns the piece of work, how far it is, in words, and the next step, a line of at most
+	// 500 characters.
+	Owner         string `json:"owner,omitempty" yaml:"owner,omitempty"`
+	Progress      string `json:"progress,omitempty" yaml:"progress,omitempty"`
+	NextStep      string `json:"next_step,omitempty" yaml:"next_step,omitempty"`
 	NetPlan       string `json:"netplan,omitempty" yaml:"netplan,omitempty"`
 	NetPlanTarget string `json:"netplan_target,omitempty" yaml:"netplan_target,omitempty"`
 	Lists         string `json:"lists,omitempty" yaml:"lists,omitempty"`
@@ -99,6 +104,8 @@ func (p People) String() string { return strings.Join(p, ", ") }
 const (
 	maxFieldText = 80
 	maxFieldFile = 300
+	// MaxNextStep is the longest next step, longer than a short field: it says what comes next in a sentence.
+	MaxNextStep = 500
 	// MaxSearchTerms is the most search terms a page has; each is one line of at most 80 characters.
 	MaxSearchTerms = 20
 	// MaxPlus is the most people of plus; each name is one line of at most 80 characters.
@@ -109,26 +116,29 @@ const (
 const ListsHere = "here"
 
 // ErrFields is a field that is not one line within its limit, or a count of plus out of its range.
-var ErrFields = errors.New("a field is one line: category, by and status of at most 80 characters, a network plan file of at most 300, plus at most 500 names of at most 80 characters, lists here or a folder as underdoc:<id>, lists_sort an order such as status=open, -plus, title, at most 20 search terms of at most 80 characters")
+var ErrFields = errors.New("a field is one line: category, by, status, owner and progress of at most 80 characters, next_step of at most 500, a network plan file of at most 300, plus at most 500 names of at most 80 characters, lists here or a folder as underdoc:<id>, lists_sort an order such as status=open, -plus, title, at most 20 search terms of at most 80 characters")
 
 // Empty tells that a page holds no field.
 func (f Fields) Empty() bool {
-	return f.Category == "" && f.By == "" && len(f.Plus) == 0 && f.Status == "" && f.NetPlan == "" && f.NetPlanTarget == "" &&
-		f.Lists == "" && f.ListsSort == "" && len(f.SearchTerms) == 0
+	return f.Category == "" && f.By == "" && len(f.Plus) == 0 && f.Status == "" && f.Owner == "" && f.Progress == "" && f.NextStep == "" &&
+		f.NetPlan == "" && f.NetPlanTarget == "" && f.Lists == "" && f.ListsSort == "" && len(f.SearchTerms) == 0
 }
 
 // clean trims the fields and checks their limits.
 func (f Fields) clean() (Fields, error) {
-	for _, s := range []*string{&f.Category, &f.By, &f.Status, &f.NetPlan, &f.NetPlanTarget, &f.Lists, &f.ListsSort} {
+	for _, s := range []*string{&f.Category, &f.By, &f.Status, &f.Owner, &f.Progress, &f.NextStep, &f.NetPlan, &f.NetPlanTarget, &f.Lists, &f.ListsSort} {
 		*s = strings.TrimSpace(*s)
 		if strings.ContainsAny(*s, "\r\n") || !utf8.ValidString(*s) {
 			return Fields{}, ErrFields
 		}
 	}
-	for _, s := range []string{f.Category, f.By, f.Status} {
+	for _, s := range []string{f.Category, f.By, f.Status, f.Owner, f.Progress} {
 		if utf8.RuneCountInString(s) > maxFieldText {
 			return Fields{}, ErrFields
 		}
+	}
+	if utf8.RuneCountInString(f.NextStep) > MaxNextStep {
+		return Fields{}, ErrFields
 	}
 	for _, s := range []string{f.NetPlan, f.NetPlanTarget} {
 		if utf8.RuneCountInString(s) > maxFieldFile {

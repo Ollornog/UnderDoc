@@ -24,8 +24,12 @@ func fieldsCorpus() map[string]string {
 	files["company/Wiki/ideen/idee-2.md"] = "---\ntype: Thema\nkategorie: office\nplus: 7\nstatus: \"in Arbeit\"\n---\n# Idea 2\n\nText.\n"
 	files["company/Wiki/ideen/idee-3.md"] = "---\ntype: Thema\nplus: [GH, gh, IJ]\n---\n# Idea 3\n\nText.\n"
 	files["company/Wiki/ideen/idee-4.md"] = "---\ntype: Thema\nlists: Wiki/ideen\n---\n# Idea 4\n\nText.\n"
+	files["company/Wiki/projekte/umbau.md"] = "---\ntype: Thema\nowner: CD\nfortschritt: \"60 %\"\nnaechster-schritt: \"" + nextStep + "\"\nstatus: offen\n---\n# Rebuild\n\nText.\n"
 	return files
 }
+
+// nextStep is a next step longer than a short field, with a colon, a hash and quotes, as YAML has to quote it.
+const nextStep = `Order the parts: two cables #3 and the 'small' switch, then ask EF whether the rack takes them before the end of the month, and write it down`
 
 // TestWikiFields: the import makes kategorie, von, plus, status, netzplan, netzplan_soll, lists and lists_sort the fields
 // of the page (a network plan by the file of the store, else file:<name>; plus the people apart by commas, in square
@@ -64,6 +68,11 @@ func TestWikiFields(t *testing.T) {
 	}
 	if f := overview.Fields; f.Lists != "here" || f.ListsSort != "status=offen, -plus, title" {
 		t.Errorf("the overview: %+v", f)
+	}
+	// Who does what (T-194): owner, fortschritt and naechster-schritt, the next step longer than a short field.
+	rebuild := at["company/Wiki/projekte/umbau.md"]
+	if f := rebuild.Fields; f.Owner != "CD" || f.Progress != "60 %" || f.NextStep != nextStep || f.Status != "offen" || len([]rune(nextStep)) <= 80 {
+		t.Errorf("the project: %+v", f)
 	}
 	if got := must[db.Fields](t)(database.PageFields(ctx, idea3.ID, anna.ID)); !slices.Equal(got.Plus, db.People{"GH", "IJ"}) {
 		t.Errorf("idea 3 as kept: %+v", got)
@@ -120,12 +129,17 @@ func TestWikiFields(t *testing.T) {
 	if _, err := database.SetPageKind(ctx, overview.ID, anna.ID, pagekind.Overview); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := database.SetPageFields(ctx, rebuild.ID, anna.ID, db.Fields{Owner: "EF", Progress: "60 %", NextStep: "Ask: #4", Status: "offen"}); err != nil {
+		t.Fatal(err)
+	}
 	got, _ = exportWiki(t, database)
 	want["team/Wiki/ideen/idee-1.md"] = strings.Replace(strings.Replace(strings.Replace(want["team/Wiki/ideen/idee-1.md"], "von: CD\n", "von: EF\n", 1), "plus: CD, EF\n", "plus: CD, EF, GH\n", 1), "status: offen\n", "", 1)
 	want["company/Wiki/ideen/idee-2.md"] = strings.Replace(want["company/Wiki/ideen/idee-2.md"], `status: "in Arbeit"`, `status: "erledigt"`, 1)
 	want["company/Wiki/ideen/idee-3.md"] = strings.Replace(want["company/Wiki/ideen/idee-3.md"], "plus: [GH, gh, IJ]", "plus: [IJ]", 1)
 	want["company/Wiki/ideen/übersicht.md"] = strings.Replace(want["company/Wiki/ideen/übersicht.md"], "lists_sort: \"status=offen, -plus, title\"\n", "", 1)
 	want["company/Wiki/netzplan.md"] = strings.Replace(want["company/Wiki/netzplan.md"], "netzplan_soll: soll.yaml", "netzplan_soll: manual.pdf", 1)
+	want["company/Wiki/projekte/umbau.md"] = strings.Replace(strings.Replace(want["company/Wiki/projekte/umbau.md"], "owner: CD\n", "owner: EF\n", 1),
+		`naechster-schritt: "`+nextStep+`"`, `naechster-schritt: "Ask: #4"`, 1)
 	compareFiles(t, got, want)
 }
 
@@ -137,7 +151,7 @@ func TestFieldsRoundTrip(t *testing.T) {
 	team := shared(t, first, anna, "Team")
 	page := must[db.Object](t)(first.CreatePage(ctx, anna, "Idea", team.ID))
 	want := db.Fields{Category: "tools", By: "AB", Plus: db.People{"AB", "Cé"}, Status: "open: soon", NetPlan: "underdoc:abc", NetPlanTarget: "file:soll.yaml",
-		Lists: "here", ListsSort: "-plus"}
+		Lists: "here", ListsSort: "-plus", Owner: "CD", Progress: "half: done", NextStep: nextStep}
 	if _, err := first.SetPageFields(ctx, page.ID, anna.ID, want); err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +172,8 @@ func TestFieldsRoundTrip(t *testing.T) {
 		return got
 	}
 	if got := imported(files); got.Category != want.Category || got.By != want.By || !slices.Equal(got.Plus, want.Plus) || got.Status != want.Status ||
-		got.NetPlan != want.NetPlan || got.NetPlanTarget != want.NetPlanTarget || got.Lists != "here" || got.ListsSort != "-plus" {
+		got.NetPlan != want.NetPlan || got.NetPlanTarget != want.NetPlanTarget || got.Lists != "here" || got.ListsSort != "-plus" ||
+		got.Owner != "CD" || got.Progress != "half: done" || got.NextStep != nextStep {
 		t.Errorf("the fields after the import: %+v", got)
 	}
 	// The same page as an export before B-19 wrote it.

@@ -14,14 +14,18 @@ section, tables and a diagram, with the target compared against the actual plan.
 | `by` | who it is from, such as a code of a person | 80 characters |
 | `plus` | who backs an idea: the short names of the people, each counted once however it is written | 500 names of 80 characters |
 | `status` | where it stands | 80 characters |
+| `owner` | who owns the piece of work, such as a code of a person | 80 characters |
+| `progress` | how far it is, in words or as a share | 80 characters |
+| `next_step` | what comes next, a sentence | 500 characters |
 | `netplan` | the file of the actual network plan, by its address (`underdoc:<id>`) | 300 characters |
 | `netplan_target` | the file of the target network plan | 300 characters |
 | `lists` | on an overview or a register: turns its tables on, `here` for the pages below its own folder, or a folder by its address | 300 characters |
 | `lists_sort` | the order of the rows of those tables (below) | 300 characters, 5 columns |
 
 Whoever may change a page sets its fields in its settings (the gear), all at once; an empty one goes. Plus is typed with
-the names apart by commas, the whole in square brackets or not. Category, by, plus (how many, then who) and status show
-under the title; `lists` and `lists_sort` are offered in the settings of an overview or a register only. Until B-19 plus
+the names apart by commas, the whole in square brackets or not. Category, by, plus (how many, then who), status, owner
+and progress show under the title, the next step in a line of its own below them (T-194); a data block whose source is
+pages lists them across folders and spaces ([data-pages.md](data-pages.md)). `lists` and `lists_sort` are offered in the settings of an overview or a register only. Until B-19 plus
 was a count; a count stored then reads as no one, never as a person of that name. Agents set them with `set_front_matter` and `fields` ([mcp.md](mcp.md)); the API is
 `PUT /api/pages/<id>/fields` with the fields as a JSON object. A file is named as people write it (`underdoc:<id>`,
 `/o/<id>` or the ID); `file:<name>` is a file an import has not found. The export writes them as `fields:` in the front
@@ -202,7 +206,8 @@ Every key may be left out. The numbers are `vlan`, `speed` and `priority`; ports
 ## A team wiki
 
 The import of a team wiki ([export.md](export.md#a-git-markdown-wiki)) makes the keys of its front matter the fields:
-`kategorie` → category, `von` → by, `plus` → plus, `status` → status, `netzplan` → netplan, `netzplan_soll` →
+`kategorie` → category, `von` → by, `plus` → plus, `status` → status, `owner` → owner, `fortschritt` → progress,
+`naechster-schritt` → next_step, `netzplan` → netplan, `netzplan_soll` →
 netplan_target, `lists` → lists, `lists_sort` → lists_sort, a plan by the file of the store of its space (`datei:` before
 the name goes), else `file:<name>`. Plus is a list of short names apart by commas, in square brackets or not, each
 counted once; a number there is a count, not people. A team wiki decides by its folders which overviews show tables, so

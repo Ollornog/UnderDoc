@@ -126,7 +126,7 @@ type frontIn struct {
 	// Description has a way in the browser since T-37, so agents set it too.
 	Description *string `json:"description,omitempty" jsonschema:"one line of at most 120 characters saying what the page is for; empty removes it"`
 	// Fields have a way in the browser since T-65, so agents set them too.
-	Fields *db.Fields `json:"fields,omitempty" jsonschema:"all fields of the page at once (category, by, plus as a list of the names of the people who back it, status, netplan, netplan_target as underdoc:<id> of a YAML file; on an overview lists as here or underdoc:<id> of a folder to show its tables, lists_sort such as status=open, -plus, title); an empty one removes it"`
+	Fields *db.Fields `json:"fields,omitempty" jsonschema:"all fields of the page at once (category, by, plus as a list of the names of the people who back it, status, owner and progress of at most 80 characters, next_step a line of at most 500, netplan, netplan_target as underdoc:<id> of a YAML file; on an overview lists as here or underdoc:<id> of a folder to show its tables, lists_sort such as status=open, -plus, title); an empty one removes it"`
 	// SearchTerms are what an agent that writes a page knows readers may type instead of its words (T-63).
 	SearchTerms flexList `json:"search_terms,omitempty" jsonschema:"other spellings and abbreviations the page is also found by, at most 20, as a whole list; an empty list removes them"`
 }

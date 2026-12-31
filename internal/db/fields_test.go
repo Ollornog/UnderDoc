@@ -38,7 +38,9 @@ func TestPageFields(t *testing.T) {
 		"two lines": {Status: "a\nb"}, "too long": {Category: strings.Repeat("x", 81)}, "a person of two lines": {Plus: People{"a\nb"}},
 		"a long name": {Plus: People{strings.Repeat("ä", 81)}}, "too many people": {Plus: most}, "a long file": {NetPlan: strings.Repeat("x", 301)},
 		"lists a path": {Lists: "Wiki/ideen"}, "lists no ID": {Lists: "underdoc:x"}, "an order that does not read": {ListsSort: `status="open`},
-		"an order of six": {ListsSort: "a, b, c, d, e, f"},
+		"an order of six": {ListsSort: "a, b, c, d, e, f"}, "a long owner": {Owner: strings.Repeat("x", 81)},
+		"a long progress": {Progress: strings.Repeat("x", 81)}, "a long next step": {NextStep: strings.Repeat("ä", MaxNextStep+1)},
+		"a next step of two lines": {NextStep: "a\nb"},
 	} {
 		if _, err := db.SetPageFields(ctx, page.ID, anna.ID, f); !errors.Is(err, ErrFields) {
 			t.Errorf("%s: %v", name, err)
@@ -49,6 +51,14 @@ func TestPageFields(t *testing.T) {
 	}
 	if f := must(db.SetPageFields(ctx, page.ID, anna.ID, Fields{Plus: most[:MaxPlus], Lists: "Here", ListsSort: "-plus"})); len(f.Plus) != MaxPlus || f.Lists != "here" {
 		t.Errorf("the most people, lists here: %d %+v", len(f.Plus), f.Lists)
+	}
+	// Who does what (T-194): the next step longer than a short field, up to its own limit.
+	long := strings.Repeat("ä", MaxNextStep)
+	if f := must(db.SetPageFields(ctx, page.ID, anna.ID, Fields{Owner: " AB ", Progress: "half", NextStep: long})); f.Owner != "AB" || f.Progress != "half" || f.NextStep != long {
+		t.Errorf("owner, progress, next step: %+v", f)
+	}
+	if f := must(db.PageFields(ctx, page.ID, bob.ID)); f.NextStep != long || f.Owner != "AB" {
+		t.Errorf("bob reads who does what: %+v", f)
 	}
 	// A count of plus kept before B-19 reads as no one, the other fields as they are.
 	if _, err := db.pool.Exec(inMain(), `UPDATE objects SET fields = '{"plus": 4, "status": "old"}' WHERE id = $1`, page.ID); err != nil {

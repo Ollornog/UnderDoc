@@ -126,4 +126,20 @@ func TestNetworkPlan(t *testing.T) {
 	if _, doc := section(nil, one); doc.Fields == nil || doc.Fields.Category != "netz" || doc.Fields.Plus.String() != "AB, CD" || doc.Fields.NetPlan != "" {
 		t.Errorf("the fields an agent set: %+v", doc.Fields)
 	}
+
+	// Who does what (T-194): an agent sets owner, progress and a next step longer than a short field, and reads them back.
+	step := "Ask: the #2 switch, " + strings.Repeat("then wait ", 20)
+	if got, _ := call(t, session, "set_front_matter", map[string]any{"page": one, "fields": map[string]any{"owner": "CD", "progress": "half", "next_step": step}}); !strings.Contains(got, "Set fields") {
+		t.Errorf("set_front_matter with who does what:\n%s", got)
+	}
+	if _, doc := section(nil, one); doc.Fields == nil || doc.Fields.Owner != "CD" || doc.Fields.Progress != "half" || doc.Fields.NextStep != strings.TrimSpace(step) {
+		t.Errorf("who does what as an agent set it: %+v", doc.Fields)
+	}
+	if got, _ := call(t, session, "read", map[string]any{"pages": []string{one}}); !strings.Contains(got, "owner: CD") || !strings.Contains(got, "progress: half") ||
+		!strings.Contains(got, "next_step: ") || !strings.Contains(got, "#2 switch, then wait") {
+		t.Errorf("read shows who does what:\n%s", got)
+	}
+	if got, _ := call(t, session, "set_front_matter", map[string]any{"page": one, "fields": map[string]any{"next_step": strings.Repeat("x", 501)}}); strings.Contains(got, "Set fields") {
+		t.Errorf("a next step of 501 characters:\n%s", got)
+	}
 }

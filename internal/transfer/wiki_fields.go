@@ -14,10 +14,11 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/pagekind"
 )
 
-// The fields of the pages of a team wiki (T-65, T-66, docs/export.md): its ideas and projects keep `kategorie`, `von`,
-// `plus` and `status` in their front matter, its network plans `netzplan` and `netzplan_soll`, the YAML files of the
-// store. The import makes them the fields of the page (db.Fields) and keeps the front matter as it was; the export
-// writes back only the keys whose field changed, a file by its name, plus as a number.
+// The fields of the pages of a team wiki (T-65, T-66, T-194, B-19, docs/export.md): its ideas and projects keep
+// `kategorie`, `von`, `plus` and `status` in their front matter, its pieces of work `owner`, `fortschritt` and
+// `naechster-schritt`, its network plans `netzplan` and `netzplan_soll`, the YAML files of the store. The import makes
+// them the fields of the page (db.Fields) and keeps the front matter as it was; the export writes back only the keys
+// whose field changed, a file by its name, plus as names apart by commas.
 
 // wikiFields maps the keys of the wiki to the fields: how to read one and what it holds.
 var wikiFields = []struct {
@@ -27,6 +28,10 @@ var wikiFields = []struct {
 	{"kategorie", func(f *db.Fields) *string { return &f.Category }},
 	{"von", func(f *db.Fields) *string { return &f.By }},
 	{"status", func(f *db.Fields) *string { return &f.Status }},
+	// Who does what (T-194).
+	{"owner", func(f *db.Fields) *string { return &f.Owner }},
+	{"fortschritt", func(f *db.Fields) *string { return &f.Progress }},
+	{"naechster-schritt", func(f *db.Fields) *string { return &f.NextStep }},
 	{"netzplan", func(f *db.Fields) *string { return &f.NetPlan }},
 	{"netzplan_soll", func(f *db.Fields) *string { return &f.NetPlanTarget }},
 	// Whether an overview shows its tables and in what order (B-19): a team wiki keys this by its folders, so who moves

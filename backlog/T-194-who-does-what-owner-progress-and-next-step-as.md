@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Who does what: owner, progress and next step as fields'
-status: offen
+status: erledigt
 id: T-194
 milestone: M-31
 points: 5
