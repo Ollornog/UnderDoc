@@ -34,7 +34,7 @@ func TestReviewAReleaseGrowsWithAMove(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Asked, not decided: what lies below now counts nothing yet.
+	// Asked, not decided: a page moved out and back before the decision lay below the folder at both (B-42).
 	if _, err := db.Move(ctx, inside.ID, anna.ID, hr.ID, ""); err != nil {
 		t.Fatal(err)
 	}

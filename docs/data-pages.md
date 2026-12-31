@@ -165,6 +165,8 @@ whoever changes another field. No name is taken from a title.
   one with a name alone, or one whose page is gone, not even in the trash. One that names a page the reader may not read
   is no finding, so the check tells nothing of that page ([page-kinds.md](page-kinds.md#the-check-at-write-time)).
 - **The import** of a team wiki reads them from the front matter as its manifest says ([export.md](export.md#reference-fields)).
+  A reference by ID to a page outside the import stays only as the browser sets one, a page the owner of the imported
+  page reads, in any space; otherwise only its name stays, with a warning (B-43).
 
 ### The cases of a person
 

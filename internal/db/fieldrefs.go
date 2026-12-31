@@ -4,6 +4,7 @@ package db
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -101,30 +102,43 @@ func cleanRefs(refs []FieldRef) ([]FieldRef, error) {
 
 // importRefs gives the references of an imported page the IDs of the pages they name here: a node of the import by its
 // key or the ID it brought (ids), else a page of this instance by its ID, which a restore of one space next to others
-// names. One that finds neither keeps only its name, as the check then names it; one that names its own page none.
-func importRefs(ctx context.Context, tx pgx.Tx, refs []FieldRef, ids map[string]string, self string) error {
+// names: only as checkNewRefs holds it in the browser and MCP, a page not in the trash that the owner of the imported
+// page reads, in any space (review of T-195, B-43). One that finds neither keeps only its name, as the check then names
+// it, with a warning that tells nothing of the page; one that names its own page none.
+func importRefs(ctx context.Context, tx pgx.Tx, refs []FieldRef, ids map[string]string, self, owner, title string, warnings *[]string) error {
 	for i, r := range refs {
 		if r.To == "" {
 			continue
 		}
 		if to, ok := ids[r.To]; ok {
 			refs[i].To = to
-		} else if id.Valid(r.To) {
-			var there bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM objects WHERE id = $1 AND kind = 'page')`, r.To).Scan(&there); err != nil {
-				return err
+		} else {
+			there := false
+			if id.Valid(r.To) {
+				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM objects o WHERE o.id = $2 AND o.kind = 'page' AND `+alive+` AND `+visible+`)`,
+					owner, r.To).Scan(&there); err != nil {
+					return err
+				}
 			}
 			if !there {
 				refs[i].To = ""
+				*warnings = append(*warnings, refWarning(title, r.Key, r.Name))
 			}
-		} else {
-			refs[i].To = ""
 		}
 		if refs[i].To == self {
 			refs[i].To = ""
 		}
 	}
 	return nil
+}
+
+// refWarning is what an import says of a reference to a page from outside it that its page may not keep: the same
+// whether that page is not there, not to be read by the owner, in the trash or no page, so it tells nothing of it.
+func refWarning(title, key, name string) string {
+	if name == "" {
+		return fmt.Sprintf("%q: the reference %s names no page here its owner reads; it goes", title, key)
+	}
+	return fmt.Sprintf("%q: the reference %s names no page here its owner reads; it keeps its name only", title, key)
 }
 
 // RefKeys are the keys of the references, each once, in their order.

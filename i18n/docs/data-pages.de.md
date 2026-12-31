@@ -176,6 +176,8 @@ aus einem Titel genommen.
   nennt, die die Person nicht lesen darf, ist kein Befund, also verrät die Prüfung nichts über diese Seite
   ([page-kinds.de.md](page-kinds.de.md#die-prüfung-beim-schreiben)).
 - **Der Import** eines Teamwikis liest sie aus dem Frontmatter, wie sein Manifest es sagt ([export.de.md](export.de.md#referenzfelder)).
+  Eine Referenz per ID auf eine Seite außerhalb des Imports bleibt nur so, wie der Browser eine setzt: eine Seite, die
+  die Besitzerin der importierten Seite liest, in jedem Bereich; sonst bleibt nur ihr Name, mit einer Warnung (B-43).
 
 ### Die Vorgänge einer Person
 

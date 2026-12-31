@@ -989,7 +989,7 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 			// The pages the references name by their IDs here, on a copy: the set may be imported again (T-195).
 			f := a.n.Fields
 			f.Refs = slices.Clone(f.Refs)
-			if err := importRefs(ctx, tx, f.Refs, ids, a.id); err != nil {
+			if err := importRefs(ctx, tx, f.Refs, ids, a.id, a.owner, a.n.Title, &result.Warnings); err != nil {
 				return err
 			}
 			if f.Participants, err = importParticipation(ctx, tx, f.Participants, ids, a.id, a.owner); err != nil {

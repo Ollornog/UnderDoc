@@ -556,6 +556,10 @@ refs:
   square brackets or not. The front matter is read line by line as always, so a colon in a description needs no quotes.
 - **A value that finds no page** keeps its name alone, and the warnings name it; the check `REF` names it later on the
   page. A page that names itself names nothing.
+- **A reference by ID to a page outside the import** (a restore of one space next to others) stays only as the
+  browser sets one: a page not in the trash that the owner of the imported page reads, in any space. Otherwise the ID
+  goes and the name stays, and the warnings say so in the same words whether the page is not there, not to be read, in
+  the trash or no page, so an import tells nothing of a page its owner may not read (B-43).
 - **`prefix`:** `client: north/alpha-pool` names `north/alpha-pool` as the customer and, where `Wiki/clients/north` has a
   page, that page as the region. A folder above it without a page names nothing and is no warning.
 - **`pages`:** a pattern by path in the space (`*` stops at a slash). A large case in a folder of its own counts by its

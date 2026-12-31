@@ -612,6 +612,11 @@ refs:
   Zeile für Zeile gelesen, ein Doppelpunkt in einer Beschreibung braucht also keine Anführungszeichen.
 - **Ein Wert, der keine Seite findet,** behält allein seinen Namen, und die Warnungen nennen ihn; die Prüfung `REF`
   nennt ihn später auf der Seite. Eine Seite, die sich selbst nennt, nennt nichts.
+- **Eine Referenz per ID auf eine Seite außerhalb des Imports** (die Wiederherstellung eines Raums neben anderen) bleibt
+  nur so, wie der Browser eine setzt: eine Seite außerhalb des Papierkorbs, die die Besitzerin der importierten Seite
+  liest, in jedem Raum. Sonst fällt die ID weg und der Name bleibt, und die Warnungen sagen es mit denselben Worten, ob
+  die Seite nicht da ist, nicht zu lesen, im Papierkorb oder keine Seite; ein Import verrät so nichts über eine Seite,
+  die ihre Besitzerin nicht lesen darf (B-43).
 - **`prefix`:** `client: north/alpha-pool` nennt `north/alpha-pool` als Kunden und, wo `Wiki/clients/north` eine Seite
   hat, diese Seite als Region. Ein Ordner darüber ohne Seite nennt nichts und ist keine Warnung.
 - **`pages`:** ein Muster nach dem Pfad im Raum (`*` endet an einem Schrägstrich). Ein großer Vorgang in einem eigenen
