@@ -23,8 +23,10 @@ const MaxSize = 1 << 20
 // Plan is a network plan.
 type Plan struct {
 	Title string `yaml:"titel"`
-	// FMG names exports of a FortiManager to make sites from; read and listed, not followed.
-	FMG []string `yaml:"fmg"`
+	// DeviceExport names the file of a device export, beside the plan; Devices the devices of it that each make a site
+	// (devices.go).
+	DeviceExport string   `yaml:"device_export"`
+	Devices      []string `yaml:"devices"`
 	// Base is, in a target plan, the file of the actual plan its changes go on.
 	Base  string `yaml:"basis"`
 	VPN   *VPN   `yaml:"vpn"`

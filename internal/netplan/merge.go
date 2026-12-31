@@ -8,7 +8,7 @@ package netplan
 // replaces the one of the base; a value it leaves empty keeps it. Lists without a key (forwardings, accesses, the boxes
 // and cables of a site, DNS servers, the nets of a tunnel) are replaced as a whole where the change has them.
 func Merge(base, change *Plan) *Plan {
-	out := &Plan{Title: or(change.Title, base.Title), FMG: orList(change.FMG, base.FMG)}
+	out := &Plan{Title: or(change.Title, base.Title)}
 	out.Sites = mergeKeyed(base.Sites, change.Sites, func(s Site) string { return s.ID }, func(s Site) bool { return s.Gone }, mergeSite)
 	switch {
 	case change.VPN == nil:

@@ -56,7 +56,7 @@ Er wird beim Anzeigen für den Leser berechnet und nie gespeichert:
 Mit beiden Dateien sagt jede Zeile des Soll-Plans in Worten, wie sie sich zum Ist-Plan verhält: `+ added`, `− removed`
 (sie bleibt, wo sie stand), `~ changed` (geänderte Zellen zeigen den alten Wert durchgestrichen, dann den neuen). Das
 Diagramm zeigt dasselbe in den Beschriftungen, `(new)` und `(removed)`, und über die Linie: dick für neu, gepunktet für
-entfernt. Die Farbe trägt das nie allein. Ein Plan mit mehr als 300 Geräten und Netzen zeigt nur seine Tabellen.
+entfernt. Die Farbe trägt das nie allein. Ein Diagramm mit mehr als 300 Geräten und Netzen wird nicht gezeichnet, seine Tabellen zeigen alles.
 
 **Rechte:** Eine Datei, die der Leser nicht lesen darf, ist dasselbe wie eine, die es nicht gibt. Der Abschnitt sagt dann
 nur, dass die Datei dieses Plans nicht zu finden ist oder nicht gelesen werden darf, und zeigt nichts von ihr. Über MCP
@@ -65,8 +65,9 @@ Dateien gelten beim nächsten Schreiben als gelesen (T-38).
 
 ## Die YAML-Form
 
-Die Form ist die des Teamwikis, dessen Pläne UnderDoc liest, damit sie ohne Änderung umziehen. Ihre Schlüssel sind
-deutsch. UnderDoc liest sie **streng**: Ein Schlüssel, den die Form nicht kennt, ist ein Fehler mit seiner Zeile (`line 4:
+Die Form ist die des Teamwikis, dessen Pläne UnderDoc liest, damit sie ohne Änderung umziehen (bis auf den Schlüssel
+`fmg`, siehe Geräte-Export unten). Ihre Schlüssel sind deutsch, bis auf die beiden des Geräte-Exports, die von UnderDoc
+stammen. UnderDoc liest sie **streng**: Ein Schlüssel, den die Form nicht kennt, ist ein Fehler mit seiner Zeile (`line 4:
 the key "farbe" is not part of the form`). Der Abschnitt zeigt dann diesen Satz statt eines Plans. Eine Datei enthält einen
 Plan, höchstens 1 MiB. Das vollständige Beispiel und die Tabelle aller Schlüssel stehen in der
 [englischen Fassung](../../docs/network-plans.md#the-yaml-form).
@@ -85,7 +86,31 @@ bleibt. `entfaellt: true` nimmt den Eintrag heraus. Was sie neu nennt, kommt nac
 ersetzt, wo die Änderung sie hat. Ein Soll-Plan, dessen Basis nicht der Ist-Plan der Seite ist, erscheint so, wie er
 geschrieben ist, und sagt das. Ohne `basis` ist der Soll-Plan ein ganzer Plan.
 
-**Noch nicht hier:** Standorte aus FortiManager-Exporten (`fmg`) werden genannt, nicht gelesen.
+## Ansichten und Bilder
+
+Ein Plan mit einem Standort zeigt sein Diagramm und seine Tabellen. Ein Plan mit mehreren Standorten zeigt je eine
+Ansicht, gewählt über einen Knopf: eine **Übersicht** (Standorte und die Tunnel dazwischen) und je Standort eine Ansicht
+mit eigenem Diagramm und Tabellen. Jedes Diagramm lässt sich über die Knöpfe darunter als SVG oder PNG speichern. Ein
+Über MCP zeigt `read` die Tabellen des ganzen Plans, nicht je Standort, höchstens 20 Zeilen je Tabelle.
+
+## Geräte-Export
+
+Ein Plan kann seine Standorte aus den Firewalls eines Geräte-Exports nehmen: eine JSON-Datei, die ein Werkzeug außerhalb
+von UnderDoc schreibt, höchstens 8 MiB. Der Plan nennt die Datei mit `device_export` und die gewünschten Geräte mit
+`devices`. Die Datei wird **neben der Plan-Datei** unter ihrem genauen Namen gesucht und **mit den Rechten des Lesers**
+gelesen: Ein Export, den der Leser nicht lesen darf, ist dasselbe wie einer, den es nicht gibt. Der Plan zeigt dann nur,
+was er selbst schreibt. Ein Name, den der Export nicht oder doppelt enthält, steht über dem Plan.
+
+Jedes Gerät wird ein Standort, ID und Name sind der Name des Geräts. Ein Standort unter `standorte` mit dieser ID liegt
+darüber, so wie ein Soll-Plan über seiner Basis, und ein Soll-Plan ändert so einen Standort über seine ID oder nimmt ihn
+mit `entfaellt` heraus. Ein Soll-Plan darf weitere `devices` nennen, dafür braucht er keinen eigenen `device_export`.
+Ein Tunnel heißt nach dem Gerät, das ihn meldet, etwa `hq-shop (fw-hq)`.
+
+Aus dem Gerät wird die Firewall, aus Schnittstellen mit der Rolle `wan` die WAN-Anschlüsse, aus den übrigen mit Adresse
+oder Hosts (ohne Tunnel) die Netze, aus Hosts die Geräte darin, aus Nachbarn und Switches an Ports die Kabel, aus
+VPN-Tunneln die Tunnel zwischen Standorten (einer, den beide Enden kennen, nur einmal) und aus weitergeleiteten Ports die
+Portweiterleitungen. Die Schlüssel sind englisch und werden streng gelesen; das Format heißt `underdoc-devices/1`. Ein
+vollständiges Beispiel steht in der [englischen Fassung](../../docs/network-plans.md#device-export).
 
 ## Ein Teamwiki
 

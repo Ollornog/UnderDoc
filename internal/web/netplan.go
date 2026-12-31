@@ -7,6 +7,7 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -22,27 +23,35 @@ import (
 
 // netPlanText holds the words of the section, in one place for the translation (T-32).
 var netPlanText = struct {
-	Name, Actual, Target, Change, Diagram, TooLarge, Missing, NotFound, NotRead, Base, BaseMissing, FMG, Same, Counts string
-	Added, Removed, Changed                                                                                           string
-	Tables                                                                                                            map[string]string
+	Name, Actual, Target, Change, Diagram, TooLarge, Missing, NotFound, NotRead, Base, BaseMissing, Same, Counts string
+	Added, Removed, Changed, Views, Overview                                                                     string
+	NoExport, ExportMissing, ExportNotRead, NoDevice, DeviceTwice                                                string
+	Tables                                                                                                       map[string]string
 }{
-	Name:        "Network plan",
-	Actual:      "Actual",
-	Target:      "Target",
-	Change:      "Change",
-	Diagram:     "Diagram of the network plan",
-	TooLarge:    "The plan has too many boxes and networks for a diagram; the tables show it all.",
-	Missing:     "The file of the %s plan is not to be found, or you may not read it.",
-	NotFound:    "The file %q of the %s plan was not found when this page was imported; choose the file in the fields of the page.",
-	NotRead:     "The %s plan %s cannot be read: %s",
-	Base:        "The target plan holds the changes on %s.",
-	BaseMissing: "The target plan holds changes on %s, which is not the actual plan of this page; it shows as written.",
-	FMG:         "Sites from FortiManager exports are not read: %s.",
-	Same:        "Actual and target are the same.",
-	Counts:      "Target against actual: %d added, %d removed, %d changed.",
-	Added:       "+ added",
-	Removed:     "− removed",
-	Changed:     "~ changed",
+	Name:     "Network plan",
+	Actual:   "Actual",
+	Target:   "Target",
+	Change:   "Change",
+	Diagram:  "Diagram of the network plan",
+	Views:    "Views of the network plan",
+	Overview: "Overview",
+	TooLarge: "The diagram has too many boxes and networks to be drawn; the tables show it all.",
+	NoExport: "The %s plan names devices but no device export (device_export).",
+	// A file the reader may not read is the same as one that is not there.
+	ExportMissing: "The device export %q of the %s plan is not to be found beside it, or you may not read it.",
+	ExportNotRead: "The device export %s of the %s plan cannot be read: %s",
+	NoDevice:      "The device export %s holds no device %s.",
+	DeviceTwice:   "The device export %s holds more than one device %s.",
+	Missing:       "The file of the %s plan is not to be found, or you may not read it.",
+	NotFound:      "The file %q of the %s plan was not found when this page was imported; choose the file in the fields of the page.",
+	NotRead:       "The %s plan %s cannot be read: %s",
+	Base:          "The target plan holds the changes on %s.",
+	BaseMissing:   "The target plan holds changes on %s, which is not the actual plan of this page; it shows as written.",
+	Same:          "Actual and target are the same.",
+	Counts:        "Target against actual: %d added, %d removed, %d changed.",
+	Added:         "+ added",
+	Removed:       "− removed",
+	Changed:       "~ changed",
 	Tables: map[string]string{
 		netplan.TableSites: "Sites", netplan.TableNets: "Networks", netplan.TableDevices: "Devices in the networks",
 		netplan.TableBoxes: "Boxes", netplan.TableCables: "Cables", netplan.TableTunnels: "VPN tunnels",
@@ -53,11 +62,12 @@ var netPlanText = struct {
 // autoNetPlan is the key of the section.
 const autoNetPlan = "netplan"
 
-// planFile is a plan read for the reader: the file it came from, or the sentence why there is none.
+// planFile is a plan read for the reader: the file it came from and the folder it lies in, or the sentence why there
+// is none.
 type planFile struct {
-	id, name string
-	plan     *netplan.Plan
-	note     string
+	id, name, parent string
+	plan             *netplan.Plan
+	note             string
 }
 
 // readPlan reads the plan a field names, for the reader of the request.
@@ -76,19 +86,13 @@ func (h *handler) readPlan(r *http.Request, source, which string) planFile {
 	if err != nil {
 		return missing
 	}
-	out := planFile{id: f.ID, name: f.Title}
+	out := planFile{id: f.ID, name: f.Title, parent: f.Parent}
 	if f.Size > netplan.MaxSize {
 		out.note = fmt.Sprintf(netPlanText.NotRead, which, f.Title, fmt.Sprintf("it is larger than %d KiB", netplan.MaxSize>>10))
 		return out
 	}
-	file, err := h.options.Store.Open(h.tenant(r), f.Blob)
-	if err != nil {
-		out.note = fmt.Sprintf(netPlanText.NotRead, which, f.Title, "the file cannot be opened now")
-		return out
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, netplan.MaxSize+1))
-	if err != nil {
+	data, ok := h.planData(r, f, netplan.MaxSize)
+	if !ok {
 		out.note = fmt.Sprintf(netPlanText.NotRead, which, f.Title, "the file cannot be opened now")
 		return out
 	}
@@ -98,12 +102,84 @@ func (h *handler) readPlan(r *http.Request, source, which string) planFile {
 	return out
 }
 
+// planData reads the current version of a file the reader was found to see, at most limit bytes and one more.
+func (h *handler) planData(r *http.Request, f db.FileInfo, limit int64) ([]byte, bool) {
+	file, err := h.options.Store.Open(h.tenant(r), f.Blob)
+	if err != nil {
+		return nil, false
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, limit+1))
+	return data, err == nil
+}
+
+// deviceExport is the export a plan reads its devices from: nil where it names none or it could not be read.
+type deviceExport struct {
+	export   *netplan.Export
+	id, name string
+}
+
+// readExport reads the device export a plan names, from beside its file, as far as the reader of the request may read
+// it (T-78), with the note of what did not work.
+func (h *handler) readExport(r *http.Request, p planFile, which string) (deviceExport, string) {
+	if p.plan == nil || p.plan.DeviceExport == "" {
+		return deviceExport{}, ""
+	}
+	name := p.plan.DeviceExport
+	missing := fmt.Sprintf(netPlanText.ExportMissing, name, which)
+	user, _ := account.From(r.Context())
+	// FilesIn holds only what the reader sees.
+	beside, err := h.options.DB.FilesIn(r.Context(), p.parent, user.ID)
+	if err != nil {
+		return deviceExport{}, missing
+	}
+	var found []db.FileInfo
+	for _, f := range beside {
+		if f.Kind == "file" && f.Title == name {
+			found = append(found, f)
+		}
+	}
+	if len(found) != 1 {
+		return deviceExport{}, missing
+	}
+	f := found[0]
+	notRead := func(why string) (deviceExport, string) {
+		return deviceExport{id: f.ID}, fmt.Sprintf(netPlanText.ExportNotRead, f.Title, which, why)
+	}
+	if f.Size > netplan.MaxExportSize {
+		return notRead(fmt.Sprintf("it is larger than %d MiB", netplan.MaxExportSize>>20))
+	}
+	data, ok := h.planData(r, f, netplan.MaxExportSize)
+	if !ok {
+		return notRead("the file cannot be opened now")
+	}
+	export, err := netplan.ParseExport(data)
+	if err != nil {
+		return notRead(err.Error())
+	}
+	return deviceExport{export: export, id: f.ID, name: f.Title}, ""
+}
+
+// deviceNotes says which devices a plan names that its export does not hold once.
+func deviceNotes(p *netplan.Plan, from deviceExport) []string {
+	if p == nil || from.export == nil {
+		return nil
+	}
+	var notes []string
+	_, unknown, twice := netplan.Generate(p.Devices, from.export)
+	if len(unknown) > 0 {
+		notes = append(notes, fmt.Sprintf(netPlanText.NoDevice, from.name, strings.Join(unknown, ", ")))
+	}
+	if len(twice) > 0 {
+		notes = append(notes, fmt.Sprintf(netPlanText.DeviceTwice, from.name, strings.Join(twice, ", ")))
+	}
+	return notes
+}
+
 // netPlan is the network plan of a page as its section shows it.
 type netPlan struct {
 	notes   []string
 	tables  []netplan.Table
-	diagram string
-	drawn   bool
 	compare bool
 	files   []string
 }
@@ -129,15 +205,47 @@ func (h *handler) netPlanOf(r *http.Request, f db.Fields) (netPlan, bool) {
 			out.files = append(out.files, p.id)
 		}
 	}
-	targetPlan := target.plan
-	if targetPlan != nil && targetPlan.Base != "" {
-		if actual.plan != nil && sameFile(targetPlan.Base, actual.name) {
+	based := false
+	if target.plan != nil && target.plan.Base != "" {
+		if based = actual.plan != nil && sameFile(target.plan.Base, actual.name); based {
 			out.notes = append(out.notes, fmt.Sprintf(netPlanText.Base, actual.name))
-			targetPlan = netplan.Merge(actual.plan, targetPlan)
 		} else {
-			out.notes = append(out.notes, fmt.Sprintf(netPlanText.BaseMissing, targetPlan.Base))
+			out.notes = append(out.notes, fmt.Sprintf(netPlanText.BaseMissing, target.plan.Base))
 		}
 	}
+	// The devices of the plans come from their exports; a target on a base may use the one of the actual plan.
+	exports := map[string]deviceExport{}
+	for _, p := range []struct {
+		file  planFile
+		which string
+	}{{actual, "actual"}, {target, "target"}} {
+		from, note := h.readExport(r, p.file, p.which)
+		if note != "" {
+			out.notes = append(out.notes, note)
+		}
+		if from.id != "" && !slices.Contains(out.files, from.id) {
+			out.files = append(out.files, from.id)
+		}
+		exports[p.which] = from
+	}
+	for which, p := range map[string]planFile{"actual": actual, "target": target} {
+		inherits := which == "target" && based && actual.plan.DeviceExport != ""
+		if p.plan != nil && p.plan.DeviceExport == "" && len(p.plan.Devices) > 0 && !inherits {
+			out.notes = append(out.notes, fmt.Sprintf(netPlanText.NoExport, which))
+		}
+	}
+	own := exports["target"]
+	if own.export == nil && based && target.plan.DeviceExport == "" {
+		own = exports["actual"]
+	}
+	out.notes = append(out.notes, deviceNotes(actual.plan, exports["actual"])...)
+	for _, note := range deviceNotes(target.plan, own) {
+		if !slices.Contains(out.notes, note) {
+			out.notes = append(out.notes, note)
+		}
+	}
+	var targetPlan *netplan.Plan
+	actual.plan, targetPlan = netplan.Resolve(actual.plan, target.plan, exports["actual"].export, exports["target"].export, based)
 	switch {
 	case actual.plan != nil && targetPlan != nil:
 		out.compare = true
@@ -151,21 +259,6 @@ func (h *handler) netPlanOf(r *http.Request, f db.Fields) (netPlan, bool) {
 		out.tables = netplan.Tables(actual.plan)
 	case targetPlan != nil:
 		out.tables = netplan.Tables(targetPlan)
-	}
-	var fmg []string
-	for _, p := range []*netplan.Plan{actual.plan, target.plan} {
-		if p != nil {
-			fmg = append(fmg, p.FMG...)
-		}
-	}
-	if len(fmg) > 0 {
-		out.notes = append(out.notes, fmt.Sprintf(netPlanText.FMG, strings.Join(fmg, ", ")))
-	}
-	if len(out.tables) > 0 {
-		out.diagram, out.drawn = netplan.Diagram(out.tables)
-		if !out.drawn {
-			out.notes = append(out.notes, netPlanText.TooLarge)
-		}
 	}
 	return out, true
 }
@@ -193,18 +286,58 @@ func changeWord(change string) string {
 	return ""
 }
 
-// netPlanHTML writes the section: what it says, the diagram, and the tables, every text escaped. The diagram is a
-// figure the diagrams of the workspace draw in their sandboxed frame (T-3).
+// netPlanHTML writes the section: what it says, then the views of the plan, every text escaped. A plan of one site has
+// one view; one of several an overview of the sites and their tunnels and a view per site, one of them shown at a time
+// (assets/app/diagrams.js).
 func netPlanHTML(p netPlan) string {
 	var b strings.Builder
 	for _, note := range p.notes {
 		b.WriteString(`<p class="text-sm text-muted-foreground" data-netnote>` + html.EscapeString(note) + `</p>`)
 	}
-	if p.drawn {
-		b.WriteString(`<figure data-mermaid data-netdiagram aria-label="` + html.EscapeString(netPlanText.Diagram) + `"><pre class="code-block w-full"><code>` +
-			html.EscapeString(p.diagram) + `</code></pre></figure>`)
+	sites := netplan.Sites(p.tables)
+	if len(sites) < 2 {
+		p.view(&b, "", p.tables)
+		return b.String()
 	}
-	for _, t := range p.tables {
+	b.WriteString(`<div class="grid gap-4" data-netviews="` + html.EscapeString(strings.Join(p.files, " ")) + `"><div class="flex flex-wrap gap-2" role="group" aria-label="` +
+		html.EscapeString(netPlanText.Views) + `">`)
+	for i, name := range append([]string{netPlanText.Overview}, sites...) {
+		variant, pressed := "outline", "false"
+		if i == 0 {
+			variant, pressed = "default", "true"
+		}
+		b.WriteString(`<button type="button" class="btn" data-size="sm" data-variant="` + variant + `" aria-pressed="` + pressed + `" data-netpick="` +
+			strconv.Itoa(i) + `">` + html.EscapeString(name) + `</button>`)
+	}
+	b.WriteString(`</div><div class="grid gap-4" data-netpanel="0">`)
+	p.view(&b, "", netplan.Overview(p.tables))
+	b.WriteString(`</div>`)
+	for i, site := range sites {
+		b.WriteString(`<div class="grid gap-4" data-netpanel="` + strconv.Itoa(i+1) + `" hidden>`)
+		p.view(&b, site, netplan.Only(p.tables, site))
+		b.WriteString(`</div>`)
+	}
+	b.WriteString(`</div>`)
+	return b.String()
+}
+
+// view writes one view: its diagram and its tables. The diagram is a figure the diagrams of the workspace draw in their
+// sandboxed frame (T-3).
+func (p netPlan) view(b *strings.Builder, site string, tables []netplan.Table) {
+	if len(tables) == 0 {
+		return
+	}
+	if diagram, ok := netplan.Diagram(tables); ok {
+		name := "network-plan"
+		if site != "" {
+			name += "-" + site
+		}
+		b.WriteString(`<figure data-mermaid data-netdiagram="` + html.EscapeString(name) + `" aria-label="` + html.EscapeString(netPlanText.Diagram) +
+			`"><pre class="code-block w-full"><code>` + html.EscapeString(diagram) + `</code></pre></figure>`)
+	} else {
+		b.WriteString(`<p class="text-sm text-muted-foreground" data-netnote>` + html.EscapeString(netPlanText.TooLarge) + `</p>`)
+	}
+	for _, t := range tables {
 		b.WriteString(`<figure data-nettable="` + t.Key + `"><figcaption class="font-semibold">` + html.EscapeString(netPlanText.Tables[t.Key]) + `</figcaption>`)
 		b.WriteString(`<div class="table-container"><table class="table"><thead><tr>`)
 		if p.compare {
@@ -234,7 +367,6 @@ func netPlanHTML(p netPlan) string {
 		}
 		b.WriteString(`</tbody></table></div></figure>`)
 	}
-	return b.String()
 }
 
 // netPlanMarkdown writes the section for an agent: what it says and each table, at most mcpMaxRows rows each, with the

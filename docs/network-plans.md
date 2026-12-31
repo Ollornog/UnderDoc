@@ -52,7 +52,7 @@ when it shows, for its reader, never stored:
 With both files, each row of the target says in words how it compares: `+ added`, `− removed` (it stays where it stood),
 `~ changed` (the changed cells show the old value struck through, then the new one). The diagram marks the same in its
 labels, `(new)` and `(removed)`, and by the line: a thick one for new, a dotted one for removed. Colour never carries
-it alone. A plan of more than 300 boxes and networks shows its tables only.
+it alone. A diagram of more than 300 boxes and networks is not drawn, its tables show it all.
 
 **Rights:** a file the reader may not read is the same as one that is not there: the section says only that the file
 of that plan is not to be found or may not be read, and shows nothing of it. Through MCP, `read` counts the section and
@@ -60,13 +60,15 @@ shows its tables with `automatic: true`, at most 20 rows each; the files read co
 
 ## The YAML form
 
-The form is the one of the team wiki whose plans UnderDoc reads, so they move without a change; its keys are German.
+The form is the one of the team wiki whose plans UnderDoc reads, so they move without a change (but for the key `fmg`,
+see the device export below); its keys are German, but for the two of the device export, which are UnderDoc's own.
 UnderDoc reads it **strictly**: a key the form does not know is an error with its line (`line 4: the key "farbe" is not
 part of the form`), and the section shows that sentence instead of a plan. A file holds one plan, at most 1 MiB.
 
 ```yaml
 titel: Network of the example company
-fmg: [export.json]          # sites from FortiManager exports: read, listed, not followed
+device_export: devices.json # a device export beside this file (below)
+devices: [fw-hq, fw-shop]   # the devices of it that each make a site
 basis: actual.yaml          # only in a target plan: the actual plan its changes go on
 vpn:
   typ: ipsec
@@ -104,7 +106,7 @@ standorte:
 
 | Part | Keys |
 |---|---|
-| plan | `titel`, `fmg` (list), `basis`, `vpn` (`typ`, `tunnel`), `standorte` (list) |
+| plan | `titel`, `device_export`, `devices` (list), `basis`, `vpn` (`typ`, `tunnel`), `standorte` (list) |
 | tunnel | `name`, `a`, `b`, `netze` (list of `X` or `X <> Y`), `entfaellt` |
 | site | `id`, `name`, `rolle`, `hinweis`, `extern`, `vpn_dns`, `internet` (`leitung`, `wan`), `router`, `firewall`, `wan`, `netze`, `weiterleitungen`, `zugriffe`, `physisch` (`geraete`, `kabel`), `entfaellt` |
 | WAN | `name` (the port, such as `wan1`), `leitung`, `ip` (`fix <address>` or `dynamisch`), `gw`, `dyndns`, `rolle`, `netz`, `bridge`, `hinweis`, `router` (a box), `ueber` (boxes), `entfaellt` |
@@ -127,7 +129,62 @@ what it names anew comes after the rest. Lists without a key (forwardings, acces
 servers, the networks of a tunnel) are replaced as a whole where the change has them. A target whose base is not the
 actual plan of the page shows as written, and says so. Without `basis` the target is a whole plan.
 
-**Not here yet:** sites from FortiManager exports (`fmg`) are named, not read.
+## Views and pictures
+
+A plan of one site shows its diagram and tables. A plan of several sites shows one view at a time, picked by a button:
+an **overview** (the sites and the tunnels between them) and a view per site with its own diagram and tables. Every
+diagram is saved as SVG or PNG by the buttons under it. Through MCP, `read` shows the tables of the whole plan, not by
+site, at most 20 rows each.
+
+## Device export
+
+A plan can take its sites from the firewalls of a device export: a JSON file that a tool outside UnderDoc writes, at
+most 8 MiB. The plan names the file with `device_export` and the devices it wants with `devices`. The file is looked
+for **beside the plan file**, by its exact name, and **read with the rights of the reader**: an export the reader may
+not read is the same as one that is not there, and the plan then shows only what it writes itself. A name the export
+does not hold, or holds twice, is said above the plan.
+
+Each device makes a site; its ID and name are the name of the device, so a site of `standorte` with that ID goes over
+it, as a target plan goes over its base (above), and a target plan changes such a site by its ID or takes it out with
+`entfaellt`. A target plan may name more `devices`; it needs no `device_export` of its own for them. A tunnel is named
+with the device that tells it, such as `hq-shop (fw-hq)`.
+
+| From | Comes |
+|---|---|
+| the device | the firewall of the site with its model and ports; firmware and errors of the export as its note |
+| interfaces of the role `wan` | WAN uplinks, with DynDNS names and the place in the choice between uplinks |
+| other interfaces with an address or hosts, no tunnels | networks by their alias or name; an address `192.0.2.1/24` gives the network and its gateway |
+| hosts of an interface | devices in the network |
+| neighbours and switches heard on ports | cables; one between two devices of the plan once |
+| VPN tunnels | tunnels between sites, the peer by its name or an address of an interface; one both ends know once |
+| forwarded ports | port forwardings |
+
+Names that would be there twice get the interface, address or a number behind them.
+
+The keys are English and read strictly; an unknown key, or another `format`, is an error:
+
+```json
+{"format": "underdoc-devices/1", "as_of": "2026-01-01", "devices": [{
+  "name": "fw-hq", "group": "main", "model": "M1", "firmware": "1.2", "serial": "S1", "source": "",
+  "groups": [], "errors": [],
+  "interfaces": [{"name": "lan1", "alias": "office", "parent": "", "ip": "192.0.2.1/24", "mode": "static",
+    "role": "lan", "status": "up", "type": "physical", "vlan": 10, "public": false, "members": [], "secondary_ips": [],
+    "hosts": [{"hostname": "printer-1", "ip": "192.0.2.20", "mac": "", "source": "", "vendor": "", "os": ""}]}],
+  "ports": [{"name": "port1", "alias": "", "interface": "lan1", "switch": "", "link": "up", "duplex": "full",
+    "medium": "copper", "mac": "", "speed": 1000,
+    "neighbors": [{"system": "sw-hq", "chassis_id": "", "management_ip": "", "port": "24",
+      "port_description": "", "description": ""}]}],
+  "sdwan": {"active": true, "members": [{"interface": "wan1", "zone": "out", "priority": 1}]},
+  "ddns": [{"interface": "wan1", "name": "hq.example.net", "service": "", "kind": ""}],
+  "vpn": [{"name": "hq-shop", "interface": "wan1", "type": "static", "peer": "fw-shop", "peer_ip": "203.0.113.20",
+    "state": "up", "auto_negotiate": true, "passive": false,
+    "selectors": [{"name": "office", "local": ["192.0.2.0/24"], "remote": ["198.51.100.0/24"]}]}],
+  "forwards": [{"name": "web", "interface": "wan1", "external_ip": "203.0.113.10", "external_port": "443",
+    "target_ip": "192.0.2.30", "target_port": "443", "protocol": "tcp"}]
+}]}
+```
+
+Every key may be left out. The numbers are `vlan`, `speed` and `priority`; ports of tunnels and forwardings are text.
 
 ## A team wiki
 

@@ -8,6 +8,11 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 - **The inbox lists lists with changes of agents to check (T-169, [docs/page-kinds.md](docs/page-kinds.md#the-inbox)).** A list the person may change with an open hint on a row or field is one entry under *To check*, while the module Lists is on; checking or taking back in the list takes it out.
+### Added
+- **Network plans from a device export (T-78, [docs/network-plans.md](docs/network-plans.md#device-export)).** A plan names a JSON export of firewalls beside it (`device_export`) and the devices it wants (`devices`); each becomes a site with its uplinks, networks, hosts, cables, tunnels and forwardings, and what the plan writes itself goes over it. The export is read with the rights of the reader. A plan of several sites shows an overview and a view per site, and every diagram is saved as SVG or PNG.
+
+### Changed
+- **The plan key `fmg` is gone (T-78).** It only named files that were not read; a plan that still has it now says that the key is not part of the form.
 
 ### Fixed
 - **Typed text survives a redraw of the view (T-180).** A late answer emptied a field that was not marked to be kept: the quick field of New, notes and comments, the forms of the tab Rights and the two fields of a bookmark. Each keeps its own text, focus and caret now, two fields of one form no longer swap their text, and a field that was sent is empty afterwards. A group or person chosen in a form of the tab Rights stays chosen too, instead of falling back to the first entry.

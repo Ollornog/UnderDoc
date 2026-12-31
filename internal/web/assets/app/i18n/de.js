@@ -70,6 +70,8 @@ window.UD_DE = {
     noAnswer: 'Der Rahmen der Diagramme antwortet nicht.',
     tooLong: 'Mermaid hat zu lange gebraucht.',
     picture: 'Diagramm',
+    saveSVG: 'Als SVG speichern',
+    savePNG: 'Als PNG speichern',
     failed: (why) => `Dieses Diagramm lässt sich nicht zeichnen: ${why}`,
   },
   time: {

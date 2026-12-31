@@ -13,7 +13,8 @@ import (
 // actualPlan uses every key of the form, the short forms included (a device as a name, ports as a number and a list,
 // portforwarding as "keine", one and a list). Names are made up, addresses from RFC 5737.
 const actualPlan = `titel: Example network
-fmg: [export-a.json]
+device_export: export-a.json
+devices: [fw-a]
 vpn:
   typ: ipsec
   tunnel:
@@ -104,7 +105,7 @@ func mustParse(t *testing.T, text string) *Plan {
 func TestTheWholeFormReads(t *testing.T) {
 	p := mustParse(t, actualPlan)
 	hq := p.Sites[0]
-	if p.Title != "Example network" || !slices.Equal(p.FMG, []string{"export-a.json"}) || p.VPN.Type != "ipsec" || len(p.VPN.Tunnels) != 2 ||
+	if p.Title != "Example network" || p.DeviceExport != "export-a.json" || !slices.Equal(p.Devices, []string{"fw-a"}) || p.VPN.Type != "ipsec" || len(p.VPN.Tunnels) != 2 ||
 		!slices.Equal(p.VPN.Tunnels[0].Nets, []string{"office <> shop"}) {
 		t.Errorf("plan: %+v", p)
 	}
