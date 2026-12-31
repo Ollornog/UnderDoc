@@ -83,12 +83,15 @@ func noteField(ctx context.Context, tx pgx.Tx, listID, fieldID, viewer string, b
 // in the copy, keeping for whom and when; a copy an agent makes is a write of an agent and marks every row and field
 // (T-128).
 func copyListMarks(ctx context.Context, tx pgx.Tx, from, to, viewer string) error {
+	// Only of what the copy has: what lies in the trash of the original stays behind (T-184).
 	if _, err := tx.Exec(ctx, `INSERT INTO list_row_marks (list, row_id, base, head, wider, author, at)
-		SELECT $2, row_id, NULL, 1, wider, author, at FROM list_row_marks WHERE list = $1`, from, to); err != nil {
+		SELECT $2, row_id, NULL, 1, wider, author, at FROM list_row_marks m WHERE list = $1
+			AND EXISTS (SELECT 1 FROM list_rows r WHERE r.list = $2 AND r.id = m.row_id)`, from, to); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO list_field_marks (list, field, made, head, wider, author, at)
-		SELECT $2, field, true, 1, wider, author, at FROM list_field_marks WHERE list = $1`, from, to); err != nil {
+		SELECT $2, field, true, 1, wider, author, at FROM list_field_marks m WHERE list = $1
+			AND EXISTS (SELECT 1 FROM list_fields f WHERE f.list = $2 AND f.id = m.field)`, from, to); err != nil {
 		return err
 	}
 	if !requestAgent(ctx) {
@@ -106,6 +109,12 @@ func copyListMarks(ctx context.Context, tx pgx.Tx, from, to, viewer string) erro
 	return err
 }
 
+// liveRowMark and liveFieldMark keep the hints (m) of what is not in the trash of its list (T-184).
+const (
+	liveRowMark   = `EXISTS (SELECT 1 FROM list_rows r WHERE r.list = m.list AND r.id = m.row_id AND r.deleted_at IS NULL)`
+	liveFieldMark = `EXISTS (SELECT 1 FROM list_fields f WHERE f.list = m.list AND f.id = m.field AND f.deleted_at IS NULL)`
+)
+
 // ListRowMarks returns the open changes of agents of the named rows of a list the viewer reads, by row, and how many rows
 // of the whole list have one.
 func (db *DB) ListRowMarks(ctx context.Context, listID, viewer string, rowIDs []string) (map[string]ListRowMark, int, error) {
@@ -117,7 +126,8 @@ func (db *DB) ListRowMarks(ctx context.Context, listID, viewer string, rowIDs []
 		return nil, 0, err
 	}
 	var total int
-	if err := db.pool.QueryRow(ctx, "SELECT count(*) FROM list_row_marks WHERE list = $1", listID).Scan(&total); err != nil {
+	// The hint of a row in the trash waits with it (T-184) and counts for none.
+	if err := db.pool.QueryRow(ctx, "SELECT count(*) FROM list_row_marks m WHERE list = $1 AND "+liveRowMark, listID).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	marks := map[string]ListRowMark{}
@@ -125,7 +135,7 @@ func (db *DB) ListRowMarks(ctx context.Context, listID, viewer string, rowIDs []
 			CASE WHEN h.at >= $3 THEN h.data END
 		FROM list_row_marks m LEFT JOIN accounts a ON a.id = m.author
 		LEFT JOIN list_row_history h ON h.list = m.list AND h.row_id = m.row_id AND h.version = m.base
-		WHERE m.list = $1 AND m.row_id = ANY($2)`, listID, nonNil(rowIDs), horizon)
+		WHERE m.list = $1 AND m.row_id = ANY($2) AND `+liveRowMark, listID, nonNil(rowIDs), horizon)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -147,7 +157,7 @@ func (db *DB) ListFieldMarks(ctx context.Context, listID, viewer string) (map[st
 		return nil, err
 	}
 	rows, err := db.pool.Query(ctx, `SELECT m.field, m.head, m.made, m.name, m.choices, coalesce(a.name, m.author), m.at, m.wider
-		FROM list_field_marks m LEFT JOIN accounts a ON a.id = m.author WHERE m.list = $1`, listID)
+		FROM list_field_marks m LEFT JOIN accounts a ON a.id = m.author WHERE m.list = $1 AND `+liveFieldMark, listID)
 	if err != nil {
 		return nil, err
 	}
@@ -165,15 +175,15 @@ func (db *DB) ListFieldMarks(ctx context.Context, listID, viewer string) (map[st
 }
 
 // reviewList runs a check or a taking back of a person in the browser who may change the list, on the open change of
-// agents that head names; any other is ErrStale, and none ErrNotFound.
-func (db *DB) reviewList(ctx context.Context, listID, viewer, table, column, item string, head int, do func(tx pgx.Tx) error) error {
+// agents that head names; any other is ErrStale, and none ErrNotFound, as is one of what lies in the trash (live).
+func (db *DB) reviewList(ctx context.Context, listID, viewer, table, column, live, item string, head int, do func(tx pgx.Tx) error) error {
 	return db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
 		// Asked after the list is found: to a stranger's agent it is not there.
 		if err := browserSession(ctx, viewer); err != nil {
 			return err
 		}
 		var open int
-		err := tx.QueryRow(ctx, "SELECT head FROM "+table+" WHERE list = $1 AND "+column+" = $2 FOR UPDATE", listID, item).Scan(&open)
+		err := tx.QueryRow(ctx, "SELECT head FROM "+table+" m WHERE list = $1 AND "+column+" = $2 AND "+live+" FOR UPDATE", listID, item).Scan(&open)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -191,7 +201,7 @@ func (db *DB) reviewList(ctx context.Context, listID, viewer, table, column, ite
 // written after reading narrower content and the viewer's own agent wrote it, the window of what that agent read ends
 // too, as with a block (CheckChange, T-38, T-153): the person saw what came of it.
 func (db *DB) CheckListRow(ctx context.Context, listID, rowID, viewer string, head int) error {
-	return db.reviewList(ctx, listID, viewer, "list_row_marks", "row_id", rowID, head, func(tx pgx.Tx) error {
+	return db.reviewList(ctx, listID, viewer, "list_row_marks", "row_id", liveRowMark, rowID, head, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM agent_reads WHERE account = $1
 			AND EXISTS (SELECT 1 FROM list_row_marks m JOIN list_row_history v ON v.list = m.list AND v.row_id = m.row_id
 				AND v.version > coalesce(m.base, 0) AND v.version <= m.head AND v.agent AND v.author = $1
@@ -211,7 +221,7 @@ func (db *DB) TakeBackListRow(ctx context.Context, listID, rowID, viewer string,
 	if err != nil {
 		return err
 	}
-	return db.reviewList(ctx, listID, viewer, "list_row_marks", "row_id", rowID, head, func(tx pgx.Tx) error {
+	return db.reviewList(ctx, listID, viewer, "list_row_marks", "row_id", liveRowMark, rowID, head, func(tx pgx.Tx) error {
 		var base *int
 		if err := tx.QueryRow(ctx, "SELECT base FROM list_row_marks WHERE list = $1 AND row_id = $2", listID, rowID).Scan(&base); err != nil {
 			return err
@@ -250,7 +260,7 @@ func (db *DB) TakeBackListRow(ctx context.Context, listID, rowID, viewer string,
 // the viewer's own agent read, as for a row (CheckListRow); a field keeps no versions, so whom the agent worked for last
 // stands for who wrote it.
 func (db *DB) CheckListField(ctx context.Context, listID, fieldID, viewer string, head int) error {
-	return db.reviewList(ctx, listID, viewer, "list_field_marks", "field", fieldID, head, func(tx pgx.Tx) error {
+	return db.reviewList(ctx, listID, viewer, "list_field_marks", "field", liveFieldMark, fieldID, head, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM agent_reads WHERE account = $1
 			AND EXISTS (SELECT 1 FROM list_field_marks WHERE list = $2 AND field = $3 AND wider AND author = $1)`,
 			viewer, listID, fieldID); err != nil {
@@ -264,7 +274,7 @@ func (db *DB) CheckListField(ctx context.Context, listID, fieldID, viewer string
 // TakeBackListField undoes the open change of agents of a field as the viewer: its name and choices before come back,
 // a field an agent made goes while no row holds a value in it (ErrFieldHasValues).
 func (db *DB) TakeBackListField(ctx context.Context, listID, fieldID, viewer string, head int) error {
-	return db.reviewList(ctx, listID, viewer, "list_field_marks", "field", fieldID, head, func(tx pgx.Tx) error {
+	return db.reviewList(ctx, listID, viewer, "list_field_marks", "field", liveFieldMark, fieldID, head, func(tx pgx.Tx) error {
 		var made bool
 		f := ListField{ID: fieldID}
 		if err := tx.QueryRow(ctx, `SELECT m.made, m.name, m.choices, f.type FROM list_field_marks m

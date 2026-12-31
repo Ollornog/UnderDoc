@@ -54,9 +54,23 @@
     rename: 'Rename',
     renameField: (name) => `Rename the field ${name}`,
     delField: (name) => `Delete the field ${name}`,
-    reallyDelField: 'Really delete? Its values go from every row and every version',
+    reallyDelField: 'Really delete? It goes to the trash of the list',
     left: (name) => `Move ${name} to the left`,
     right: (name) => `Move ${name} to the right`,
+    trash: (n) => (n ? `Trash (${n})` : 'Trash'),
+    closeTrash: 'Close the trash',
+    trashTitle: 'Trash of this list',
+    trashKept: (days) => `Deleted rows and fields are gone for good after ${days} ${days === 1 ? 'day' : 'days'}.`,
+    trashEmpty: 'The trash is empty.',
+    trashedWhat: 'Deleted',
+    trashedBy: 'By',
+    trashedAt: 'When',
+    trashedField: (name, type) => `Field ${name} (${type})`,
+    trashedRow: 'Empty row',
+    restore: 'Restore',
+    emptyTrash: 'Empty the trash',
+    reallyEmpty: 'Really delete for good?',
+    moreTrash: 'Show more deleted rows',
     // The types of a field, in the order the form offers them.
     types: { text: 'Text', number: 'Number', date: 'Date', checkbox: 'Check box', rating: 'Rating 0 to 10', select: 'One choice', multiselect: 'Several choices', person: 'Person' },
   });
@@ -69,7 +83,8 @@
 
   /* state is what a view of a list holds: its list (id), order, filters, rows, and the row or field it asks about. A
      view that shows another list now starts anew. */
-  const fresh = (id) => ({ id, sort: '', desc: false, filters: {}, want: PAGE, data: null, seq: 0, error: '', asking: '', askingField: '' });
+  const fresh = (id) => ({ id, sort: '', desc: false, filters: {}, want: PAGE, data: null, seq: 0, error: '', asking: '', askingField: '',
+    showTrash: false, trash: null, trashWant: PAGE, askingEmpty: false });
   const state = (view, id) => {
     if (!views[view] || (id && views[view].id !== id)) views[view] = fresh(id || view);
     return views[view];
@@ -98,6 +113,7 @@
     // A question to delete ends with the next order, filter or refresh.
     s.asking = '';
     s.askingField = '';
+    s.askingEmpty = false;
     const seq = ++s.seq;
     const query = new URLSearchParams();
     if (s.sort) query.set('sort', s.sort);
@@ -117,7 +133,21 @@
         else data = page;
         if (!page.rows.length) break;
       } while (data.rows.length < Math.min(s.want, data.total));
+      let trash = null;
+      if (s.showTrash && data.canWrite) {
+        do {
+          const r = await H.api(`/api/lists/${encodeURIComponent(id)}/trash?offset=${trash ? trash.rows.length : 0}`);
+          if (seq !== s.seq) return;
+          if (!r.ok) throw new Error(await problem(r));
+          const page = await r.json();
+          if (seq !== s.seq) return;
+          if (trash) trash.rows = trash.rows.concat(page.rows);
+          else trash = page;
+          if (!page.rows.length) break;
+        } while (trash.rows.length < Math.min(s.trashWant, trash.rowCount));
+      }
       s.data = data;
+      s.trash = trash;
       s.error = '';
     } catch (e) {
       if (seq !== s.seq) return;
@@ -220,6 +250,30 @@
       `<tr>${filters}${markCol ? '<th></th>' : ''}</tr></thead><tbody>${body}</tbody></table></div>`;
   }
 
+  /* trashed is a row in the trash in words: the values of its fields. */
+  const trashed = (fields, r) => fields.filter((f) => r.values[f.id] !== undefined).map((f) => `${f.name}: ${shown(f, r.values[f.id])}`).join('; ') || T.trashedRow;
+
+  /* trashView draws the trash of a list (T-184): what was deleted, by whom and when, each to restore, and emptying for
+     whoever may delete the list, after a question. */
+  function trashView(view, s) {
+    const t = s.trash;
+    if (!t) return `<p class="text-muted-foreground text-sm" role="status">${H.esc(T.loading)}</p>`;
+    const mark = (e) => (e.marked ? ` <span class="badge" data-variant="outline">✦ ${H.esc(T.aiHint)}</span>` : '');
+    const line = (key, what, e, restore) => `<tr data-trashed="${attr(key)}"><td>${H.esc(what)}${mark(e)}</td><td>${H.esc(e.deletedBy)}</td>` +
+      `<td>${H.esc(moment(e.deletedAt))}</td><td>${button(view, restore, T.restore, `${view}/${e.id}`, ' data-variant="ghost"')}</td></tr>`;
+    const lines = t.fields.map((f) => line(f.id, T.trashedField(f.name, T.types[f.type] || f.type), f, 'restoreField'))
+      .concat(t.rows.map((r) => line(r.id, trashed(s.data.fields, r), r, 'restoreRow'))).join('');
+    const empty = !lines ? `<p class="text-muted-foreground text-sm">${H.esc(T.trashEmpty)}</p>` :
+      `<div class="table-container"><table class="table"><thead><tr><th>${H.esc(T.trashedWhat)}</th><th>${H.esc(T.trashedBy)}</th><th>${H.esc(T.trashedAt)}</th><th></th></tr></thead>` +
+      `<tbody>${lines}</tbody></table></div>`;
+    return `<section class="grid gap-2" data-list-trash aria-label="${attr(T.trashTitle)}"><h3 class="font-medium">${H.esc(T.trashTitle)}</h3>` +
+      `<p class="text-muted-foreground text-sm">${H.esc(T.trashKept(t.days))}</p>${empty}` +
+      `<div class="flex flex-wrap gap-2">` +
+      (t.rows.length < t.rowCount ? button(view, 'moreTrash', T.moreTrash, undefined, ' data-variant="outline"') : '') +
+      (t.canEmpty && lines ? button(view, 'emptyTrash', s.askingEmpty ? T.reallyEmpty : T.emptyTrash, undefined, ` data-variant="${s.askingEmpty ? 'destructive' : 'outline'}"`) : '') +
+      '</div></section>';
+  }
+
   /* body draws a view of a list: view is the view of the tab (T-142), else the ID of the list stands for it. */
   function body(d, helpers, view) {
     H = helpers;
@@ -235,14 +289,32 @@
       (canWrite && fields.length ? button(view, 'addRow', T.addRow) : '') +
       (canWrite ? button(view, 'addField', T.addField, undefined, ' data-variant="outline"') : '') +
       button(view, 'refresh', T.refresh, undefined, ' data-variant="ghost"') +
+      // The trash shows for whoever may change the list and has something in it, or has it open (T-184).
+      (canWrite && (s.showTrash || s.data.trash) ? button(view, 'toggleTrash', s.showTrash ? T.closeTrash : T.trash(s.data.trash), undefined, ' data-variant="ghost"') : '') +
       (filtered ? button(view, 'clear', T.clear, undefined, ' data-variant="ghost"') : '') +
       `<span class="text-muted-foreground text-sm" data-list-count>${H.esc(T.count(rows.length, total))}</span>` +
       (s.data.marked ? `<span class="badge" data-variant="outline" data-list-marked>✦ ${H.esc(T.marked(s.data.marked))}</span>` : '') + '</div>';
     const empty = !fields.length ? T.noFields : !rows.length ? T.noRows : '';
     return `<div class="grid gap-2" ${at}>${bar}${error}${fields.length ? table(view, s) : ''}` +
       (empty ? `<p class="text-muted-foreground text-sm">${H.esc(empty)}</p>` : '') +
-      (rows.length < total ? button(view, 'more', T.more, undefined, ' data-variant="outline"') : '') + '</div>';
+      (rows.length < total ? button(view, 'more', T.more, undefined, ' data-variant="outline"') : '') +
+      (s.showTrash ? trashView(view, s) : '') + '</div>';
   }
+
+  /* restore brings a row or a field back from the trash of its list and reads every view of it again. */
+  const restore = (what) => async (arg, helpers) => {
+    H = helpers;
+    const [view, item] = split(arg);
+    const { id } = state(view);
+    let error = '';
+    try {
+      const r = await H.api(`/api/lists/${encodeURIComponent(id)}/trash/${what}/${encodeURIComponent(item)}/restore`, { method: 'POST' });
+      // A field of the same name made meanwhile is told in words by the server.
+      if (!r.ok) error = await problem(r);
+    } catch (e) { error = T.failed; }
+    await Promise.all(viewsOf(id).map(load));
+    if (error) { state(view).error = error; H.render(); }
+  };
 
   /* mounted asks for the rows of a view once and wires its filters: every draw brings new elements. */
   function mounted(el, d, helpers, view) {
@@ -468,6 +540,33 @@
     checkField: review('fields', 'check'),
     takeBackField: review('fields', 'takeback'),
     addField: (view, helpers) => { H = helpers; fieldForm(view); },
+    toggleTrash: (view, helpers) => {
+      H = helpers;
+      const s = state(view);
+      s.showTrash = !s.showTrash;
+      s.trash = null;
+      s.trashWant = PAGE;
+      H.render();
+      load(view);
+    },
+    moreTrash: (view, helpers) => { H = helpers; state(view).trashWant += PAGE; load(view); },
+    restoreRow: restore('rows'),
+    restoreField: restore('fields'),
+    /* Emptying asks in place, and takes what the view showed: the moment of its reading goes with it. */
+    emptyTrash: async (view, helpers) => {
+      H = helpers;
+      const s = state(view);
+      if (!s.trash) return;
+      if (!s.askingEmpty) { s.askingEmpty = true; H.render(); return; }
+      s.askingEmpty = false;
+      let error = '';
+      try {
+        const r = await H.api(`/api/lists/${encodeURIComponent(s.id)}/trash/empty`, { method: 'POST', body: JSON.stringify({ before: s.trash.now }) });
+        if (!r.ok) error = await problem(r);
+      } catch (e) { error = T.failed; }
+      await Promise.all(viewsOf(s.id).map(load));
+      if (error) { s.error = error; H.render(); }
+    },
     editRow: (arg, helpers) => {
       H = helpers;
       const [view, rowID] = split(arg);

@@ -23,8 +23,8 @@ import (
 // The fields are data, the values of a row a JSON object keyed by the IDs of the fields, and every version of a row is
 // kept. The rights are those of the object: whoever reads it reads its rows and their history (from their horizon on,
 // T-67), whoever may write it changes fields and rows. Agents add and change fields and rows with the hint of AI (T-129,
-// ADR-33, list_marks.go) and delete none; in a reviewed place they change no list (T-35). Deleting a row or a field takes
-// its history along.
+// ADR-33, list_marks.go) and delete none; in a reviewed place they change no list (T-35). A deleted row or field goes
+// into the trash of the list first (T-184, lists_trash.go).
 
 // KindList is the kind of object of a native list; the module Lists registers it (ADR-38).
 const KindList = "list"
@@ -144,7 +144,7 @@ func touchList(ctx context.Context, tx pgx.Tx, listID string) error {
 func listFields(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, listID string) ([]ListField, error) {
-	rows, err := q.Query(ctx, "SELECT id, name, type, choices FROM list_fields WHERE list = $1 ORDER BY position, id", listID)
+	rows, err := q.Query(ctx, "SELECT id, name, type, choices FROM list_fields WHERE list = $1 AND deleted_at IS NULL ORDER BY position, id", listID)
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +208,8 @@ func (db *DB) AddListField(ctx context.Context, listID, viewer string, f ListFie
 	f.ID = id.New()
 	err := db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
 		var count, last int
-		if err := tx.QueryRow(ctx, "SELECT count(*), coalesce(max(position), 0) FROM list_fields WHERE list = $1", listID).Scan(&count, &last); err != nil {
+		// A field in the trash counts for none of the fields of a list, and keeps its place in the order.
+		if err := tx.QueryRow(ctx, "SELECT count(*) FILTER (WHERE deleted_at IS NULL), coalesce(max(position), 0) FROM list_fields WHERE list = $1", listID).Scan(&count, &last); err != nil {
 			return err
 		}
 		if count >= MaxListFields {
@@ -234,7 +235,7 @@ func (db *DB) AddListField(ctx context.Context, listID, viewer string, f ListFie
 func (db *DB) ChangeListField(ctx context.Context, listID, fieldID, viewer string, name *string, choices []string) (ListField, error) {
 	var f ListField
 	err := db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, "SELECT id, name, type, choices FROM list_fields WHERE list = $1 AND id = $2", listID, fieldID).
+		err := tx.QueryRow(ctx, "SELECT id, name, type, choices FROM list_fields WHERE list = $1 AND id = $2 AND deleted_at IS NULL", listID, fieldID).
 			Scan(&f.ID, &f.Name, &f.Type, &f.Choices)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -269,28 +270,16 @@ func (db *DB) ChangeListField(ctx context.Context, listID, fieldID, viewer strin
 	return f, nil
 }
 
-// DeleteListField takes a field away, and its values out of every row and every version of a row. An agent deletes no
-// field: that could not be taken back (T-129).
+// DeleteListField puts a field into the trash of the list, with its values in every row and every version (T-184). An
+// agent deletes no field (T-129).
 func (db *DB) DeleteListField(ctx context.Context, listID, fieldID, viewer string) error {
 	// Asked after the list is found: to a stranger's agent it is not there.
 	return db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
 		if err := noAgent(ctx); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, "DELETE FROM list_fields WHERE list = $1 AND id = $2", listID, fieldID)
-		if err != nil {
+		if err := trashField(ctx, tx, listID, fieldID, viewer); err != nil {
 			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return ErrNotFound
-		}
-		for _, strip := range []string{
-			"UPDATE list_rows SET data = data - $2::text WHERE list = $1 AND data ? $2::text",
-			"UPDATE list_row_history SET data = data - $2::text WHERE list = $1 AND data ? $2::text",
-		} {
-			if _, err := tx.Exec(ctx, strip, listID, fieldID); err != nil {
-				return err
-			}
 		}
 		return touchList(ctx, tx, listID)
 	})
@@ -304,7 +293,7 @@ func (db *DB) MoveListField(ctx context.Context, listID, fieldID, viewer, after 
 		if err := noAgent(ctx); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, "SELECT id FROM list_fields WHERE list = $1 ORDER BY position, id", listID)
+		rows, err := tx.Query(ctx, "SELECT id FROM list_fields WHERE list = $1 AND deleted_at IS NULL ORDER BY position, id", listID)
 		if err != nil {
 			return err
 		}
@@ -448,7 +437,7 @@ func listSQL(listID string, fields []ListField, q ListQuery) (where, order strin
 		return "", "", nil, nil, ErrTooMany
 	}
 	args = []any{listID}
-	where = "list = $1"
+	where = "list = $1 AND deleted_at IS NULL"
 	arg := func(v any) string {
 		args = append(args, v)
 		return fmt.Sprintf("$%d", len(args))
@@ -547,8 +536,9 @@ func keepImported(ctx context.Context, tx pgx.Tx, listID, rowID string) error {
 // keepImportedAs is keepImported with the mark of an agent a backup gives the version (T-151); the request marks it too
 // where an agent writes (migration 077).
 func keepImportedAs(ctx context.Context, tx pgx.Tx, listID, rowID string, agent bool) error {
-	_, err := tx.Exec(ctx, `INSERT INTO list_row_history (list, row_id, version, data, author, at, agent)
-		SELECT list, id, version, data, changed_by, changed, $3 FROM list_rows WHERE list = $1 AND id = $2`, listID, rowID, agent)
+	// The values of fields in the trash go into the version too, so restoring the field brings them back in it (T-184).
+	_, err := tx.Exec(ctx, `INSERT INTO list_row_history (list, row_id, version, data, trashed, author, at, agent)
+		SELECT list, id, version, data, trashed, changed_by, changed, $3 FROM list_rows WHERE list = $1 AND id = $2`, listID, rowID, agent)
 	return err
 }
 
@@ -574,7 +564,7 @@ func (db *DB) AddListRow(ctx context.Context, listID, viewer string, values map[
 			return err
 		}
 		var count, last int64
-		if err := tx.QueryRow(ctx, "SELECT count(*), coalesce(max(position), 0) FROM list_rows WHERE list = $1", listID).Scan(&count, &last); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT count(*) FILTER (WHERE deleted_at IS NULL), coalesce(max(position), 0) FROM list_rows WHERE list = $1", listID).Scan(&count, &last); err != nil {
 			return err
 		}
 		if count >= MaxListRows {
@@ -604,7 +594,7 @@ func (db *DB) AddListRow(ctx context.Context, listID, viewer string, values map[
 func (db *DB) ChangeListRow(ctx context.Context, listID, rowID, viewer string, version int, values map[string]json.RawMessage) (ListRow, error) {
 	var changed ListRow
 	err := db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
-		row, err := scanRow(tx.QueryRow(ctx, "SELECT "+rowColumns+" FROM list_rows WHERE list = $1 AND id = $2 FOR UPDATE", listID, rowID))
+		row, err := scanRow(tx.QueryRow(ctx, "SELECT "+rowColumns+" FROM list_rows WHERE list = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE", listID, rowID))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -652,19 +642,16 @@ func (db *DB) ChangeListRow(ctx context.Context, listID, rowID, viewer string, v
 	return changed, nil
 }
 
-// DeleteListRow takes a row away, with its history. An agent deletes no row: that could not be taken back (T-129).
+// DeleteListRow puts a row into the trash of the list, with its versions and its hint of AI (T-184). An agent deletes no
+// row (T-129).
 func (db *DB) DeleteListRow(ctx context.Context, listID, rowID, viewer string) error {
 	// Asked after the list is found: to a stranger's agent it is not there.
 	return db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
 		if err := noAgent(ctx); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, "DELETE FROM list_rows WHERE list = $1 AND id = $2", listID, rowID)
-		if err != nil {
+		if err := trashRow(ctx, tx, listID, rowID, viewer); err != nil {
 			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return ErrNotFound
 		}
 		return touchList(ctx, tx, listID)
 	})
@@ -682,7 +669,7 @@ func (db *DB) ListRowHistory(ctx context.Context, listID, rowID, viewer string) 
 	}
 	rows, err := db.pool.Query(ctx, `SELECT h.version, h.data, h.author, h.at, h.agent FROM list_row_history h
 		JOIN list_rows r ON r.list = h.list AND r.id = h.row_id
-		WHERE h.list = $1 AND h.row_id = $2 AND (h.at >= $3 OR h.version = r.version) ORDER BY h.version DESC`, listID, rowID, horizon)
+		WHERE h.list = $1 AND h.row_id = $2 AND r.deleted_at IS NULL AND (h.at >= $3 OR h.version = r.version) ORDER BY h.version DESC`, listID, rowID, horizon)
 	if err != nil {
 		return nil, err
 	}
@@ -698,14 +685,14 @@ func (db *DB) ListRowHistory(ctx context.Context, listID, rowID, viewer string) 
 }
 
 // copyList gives the copy of a list its fields and its rows as they stand, without their history, made by whoever
-// copies: as the copy of a file starts without its history.
+// copies: as the copy of a file starts without its history. What lies in the trash of the list stays behind (T-184).
 func copyList(ctx context.Context, tx pgx.Tx, from, to, viewer string) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO list_fields (list, id, name, type, choices, position)
-		SELECT $2, id, name, type, choices, position FROM list_fields WHERE list = $1`, from, to); err != nil {
+		SELECT $2, id, name, type, choices, position FROM list_fields WHERE list = $1 AND deleted_at IS NULL`, from, to); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO list_rows (list, id, position, data, created_by, changed_by)
-		SELECT $2, id, position, data, $3, $3 FROM list_rows WHERE list = $1`, from, to, viewer); err != nil {
+		SELECT $2, id, position, data, $3, $3 FROM list_rows WHERE list = $1 AND deleted_at IS NULL`, from, to, viewer); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO list_row_history (list, row_id, version, data, author, at)

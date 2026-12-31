@@ -154,8 +154,9 @@ func TestLists(t *testing.T) {
 	if err := db.DeleteListRow(ctx, list.ID, row.ID, anna.ID); err != nil {
 		t.Fatal(err)
 	}
-	if n := count("list_row_history", "row_id = $1", row.ID); n != 0 {
-		t.Errorf("%d versions of a deleted row are left", n)
+	// The row waits in the trash of the list with its versions (T-184, lists_trash_test.go).
+	if n := count("list_row_history", "row_id = $1", row.ID); n != 2 {
+		t.Errorf("%d versions of a row in the trash are left, want 2", n)
 	}
 	if _, err := db.ListRowHistory(ctx, list.ID, row.ID, anna.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("the history of a deleted row: %v", err)

@@ -15,13 +15,15 @@ Raster zeigt zuerst 500 Zeilen und auf Wunsch mehr.
 - **Feld hinzufügen** mit Name und Typ; bei einem Auswahlfeld die Auswahlen, durch Kommas getrennt.
 - **Zeile hinzufügen** und **Bearbeiten** öffnen die Zeile in einem Formular. Geschrieben wird nur, was geändert wurde; hat
   inzwischen jemand anderes die Zeile geändert, sagt das Formular es und nichts wird geschrieben.
-- **Löschen** fragt an Ort und Stelle nach.
+- **Löschen** fragt an Ort und Stelle nach; die Zeile kommt in den [Papierkorb der Liste](#der-papierkorb-einer-liste).
 - Ein Klick auf den Kopf einer Spalte sortiert danach, ein zweiter dreht die Ordnung um, ein dritter bringt die Ordnung der
   Liste zurück.
 - Die Eingaben unter den Köpfen filtern die Zeilen, bestätigt mit Enter oder beim Verlassen.
 - **Rename** im Kopf einer Spalte gibt dem Feld einen neuen Namen und einem Auswahlfeld seine Auswahlen (T-140); sein Typ
-  bleibt. **←** und **→** verschieben es, und **Delete** fragt erst an Ort und Stelle nach, denn die Werte des Felds
-  verschwinden aus jeder Zeile und jeder Fassung.
+  bleibt. **←** und **→** verschieben es, und **Delete** fragt erst an Ort und Stelle nach; das Feld kommt mit seinen
+  Werten in den Papierkorb der Liste.
+- **Trash (n)** zeigt, was gelöscht wurde, von wem und wann, jeweils mit **Restore**; **Empty the trash** fragt an Ort und
+  Stelle nach und steht für wen bereit, der die Liste löschen darf.
 - Eine Liste, die in zwei Fenstern offen ist, behält in jedem ihre eigene Ordnung und ihre eigenen Filter (T-142); eine
   Änderung in einem zeigt sich in beiden.
 
@@ -46,8 +48,24 @@ Eine Liste hat bis zu 100 Felder und 200.000 Zeilen, ein Auswahlfeld bis zu 200 
 Name und Auswahlen lassen sich ändern. Eine weggenommene Auswahl bleibt in den Zeilen, die sie haben, bis sie geändert
 werden.
 
-Jede Fassung einer Zeile bleibt erhalten. Wer eine Zeile löscht, löscht ihren Verlauf; wer ein Feld löscht, nimmt seine
-Werte aus jeder Zeile und jeder Fassung; endgültiges Löschen der Liste nimmt alles mit.
+Jede Fassung einer Zeile bleibt erhalten. Eine gelöschte Zeile und ein gelöschtes Feld warten im
+[Papierkorb der Liste](#der-papierkorb-einer-liste); endgültiges Löschen der Liste nimmt alles mit.
+
+## Der Papierkorb einer Liste
+
+Wer eine Zeile oder ein Feld löscht, legt es in den Papierkorb der Liste (T-184). Was dort liegt, zeigt sich nirgends
+sonst: nicht in den Zeilen, ihrem Verlauf oder ihren Hinweisen, nicht in einer Kopie, einem Export oder einer Sicherung.
+
+- **Restore** bringt eine Zeile mit jeder Fassung und ihrem Hinweis auf KI zurück, ein Feld mit seinen Werten in jeder
+  Zeile und jeder Fassung, auch in denen, die inzwischen entstanden, und mit seinem Hinweis. Ein Feld, dessen Namen
+  inzwischen ein anderes trägt, kommt zurück, sobald eines davon umbenannt ist.
+- **Die Frist.** Nach 30 Tagen ist es endgültig weg; wer die Instanz betreibt, stellt das mit `UNDERDOC_LIST_TRASH_DAYS`
+  ein. Der Papierkorb einer Liste in einem archivierten Bereich wartet, die Archivzeit zählt nicht; ebenso der einer
+  Liste, die selbst im Papierkorb liegt.
+- **Empty the trash** nimmt alles darin, was die Person sieht, bis zu dem Zeitpunkt, an dem sie es sah, endgültig weg.
+- **Wer.** Wer die Liste ändern darf, sieht den Papierkorb, löscht und stellt wieder her; das Leeren braucht zusätzlich
+  das Recht **delete** und den Browser. Ein Agent tut nichts davon. Wer die Liste erst liest, seit etwas gelöscht wurde,
+  sieht es nicht und stellt es nicht wieder her (T-67).
 
 ## Rechte
 
@@ -58,8 +76,8 @@ Felder und Zeilen. **Agenten fügen Felder und Zeilen mit dem Hinweis auf KI hin
 jedes Objekts. Ein Link teilt eine Liste nur zum Kommentieren oder Bearbeiten, mit Konto; ein Besucher ohne Konto sieht
 keine Zeilen.
 
-Zeilen und Verlauf zählen zum Speicher des Mandanten. Über der Grenze kommt keine Zeile hinzu und keine wird geändert;
-Löschen geht.
+Zeilen und Verlauf zählen zum Speicher des Mandanten, auch die im Papierkorb, bis sie endgültig weg sind. Über der Grenze
+kommt keine Zeile hinzu und keine wird geändert; Löschen geht, und das Leeren des Papierkorbs gibt frei, was er hielt.
 
 ## Änderungen durch Agenten
 
@@ -80,8 +98,7 @@ und `change_list` (T-153, [mcp.md](mcp.de.md#werkzeuge)); Löschen und Umordnen 
   (`{"version": n}`); eine neuere wird abgelehnt (409). Werte älter als der Horizont der Person (T-67) werden weder
   gezeigt noch zurückgebracht. Eine eigene Änderung der Person an einer Zeile oder einem Feld beendet den Hinweis; eine,
   die nichts ändert, lässt ihn.
-- **Kein Löschen.** Ein Agent löscht keine Zeile und kein Feld: Mit einer Zeile geht ihr Verlauf, mit einem Feld seine
-  Werte aus jeder Fassung, also ließe sich beides nicht zurücknehmen.
+- **Kein Löschen.** Ein Agent löscht keine Zeile und kein Feld und stellt keines wieder her; Löschen bleibt einer Person.
 - **Geprüfte Orte.** An einem [geprüften Ort](page-kinds.de.md#geprüfte-ordner) ändert ein Agent keine Liste, und eine
   Liste mit Feldern oder Zeilen, die er dorthin kopiert, wird beim Speichern der Kopie abgelehnt.
 - **Kopien.** Kopieren ist kein Prüfen: Die Kopie einer Liste behält die Hinweise, jede Zeile und jedes Feld neu in der
@@ -101,11 +118,14 @@ Eine Kopie bekommt die Felder und die Zeilen im jetzigen Stand, ohne Verlauf.
 | `…&sort=<field>&desc=1&filter=<field>:<value>` | die Zeilen nach einem Feld sortiert und gefiltert, `filter` je Filter einmal |
 | `POST /api/lists/{id}/fields` `{"name":"Item","type":"text","choices":[]}` | fügt ein Feld hinzu |
 | `PATCH /api/lists/{id}/fields/{field}` `{"name":"Article"}` | ändert Name oder Auswahlen |
-| `DELETE /api/lists/{id}/fields/{field}` | löscht ein Feld |
+| `DELETE /api/lists/{id}/fields/{field}` | legt ein Feld in den Papierkorb der Liste |
 | `POST /api/lists/{id}/fields/{field}/move` `{"after":"<field>"}` | stellt ein Feld hinter ein anderes, mit `""` an den Anfang; nicht durch einen Agenten |
 | `POST /api/lists/{id}/rows` `{"values":{"<field>":"Cable"}}` | fügt eine Zeile hinzu |
 | `PATCH /api/lists/{id}/rows/{row}` `{"version":1,"values":{"<field>":null}}` | ändert die genannten Werte; `null` nimmt einen heraus |
-| `DELETE /api/lists/{id}/rows/{row}` | löscht eine Zeile |
+| `DELETE /api/lists/{id}/rows/{row}` | legt eine Zeile in den Papierkorb der Liste |
+| `GET /api/lists/{id}/trash?offset=0` | der Papierkorb: eine Seite Zeilen, `rowCount`, die Felder, `days`, `canEmpty` und `now` |
+| `POST /api/lists/{id}/trash/rows/{row}/restore`, `…/trash/fields/{field}/restore` | holt eine Zeile oder ein Feld zurück |
+| `POST /api/lists/{id}/trash/empty` `{"before":"<now>"}` | nimmt endgültig, was beim Lesen im Papierkorb lag |
 | `GET /api/lists/{id}/rows/{row}/history` | die Fassungen einer Zeile, neueste zuerst, jede mit `agent` |
 | `POST /api/lists/{id}/rows/{row}/check` `{"version":3}` | markiert die Änderung der Agenten an einer Zeile als geprüft |
 | `POST /api/lists/{id}/rows/{row}/takeback` `{"version":3}` | nimmt sie zurück |
@@ -120,7 +140,7 @@ Antwort 409 und nichts wird geschrieben.
 
 ## Export und Sicherung
 
-Im Export der Kommandozeile ist eine Liste ein Verzeichnis mit `.underdoc.yaml` und `.underdoc-list.json`
+Der Papierkorb einer Liste steht in keinem Export und keiner Sicherung, wie der Papierkorb der Objekte. Im Export der Kommandozeile ist eine Liste ein Verzeichnis mit `.underdoc.yaml` und `.underdoc-list.json`
 ([export.md](../../docs/export.md)): ihre Felder, ihre Zeilen mit Verlauf, Personen mit ihrem Login. Die Sicherung trägt
 auch, welche Fassung einer Zeile ein Agent schrieb (`"agent": true`), und die offenen Änderungen der Agenten (T-151):
 `open` an einer Zeile mit `base` (die Fassung davor, `null`, wo ein Agent die Zeile anlegte), `head`, `for` als Login,

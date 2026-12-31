@@ -281,7 +281,7 @@ func listFieldNames(t *testing.T, b *browser, list string) string {
 }
 
 // The fields of a list change in the grid (T-140): whoever may change the list renames a field with its choices, moves
-// it left and right, and deletes it after a question that says its values go; whoever only reads finds none of it.
+// it left and right, and deletes it after a question that says where it goes; whoever only reads finds none of it.
 func TestTheFieldsOfAListInTheGrid(t *testing.T) {
 	database, err := db.Open(context.Background(), pgtest.URL(t))
 	if err != nil {
@@ -359,9 +359,9 @@ func TestTheFieldsOfAListInTheGrid(t *testing.T) {
 		t.Errorf("the cells follow their heads: %q", got)
 	}
 
-	// Delete asks in place and says what goes.
+	// Delete asks in place and says where it goes.
 	b.pressOn(tool(kind, "deleteField"))
-	if !b.waitFor(`document.querySelector('` + tool(kind, "deleteField") + `')?.textContent.startsWith('Really delete? Its values go from every row')`) {
+	if !b.waitFor(`document.querySelector('` + tool(kind, "deleteField") + `')?.textContent.startsWith('Really delete? It goes to the trash')`) {
 		t.Fatal("deleting a field asks first")
 	}
 	shows("asked, not deleted", "Count,Sort,Name")
@@ -381,6 +381,113 @@ func TestTheFieldsOfAListInTheGrid(t *testing.T) {
 	shows("the reader sees the fields", "Count,Name")
 	if got := b.eval(`String(document.querySelectorAll('[data-list] [data-field-tools], [data-list] [data-name="renameField"], [data-list] [data-name="moveField"], [data-list] [data-name="deleteField"]').length)`); got != "0" {
 		t.Errorf("a reader is offered %s ways to change a field", got)
+	}
+}
+
+// The trash of a list in the grid (T-184): a deleted row and a deleted field show in it, each restored from there, and
+// emptying it asks first; whoever only reads is offered none of it.
+func TestTheTrashOfAListInTheGrid(t *testing.T) {
+	database, err := db.Open(context.Background(), pgtest.URL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(database.Close)
+	policy, err := module.ParsePolicy("documents,files,lists")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, base := setupWith(t, web.Options{DB: database, Modules: policy}, nil)
+	clean(t, "workspace", b.open(base+"/o/plan"))
+	b.ready("Network plan")
+	team := makeTeam(b)
+	id := func(path, body string) string {
+		t.Helper()
+		listCall(t, b, http.MethodPost, path, body)
+		return b.eval(`JSON.parse(window.got).id`)
+	}
+	list := id("/api/objects", `{"kind":"list","title":"Inventory","parent":"`+team+`"}`)
+	name := id("/api/lists/"+list+"/fields", `{"name":"Name","type":"text"}`)
+	note := id("/api/lists/"+list+"/fields", `{"name":"Note","type":"text"}`)
+	row := id("/api/lists/"+list+"/rows", `{"values":{"`+name+`":"banana","`+note+`":"ripe"}}`)
+	id("/api/lists/"+list+"/rows", `{"values":{"`+name+`":"apple"}}`)
+	clean(t, "a list", b.open(base+"/o/"+list))
+	b.ready("Inventory")
+	cells := `[...document.querySelectorAll('[data-list] tbody tr[data-row] td[data-field]')].map(n => n.textContent).join('|')`
+	shows := func(what, want string) {
+		t.Helper()
+		if !b.waitFor(cells + ` === ` + strconv.Quote(want)) {
+			t.Fatalf("%s: the cells are %q, want %q", what, b.eval(cells), want)
+		}
+		b.settled()
+	}
+	press := func(selector string) {
+		t.Helper()
+		if !b.waitFor(`document.querySelector(` + strconv.Quote(selector) + `) !== null`) {
+			t.Fatalf("%s is not there: %s", selector, b.eval(`document.querySelector('[data-list]').textContent`))
+		}
+		b.pressOn(selector)
+	}
+	toggle := `[data-list] [data-name="toggleTrash"]`
+	shows("two rows", "banana|ripe|apple|")
+	if b.exists(toggle) {
+		t.Error("a trash is offered while there is nothing in it")
+	}
+
+	// A row and a field go into it.
+	del := `[data-list] tr[data-row="` + row + `"] [data-name="deleteRow"]`
+	press(del)
+	press(del)
+	shows("a row deleted", "apple|")
+	field := `[data-list] [data-head="` + note + `"] [data-name="deleteField"]`
+	press(field)
+	press(field)
+	shows("a field deleted", "apple")
+	if !b.waitFor(`document.querySelector('` + toggle + `')?.textContent === 'Trash (2)'`) {
+		t.Fatal("the trash counts what is in it: " + b.eval(`document.querySelector('[data-list]').textContent`))
+	}
+	press(toggle)
+	if !b.waitFor(`document.querySelectorAll('[data-list-trash] [data-trashed]').length === 2`) {
+		t.Fatal("the trash shows the row and the field: " + b.eval(`document.querySelector('[data-list]').textContent`))
+	}
+	b.settled()
+	b.shot("list-trash")
+
+	// The field comes back first, then the row with its value of the field.
+	press(`[data-list-trash] [data-trashed="` + note + `"] [data-name="restoreField"]`)
+	shows("the field restored", "apple|")
+	press(`[data-list-trash] [data-trashed="` + row + `"] [data-name="restoreRow"]`)
+	shows("the row restored", "banana|ripe|apple|")
+
+	// Emptying asks first.
+	press(del)
+	press(del)
+	shows("deleted again", "apple|")
+	empty := `[data-list-trash] [data-name="emptyTrash"]`
+	press(empty)
+	if !b.waitFor(`document.querySelector('` + empty + `')?.textContent === 'Really delete for good?'`) {
+		t.Fatal("emptying asks first")
+	}
+	press(empty)
+	if !b.waitFor(`document.querySelector('[data-list-trash]')?.textContent.includes('The trash is empty.')`) {
+		t.Fatal("the trash is emptied: " + b.eval(`document.querySelector('[data-list]').textContent`))
+	}
+	b.settled()
+
+	// Who only reads is offered no trash.
+	press(`[data-list] tr[data-row] [data-name="deleteRow"]`)
+	press(`[data-list] tr[data-row] [data-name="deleteRow"]`)
+	if !b.waitFor(`document.querySelectorAll('[data-list] tbody tr[data-row]').length === 0`) {
+		t.Fatal("the other row deleted")
+	}
+	listCall(t, b, http.MethodPut, "/api/objects/"+team+"/grants", `{"kind":"tenant","role":"read"}`)
+	b.signInAs("bob", "Bob")
+	clean(t, "a reader", b.open(base+"/o/"+list))
+	b.ready("Inventory")
+	if !b.waitFor(`document.querySelector('[data-list] [data-list-count]') !== null`) {
+		t.Fatal("the reader sees the list")
+	}
+	if b.exists(toggle) {
+		t.Error("a reader is offered the trash")
 	}
 }
 

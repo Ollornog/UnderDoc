@@ -181,6 +181,16 @@ func (db *DB) setArchived(ctx context.Context, objectID, by string, archived boo
 				WHERE id IN (SELECT id FROM down) AND deleted_at IS NOT NULL`, objectID, *since); err != nil {
 				return err
 			}
+			// So do the rows and fields in the trash of its lists (T-184).
+			for _, table := range []string{"list_rows", "list_fields"} {
+				if _, err := tx.Exec(ctx, `WITH RECURSIVE down AS (
+						SELECT id FROM objects WHERE id = $1
+						UNION ALL SELECT c.id FROM objects c JOIN down ON c.parent = down.id
+					) UPDATE `+table+` SET deleted_at = deleted_at + (now() - $2::timestamptz)
+					WHERE list IN (SELECT id FROM down) AND deleted_at IS NOT NULL`, objectID, *since); err != nil {
+					return err
+				}
+			}
 		}
 		_, err := tx.Exec(ctx, `UPDATE objects SET archived = NULL, archived_by = '', changed = now() WHERE id = $1`, objectID)
 		return err

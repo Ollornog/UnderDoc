@@ -382,7 +382,8 @@ func (db *DB) PagesToCheck(ctx context.Context, viewer string, off ...string) ([
 			WHERE o.kind = 'page' AND (o.page_kind = ANY($2) OR c.wider) AND `+alive+` AND `+visible+` GROUP BY o.id
 			UNION ALL
 			SELECT o.id, max(m.at) FROM objects o
-			JOIN (SELECT list, at FROM list_row_marks UNION ALL SELECT list, at FROM list_field_marks) m ON m.list = o.id
+			JOIN (SELECT list, at FROM list_row_marks m WHERE `+liveRowMark+`
+				UNION ALL SELECT list, at FROM list_field_marks m WHERE `+liveFieldMark+`) m ON m.list = o.id
 			WHERE o.kind = $4 AND NOT o.kind = ANY($5) AND `+alive+` AND `+visible+` GROUP BY o.id
 		) x ORDER BY at DESC, id LIMIT $3`, viewer, pagekind.PeopleKinds, maxToCheck, KindList, append([]string{}, off...))
 	if err != nil {

@@ -97,7 +97,8 @@ func (db *DB) fillLists(ctx context.Context, byID map[string]*Node, logins map[s
 			return err
 		}
 		n.List = &ListData{Fields: fields, Rows: []ListRowData{}}
-		rows, err := db.pool.Query(ctx, "SELECT "+rowColumns+" FROM list_rows WHERE list = $1 ORDER BY position, id", listID)
+		// The trash of a list is in no export, as that of objects is not (T-184).
+		rows, err := db.pool.Query(ctx, "SELECT "+rowColumns+" FROM list_rows WHERE list = $1 AND deleted_at IS NULL ORDER BY position, id", listID)
 		if err != nil {
 			return err
 		}
@@ -157,8 +158,8 @@ func (db *DB) fillListMarks(ctx context.Context, listID string, data *ListData, 
 	}); err != nil {
 		return err
 	}
-	fields, err := db.pool.Query(ctx, `SELECT field, made, name, choices, head, wider, author, at FROM list_field_marks
-		WHERE list = $1 ORDER BY field`, listID)
+	fields, err := db.pool.Query(ctx, `SELECT field, made, name, choices, head, wider, author, at FROM list_field_marks m
+		WHERE list = $1 AND `+liveFieldMark+` ORDER BY field`, listID)
 	if err != nil {
 		return err
 	}

@@ -348,6 +348,15 @@ func serve(ctx context.Context, dir string, stdout io.Writer) error {
 		// The trash belongs to Documents: where that is off, its trash is not emptied (ADR-25). Signing in and the log
 		// expire in every tenant (ADR-29).
 		go database.KeepTrash(ctx, time.Hour, web.ModuleOn(database, options.Modules, module.Documents), trashFailure(log))
+		// The trash of lists empties itself where the module Lists is on (T-184).
+		listDays, err := readListTrashDays()
+		if err != nil {
+			return err
+		}
+		database.SetListTrashDays(listDays)
+		go database.KeepListTrash(ctx, time.Hour, web.ModuleOn(database, options.Modules, module.Lists), func(err error) {
+			log.Error("emptying the trash of lists failed", slog.String("error", err.Error()))
+		})
 		// The feeds of the module News are fetched on a schedule, in each tenant that has it on, through their own list
 		// (ADR-40).
 		if options.Modules.Allows(module.News) && !options.FeedTargets.Empty() {

@@ -12,12 +12,13 @@ first and more on request.
 - **Add a field** with a name and a type; for a choice field, the choices separated by commas.
 - **Add a row** and **Edit** open the row in a form. Only what was changed is written; if someone else changed the row
   meanwhile, the form says so and nothing is written.
-- **Delete** asks in place.
+- **Delete** asks in place; the row goes to the [trash of the list](#the-trash-of-a-list).
 - A click on the head of a column sorts by it, a second turns the order round, a third brings back the order of the list.
 - The inputs below the heads filter the rows, confirmed with Enter or by leaving them.
 - **Rename** in the head of a column gives the field a new name, and a choice field its choices (T-140); its type stays.
-  **←** and **→** move it, and **Delete** asks in place first, since the values of the field go from every row and every
-  version.
+  **←** and **→** move it, and **Delete** asks in place first; the field goes to the trash of the list with its values.
+- **Trash (n)** shows what was deleted, by whom and when, each with **Restore**; **Empty the trash** asks in place and is
+  there for whoever may delete the list.
 - One list open in two windows keeps its own order and filters in each (T-142); a change in one shows in both.
 
 Whoever may only read the list sorts and filters it and is offered no way to change it, its fields included.
@@ -38,8 +39,24 @@ Whoever may only read the list sorts and filters it and is offered no way to cha
 A list has up to 100 fields and 200,000 rows, a select field up to 200 choices. The type of a field stays; its name and
 choices can change. A choice taken away stays in the rows that have it until they are changed.
 
-Every version of a row is kept. Deleting a row deletes its history, deleting a field takes its values out of every row
-and every version, and deleting the list for good takes everything.
+Every version of a row is kept. A deleted row or field waits in the [trash of the list](#the-trash-of-a-list), and
+deleting the list for good takes everything.
+
+## The trash of a list
+
+Deleting a row or a field moves it into the trash of the list (T-184). What lies there is shown nowhere else: not in the
+rows, their history or their hints, not in a copy, an export or a backup.
+
+- **Restore** brings a row back with every version and its hint of AI, and a field with its values in every row and
+  every version, also in the versions made while it was away, and with its hint. A field whose name another field took
+  meanwhile comes back after one of them is renamed.
+- **The time.** It goes for good after 30 days, which whoever runs the instance sets with `UNDERDOC_LIST_TRASH_DAYS`.
+  The trash of a list in an archived space waits, and the time archived does not count; so does the trash of a list
+  that lies in the trash itself.
+- **Empty the trash** takes everything in it that the person sees for good, up to the moment they saw it.
+- **Who.** Whoever may change the list sees the trash, deletes and restores; emptying needs the right **delete** as well,
+  in the browser. An agent does none of it. Somebody who began to read the list after something was deleted neither
+  sees nor restores it (T-67).
 
 ## Rights
 
@@ -49,7 +66,8 @@ and rows. **Agents add and change fields and rows with the hint of AI** ([below]
 making, renaming or deleting a list follows the rules of every object. A link shares a list
 only to comment or edit, with an account; a visitor without one sees no rows.
 
-Rows and their history count in the storage of the tenant. Over its limit no row is added or changed; deleting works.
+Rows and their history count in the storage of the tenant, those in the trash too until they are gone for good. Over its
+limit no row is added or changed; deleting works, and emptying the trash frees what it held.
 
 ## Changes by agents
 
@@ -68,8 +86,7 @@ through the API, or through the MCP tools `read_list` and `change_list` while th
   person deletes it). Both name the change they saw (`{"version": n}`); a newer one is refused (409). Values older than
   the horizon of the person (T-67) are neither shown nor brought back. A person's own change of a row or field ends its
   hint; one that changes nothing leaves it.
-- **No deleting.** An agent deletes no row and no field: the history of a row goes with it, the values of a field out of
-  every version, so neither could be taken back.
+- **No deleting.** An agent deletes no row and no field and restores none; deleting stays with a person.
 - **Reviewed places.** In a [reviewed place](page-kinds.md#reviewed-folders) an agent changes no list, and a list it copies
   there with fields or rows is refused when the copy is saved.
 - **Copies.** Copying is no check: the copy of a list keeps the hints, each row and field new in the copy; a copy an agent
@@ -89,11 +106,14 @@ and the rows as they stand, without their history.
 | `…&sort=<field>&desc=1&filter=<field>:<value>` | the rows sorted by a field and filtered, `filter` once for each |
 | `POST /api/lists/{id}/fields` `{"name":"Item","type":"text","choices":[]}` | adds a field |
 | `PATCH /api/lists/{id}/fields/{field}` `{"name":"Article"}` | changes name or choices |
-| `DELETE /api/lists/{id}/fields/{field}` | deletes a field |
+| `DELETE /api/lists/{id}/fields/{field}` | moves a field into the trash of the list |
 | `POST /api/lists/{id}/fields/{field}/move` `{"after":"<field>"}` | puts a field after another, first with `""`; not by an agent |
 | `POST /api/lists/{id}/rows` `{"values":{"<field>":"Cable"}}` | adds a row |
 | `PATCH /api/lists/{id}/rows/{row}` `{"version":1,"values":{"<field>":null}}` | changes the values named; `null` takes one out |
-| `DELETE /api/lists/{id}/rows/{row}` | deletes a row |
+| `DELETE /api/lists/{id}/rows/{row}` | moves a row into the trash of the list |
+| `GET /api/lists/{id}/trash?offset=0` | the trash: a page of rows, `rowCount`, the fields, `days`, `canEmpty` and `now` |
+| `POST /api/lists/{id}/trash/rows/{row}/restore`, `…/trash/fields/{field}/restore` | brings a row or a field back |
+| `POST /api/lists/{id}/trash/empty` `{"before":"<now>"}` | takes for good what was in the trash at that reading |
 | `GET /api/lists/{id}/rows/{row}/history` | the versions of a row, the newest first, each with `agent` |
 | `POST /api/lists/{id}/rows/{row}/check` `{"version":3}` | marks the change of agents of a row checked |
 | `POST /api/lists/{id}/rows/{row}/takeback` `{"version":3}` | takes it back |
@@ -107,7 +127,7 @@ written.
 
 ## Export and backup
 
-In the export of the command line a list is a directory with `.underdoc.yaml` and `.underdoc-list.json`
+The trash of a list is in no export and no backup, as the trash of objects is not. In the export of the command line a list is a directory with `.underdoc.yaml` and `.underdoc-list.json`
 ([export.md](export.md)): its fields, its rows with their history, people by their login. The backup also carries which
 version of a row an agent wrote (`"agent": true`) and the open changes of agents (T-151): `open` on a row with `base` (the
 version before, `null` where an agent made the row), `head`, `for` by login, `at` and `wider`, and `open_fields` for the

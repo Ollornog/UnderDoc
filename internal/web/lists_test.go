@@ -173,6 +173,69 @@ func TestListsThroughTheAPI(t *testing.T) {
 	}
 }
 
+// TestTheTrashOfAListThroughTheAPI: what the list deletes shows in its trash, comes back through its doors, and goes for
+// good only up to the reading the emptying names (T-184).
+func TestTheTrashOfAListThroughTheAPI(t *testing.T) {
+	s, _ := dbSite(t, Options{Modules: listsOn(t)})
+	anna := newClientWith(t, s, gateHeaders)
+	team := anna.sharedCollection(`{"title":"Team"}`)
+	list := "/api/lists/" + decode[apiNode](t, anna.post("/api/objects", `{"kind":"list","title":"Orders","parent":"`+team.ID+`"}`)).ID
+	field := decode[listFieldT](t, anna.post(list+"/fields", `{"name":"Item","type":"text"}`))
+	row := decode[apiListRow](t, anna.post(list+"/rows", `{"values":{"`+field.ID+`":"Cable"}}`))
+	send := func(method, target, body string, want int) string {
+		t.Helper()
+		got := anna.do(method, target, "application/json", body)
+		if got.Code != want {
+			t.Errorf("%s %s %s: %d %s, want %d", method, target, body, got.Code, got.Body.String(), want)
+		}
+		return got.Body.String()
+	}
+	type trash struct {
+		Rows     []apiTrashedRow   `json:"rows"`
+		RowCount int               `json:"rowCount"`
+		Fields   []apiTrashedField `json:"fields"`
+		Days     int               `json:"days"`
+		CanEmpty bool              `json:"canEmpty"`
+		Now      string            `json:"now"`
+	}
+	read := func() (out trash) {
+		t.Helper()
+		if err := json.Unmarshal([]byte(send(http.MethodGet, list+"/trash", "", http.StatusOK)), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	send(http.MethodDelete, list+"/rows/"+row.ID, "", http.StatusNoContent)
+	send(http.MethodDelete, list+"/fields/"+field.ID, "", http.StatusNoContent)
+	got := read()
+	if got.RowCount != 1 || len(got.Rows) != 1 || got.Rows[0].ID != row.ID || got.Rows[0].DeletedBy != "Anna Berg" ||
+		len(got.Fields) != 1 || got.Fields[0].Name != "Item" || got.Days != 30 || !got.CanEmpty || got.Now == "" {
+		t.Fatalf("the trash: %+v", got)
+	}
+	if live := send(http.MethodGet, list, "", http.StatusOK); !strings.Contains(live, `"trash":2`) || strings.Contains(live, "Cable") {
+		t.Errorf("the list counts its trash and shows none of it: %s", live)
+	}
+	send(http.MethodPost, list+"/trash/fields/"+field.ID+"/restore", "", http.StatusNoContent)
+	send(http.MethodPost, list+"/trash/rows/"+row.ID+"/restore", "", http.StatusNoContent)
+	send(http.MethodPost, list+"/trash/rows/"+row.ID+"/restore", "", http.StatusNotFound)
+	if live := send(http.MethodGet, list, "", http.StatusOK); !strings.Contains(live, "Cable") || !strings.Contains(live, `"trash":0`) {
+		t.Errorf("after restoring: %s", live)
+	}
+	send(http.MethodDelete, list+"/rows/"+row.ID, "", http.StatusNoContent)
+	send(http.MethodPost, list+"/trash/empty", `{}`, http.StatusBadRequest)
+	// What was deleted after the reading the emptying names stays.
+	send(http.MethodPost, list+"/trash/empty", `{"before":"`+got.Now+`"}`, http.StatusNoContent)
+	after := read()
+	if after.RowCount != 1 {
+		t.Errorf("deleted after the reading, and gone: %+v", after)
+	}
+	send(http.MethodPost, list+"/trash/empty", `{"before":"`+after.Now+`"}`, http.StatusNoContent)
+	if empty := read(); empty.RowCount != 0 {
+		t.Errorf("after emptying: %+v", empty)
+	}
+}
+
 // TestEveryDoorOfListsChecksTheRights: each route of the module has a case for who has no rights, only reads, is an
 // agent, holds only a share link, comes from another site, or finds the module off; a route without a case fails
 // (T-107, ADR-36).
@@ -198,6 +261,8 @@ func TestEveryDoorOfListsChecksTheRights(t *testing.T) {
 		body        string
 		reads       bool
 		agentWrites bool
+		// get is a GET only a person who may change the list reads: a reader is refused, and there is no other site to ask.
+		get bool
 	}
 	cases := map[string]door{
 		"GET /api/lists/{id}":                          {reads: true},
@@ -213,6 +278,12 @@ func TestEveryDoorOfListsChecksTheRights(t *testing.T) {
 		"POST /api/lists/{id}/rows/{row}/takeback":     {body: `{"version":1}`},
 		"POST /api/lists/{id}/fields/{field}/check":    {body: `{"version":1}`},
 		"POST /api/lists/{id}/fields/{field}/takeback": {body: `{"version":1}`},
+
+		// The trash of the list (T-184): what is in it does not exist here, so only who may not is asked.
+		"GET /api/lists/{id}/trash":                         {get: true},
+		"POST /api/lists/{id}/trash/rows/{row}/restore":     {},
+		"POST /api/lists/{id}/trash/fields/{field}/restore": {},
+		"POST /api/lists/{id}/trash/empty":                  {body: `{"before":"2100-01-01T00:00:00Z"}`},
 	}
 	var patterns []string
 	for _, d := range (&handler{}).listDoors() {
@@ -280,6 +351,9 @@ func TestEveryDoorOfListsChecksTheRights(t *testing.T) {
 		} else {
 			check("an agent of the owner", newClientWith(t, s, listCaller("1007", "anna", "oauth")), http.StatusForbidden)
 			check("an app password of the owner", newClientWith(t, s, listCaller("1007", "anna", "apikey")), http.StatusForbidden)
+		}
+		if c.get {
+			continue
 		}
 		foreign := newClientWith(t, s, gateHeaders)
 		foreign.crossSite = true

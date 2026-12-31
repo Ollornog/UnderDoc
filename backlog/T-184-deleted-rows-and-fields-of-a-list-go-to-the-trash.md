@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Deleted rows and fields of a list go to the trash first
-status: offen
+status: erledigt
 id: T-184
 milestone: M-6
 points: 5

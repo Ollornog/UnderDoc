@@ -41,6 +41,10 @@ func (h *handler) listDoors() []listDoor {
 		{"POST /api/lists/{id}/rows/{row}/takeback", h.apiListReview(db.LogTakenBack, (*db.DB).TakeBackListRow, "row")},
 		{"POST /api/lists/{id}/fields/{field}/check", h.apiListReview(db.LogChecked, (*db.DB).CheckListField, "field")},
 		{"POST /api/lists/{id}/fields/{field}/takeback", h.apiListReview(db.LogTakenBack, (*db.DB).TakeBackListField, "field")},
+		{"GET /api/lists/{id}/trash", h.apiListTrash},
+		{"POST /api/lists/{id}/trash/rows/{row}/restore", h.apiRestoreListRow},
+		{"POST /api/lists/{id}/trash/fields/{field}/restore", h.apiRestoreListField},
+		{"POST /api/lists/{id}/trash/empty", h.apiEmptyListTrash},
 	}
 }
 
@@ -180,9 +184,13 @@ func (h *handler) apiList(w http.ResponseWriter, r *http.Request) {
 			withMarks[i].AI = &apiListMark{Version: m.Head, By: m.By, At: stamp(m.At), Added: m.Made, Wider: m.Wider, Name: m.Name, Choices: m.Choices}
 		}
 	}
+	trashed, err := h.options.DB.CountListTrash(ctx, o.ID, user.ID)
+	if h.failed(w, err, "list") {
+		return
+	}
 	h.noteOpen(r, o)
 	writeJSON(w, http.StatusOK, map[string]any{"id": o.ID, "title": o.Title, "fields": withMarks, "rows": out, "total": total,
-		"canWrite": write, "canCheck": write && !user.Agent(), "marked": marked})
+		"canWrite": write, "canCheck": write && !user.Agent(), "marked": marked, "trash": trashed})
 }
 
 // apiListReview checks or takes back the open change of agents of a row or a field ({"version": n}, the one the person
@@ -204,6 +212,87 @@ func (h *handler) apiListReview(action string, do func(*db.DB, context.Context, 
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+type apiTrashedRow struct {
+	apiListRow
+	DeletedBy string    `json:"deletedBy"`
+	DeletedAt time.Time `json:"deletedAt"`
+	Marked    bool      `json:"marked,omitempty"`
+}
+
+type apiTrashedField struct {
+	db.ListField
+	DeletedBy string    `json:"deletedBy"`
+	DeletedAt time.Time `json:"deletedAt"`
+	Marked    bool      `json:"marked,omitempty"`
+}
+
+// apiListTrash returns the trash of a list (T-184): the rows from offset on, at most 500, how many there are, the fields,
+// how many days they stay, whether the reader may empty it, and the moment of this reading, which emptying names.
+func (h *handler) apiListTrash(w http.ResponseWriter, r *http.Request) {
+	user, o, ok := h.listReader(w, r)
+	if !ok {
+		return
+	}
+	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	trash, err := h.options.DB.ReadListTrash(r.Context(), o.ID, user.ID, offset)
+	if h.failed(w, err, "trash of a list") {
+		return
+	}
+	empty, err := h.options.DB.May(r.Context(), o.ID, user.ID, db.ActDelete)
+	if h.failed(w, err, "trash of a list") {
+		return
+	}
+	rows := make([]apiTrashedRow, len(trash.Rows))
+	for i, row := range trash.Rows {
+		rows[i] = apiTrashedRow{apiListRow: listRow(row.ListRow), DeletedBy: row.DeletedBy, DeletedAt: row.DeletedAt, Marked: row.Marked}
+	}
+	fields := make([]apiTrashedField, len(trash.Fields))
+	for i, f := range trash.Fields {
+		fields[i] = apiTrashedField{ListField: f.ListField, DeletedBy: f.DeletedBy, DeletedAt: f.DeletedAt, Marked: f.Marked}
+	}
+	h.noteOpen(r, o)
+	writeJSON(w, http.StatusOK, map[string]any{"rows": rows, "rowCount": trash.RowCount, "fields": fields,
+		"days": h.options.DB.ListTrashDays(), "canEmpty": empty && !user.Agent(), "now": trash.Now})
+}
+
+func (h *handler) apiRestoreListRow(w http.ResponseWriter, r *http.Request) {
+	user, ok := h.change(w, r, 0, nil)
+	if !ok {
+		return
+	}
+	if h.failed(w, h.options.DB.RestoreListRow(r.Context(), r.PathValue("id"), r.PathValue("row"), user.ID), "restore a row") {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) apiRestoreListField(w http.ResponseWriter, r *http.Request) {
+	user, ok := h.change(w, r, 0, nil)
+	if !ok {
+		return
+	}
+	if h.failed(w, h.options.DB.RestoreListField(r.Context(), r.PathValue("id"), r.PathValue("field"), user.ID), "restore a field") {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// apiEmptyListTrash takes away for good what lay in the trash of a list at the moment of the reading the person saw
+// ({"before": <now of GET …/trash>}).
+func (h *handler) apiEmptyListTrash(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Before time.Time `json:"before"`
+	}
+	user, ok := h.change(w, r, 1<<10, &in)
+	if !ok {
+		return
+	}
+	if h.failed(w, h.options.DB.EmptyListTrash(r.Context(), r.PathValue("id"), user.ID, in.Before), "empty the trash of a list") {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // apiListRowHistory returns the versions of a row, the newest first.
