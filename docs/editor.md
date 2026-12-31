@@ -1,5 +1,7 @@
 # The web editor
 
+<p><b>English</b> · <a href="../i18n/docs/editor.de.md">Deutsch</a></p>
+
 Pages of the database are written in one editor per page: CodeMirror 6 with a live preview of UnderDoc's own (ADR-21).
 The text stays Markdown. Away from the cursor it looks rendered; on the lines the selection touches, the Markdown shows.
 

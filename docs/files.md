@@ -1,5 +1,7 @@
 # Files
 
+<p><b>English</b> · <a href="../i18n/docs/files.de.md">Deutsch</a></p>
+
 Files that are files stay files (ADR-13, ADR-19, ADR-28). The view **Files** shows them next to the documents, with
 versions, a trash, quotas and uploads that resume. Samba shows them as network drives ([samba.md](samba.md), ADR-30);
 WebDAV comes later (M-7).

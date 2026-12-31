@@ -1,5 +1,7 @@
 # Search
 
+<p><b>English</b> · <a href="../i18n/docs/search.de.md">Deutsch</a></p>
+
 UnderDoc searches through a search service (ADR-24): **Meilisearch** by default, **OpenSearch** as a choice. Without
 one, it still works: it searches titles and lists what carries the chosen tags, and says so. This page describes how the search finds and ranks, how to
 set it up, and what was measured.

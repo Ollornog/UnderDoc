@@ -1,5 +1,7 @@
 # Parts, sections and embedding
 
+<p><b>English</b> · <a href="../i18n/docs/parts.de.md">Deutsch</a></p>
+
 A page is a list of blocks (ADR-19), and anything of it can be embedded elsewhere by its address (ADR-18). ADR-22 adds
 what can be reused below a page and how it lives on. Three units can be reused:
 

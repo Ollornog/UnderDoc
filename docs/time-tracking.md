@@ -1,5 +1,7 @@
 # Time tracking
 
+<p><b>English</b> · <a href="../i18n/docs/time-tracking.de.md">Deutsch</a></p>
+
 The module **Time tracking** (`time`, off by default, [docs/modules.md](modules.md)) is
 [EightPerDay](https://github.com/Ollornog/EightPerDay), embedded as a Go library at a pinned version (`go.mod`): its
 core keeps the data, and its own web interface runs inside UnderDoc. Nothing of it is copied into UnderDoc.

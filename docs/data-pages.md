@@ -1,5 +1,7 @@
 # Data pages and automatic sections
 
+<p><b>English</b> · <a href="../i18n/docs/data-pages.de.md">Deutsch</a></p>
+
 A page can show the rows of CSV files and other spreadsheets of the files as a table, and every page shows what links to
 it and where it is used (T-30, ADR-27). Both are computed when the page shows, for whoever reads it, and never stored in
 its text or exported: what a reader may not read is in neither.

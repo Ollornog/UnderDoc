@@ -1,5 +1,7 @@
 # Services next to UnderDoc
 
+<p><b>English</b> · <a href="../i18n/docs/services.de.md">Deutsch</a></p>
+
 UnderDoc is one binary with PostgreSQL. A few things it does better with a service next to it, each optional:
 [`deploy/compose.yml`](../deploy/compose.yml) starts them with Docker Compose, pinned by tag and digest. UnderDoc itself
 and PostgreSQL are not in that file: they run however an installation runs them (see the README), or with UnderDoc's own

@@ -1,5 +1,7 @@
 # Modules
 
+<p><b>English</b> · <a href="../i18n/docs/modules.de.md">Deutsch</a></p>
+
 Every module of UnderDoc can be switched on and off ([ADR-25](../backlog/ADR-25-modules-and-profiles.md)). Today there
 are nine: **Documents** (collections, folders and pages with comments, embeddings, tags, attachments, the trash and the
 folder source), **Files** (the view Files of [docs/files.md](files.md): its roots, files with versions, uploads),

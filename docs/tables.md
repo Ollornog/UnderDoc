@@ -1,5 +1,7 @@
 # Spreadsheets as tables
 
+<p><b>English</b> · <a href="../i18n/docs/tables.de.md">Deutsch</a></p>
+
 A spreadsheet in the view Files is read by UnderDoc itself and shows as tables (ADR-31): its visible sheets, the names
 and Excel tables on them, and any range, in the reader's language. Nothing is computed and nothing is written: what
 shows is what Excel or LibreOffice stored. This page says what is read, how it shows, and the limits that keep a file
