@@ -62,11 +62,11 @@ func checkChainAt(t *testing.T, db *DB, ctx context.Context, now time.Time) Chai
 
 // rewriteChain sets the times of the chain of the tenant of ctx with change (place, own time, time of the chain → new
 // time) and
-// makes every hash anew from the anchor, through the pool, as whoever can write the database can: the chain stays whole
-// for the walk. Tests age a part of the chain with it, and attack it.
+// makes every hash anew from the anchor, as whoever can write the tables can (asWriter): the chain stays whole for the
+// walk. Tests age a part of the chain with it, and attack it.
 func rewriteChain(t *testing.T, db *DB, ctx context.Context, change func(seq int64, at, chained time.Time) time.Time) {
 	t.Helper()
-	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, asWriter(t, db).pool, func(tx pgx.Tx) error {
 		var seq int64
 		var prev, hash, content []byte
 		var at, chained *time.Time
@@ -157,7 +157,7 @@ func TestTheAuditIsAChainTheRetentionKeepsWhole(t *testing.T) {
 		t.Errorf("entries of other classes in the chain: %d %v", other, err)
 	}
 	// The entries dated back joined the chain now: their age counts from then, so none goes (M12).
-	if _, err := db.ExpireLog(ctx, time.Now()); err != nil {
+	if _, err := db.ExpireLog(ctx); err != nil {
 		t.Fatal(err)
 	}
 	got := checkChain(t, db, ctx)
@@ -166,7 +166,7 @@ func TestTheAuditIsAChainTheRetentionKeepsWhole(t *testing.T) {
 	}
 	// Places 1 to 7 joined 400 days ago: they go, and fold into the anchor; the entry of the expiry joins at the end.
 	ageChain(t, db, ctx, 7, 400)
-	if _, err := db.ExpireLog(ctx, time.Now()); err != nil {
+	if _, err := db.ExpireLog(ctx); err != nil {
 		t.Fatal(err)
 	}
 	got = checkChain(t, db, ctx)
@@ -177,12 +177,13 @@ func TestTheAuditIsAChainTheRetentionKeepsWhole(t *testing.T) {
 	if len(got.Problems) != 0 || got.Entries != 2 || got.Gone != 0 || got.HeadSeq != 9 || first != 7 {
 		t.Errorf("the chain after the retention: %+v, anchor %d", got, first)
 	}
-	// A year and a half on, everything before goes: the places left fold into the anchor.
-	later := time.Now().AddDate(1, 6, 0)
-	if _, err := db.ExpireLog(ctx, later); err != nil {
+	// A year and a half on, everything before goes: the places left fold into the anchor. The time is the clock of the
+	// database, so the chain is aged, not the moment of the expiry moved (T-157).
+	ageLog(t, db, ctx, 548)
+	if _, err := db.ExpireLog(ctx); err != nil {
 		t.Fatal(err)
 	}
-	got = checkChainAt(t, db, ctx, later)
+	got = checkChain(t, db, ctx)
 	var anchor int64
 	if err := db.pool.QueryRow(ctx, "SELECT anchor_seq FROM audit_chain").Scan(&anchor); err != nil {
 		t.Fatal(err)
@@ -229,14 +230,15 @@ func TestTheChainShowsWhatWasDeletedOrChanged(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			db, ctx, acme := chainWith(t)
-			// The change comes through the pool, as main; switching the trigger off needs the owner.
+			// The change comes from a role that may write the tables, as main (the pool may not, T-157); switching the
+			// trigger off needs the owner.
 			owner, err := pgx.ConnectConfig(ctx, db.owner)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer func() { _ = owner.Close(context.Background()) }()
 			for _, sql := range strings.Split(c.sql, "; ") {
-				run := db.pool.Exec
+				run := asWriter(t, db).pool.Exec
 				if strings.HasPrefix(sql, "ALTER ") {
 					run = owner.Exec
 				}
@@ -391,7 +393,8 @@ func TestTheChainTakesNoLockBeforeTheCommit(t *testing.T) {
 // break that is none, and the chain is whole at the end.
 func TestTheChainIsWalkedWhileItGrows(t *testing.T) {
 	db, ctx, _ := chainWith(t)
-	later := time.Now().AddDate(2, 0, 0)
+	// What is there is two years old, so the retention has something to take while the new entries join.
+	ageLog(t, db, ctx, 730)
 	var wg sync.WaitGroup
 	stop := make(chan struct{})
 	errs := make(chan error, 100)
@@ -412,7 +415,7 @@ func TestTheChainIsWalkedWhileItGrows(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for range 10 {
-				if _, err := db.ExpireLog(ctx, later); err != nil {
+				if _, err := db.ExpireLog(ctx); err != nil {
 					errs <- err
 					return
 				}
@@ -429,7 +432,7 @@ func TestTheChainIsWalkedWhileItGrows(t *testing.T) {
 				return
 			default:
 			}
-			got, err := db.CheckLogChain(ctx, later, nil)
+			got, err := db.CheckLogChain(ctx, time.Now(), nil)
 			if err != nil {
 				found = append(found, err.Error())
 			}
@@ -445,7 +448,7 @@ func TestTheChainIsWalkedWhileItGrows(t *testing.T) {
 	for err := range errs {
 		t.Error(err)
 	}
-	if got := checkChainAt(t, db, ctx, later); len(got.Problems) != 0 {
-		t.Errorf("the chain at the end: %+v", got)
+	if got := checkChain(t, db, ctx); len(got.Problems) != 0 || got.Entries < 100 || got.Gone != 0 {
+		t.Errorf("the chain at the end, the hundred new entries and what the expiry logged: %+v", got)
 	}
 }

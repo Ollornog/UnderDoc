@@ -21,8 +21,10 @@ import (
 // of the chain and the hash of its other fields. The database links an entry when its transaction commits and stamps it
 // then, never earlier than the place before; the retention and the walk count its age from that stamp, not from the
 // time whoever wrote it set. What the retention deletes leaves its place, its times and the hash of its fields behind,
-// so the walk sees a deletion outside the retention, and one younger than any retention allows. Whoever can write the
-// database can also write a new chain: the head the check names is what an operator keeps outside to see that.
+// so the walk sees a deletion outside the retention, and one younger than any retention allows. The role of the pool
+// changes no entry and no row of the chain (T-157): the retention runs in audit_expire (migration 140). Whoever has the
+// rights of the owner can still write a new chain: the head the check names is what an operator keeps outside to see
+// that.
 
 // chainLink is the hash of a place, as audit_link computes it in the database.
 func chainLink(prev []byte, seq int64, at, chained time.Time, content []byte) []byte {
@@ -31,40 +33,6 @@ func chainLink(prev []byte, seq int64, at, chained time.Time, content []byte) []
 	h.Write([]byte(strconv.FormatInt(seq, 10) + "|" + strconv.FormatInt(at.UnixMicro(), 10) + "|" + strconv.FormatInt(chained.UnixMicro(), 10) + "|"))
 	h.Write(content)
 	return h.Sum(nil)
-}
-
-// deleteAudit deletes the entries of the class audit that where selects (with args from $1 on), in one transaction with
-// the chain: each leaves its place, its times and the hash of its fields behind, and a run of such places from the start of
-// the chain folds into its anchor. It returns how many entries went.
-func (db *DB) deleteAudit(ctx context.Context, where string, args ...any) (int64, error) {
-	var n int64
-	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
-		// The row of the chain is locked first, as the commit of an entry locks it: nothing joins while this runs.
-		if _, err := tx.Exec(ctx, `INSERT INTO audit_chain DEFAULT VALUES ON CONFLICT (tenant) DO NOTHING`); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `SELECT 1 FROM audit_chain FOR UPDATE`); err != nil {
-			return err
-		}
-		if err := tx.QueryRow(ctx, `WITH gone AS (DELETE FROM audit_log WHERE class = 'audit' AND `+where+`
-				RETURNING chain_seq, at, chained_at, audit_content(tenant, id, actor, via, action, object, detail) AS content),
-			behind AS (INSERT INTO audit_chain_gone (seq, at, chained, content) SELECT chain_seq, at, chained_at, content FROM gone WHERE chain_seq IS NOT NULL)
-			SELECT count(*) FROM gone`, args...).Scan(&n); err != nil {
-			return err
-		}
-		// The places left from the start of the chain on fold into its anchor, which keeps what its hash was made of.
-		_, err := tx.Exec(ctx, `WITH RECURSIVE run AS (
-				SELECT anchor_seq AS seq, anchor_hash AS hash, anchor_prev AS prev, anchor_at AS stamp, anchor_chained AS chained,
-					anchor_content AS content FROM audit_chain
-				UNION ALL SELECT g.seq, audit_link(run.hash, g.seq, g.at, g.chained, g.content), run.hash, g.at, g.chained, g.content
-				FROM audit_chain_gone g JOIN run ON g.seq = run.seq + 1),
-			tip AS (SELECT * FROM run ORDER BY seq DESC LIMIT 1),
-			folded AS (DELETE FROM audit_chain_gone WHERE seq <= (SELECT seq FROM tip))
-			UPDATE audit_chain SET anchor_seq = tip.seq, anchor_hash = tip.hash, anchor_prev = tip.prev, anchor_at = tip.stamp,
-				anchor_chained = tip.chained, anchor_content = tip.content FROM tip`)
-		return err
-	})
-	return n, err
 }
 
 // ChainCheck is what a walk of the chain of the class audit found.

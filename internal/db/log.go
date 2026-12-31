@@ -317,9 +317,11 @@ func (db *DB) SetLogSettings(ctx context.Context, s LogSettings) error {
 	return err
 }
 
-// ExpireLog deletes the entries of the log of the tenant of ctx that their class keeps no longer, as of now, and returns
-// how many went; the class audit counts from when an entry joined its chain (M12). What went is logged, per class, as one entry of the audit class (T-44).
-func (db *DB) ExpireLog(ctx context.Context, now time.Time) (int64, error) {
+// ExpireLog deletes the entries of the log of the tenant of ctx that their class keeps no longer and returns how many
+// went; the class audit counts from when an entry joined its chain (M12). What went is logged, per class, as one entry
+// of the audit class (T-44). The pool may not delete from the log (T-157): the functions of migration 140 do, on the
+// clock of the database and never younger than the least retention of the class, whatever the settings say.
+func (db *DB) ExpireLog(ctx context.Context) (int64, error) {
 	s, err := db.LogSettingsOf(ctx)
 	if err != nil {
 		return 0, err
@@ -333,12 +335,9 @@ func (db *DB) ExpireLog(ctx context.Context, now time.Time) (int64, error) {
 		if c.class == LogClassAudit {
 			// The class audit is a chain (T-134): what goes leaves its place behind. Its age counts from when it joined
 			// the chain (M12), so an entry dated back does not go at once.
-			n, err = db.deleteAudit(ctx, "chained_at < $1 AND action <> $2", now.AddDate(0, 0, -c.days), LogExpired)
+			err = db.pool.QueryRow(ctx, "SELECT audit_expire($1, false)", c.days).Scan(&n)
 		} else {
-			var tag pgconn.CommandTag
-			tag, err = db.pool.Exec(ctx, "DELETE FROM audit_log WHERE class = $1 AND at < $2 AND action <> $3",
-				c.class, now.AddDate(0, 0, -c.days), LogExpired)
-			n = tag.RowsAffected()
+			err = db.pool.QueryRow(ctx, "SELECT log_expire($1, $2)", c.class, c.days).Scan(&n)
 		}
 		if err != nil {
 			return total, err
@@ -352,8 +351,8 @@ func (db *DB) ExpireLog(ctx context.Context, now time.Time) (int64, error) {
 		}
 	}
 	// The entries of the expiry itself go with the audit class, but never the last one: it says what went before.
-	_, err = db.deleteAudit(ctx, `action = $1 AND chained_at < $2 AND id < (SELECT max(id) FROM audit_log WHERE action = $1)`,
-		LogExpired, now.AddDate(0, 0, -s.AuditDays))
+	var n int64
+	err = db.pool.QueryRow(ctx, "SELECT audit_expire($1, true)", s.AuditDays).Scan(&n)
 	return total, err
 }
 

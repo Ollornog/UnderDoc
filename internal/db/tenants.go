@@ -154,7 +154,8 @@ func (db *DB) RenameTenant(ctx context.Context, tenantID, name string) (Tenant, 
 }
 
 // PurgeTenant deletes an archived tenant for good: every row it has in every table, its addresses and the tenant itself,
-// in one transaction that works as that tenant, so row-level security keeps every other tenant out of reach. confirm
+// in one transaction that works as that tenant, so row-level security keeps every other tenant out of reach; its log,
+// the chain of its audit, its addresses and its row through log_purge (migration 140). confirm
 // must be the ID of the tenant. The files of its content store and its search index are the caller's (store, search).
 // Main and the hoster tenant cannot be deleted.
 func (db *DB) PurgeTenant(ctx context.Context, tenantID, confirm string) error {
@@ -172,7 +173,8 @@ func (db *DB) PurgeTenant(ctx context.Context, tenantID, confirm string) error {
 		return ErrNotArchived
 	}
 	rows, err := db.pool.Query(ctx, `SELECT c.relname FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant'
-		WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND c.relname NOT IN ('tenants', 'tenant_hosts')
+		WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
+			AND c.relname NOT IN ('tenants', 'tenant_hosts', 'audit_log', 'audit_chain', 'audit_chain_gone')
 		ORDER BY c.relname`)
 	if err != nil {
 		return err
@@ -215,10 +217,9 @@ func (db *DB) PurgeTenant(ctx context.Context, tenantID, confirm string) error {
 			}
 			tables = left
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM tenant_hosts WHERE tenant = $1", tenantID); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, "DELETE FROM tenants WHERE id = $1", tenantID)
+		// The log, its chain, the addresses and the tenant go last, in a function of migration 140: the pool may not
+		// delete from the log (T-157), and the function does so only for a tenant archived.
+		_, err := tx.Exec(ctx, "SELECT log_purge()")
 		return err
 	})
 }

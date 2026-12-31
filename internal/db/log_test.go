@@ -74,8 +74,8 @@ func TestTheLog(t *testing.T) {
 
 // TestTheLogKeepsItsDays: each class of the log keeps its entries its own number of days, each tenant its own; versions
 // and audit a year by default, reads 90 days; the job that empties the trash deletes what is older, only in the tenant it
-// is older for, and logs what it deleted (ADR-29, T-44). The time is staged: entries are dated back, and the moment of the
-// expiry is given.
+// is older for, and logs what it deleted (ADR-29, T-44). The time is staged: entries are dated back from now; the expiry
+// counts on the clock of the database (T-157), so two years on is the log aged by two years.
 func TestTheLogKeepsItsDays(t *testing.T) {
 	db := open(t)
 	ctx := inMain()
@@ -100,7 +100,7 @@ func TestTheLogKeepsItsDays(t *testing.T) {
 		}
 	}
 	// One entry of each class in each tenant at each age, in days.
-	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+	now := time.Now()
 	ages := []int{10, 100, 364, 366, 4000}
 	actions := map[string]string{LogClassVersions: LogChange, LogClassAudit: LogGrant, LogClassAccess: LogOpen}
 	for _, c := range []context.Context{ctx, acme} {
@@ -141,7 +141,7 @@ func TestTheLogKeepsItsDays(t *testing.T) {
 		}
 		return strings.Join(lines, "; ")
 	}
-	if gone, err := db.ExpireLog(ctx, now); err != nil || gone != 8 {
+	if gone, err := db.ExpireLog(ctx); err != nil || gone != 8 {
 		t.Errorf("a year, a year, 90 days: %d gone, %v", gone, err)
 	}
 	for class, want := range map[string]string{LogClassVersions: "10 100 364", LogClassAudit: "10 100 364", LogClassAccess: "10"} {
@@ -161,7 +161,7 @@ func TestTheLogKeepsItsDays(t *testing.T) {
 	if s, _ := db.LogSettingsOf(ctx); s.AuditDays != 365 {
 		t.Errorf("main keeps its year when acme sets its own: %+v", s)
 	}
-	if gone, err := db.ExpireLog(acme, now); err != nil || gone != 4+1+5 {
+	if gone, err := db.ExpireLog(acme); err != nil || gone != 4+1+5 {
 		t.Errorf("acme keeps versions 30 days, audit ten years, reads 7 days: %d gone, %v", gone, err)
 	}
 	for class, want := range map[string]string{LogClassVersions: "10", LogClassAudit: "10 100 364 366", LogClassAccess: ""} {
@@ -170,7 +170,7 @@ func TestTheLogKeepsItsDays(t *testing.T) {
 		}
 	}
 	// Nothing left to expire: no entry about nothing.
-	if gone, err := db.ExpireLog(ctx, now); err != nil || gone != 0 || strings.Count(expired(ctx), ";") != 2 {
+	if gone, err := db.ExpireLog(ctx); err != nil || gone != 0 || strings.Count(expired(ctx), ";") != 2 {
 		t.Errorf("a second expiry deletes and logs nothing: %d %q %v", gone, expired(ctx), err)
 	}
 	// The job of the trash does it by itself: a read dated back more than 90 days goes, one of today stays.
@@ -193,9 +193,17 @@ func TestTheLogKeepsItsDays(t *testing.T) {
 		t.Errorf("the job deletes reads older than 90 days: %q", got)
 	}
 	// Two years on, everything of main expires. The entries of the expiry are not counted with their class, and they go
-	// too, all but the last: it says what went before.
-	if gone, err := db.ExpireLog(ctx, now.AddDate(2, 0, 0)); err != nil || gone != 3+3+1 {
+	// too, once old, all but the last: it says what went before.
+	ageLog(t, db, ctx, 730)
+	if gone, err := db.ExpireLog(ctx); err != nil || gone != 3+3+1 {
 		t.Errorf("two years on, the entries of main go, not those of the expiry: %d gone, %v", gone, err)
+	}
+	if got := expired(ctx); got != "versions: 3 entries older than 365 days; audit: 3 entries older than 365 days; access: 1 entries older than 90 days" {
+		t.Errorf("the old entries of the expiry go, those just written stay: %q", got)
+	}
+	ageLog(t, db, ctx, 730)
+	if gone, err := db.ExpireLog(ctx); err != nil || gone != 0 {
+		t.Errorf("nothing left of main: %d gone, %v", gone, err)
 	}
 	if got := expired(ctx); got != "access: 1 entries older than 90 days" {
 		t.Errorf("the last entry of the expiry stays, alone: %q", got)

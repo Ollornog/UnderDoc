@@ -207,7 +207,7 @@ func TestWhatTheServerFetchedKeepsItsOwnDays(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if gone, err := db.ExpireLog(ctx, now); err != nil || gone != 1 {
+	if gone, err := db.ExpireLog(ctx); err != nil || gone != 1 {
 		t.Errorf("one round older than 30 days goes, no grant: %d %v", gone, err)
 	}
 	var feeds, grants int

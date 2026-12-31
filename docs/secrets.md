@@ -152,7 +152,9 @@ refuses to start when the role of the pool is a superuser, has `BYPASSRLS`, `CRE
 of any role, owns the database, a schema, a table, a function or a type, may create in the schema `public`, is the same
 role as the owner, or when the two addresses lead to different databases. Then a trigger such as the chain of the audit
 stays on, what the owner revoked stays revoked, and row-level security holds, also after `RESET ROLE` or
-`set_config('role', …)` in a session.
+`set_config('role', …)` in a session. The role of the pool reads the log and adds to it, and changes or deletes no
+entry of it and no row of the chain of the audit: the retention and the deletion of a tenant run in functions of the
+owner, which only the role of the pool may call ([rights.md](rights.md#the-chain-of-the-audit)).
 
 **A new database**, as a superuser of PostgreSQL (the names are examples):
 

@@ -66,3 +66,27 @@ no such statement (T-157).
 - The test server (`internal/db/pgtest`) makes `underdoc_app` once for the run and hands every test both addresses; a
   test that breaks the rules on purpose connects as the owner (`asOwner`), and no test may change `pgtest.App`, which
   all databases of the run share.
+
+## Second step: the log out of reach of the pool (migration 140)
+
+- `grantApp` takes UPDATE and DELETE on `audit_log` and INSERT, UPDATE and DELETE on `audit_chain` and
+  `audit_chain_gone` (`appLimits`): the pool reads the log and adds entries, nothing more. What has to change them runs
+  in functions with the rights of their owner (`SECURITY DEFINER`): the trigger of the chain, `log_expire(class, days)`,
+  `audit_expire(days, expiries)` and `log_purge()` for `PurgeTenant`.
+- Each reads the tenant from the connection, refuses to run without one and names it in every statement: an owner that
+  is a superuser passes row-level security, so the filter is what keeps the tenants apart there. Each counts on the
+  clock of the database and keeps what is younger than the least retention of its class (30 days for the audit, 7 for
+  reads), whatever days it is given; none takes a time or a condition from the caller. `log_purge` refuses a tenant
+  that is not archived, or main or the hoster, and deletes the row of the tenant last, so the foreign keys of the log
+  hold the row of a living tenant.
+- Each has `SET search_path = pg_catalog, public, pg_temp`. Left out, pg_temp is searched first for tables, and
+  PostgreSQL lets every role make temporary tables: a temporary `audit_chain` of the pool would stand in for the real
+  one inside the function (`TestThePoolChangesNoEntryOfTheLog`).
+- EXECUTE on the three a caller calls goes to the role of the pool alone, PUBLIC loses it, in the migration and again at
+  every start (a restore with the defaults hands it back to PUBLIC). The trigger of the chain gets EXECUTE for nobody:
+  firing a trigger needs none, and with it the pool could hang it on a table of its own. A test checks every function
+  of the schema with the rights of its owner for both (`TestEveryFunctionWithTheRightsOfItsOwnerIsShut`).
+- `ExpireLog` takes no moment any more: the clock of the database decides. Tests age the log with a role that may write
+  the tables (`asWriter`), which also stands for the attacker of the chain tests: one with the rights of the owner.
+- This closes the known limit M12 of ADR-41 for the role of the pool, not for whoever holds the rights of the owner,
+  which the process of UnderDoc holds too.

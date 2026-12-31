@@ -722,9 +722,8 @@ broken: the head kept outside, place 38, was folded into the start of the chain 
 head 43:9f2c…
 ```
 
-It shows what the application's own rights can do, a trigger switched off included, and a place left as the
-retention would leave it while the entry is younger than 30 days, the shortest retention of the class; it prevents
-nothing. What stays unseen: an entry older than 30 days but within the retention set, deleted with its place left as
+It shows what whoever writes the tables can do, a trigger switched off included, and a place left as the retention
+would leave it while the entry is younger than 30 days, the shortest retention of the class. What stays unseen: an entry older than 30 days but within the retention set, deleted with its place left as
 the retention would, or the start moved over it. Whoever can write every table can write a whole new chain: only the
 head kept outside, and compared at the next check, shows that.
 
@@ -739,10 +738,16 @@ itself; compare in time. `0:` is the head of a chain without a place. After a re
 was at the dump: a head kept before it holds, a later one is past its end, so keep the new head of the restored
 database.
 
-Taking the rights to change the log away from the application does not hold (ADR-41): a pool stepped down from a
-superuser leaves `underdoc_app` with `RESET ROLE`, and in the recommended setup the pool owns the tables. Whoever has
-the rights of the pool can switch the trigger off; the head kept outside shows what they did to the places up to it.
-What stays unseen (ADR-41): the content of entries written after the head kept, made anew with every hash after it.
+**The pool changes no entry (T-157, [ADR-46](../backlog/ADR-46-the-pool-logs-in-as-a-role-of-its-own.md), migration
+140).** The pool logs in as a role of its own ([secrets.md](secrets.md#two-roles-of-the-database)) that reads the log
+and adds entries, and has no UPDATE or DELETE on `audit_log` and no writing on `audit_chain` and `audit_chain_gone`;
+it cannot switch the trigger off. The retention runs in functions of the owner (`audit_expire`, `log_expire`): only the
+tenant of the connection, and nothing younger than the least retention of the class on the clock of the database (30
+days for the audit, 7 for reads), whatever the settings or the caller say; a tenant's log goes with the tenant, once
+it is archived (`log_purge`). So the application, or whoever takes over its connection, can neither delete young
+entries nor fold them nor set a time of the chain back. Whoever has the rights of the owner still can, and the process
+of UnderDoc holds them for its migrations: the head kept outside shows what they did to the places up to it. What
+stays unseen (ADR-41): the content of entries written after the head kept, made anew with every hash after it.
 
 **The time of the chain (M12, migration 126).** Each entry is stamped when it joins the chain (`chained_at`, the clock of
 the database at the commit, never before the place before it), and the hash covers that time too. The retention of the
@@ -751,7 +756,7 @@ away at once**, it stays for the days of the class from when it joined. The walk
 the anchor from it and names a time that goes back (`broken: the time of the chain goes back at place 12`). So an
 entry dated back can no longer stand in for young entries deleted and folded behind it, with or without a head kept.
 Since the time of the chain never goes back, a clock that stood ahead once (a start before NTP synced, or `last_chained`
-set ahead through the pool) hands its time on to every later entry, and the retention holds them that much too long.
+set ahead with the rights of the owner) hands its time on to every later entry, and the retention holds them that much too long.
 The walk names a time of the chain, of a place, the anchor or the head, more than five minutes after the clock of the walk
 (never the database's: it stamped the time, and while it stands ahead it would hide itself), once, at the first place: `broken: the time of the chain at place 12 is
 2027-12-30T01:00:00Z, ahead of the clock: …`. Five minutes are far above the skew of two clocks kept by NTP and nothing

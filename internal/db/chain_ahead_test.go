@@ -18,10 +18,10 @@ func TestATimeOfTheChainAheadIsNamed(t *testing.T) {
 	if err := db.Log(ctx, bob.ID, LogGrant, "", "before"); err != nil {
 		t.Fatal(err)
 	}
-	// Set ahead at the head alone, as whoever has the rights of the pool can, before any entry took it: the walk names
-	// it already.
+	// Set ahead at the head alone, as whoever can write the tables can (the pool no longer, T-157), or a clock of the
+	// database that stood ahead, before any entry took it: the walk names it already.
 	ahead := time.Now().AddDate(1, 0, 0)
-	if _, err := db.pool.Exec(ctx, "UPDATE audit_chain SET last_chained = $1", ahead); err != nil {
+	if _, err := asWriter(t, db).pool.Exec(ctx, "UPDATE audit_chain SET last_chained = $1", ahead); err != nil {
 		t.Fatal(err)
 	}
 	if got := checkChain(t, db, ctx); len(got.Problems) != 1 || !strings.Contains(got.Problems[0], "at the head of the chain, place 1,") {

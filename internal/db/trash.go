@@ -782,7 +782,7 @@ func (db *DB) KeepTrash(ctx context.Context, every time.Duration, on func(contex
 		}
 		// Each tenant on its own, and each job of it: one that fails does not keep the others from running.
 		if err := db.ForEachTenant(ctx, func(ctx context.Context) error {
-			_, expired := db.ExpireLog(ctx, time.Now())
+			_, expired := db.ExpireLog(ctx)
 			_, settled := db.SettleSignIns(ctx)
 			return errors.Join(expired, settled, db.ExpireAgentReads(ctx))
 		}); err != nil && ctx.Err() == nil {

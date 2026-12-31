@@ -59,6 +59,8 @@ import). The chain must survive that deletion and still show any other.
   superuser again; in the recommended setup the pool is the owner of the tables and grants itself back what was revoked,
   or switches the trigger off. It would only hold with a pool that logs in as a role of its own, apart from the owner
   that migrates (a second database URL); that is a decision of its own (follow-up for the product owner).
+  **Built 2026-12-31 with T-157 (ADR-46, migration 140)**, once the pool logs in as a role of its own; see the known limit
+  below.
 
 ## Consequences
 
@@ -80,6 +82,16 @@ import). The chain must survive that deletion and still show any other.
   cannot be aged away); a check that keeps the next head without comparing first takes such a chain as its start. A
   restore from a dump brings the chain back as it was: it holds a head kept before the dump, a head kept after it is
   past its end; the operator keeps a new head after a restore.
+- **Known limit (M12) closed for the role of the pool, 2026-12-31 (T-157, ADR-46, migration 140).** The pool logs in
+  as a role of its own without UPDATE and DELETE on `audit_log` and without any writing on `audit_chain` and
+  `audit_chain_gone`; it can no longer switch the trigger off. The retention runs in functions of the owner
+  (`audit_expire`, `log_expire`) that take only the tenant of the connection and nothing younger than the least
+  retention of the class on the clock of the database (30 days for the audit), whatever days they are given; the
+  deletion of a tenant takes its log only once it is archived (`log_purge`). So the pool cannot delete young entries,
+  fold them, or set a time of the chain back. It is closed for that role, not for everyone: the process of UnderDoc
+  holds the address of the owner as well (migrations, `ANALYZE`), and whoever takes the process over, or has the rights
+  of the owner, can still do all the above; the head kept outside stays needed against them. A tenant archived by
+  whoever writes `tenants` and then purged takes its chain with it; the head kept outside of that tenant shows it.
 - **Addendum 2026-12-29 (M12, migration 126): a time of the chain.** The trigger stamps each entry when it joins the
   chain, `chained_at = greatest(clock_timestamp(), last_chained)`, so it never goes back, also when the clock does; the
   hash covers it (`audit_link(prev, seq, at, chained, content)`, and so do the places left and the anchor). The
