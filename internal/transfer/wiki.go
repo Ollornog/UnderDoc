@@ -239,7 +239,9 @@ func frontValues(front string) map[string]string {
 // `-` that begins with a letter or `_`, a colon, and the value, with or without a blank after the colon.
 var wikiFrontLine = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$`)
 
-// wikiOtherKeys are the keys beyond ASCII the import reads all the same, as the wiki writes them: who checked a page.
+// wikiOtherKeys are the keys beyond ASCII the import reads all the same: who checked a page. A team wiki writes no such
+// key; `geprüft` comes from the export of UnderDoc itself (ADR-33), so the round trip from UnderDoc to UnderDoc keeps the
+// checks.
 var wikiOtherKeys = []string{"geprüft"}
 
 // frontLine reads a line of front matter: its key and its value as written, without the blanks around it.
