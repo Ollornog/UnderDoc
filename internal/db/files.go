@@ -1454,12 +1454,3 @@ func (db *DB) SweepStore(ctx context.Context, each func(fn func(sha string, modi
 	})
 	return gone, err
 }
-
-// BlobInUse tells whether a blob is referred to by a version or an attachment the viewer sees: the only way a blob is
-// served, so a hash alone never opens content (concept: no door bypasses rights).
-func (db *DB) BlobInUse(ctx context.Context, sha, viewer string) (bool, error) {
-	var ok bool
-	err := db.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM file_versions v JOIN objects o ON o.id = v.file WHERE v.blob = $2 AND `+alive+` AND `+visible+`)
-		OR EXISTS (SELECT 1 FROM attachments a JOIN objects o ON o.id = a.page WHERE a.blob = $2 AND `+alive+` AND `+visible+`)`, viewer, sha).Scan(&ok)
-	return ok, err
-}

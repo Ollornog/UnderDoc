@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Remove BlobInUse
-status: offen
+status: erledigt
 id: T-176
 milestone: M-30
 points: 1
