@@ -59,7 +59,8 @@ Files has three kinds of roots, all of them collections in an area of their own 
 Roles for persons, groups and the tenant hold here as among the documents, on every root, folder and file
 ([rights.md](rights.md), ADR-29); the writers of the folder of the tenant are a group with the role edit there. The
 folder of the tenant and the folders of users are never deleted or moved. Files and folders stay in the view Files, and pages stay among the documents: a move or copy between the two is
-refused.
+refused. A file or folder moved into another root must fit the quota of that root with every version below it, the trash
+included, as an upload there would; otherwise the move is refused (`409`, T-172). Within one root it always moves.
 
 ## Uploads
 

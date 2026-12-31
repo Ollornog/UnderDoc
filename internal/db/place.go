@@ -409,6 +409,20 @@ func (db *DB) moveOnce(ctx context.Context, objectID, viewer string, seen *moveS
 				}
 			}
 		}
+		// Into another root of the view Files, what moves must fit its quota (T-172): every version of every file below
+		// it, the trash included, as an upload there counts them. The tenant uses no more by it.
+		if parent != o.Parent && o.Area == AreaFiles && from != to {
+			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockQuota); err != nil {
+				return err
+			}
+			size, err := filesBelow(ctx, tx, objectID)
+			if err != nil {
+				return err
+			}
+			if err := db.checkRootRoom(ctx, tx, to, size); err != nil {
+				return err
+			}
+		}
 		position, err := place(ctx, tx, parent, after)
 		if err != nil {
 			return err

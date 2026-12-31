@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Moves between roots check the quota of the target root
-status: offen
+status: erledigt
 id: T-172
 milestone: M-30
 points: 2

@@ -421,6 +421,18 @@ func used(ctx context.Context, q execer, rootID string) (int64, error) {
 	return n, err
 }
 
+// filesBelow is what used counts of an object and everything below it, the uploads aside, which count for their root:
+// what a move takes into another root (T-172).
+func filesBelow(ctx context.Context, q execer, objectID string) (int64, error) {
+	var n int64
+	err := q.QueryRow(ctx, `WITH RECURSIVE down AS (
+			SELECT id FROM objects WHERE id = $1
+			UNION ALL SELECT c.id FROM objects c JOIN down ON c.parent = down.id
+		) SELECT coalesce((SELECT sum(v.size) FROM file_versions v WHERE v.file IN (SELECT id FROM down)), 0)
+			+ coalesce((SELECT sum(p.size) FROM proposals p WHERE p.object IN (SELECT id FROM down)), 0)`, objectID).Scan(&n)
+	return n, err
+}
+
 // Room is what a root of the view Files still takes: by its own quota, the limit of the tenant and the storage its
 // hoster allows, whichever leaves the least, with Total the limit that binds; versions count, as they do for an upload.
 // Limited is false when nothing limits it (ADR-30, 2026-11-20: told to the client of Samba).
