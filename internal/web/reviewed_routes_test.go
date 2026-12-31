@@ -99,6 +99,9 @@ func TestNoRouteOfAnAgentChangesAReviewedPlace(t *testing.T) {
 					}
 				}
 			}
+			// The loose page has done its part: left behind, one for each route, they would make the tree that every
+			// check of the state reads grow, and with it the time of the round (T-178).
+			s.send(http.MethodDelete, "/api/objects/"+loose, "", sameSite)
 		}
 	}
 	if seen < 80 {

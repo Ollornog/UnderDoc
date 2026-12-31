@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The REST attack round of T-124 stays short
-status: offen
+status: erledigt
 id: T-178
 milestone: M-14
 points: 1
