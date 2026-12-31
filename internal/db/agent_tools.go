@@ -113,10 +113,8 @@ func (db *DB) moveSectionTo(ctx context.Context, pageID, blockID, viewer, toPage
 		return nil, err
 	}
 	var ids []string
-	err = db.changeQuota(ctx, pageID, viewer, quota, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", toPage); err != nil {
-			return err
-		}
+	// Both pages are locked in the order of their IDs (B-33).
+	err = db.changePages(ctx, pageID, viewer, quota, toPage, func(tx pgx.Tx) error {
 		if err := sameBlocks(ctx, tx, pageID, blockID, true, seen); err != nil {
 			return err
 		}

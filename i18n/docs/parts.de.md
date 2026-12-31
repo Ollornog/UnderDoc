@@ -107,6 +107,11 @@ oder sein Text kommt zurück:
 Ein Block, der geht, nimmt seine Teile und seinen Abschnitt mit, ein Weg für alle. Eine ganze Seite hat keinen Platz in
 einer anderen, ihre eigenen Einbettungen bekommen also „überall“ oder Kopien. Von einer Seite, die die betrachtende
 Person nicht sehen darf, wird nichts gesagt, nicht einmal, dass sie ging.
+Die Seiten, die eine Kopie oder den neuen Master bekommen, werden gesperrt, bevor sich etwas ändert, in der Reihenfolge
+ihrer IDs, und alle auf einmal, wenn eine Seite oder ein Raum in den Papierkorb geht (T-198): Wer eine von ihnen in dem
+Moment schreibt, wartet oder wird abgewartet, statt einer Verklemmung. Auf eine Seite, die sie inzwischen einbettet und
+von jemand anderem gehalten wird, wird nicht gewartet: Die Änderung antwortet 409 *noch einmal versuchen* und behält
+nichts.
 
 - API: `PUT …/blocks/{block} {"md", "ways"}`, `DELETE …/blocks/{block} {"ways"}`, `DELETE /api/objects/{id} {"ways"}`,
   mit `ways` nach Ziel (`b3.t2`), Adresse oder `*` für alle: `{"way": "everywhere" | "copies" | "master",
@@ -116,8 +121,14 @@ Person nicht sehen darf, wird nichts gesagt, nicht einmal, dass sie ging.
 - Die Versionsgeschichte vermerkt, woher eine Kopie kam und wohin verschobener Text ging (`origin` einer Version), auch
   bei über die Zwischenablage kopiertem Text ([unten](#woher-eine-kopie-kam)).
 - **Einen Block in eine andere Seite verschieben** (`POST …/blocks/{block}/move {"page", "after"}`, wer beide Seiten
-  ändern darf) nimmt seine Teile und seinen Abschnitt unter einer neuen Block-ID dort mit; jede Referenz wird in
-  derselben Transaktion umgeschrieben, und die alten Adressen leiten weiter. Das Menü eines Blocks bietet es beim Lesen
+  ändern darf) nimmt seine Teile und seinen Abschnitt unter einer neuen Block-ID dort mit, und Kopien der Bilder und
+  Anhänge, die er zeigt, unter neuen IDs jener Seite (T-175, [rights.de.md](rights.de.md)); jede Referenz wird in
+  derselben Transaktion umgeschrieben, und die alten Adressen leiten weiter. Beide Seiten werden in der Reihenfolge ihrer
+  IDs gesperrt, sodass zwei Verschiebungen in die Gegenrichtung aufeinander warten; eine, die trotzdem in eine
+  Verklemmung gerät, antwortet 409 *noch einmal versuchen* und verschiebt nichts (B-33). Die Seiten, die einbetten, was
+  verschoben wird, werden gesperrt, bevor sich etwas ändert (T-183); eine, die es während des Verschiebens einzubetten
+  begann und in dem Moment von jemand anderem gehalten wird, behält ihren Text, und die Weiterleitung führt ihre
+  Einbettung zum neuen Platz. Das Menü eines Blocks bietet es beim Lesen
   und beim Bearbeiten an (**In Seite verschieben**, dann eine Seite der Datenbank): Er geht ans Ende jener Seite. Beim
   Bearbeiten wird die Seite zuerst gespeichert, und der Editor öffnet neu auf dem, was bleibt.
 - **Eine Seite im Papierkorb** behält nichts, was beim Gehen an einen neuen Master zog: Ein Block geht, ein Teil verlässt

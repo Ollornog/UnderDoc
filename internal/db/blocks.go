@@ -99,6 +99,13 @@ func (db *DB) change(ctx context.Context, pageID, viewer string, do func(tx pgx.
 // quota before it holds a page, as an upload does (its row in uploads holds its page for key share), so a change that
 // writes bytes and took the page first met an upload into that page in a deadlock.
 func (db *DB) changeQuota(ctx context.Context, pageID, viewer string, quota bool, do func(tx pgx.Tx) error) error {
+	return db.changePages(ctx, pageID, viewer, quota, "", do)
+}
+
+// changePages is changeQuota that also locks the page other, for a move into it. Both pages are locked in the order of
+// their IDs, in one statement (B-33): the page of the change first and the other after met a move the other way round
+// in a deadlock. One that still meets a deadlock answers ErrTryAgain and changed nothing.
+func (db *DB) changePages(ctx context.Context, pageID, viewer string, quota bool, other string, do func(tx pgx.Tx) error) error {
 	o, err := db.page(ctx, pageID, viewer)
 	if err != nil {
 		return err
@@ -106,13 +113,17 @@ func (db *DB) changeQuota(ctx context.Context, pageID, viewer string, quota bool
 	if err := db.mayDo(ctx, o, viewer, ActWrite); err != nil {
 		return err
 	}
-	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+	pages := []string{pageID}
+	if other != "" && other != pageID {
+		pages = append(pages, other)
+	}
+	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if quota {
 			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockQuota); err != nil {
 				return err
 			}
 		}
-		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", pageID); err != nil {
+		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = ANY ($1) ORDER BY id FOR UPDATE", pages); err != nil {
 			return err
 		}
 		if err := holdSpace(ctx, tx, pageID); err != nil {
@@ -124,6 +135,10 @@ func (db *DB) changeQuota(ctx context.Context, pageID, viewer string, quota bool
 		_, err := tx.Exec(ctx, "UPDATE objects SET changed = now() WHERE id = $1", pageID)
 		return err
 	})
+	if len(pages) > 1 && isDeadlock(err) {
+		return ErrTryAgain
+	}
+	return err
 }
 
 func checkBody(body string) error {

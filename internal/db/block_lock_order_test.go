@@ -3,6 +3,7 @@
 package db
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -227,5 +228,104 @@ func TestAPageThatCameToEmbedDuringAMoveIsLeftToItsRedirect(t *testing.T) {
 	}
 	if got := pageText(t, db, to.ID, anna.ID); !slices.ContainsFunc(got, func(b string) bool { return strings.HasSuffix(b, ":The step.") }) {
 		t.Errorf("the new place: %q", got)
+	}
+}
+
+// TestReviewTwoBlocksMovedCrosswise (B-33, found by the review): MoveBlockTo locked its own page (changeQuota) and then
+// the page it moves to, so a block of P moved to Q and one of Q moved to P at the same moment locked P, Q and Q, P. A
+// transaction holding the space for key share stops both after their first lock (holdSpace); let go, both have to get
+// through.
+func TestReviewTwoBlocksMovedCrosswise(t *testing.T) {
+	db, ctx := setup(t)
+	space, _ := db.CreateCollection(ctx, anna, "Space", "")
+	p, _ := db.CreatePage(ctx, anna, "P", space.ID)
+	q, _ := db.CreatePage(ctx, anna, "Q", space.ID)
+	bp, err := db.AddBlock(ctx, p.ID, anna.ID, "", "Of P.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bq, err := db.AddBlock(ctx, q.ID, anna.ID, "", "Of Q.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := begin(t, db)
+	if _, err := held.Exec(inMain(), "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", space.ID); err != nil {
+		t.Fatal(err)
+	}
+	toQ, toP := make(chan error, 1), make(chan error, 1)
+	go func() {
+		_, err := db.MoveBlockTo(ctx, p.ID, bp.ID, anna.ID, q.ID, "")
+		toQ <- err
+	}()
+	untilWaiting(t, db, 1, toQ)
+	go func() {
+		_, err := db.MoveBlockTo(ctx, q.ID, bq.ID, anna.ID, p.ID, "")
+		toP <- err
+	}()
+	untilWaiting(t, db, 2, toQ, toP)
+	if err := held.Rollback(inMain()); err != nil {
+		t.Fatal(err)
+	}
+	for what, done := range map[string]chan error{"P to Q": toQ, "Q to P": toP} {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Errorf("%s: %v", what, err)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatalf("%s did not end", what)
+		}
+	}
+}
+
+// TestADeadlockOfAMoveBetweenPagesIsTryAgain (B-33): a move between two pages that still meets a deadlock, here with a
+// lock held across both pages by someone who then waits for the move, answers ErrTryAgain and moves nothing.
+func TestADeadlockOfAMoveBetweenPagesIsTryAgain(t *testing.T) {
+	db, ctx := setup(t)
+	space, _ := db.CreateCollection(ctx, anna, "Space", "")
+	p, _ := db.CreatePage(ctx, anna, "P", space.ID)
+	q, _ := db.CreatePage(ctx, anna, "Q", space.ID)
+	b, err := db.AddBlock(ctx, p.ID, anna.ID, "", "Of P.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The other one holds the block that moves and the space, so the move waits after it locked both pages; then the
+	// other one comes to a page, and one of the two is the victim.
+	other := begin(t, db)
+	if _, err := other.Exec(inMain(), "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", space.ID); err != nil {
+		t.Fatal(err)
+	}
+	moved := make(chan error, 1)
+	go func() {
+		_, err := db.MoveBlockTo(ctx, p.ID, b.ID, anna.ID, q.ID, "")
+		moved <- err
+	}()
+	untilWaiting(t, db, 1, moved)
+	late := make(chan error, 1)
+	go func() {
+		// The other one waits for the page the move holds; the database chooses one of the two after a second.
+		_, err := other.Exec(inMain(), "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", p.ID)
+		late <- err
+	}()
+	var err1 error
+	select {
+	case err1 = <-moved:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the move does not end")
+	}
+	select {
+	case <-late:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the other one does not end")
+	}
+	if err := other.Rollback(inMain()); err != nil {
+		t.Fatal(err)
+	}
+	// The move waited first, so it is the first to look for a deadlock and the victim.
+	if !errors.Is(err1, ErrTryAgain) {
+		t.Errorf("the move: %v, want %v", err1, ErrTryAgain)
+	}
+	if got := pageText(t, db, p.ID, anna.ID); len(got) != 1 {
+		t.Errorf("P after a move given up: %q, want its block", got)
 	}
 }

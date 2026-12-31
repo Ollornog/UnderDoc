@@ -113,7 +113,9 @@ for: the change answers 409 *try again* and keeps nothing.
 - **Moving a block into another page** (`POST …/blocks/{block}/move {"page", "after"}`, who may change both pages) takes
   its parts and its section along under a new block ID there, and copies of the pictures and attachments it shows under
   new IDs of that page (T-175, [rights.md](rights.md)); every reference is rewritten in the same transaction and
-  the old addresses redirect. The pages that embed what moves are locked before anything changes (T-183); one that came
+  the old addresses redirect. Both pages are locked in the order of their IDs, so two moves the other way round wait for
+  each other; a move that still meets a deadlock answers 409 *try again* and moves nothing (B-33). The pages that embed
+  what moves are locked before anything changes (T-183); one that came
   to embed it during the move and is held by someone else at that moment keeps its text, and the redirect leads its
   embedding to the new place. The menu of a block offers it while reading and while editing (**Move to page**,
   then a page of the database): it goes to the end of that page. While editing, the page is saved first and the editor
