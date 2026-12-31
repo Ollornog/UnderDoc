@@ -379,7 +379,7 @@ func (h *handler) apiDocument(w http.ResponseWriter, r *http.Request) {
 	if len(place) == 0 {
 		place = []string{homeLabel}
 	}
-	intro, sections := splitSections(withoutFirstHeading(h.noPasswords(r, doc.HTML), doc.StartsWithTitle))
+	intro, sections := splitSections(withoutFirstHeading(brokenIn(h.language(r), h.noPasswords(r, doc.HTML)), doc.StartsWithTitle))
 	answer := apiDocument{ID: string(doc.ID), Title: doc.Title, Kind: "page", Description: doc.Description, Tags: doc.Tags,
 		Place: strings.Join(place, " › "), Path: doc.Source, Changed: stamp(doc.Modified), Intro: intro, Sections: sections,
 		UsedIn: []string{}, Links: []string{}, Stable: doc.Stable}

@@ -61,6 +61,36 @@ func fieldsError(lang, system string, err error) error {
 	return err
 }
 
+// brokenBadge is how the renderer shows a link or a picture that leads nowhere (markdown.writeBroken): the reason as
+// its title and in front of the label.
+var brokenBadge = regexp.MustCompile(`<span class="badge" data-variant="destructive" title="([^"]*)">([^<]*)</span>`)
+
+// brokenReasons are the reasons the renderer gives, besides a wiki link that fits several pages.
+var brokenReasons = []string{"no such page", "no such page or file", "no such image", "link type not allowed", "image type not allowed"}
+
+// brokenIn says in the language of the reader why the links and pictures of rendered Markdown lead nowhere.
+func brokenIn(lang, rendered string) string {
+	if lang != "de" || !strings.Contains(rendered, `data-variant="destructive" title="`) {
+		return rendered
+	}
+	return brokenBadge.ReplaceAllStringFunc(rendered, func(badge string) string {
+		m := brokenBadge.FindStringSubmatch(badge)
+		label, ok := strings.CutPrefix(m[2], m[1]+": ")
+		if !ok {
+			return badge
+		}
+		var said string
+		if fits, ambiguous := strings.CutPrefix(m[1], "ambiguous, fits "); ambiguous {
+			said = translate(lang, "ambiguous, fits %s", fits)
+		} else if slices.Contains(brokenReasons, m[1]) {
+			said = translate(lang, m[1])
+		} else {
+			return badge
+		}
+		return `<span class="badge" data-variant="destructive" title="` + said + `">` + said + ": " + label + `</span>`
+	})
+}
+
 // The words of a network plan have a German table of their own: its columns ("Change", "Target") mean something else
 // than the same word on a button. TestTheWordsOfTheTables checks that none is missing (B-36).
 var planWords = [][2]string{

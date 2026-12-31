@@ -135,8 +135,30 @@ func TestTheWordsOfTheTables(t *testing.T) {
 		}
 	}
 
+	// The badges as the renderer writes them, so a change of their form turns this red.
+	rendered, err := markdown.Parse([]byte("[a](gone.md) ![b](gone.png) [c](ftp:x) ![d](ftp:x) [[e]]")).Render(nowhere{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := brokenIn("de", rendered.HTML)
+	for _, want := range []string{
+		`title="keine solche Seite oder Datei">keine solche Seite oder Datei: a<`, ">kein solches Bild: b<",
+		">Art des Links nicht erlaubt: c<", ">Art des Bildes nicht erlaubt: d<", ">keine solche Seite: e<",
+	} {
+		if !strings.Contains(said, want) {
+			t.Errorf("a broken reference lacks %q:\n%s", want, said)
+		}
+	}
+	if brokenIn("en", rendered.HTML) != rendered.HTML {
+		t.Error("the English badges changed")
+	}
+	fits := `<span class="badge" data-variant="destructive" title="ambiguous, fits a.md, b.md">ambiguous, fits a.md, b.md: x</span>`
+	if got := brokenIn("de", fits); !strings.Contains(got, ">mehrdeutig, passt auf a.md, b.md: x<") {
+		t.Errorf("an ambiguous link: %q", got)
+	}
+
 	seen := map[string]bool{}
-	for _, w := range slices.Concat(germanTables, germanSources, planWords) {
+	for _, w := range slices.Concat(germanBroken, germanTables, germanSources, planWords) {
 		key := w[0] + "\x00" + strconv.FormatBool(planGerman[w[0]] == w[1])
 		if seen[key] {
 			t.Errorf("%q stands twice", w[0])
@@ -163,7 +185,14 @@ func TestTheWordsOfTheTables(t *testing.T) {
 	}
 }
 
-// TestComputedPartsSpeakGerman: what the server computes for a page is in the language of its reader, with the values
+// nowhere resolves nothing: every reference is broken.
+type nowhere struct{}
+
+func (nowhere) Wiki(string) (markdown.Target, error) { return markdown.Target{}, errors.New("gone") }
+func (nowhere) Link(string) (markdown.Target, bool)  { return markdown.Target{}, false }
+func (nowhere) Image(string) (markdown.Target, bool) { return markdown.Target{}, false }
+
+// TestComputedPartsSpeakGerman:what the server computes for a page is in the language of its reader, with the values
 // put in; the same account's agent reads all of it in English (B-36).
 func TestComputedPartsSpeakGerman(t *testing.T) {
 	s := withSheets(t)

@@ -52,6 +52,13 @@ func TestTheListOfProblemsInGerman(t *testing.T) {
 		t.Fatalf("the list: %s", b.eval(text+`.slice(0, 900)`))
 	}
 	b.shot("problems-german")
+
+	// The mark in the page itself (B-38), as text and as tooltip.
+	clean(t, "a page of the folder in German", b.open(base+"/o/start"))
+	b.ready("Start page")
+	if !b.waitFor(`[...document.querySelectorAll('article.typeset .badge[title="keine solche Seite"]')].some(n => n.textContent.startsWith('keine solche Seite: '))`) {
+		t.Fatalf("the broken link: %s", b.eval(text+`.slice(0, 900)`))
+	}
 }
 
 // What the server computes for a page is German in a German browser (B-36): the note and the count of a data table, the

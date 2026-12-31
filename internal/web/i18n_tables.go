@@ -87,7 +87,20 @@ var germanSources = [][2]string{
 	{"the service answered another number of values than keys", "der Dienst antwortete mit einer anderen Zahl von Werten als Schlüsseln"},
 }
 
+// Why a link or a picture leads nowhere (brokenIn).
+var germanBroken = [][2]string{
+	{"no such page", "keine solche Seite"},
+	{"no such page or file", "keine solche Seite oder Datei"},
+	{"no such image", "kein solches Bild"},
+	{"link type not allowed", "Art des Links nicht erlaubt"},
+	{"image type not allowed", "Art des Bildes nicht erlaubt"},
+	{"ambiguous, fits %s", "mehrdeutig, passt auf %s"},
+}
+
 func init() {
+	for _, w := range germanBroken {
+		german[w[0]] = w[1]
+	}
 	for _, w := range germanSources {
 		german[w[0]] = w[1]
 	}

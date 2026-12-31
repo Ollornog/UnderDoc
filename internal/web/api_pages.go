@@ -235,7 +235,7 @@ func (h *handler) markdown(r *http.Request, md string) string {
 	if err != nil {
 		return "<pre>" + html.EscapeString(md) + "</pre>"
 	}
-	return rendered.HTML
+	return brokenIn(h.language(r), rendered.HTML)
 }
 
 // inlineEmbeds puts the parts embedded inside paragraphs into rendered HTML, in place of their sentinels.
