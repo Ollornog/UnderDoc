@@ -66,6 +66,7 @@ func TestPDFOpensAtThePageOfAHit(t *testing.T) {
 		pages = append(pages, pdftest.Page{Text: fmt.Sprintf("Page %d of the manual", i+1)})
 	}
 	b.choose(`[aria-label=Nav3] [data-act="fup"]`, writeTemp(t, "manual.pdf", pdftest.Build(pages)))
+	b.uploaded("manual.pdf")
 	b.filesSettled()
 	b.clickOn(probe(b, `[aria-label=Nav3] [data-act="fopen"]`, "manual.pdf"), 1)
 	b.ready("manual.pdf")
