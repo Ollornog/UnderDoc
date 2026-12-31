@@ -33,7 +33,7 @@ func TestCheckedOnMarkedVersionsAndAttachments(t *testing.T) {
 	}
 	b, base := setupWith(t, web.Options{DevUI: true, DB: database, Store: files, GateClient: gateWithRole(t, "ops"), TextWays: db.Ways{Browser: true}}, nil)
 	// The marks are set as an agent's upload sets them; the connection is the test's own.
-	conn, err := pgx.Connect(context.Background(), url)
+	conn, err := pgx.Connect(context.Background(), url.Migrate)
 	if err != nil {
 		t.Fatal(err)
 	}

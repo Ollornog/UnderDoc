@@ -139,7 +139,7 @@ func TestBackupOfTheFiles(t *testing.T) {
 	}
 
 	out := filepath.Join(t.TempDir(), "backup")
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 	t.Setenv("UNDERDOC_STORE_DIR", firstStore)
 	code, stdout, errOut := runCommand(t, "export", out)
 	if code != 0 || !strings.Contains(stdout, "exported 4 roots of the files with 3 files and 2 further versions and attachments to files/") {
@@ -162,7 +162,7 @@ func TestBackupOfTheFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	secondStore := t.TempDir()
-	t.Setenv("UNDERDOC_DATABASE_URL", other)
+	useDatabase(t, other)
 	t.Setenv("UNDERDOC_STORE_DIR", secondStore)
 	if code, _, errOut := runCommand(t, "import", "--owner", "anna", filepath.Join(out, "Space"), "Space"); code != 0 {
 		t.Fatalf("import of the documents: %q", errOut)
@@ -223,7 +223,7 @@ func TestBackupOfTheFiles(t *testing.T) {
 
 	// Content that does not match its hash is refused, and nothing comes in.
 	third, url3 := database(t)
-	t.Setenv("UNDERDOC_DATABASE_URL", url3)
+	useDatabase(t, url3)
 	t.Setenv("UNDERDOC_STORE_DIR", t.TempDir())
 	if err := os.WriteFile(filepath.Join(out, "files", "Company", "Contracts", "plan.txt"), []byte("forged"), 0o644); err != nil {
 		t.Fatal(err)

@@ -9,7 +9,8 @@ WebDAV comes later (M-7).
 Files need the database and a directory for the content store:
 
 ```bash
-export UNDERDOC_DATABASE_URL=postgres://underdoc@db/underdoc
+export UNDERDOC_DATABASE_URL=postgres://underdoc_app@db/underdoc       # the two roles: docs/secrets.md
+export UNDERDOC_MIGRATE_DATABASE_URL=postgres://underdoc@db/underdoc
 export UNDERDOC_STORE_DIR=/var/lib/underdoc/store
 ```
 

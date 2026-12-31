@@ -33,7 +33,7 @@ func TestTrashRepair(t *testing.T) {
 		t.Fatal(err)
 	}
 	// What a deletion at the same moment as making the page left before B-13: the page alive below the folder.
-	conn, err := pgx.Connect(ctx, url)
+	conn, err := pgx.Connect(ctx, url.Migrate)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestTrashRepair(t *testing.T) {
 	if _, err := conn.Exec(ctx, "UPDATE objects SET deleted_at = NULL, deleted_by = NULL WHERE id = $1", page.ID); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 	for _, args := range [][]string{{"trash"}, {"trash", "fix"}, {"trash", "repair", "more"}, {"trash", "--tenant", "Bad", "repair"}} {
 		if code, _, errOut := runCommand(t, args...); code != 2 || !strings.Contains(errOut, "usage:") {
 			t.Errorf("%v: exit %d, stderr %q", args, code, errOut)

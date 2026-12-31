@@ -71,7 +71,7 @@ func withAccountsGate(t *testing.T, approvals bool, approver string, cfg account
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &accountsSite{gate: g, db: database, url: url, site: newSite(t, Options{DB: database,
+	s := &accountsSite{gate: g, db: database, url: url.Migrate, site: newSite(t, Options{DB: database,
 		GateClient: gateOf(t, cfg),
 		Gate:       &GateAPI{Client: client, Roles: []string{"underdoc-user"}, ApproverRole: approver, App: "underdoc", Approvals: approvals}}, sample)}
 	for _, who := range []map[string]string{merged2(gateHeaders, admin), plain, carlHeaders, doraHeaders} {

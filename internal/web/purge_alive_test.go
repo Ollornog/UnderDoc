@@ -30,7 +30,7 @@ func TestPurgeOfSomethingWithAnAlivePageBelowIsAConflict(t *testing.T) {
 		t.Fatalf("delete A = %d", got)
 	}
 	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, url)
+	conn, err := pgx.Connect(ctx, url.Migrate)
 	if err != nil {
 		t.Fatal(err)
 	}

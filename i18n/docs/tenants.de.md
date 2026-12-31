@@ -168,13 +168,15 @@ mit ihrem Verbrauch auf, und nichts eines Arbeitsbereichs antwortet dort.
   kollidiert nie mit einem anderen Mandanten, und keine Zeile kann auf eine Zeile eines anderen zeigen.
 - Aufgaben wie das Leeren des Papierkorbs laufen einmal je Mandant, jede als dieser Mandant.
 
-**Die Datenbankrolle.** UnderDoc migriert das Schema als die Rolle von `UNDERDOC_DATABASE_URL`. Ist diese Rolle ein
-Superuser, gilt die zeilenweise Sicherheit für sie nicht; deshalb legt die Anwendung die Rolle `underdoc_app` an (ohne
-Login, ohne `BYPASSRLS`), gibt ihr die Tabellen, und jede Verbindung des Pools arbeitet als diese Rolle. Eine Rolle mit
-`BYPASSRLS`, die kein Superuser ist, kann nicht zurücktreten, und UnderDoc startet mit ihr nicht. Am besten ist eine
-Rolle, der die Datenbank gehört und die keines von beidem ist: Dann hält `FORCE ROW LEVEL SECURITY` die Regeln für sie
-direkt, und nichts in einer Sitzung kann sie aufheben. Eine Superuser-Sitzung könnte `underdoc_app` mit `RESET ROLE`
-wieder verlassen; die Anwendung sendet das nie, und alle ihre Abfragen nehmen Werte als Parameter.
+**Die Datenbankrollen** (T-157, [ADR-46](../../backlog/ADR-46-the-pool-logs-in-as-a-role-of-its-own.md)). Der Pool
+meldet sich als eigene Rolle an (`UNDERDOC_DATABASE_URL`), der nichts gehört und die in keiner Rolle Mitglied ist; der
+Eigentümer der Tabellen oder ein Superuser (`UNDERDOC_MIGRATE_DATABASE_URL`) migriert das Schema und gibt dieser Rolle
+bei jedem Start Lesen und Schreiben. UnderDoc startet nicht, wenn die Rolle des Pools Superuser ist, `BYPASSRLS` hat,
+etwas vom Schema besitzt oder Mitglied einer Rolle ist; so gilt die zeilenweise Sicherheit für sie, und nichts in einer
+Sitzung (`RESET ROLE`, `SET ROLE`, `set_config('role', …)`, `SET row_security = off`) hebt sie auf. Die Einrichtung
+steht in [secrets.md](../../docs/secrets.md#two-roles-of-the-database). Der Pool setzt `underdoc.tenant` für jede
+Anfrage selbst: Die Regeln halten gegen eine Abfrage, die ihren Mandanten vergisst, und alle Abfragen nehmen Werte als
+Parameter.
 
 **Migrationen, die Zeilen ändern**, laufen als Eigentümer der Tabellen unter `FORCE ROW LEVEL SECURITY`. Eine solche
 Migration schaltet `FORCE` für ihre Tabelle in der eigenen Transaktion aus und wieder ein.

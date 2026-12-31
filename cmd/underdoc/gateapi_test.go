@@ -203,7 +203,7 @@ func TestTheStartFailsClosedOnTheRoleAPI(t *testing.T) {
 // every account the gate's account API shows UnderDoc, by its lasting ID, and keeps those bound already.
 func TestAccountAddAndAdopt(t *testing.T) {
 	url := pgtest.URL(t)
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 	code, out, errOut := runCommand(t, "account", "add", "4711", "lena", "Lena M.")
 	if code != 0 || !strings.Contains(out, "without an administrator's mark") {
 		t.Fatalf("add: %d %q %q", code, out, errOut)

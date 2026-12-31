@@ -83,7 +83,8 @@ siehe (englisch) [docs/services.md](../docs/services.md). Ein neues Meilisearch-
 alten selbst (`MEILI_UPGRADE_DB`); das ist nicht atomar, also vorher eine Sicherung des Volumes anlegen
 ([Updating Meilisearch](../docs/services.md#updating-meilisearch)).
 
-**Export und Import** brauchen die Datenbank (`UNDERDOC_DATABASE_URL`). `underdoc export <ordner>` schreibt jede Sammlung als
+**Export und Import** brauchen die Datenbank (`UNDERDOC_DATABASE_URL` und `UNDERDOC_MIGRATE_DATABASE_URL`, die zwei
+Rollen aus [docs/secrets.md](../docs/secrets.md#two-roles-of-the-database)). `underdoc export <ordner>` schreibt jede Sammlung als
 normale Dateien: Ordner, Markdown-Dateien mit Kopfbereich und vor jedem Block ein unsichtbarer Kommentar, der seine ID hält.
 `underdoc import --owner <login> <ordner> <titel>` liest so einen Baum, oder jeden Ordner mit Markdown-Dateien, in eine neue
 Sammlung ein. Aufbau und Regeln stehen (englisch) in [docs/export.md](../docs/export.md).

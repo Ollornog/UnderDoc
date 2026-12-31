@@ -48,7 +48,7 @@ func TestImportZip(t *testing.T) {
 	}
 	pictured := write(map[string]string{"Docs/A.md": "# A\n\n![x](x.png)\n", "Docs/x.png": "\x89PNG\r\n\x1a\nx"})
 	stored := t.TempDir()
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 
 	t.Setenv("UNDERDOC_STORE_DIR", "")
 	if code, _, errOut := runCommand(t, "import", "--into", team.ID, "--owner", "anna", pictured); code != 1 || !strings.Contains(errOut, "UNDERDOC_STORE_DIR") {
@@ -121,7 +121,7 @@ func TestASecondLargeImportWarns(t *testing.T) {
 	if err := os.WriteFile(name, b.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 	t.Setenv("UNDERDOC_STORE_DIR", t.TempDir())
 	if code, _, errOut := runCommand(t, "import", "--into", team.ID, "--owner", "anna", name, "One"); code != 0 || strings.Contains(errOut, "statistics") {
 		t.Fatalf("the first large import: %d %q", code, errOut)

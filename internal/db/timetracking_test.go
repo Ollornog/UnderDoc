@@ -71,15 +71,7 @@ func TestTimeTrackingMigrates(t *testing.T) {
 		t.Fatalf("tables of the time tracking that refer to tenants: %v %v", tables, err)
 	}
 	// A second run changes nothing.
-	conn, err := db.pool.Acquire(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Release()
-	if _, err := conn.Exec(ctx, "RESET ROLE"); err != nil {
-		t.Fatal(err)
-	}
-	if err := migrateTime(ctx, conn.Conn()); err != nil {
+	if err := migrateTime(ctx, asOwner(t, db)); err != nil {
 		t.Fatalf("second run: %v", err)
 	}
 	// A row of a tenant that does not exist is refused.

@@ -125,8 +125,9 @@ bound to its tenant, its secret and its number, so a sealed value copied to anot
 
   **The key in a file** (T-130): `UNDERDOC_SECRET_KEY_FILE` and `UNDERDOC_SECRET_KEY_OLD_FILE` name files that hold the
   key and nothing else, instead of the variables, for example Docker secrets; a key set both ways stops the start, and an
-  error names the file, never what is in it. `UNDERDOC_DATABASE_URL_FILE` does the same for the address of the database,
-  which carries its password.
+  error names the file, never what is in it. `UNDERDOC_DATABASE_URL_FILE` and `UNDERDOC_MIGRATE_DATABASE_URL_FILE` do
+  the same for the two addresses of the database, which carry their passwords
+  ([below](#two-roles-of-the-database)).
 
   `underdoc rekey` takes the passwords of pages with every version, the secrets of other systems and the Samba
   hashes, one transaction per tenant. A value that opens with neither key stops it, and that tenant keeps everything as it
@@ -134,3 +135,38 @@ bound to its tenant, its secret and its number, so a sealed value copied to anot
 
 The tables are `page_secrets`, `page_secret_versions` and `page_secret_readers` (migration 028), under row-level security
 like all others; the database function `secret_may` decides who reveals.
+
+## Two roles of the database
+
+UnderDoc connects to PostgreSQL as two roles (T-157,
+[ADR-46](../backlog/ADR-46-the-pool-logs-in-as-a-role-of-its-own.md)):
+
+| Setting | Role | Used for |
+| --- | --- | --- |
+| `UNDERDOC_DATABASE_URL` or `UNDERDOC_DATABASE_URL_FILE` | a `LOGIN` role of its own, with no other attribute | every request, job and command (the pool) |
+| `UNDERDOC_MIGRATE_DATABASE_URL` or `UNDERDOC_MIGRATE_DATABASE_URL_FILE` | the owner of the tables (best a role that owns the database and is no superuser), or a superuser | the migrations, the rights of the role of the pool, the statistics after a large import; a connection of its own each time |
+
+Both or neither: one address alone stops the server and every command. The owner hands the role of the pool reading and
+writing of the tables at every start and takes every other right it had, so nothing needs a `GRANT` by hand. UnderDoc
+refuses to start when the role of the pool is a superuser, has `BYPASSRLS`, `CREATEROLE` or `REPLICATION`, is a member
+of any role, owns the database, a schema, a table, a function or a type, may create in the schema `public`, is the same
+role as the owner, or when the two addresses lead to different databases. Then a trigger such as the chain of the audit
+stays on, what the owner revoked stays revoked, and row-level security holds, also after `RESET ROLE` or
+`set_config('role', …)` in a session.
+
+**A new database**, as a superuser of PostgreSQL (the names are examples):
+
+```sql
+CREATE ROLE underdoc LOGIN PASSWORD '…';      -- the owner: UNDERDOC_MIGRATE_DATABASE_URL
+CREATE ROLE underdoc_app LOGIN PASSWORD '…';  -- the pool: UNDERDOC_DATABASE_URL, nothing else
+CREATE DATABASE underdoc OWNER underdoc;
+```
+
+**Moving from one address** (before T-157): set `UNDERDOC_MIGRATE_DATABASE_URL` to the old URL and
+`UNDERDOC_DATABASE_URL` to a `LOGIN` role without rights. A setup whose old address was a superuser already has a role
+`underdoc_app` without login: give it one with `ALTER ROLE underdoc_app LOGIN PASSWORD '…'` instead of `CREATE ROLE`.
+The stack of [deploy/gate](../deploy/gate/compose.yml) makes the role when its database is new; on a volume that has a
+database already, run the statement once (`docker compose exec postgres psql -U underdoc`).
+
+**Backups.** A dump (`pg_dump`) holds the rights given to the role of the pool by its name: restore it where that role
+exists, or with `--no-privileges`; UnderDoc grants anew at its next start either way.

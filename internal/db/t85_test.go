@@ -74,7 +74,7 @@ func t85Setup(t *testing.T) (*DB, context.Context, *pgx.Conn, *DB) {
 			t.Fatal(err)
 		}
 	}
-	owner, err := pgx.Connect(ctx, url)
+	owner, err := pgx.Connect(ctx, url.Migrate)
 	if err != nil {
 		t.Fatal(err)
 	}

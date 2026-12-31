@@ -17,7 +17,7 @@ import (
 // installed (T-109): the dry run counts the versions, the import brings them and says whose they are.
 func TestWikiHistoryCommand(t *testing.T) {
 	_, url := database(t)
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 	dir := t.TempDir()
 	repo, err := git.PlainInit(dir, false)
 	if err != nil {

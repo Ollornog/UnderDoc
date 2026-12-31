@@ -26,6 +26,7 @@ import (
 	"github.com/Ollornog/gridport"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
+	"github.com/Ollornog/UnderDoc/internal/db/dburl"
 	"github.com/Ollornog/UnderDoc/internal/id"
 	"github.com/Ollornog/UnderDoc/internal/tenant"
 )
@@ -76,30 +77,38 @@ var (
 	ErrNotAllowed = errors.New("others may not change this")
 )
 
-// AppRole is the role the application works as when it connects as a superuser: row-level security does not hold for a
-// superuser, so every connection of the pool steps down to this role, which has no way around the rules (ADR-23).
-const AppRole = "underdoc_app"
+// URLs are the two addresses of the database: the role of the pool and the owner of the tables (T-157, ADR-46).
+type URLs = dburl.URLs
 
-// ErrBypass is a connection that row-level security does not hold for, so tenants would not be kept apart.
-var ErrBypass = errors.New("the database role passes row-level security (superuser or BYPASSRLS) and cannot step down to " + AppRole)
+// ErrRights is a role of the pool that has a way around the rules: it is a superuser, passes row-level security, owns
+// something of the schema, is a member of a role, or is the owner itself. Revoked rights, functions of the owner and
+// row-level security hold only for a role that has none of these, so the start stops.
+var ErrRights = errors.New("the role of the application has rights of its own")
 
-// Open connects and brings the schema up to date. The schema is migrated as the role of the URL, which owns the tables;
-// the pool then works as a role that row-level security holds for, and Open refuses to go on if it does not.
-func Open(ctx context.Context, url string) (*DB, error) {
-	config, err := pgxpool.ParseConfig(url)
+// ErrOneRole is an address missing: since T-157 the pool and the migrations connect as two roles.
+var ErrOneRole = errors.New("the application and the migrations need an address each")
+
+// Open connects and brings the schema up to date. The schema is migrated as the owner (urls.Migrate), which then hands
+// the role of the pool (urls.App) the rights it needs and no more (grantApp); the pool logs in as that role, and Open
+// refuses to go on if the role has any way around the rules (checkRules).
+func Open(ctx context.Context, urls URLs) (*DB, error) {
+	if urls.App == "" || urls.Migrate == "" {
+		return nil, ErrOneRole
+	}
+	config, err := pgxpool.ParseConfig(urls.App)
+	if err != nil {
+		return nil, fmt.Errorf("the address of the application: %w", err)
+	}
+	owner, err := pgx.ParseConfig(urls.Migrate)
+	if err != nil {
+		return nil, fmt.Errorf("the address of the migrations: %w", err)
+	}
+	app, err := appRole(ctx, config.ConnConfig)
 	if err != nil {
 		return nil, err
 	}
-	stepDown, err := prepare(ctx, config.ConnConfig)
-	if err != nil {
+	if err := prepare(ctx, owner, app); err != nil {
 		return nil, err
-	}
-	config.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
-		if !stepDown {
-			return nil
-		}
-		_, err := conn.Exec(ctx, "SET ROLE "+AppRole)
-		return err
 	}
 	// Every connection taken from the pool is set to the tenant of the context it is taken for, and to none without one.
 	// It also carries whether the request is one of an agent (ADR-36), which the check of rights reads (request_agent).
@@ -115,65 +124,18 @@ func Open(ctx context.Context, url string) (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	db := &DB{pool: pool, owner: config.ConnConfig.Copy()}
+	db := &DB{pool: pool, owner: owner}
 	// A change of rights holds a connection and reads through others: half the pool for them leaves room (T-126).
 	db.rights.room = int(config.MaxConns) / 2
 	if db.time, err = pgstore.New(pool, TimeOptions); err != nil {
 		pool.Close()
 		return nil, err
 	}
-	if err := db.checkRules(ctx); err != nil {
+	if err := checkRules(ctx, pool, app); err != nil {
 		pool.Close()
 		return nil, err
 	}
 	return db, nil
-}
-
-// prepare migrates the schema on a connection of its own and, if the role passes row-level security, sets up the role
-// to step down to. It reports whether the pool must step down.
-func prepare(ctx context.Context, config *pgx.ConnConfig) (bool, error) {
-	conn, err := pgx.ConnectConfig(ctx, config)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = conn.Close(context.Background()) }()
-	if err := migrate(ctx, conn, 0); err != nil {
-		return false, err
-	}
-	var super, bypass bool
-	if err := conn.QueryRow(ctx, "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user").Scan(&super, &bypass); err != nil {
-		return false, err
-	}
-	if !super && !bypass {
-		// The owner of the tables: FORCE ROW LEVEL SECURITY holds the rules for it.
-		return false, nil
-	}
-	if !super {
-		return false, ErrBypass
-	}
-	_, err = conn.Exec(ctx, `DO $$ BEGIN
-		IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '`+AppRole+`') THEN
-			CREATE ROLE `+AppRole+` NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT;
-		END IF;
-	END $$;
-	GRANT USAGE ON SCHEMA public TO `+AppRole+`;
-	GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO `+AppRole+`;
-	GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO `+AppRole)
-	return true, err
-}
-
-// checkRules makes sure that row-level security holds for the connections of the pool, so a mistake in the setup of
-// the database stops the start instead of mixing tenants.
-func (db *DB) checkRules(ctx context.Context) error {
-	var super, bypass bool
-	err := db.pool.QueryRow(ctx, "SELECT current_setting('is_superuser') = 'on', rolbypassrls FROM pg_roles WHERE rolname = current_user").Scan(&super, &bypass)
-	if err != nil {
-		return err
-	}
-	if super || bypass {
-		return ErrBypass
-	}
-	return nil
 }
 
 // Close ends all connections.
@@ -197,11 +159,10 @@ func (db *DB) SchemaVersion(ctx context.Context) (int, error) {
 // migrate applies every migration not applied yet, in the order of their numbers, each in its own transaction, up to
 // the number upTo, or all with 0. An advisory lock keeps two starting instances from doing it at once.
 func migrate(ctx context.Context, conn *pgx.Conn, upTo int) error {
-	const lock = 7272822 // any number, the same for every instance
-	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock($1)", lock); err != nil {
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock($1)", migrateLock); err != nil {
 		return err
 	}
-	defer func() { _, _ = conn.Exec(context.Background(), "SELECT pg_advisory_unlock($1)", lock) }()
+	defer func() { _, _ = conn.Exec(context.Background(), "SELECT pg_advisory_unlock($1)", migrateLock) }()
 	if _, err := conn.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY, applied timestamptz NOT NULL DEFAULT now())`); err != nil {
 		return err
 	}

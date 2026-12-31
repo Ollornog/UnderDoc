@@ -99,7 +99,7 @@ func TestTheRulesPageTakenOverFromTheTag(t *testing.T) {
 	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
 	rules := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Rules","parent":"`+team.ID+`","kind":"agent-notes"}`, sameSite))
 	// As migration 038 left it: the page taken over from the tag, not confirmed.
-	conn, err := pgx.Connect(context.Background(), url)
+	conn, err := pgx.Connect(context.Background(), url.Migrate)
 	if err != nil {
 		t.Fatal(err)
 	}

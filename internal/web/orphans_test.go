@@ -34,7 +34,7 @@ func TestAnAdministratorRepairsTheTrash(t *testing.T) {
 		t.Fatalf("delete A = %d", got.Code)
 	}
 	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, address)
+	conn, err := pgx.Connect(ctx, address.Migrate)
 	if err != nil {
 		t.Fatal(err)
 	}

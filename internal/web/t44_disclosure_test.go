@@ -81,7 +81,7 @@ func TestTheSelfDisclosureExport(t *testing.T) {
 		t.Errorf("an agent of bob takes his export = %d", got)
 	}
 	// Where the entry cannot be written there is no export.
-	conn, err := pgx.Connect(inMain(), url)
+	conn, err := pgx.Connect(inMain(), url.Migrate)
 	if err != nil {
 		t.Fatal(err)
 	}

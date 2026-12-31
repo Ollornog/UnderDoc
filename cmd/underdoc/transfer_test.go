@@ -80,7 +80,7 @@ func files(t *testing.T, dir string) map[string]string {
 	return out
 }
 
-func database(t *testing.T) (*db.DB, string) {
+func database(t *testing.T) (*db.DB, db.URLs) {
 	t.Helper()
 	url := pgtest.URL(t)
 	database, err := db.Open(inMain(), url)
@@ -105,7 +105,7 @@ func TestExportAndImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), "export")
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 	code, stdout, errOut := runCommand(t, "export", out)
 	if code != 0 || !strings.Contains(stdout, "exported 1 collections and the private notes of 1 accounts") {
 		t.Fatalf("export: exit %d, %q %q", code, stdout, errOut)
@@ -137,7 +137,7 @@ func TestExportAndImport(t *testing.T) {
 	}
 
 	_, other := database(t)
-	t.Setenv("UNDERDOC_DATABASE_URL", other)
+	useDatabase(t, other)
 	code, stdout, errOut = runCommand(t, "import", filepath.Join(out, "Team"), "Team", "--owner", "anna")
 	if code != 0 || !strings.Contains(stdout, "0 got a new id") || errOut != "" {
 		t.Fatalf("into an empty database: exit %d, %q %q", code, stdout, errOut)
@@ -185,7 +185,7 @@ func TestImportBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), "export")
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 	if code, _, errOut := runCommand(t, "export", out); code != 0 {
 		t.Fatalf("export: %q", errOut)
 	}
@@ -198,7 +198,7 @@ func TestImportBackup(t *testing.T) {
 	if err := second.SeeAccount(ctx, bob); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("UNDERDOC_DATABASE_URL", other)
+	useDatabase(t, other)
 	if code, _, errOut := runCommand(t, "import", "--backup", "--owner", "nobody", out); code != 1 || !strings.Contains(errOut, "nobody") {
 		t.Errorf("an unknown owner: exit %d, %q", code, errOut)
 	}
@@ -229,7 +229,7 @@ func TestImportBackup(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(out, "files"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("UNDERDOC_DATABASE_URL", thirdURL)
+	useDatabase(t, thirdURL)
 	t.Setenv("UNDERDOC_STORE_DIR", "")
 	if code, _, errOut := runCommand(t, "import", "--backup", "--owner", "anna", out); code != 1 || !strings.Contains(errOut, "UNDERDOC_STORE_DIR") {
 		t.Errorf("files without a store: exit %d, %q", code, errOut)
@@ -271,7 +271,7 @@ func TestImportedLinksFollowThePages(t *testing.T) {
 	}
 	write("a/one.md", "# One\n\nSee [two](../b/two.md#part), [[Two]], [[two|the second]], [[T-3#Part B]], [[missing]] and [web](https://example.com/x.md).\n\n```\n[[Two]]\n```\n\n::embed{ref=\"T-3\"}\n")
 	write("b/two.md", "---\nid: T-3\n---\n# Two\n\n## Part B\n\ntext\n")
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 	if code, stdout, errOut := runCommand(t, "import", "--owner", "anna", dir, "Docs"); code != 0 {
 		t.Fatalf("import: exit %d, %q %q", code, stdout, errOut)
 	}
@@ -335,7 +335,7 @@ func TestTagsComeAndGo(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 	code, _, errOut := runCommand(t, "import", "--owner", "anna", dir, "Tagged")
 	if code != 0 || !strings.Contains(errOut, "three.md: tags left out") {
 		t.Fatalf("import: exit %d, %q", code, errOut)
@@ -371,7 +371,7 @@ func TestTagsComeAndGo(t *testing.T) {
 // a tenant to import into.
 func TestTransferPerTenant(t *testing.T) {
 	first, url := database(t)
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 	if code, stdout, errOut := runCommand(t, "tenant", "add", "acme", "Acme Ltd"); code != 0 || !strings.Contains(stdout, "tenant acme") {
 		t.Fatalf("tenant add: %d %q %q", code, stdout, errOut)
 	}
@@ -424,7 +424,7 @@ func TestTransferPerTenant(t *testing.T) {
 // marks nobody.
 func TestEmergencyAccess(t *testing.T) {
 	first, url := database(t)
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 	code, stdout, errOut := runCommand(t, "admin", "grant", "77")
 	if code != 0 || !strings.Contains(stdout, "lasting ID 77, is marked as an administrator") {
 		t.Fatalf("%d %q %q", code, stdout, errOut)
@@ -479,7 +479,7 @@ func TestABackupBringsBookmarksBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), "export")
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 	if code, _, errOut := runCommand(t, "export", out); code != 0 {
 		t.Fatalf("export: %q", errOut)
 	}
@@ -487,7 +487,7 @@ func TestABackupBringsBookmarksBack(t *testing.T) {
 		t.Fatalf("the backup lacks the address: %q", files(t, out))
 	}
 	second, other := database(t)
-	t.Setenv("UNDERDOC_DATABASE_URL", other)
+	useDatabase(t, other)
 	if code, _, errOut := runCommand(t, "import", "--backup", "--owner", "anna", out); code != 0 {
 		t.Fatalf("import --backup: exit %d, %q", code, errOut)
 	}

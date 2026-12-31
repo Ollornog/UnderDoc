@@ -40,7 +40,7 @@ func TestHealthNamesRevisionAndSchema(t *testing.T) {
 	behindHeaderGate(t)
 	t.Setenv("UNDERDOC_ADDR", freeAddr(t))
 	t.Setenv("UNDERDOC_HEALTH_ADDR", healthAddr)
-	t.Setenv("UNDERDOC_DATABASE_URL", pgtest.URL(t))
+	useDatabase(t, pgtest.URL(t))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stopped := make(chan error, 1)

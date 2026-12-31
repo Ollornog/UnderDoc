@@ -539,7 +539,7 @@ func TestASignInLosingADeadlockIsMadeAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The trigger is made as the owner of the tables; the application's role may not.
-	owner, err := pgx.Connect(ctx, url)
+	owner, err := pgx.Connect(ctx, url.Migrate)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -562,7 +562,7 @@ func TestASignInLosingADeadlockIsMadeAgain(t *testing.T) {
 				IF nextval('t48_deadlocks') <= %d THEN RAISE EXCEPTION 'deadlock detected' USING ERRCODE = '40P01'; END IF;
 				RETURN NULL; END $$`, n),
 			"CREATE TRIGGER t48_deadlock BEFORE INSERT ON read_since FOR EACH STATEMENT EXECUTE FUNCTION t48_deadlock()",
-			"GRANT USAGE ON SEQUENCE t48_deadlocks TO " + AppRole,
+			"GRANT USAGE ON SEQUENCE t48_deadlocks TO " + pgtest.App,
 		} {
 			if _, err := owner.Exec(ctx, sql); err != nil {
 				t.Fatalf("%s: %v", sql, err)

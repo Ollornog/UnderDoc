@@ -39,7 +39,7 @@ func TestRekey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 	t.Setenv(vault.KeyEnv, newKey)
 	t.Setenv(vault.OldKeyEnv, "")
 	if code, _, errOut := runCommand(t, "rekey"); code != 1 || !strings.Contains(errOut, vault.OldKeyEnv) {

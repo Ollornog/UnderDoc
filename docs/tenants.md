@@ -158,13 +158,14 @@ holds the row of its tenant until it commits, so two writes that would each just
   tenant, and no row can point at a row of another tenant.
 - Jobs such as emptying the trash run once per tenant, each as that tenant.
 
-**The database role.** UnderDoc migrates the schema as the role of `UNDERDOC_DATABASE_URL`. If that role is a
-superuser, row-level security does not hold for it, so the application creates the role `underdoc_app` (no login, no
-`BYPASSRLS`), grants it the tables, and every connection of the pool works as that role. A role with `BYPASSRLS` that
-is not a superuser cannot step down, and UnderDoc refuses to start with it. The best setup is a role that owns the
-database and is neither: then `FORCE ROW LEVEL SECURITY` holds the rules for it directly, and nothing in a session can
-lift them. A superuser session could leave `underdoc_app` again by `RESET ROLE`; the application never sends that, and
-all its queries take their values as parameters.
+**The database roles** (T-157, [ADR-46](../backlog/ADR-46-the-pool-logs-in-as-a-role-of-its-own.md)). The pool logs
+in as a role of its own (`UNDERDOC_DATABASE_URL`) that owns nothing and is a member of no role; the owner of the tables
+or a superuser (`UNDERDOC_MIGRATE_DATABASE_URL`) migrates the schema and hands that role reading and writing at every
+start. UnderDoc refuses to start when the role of the pool is a superuser, has `BYPASSRLS`, owns anything of the schema
+or is a member of a role, so row-level security holds for it and nothing in a session (`RESET ROLE`, `SET ROLE`,
+`set_config('role', …)`, `SET row_security = off`) lifts it. The setup is in
+[secrets.md](secrets.md#two-roles-of-the-database). The pool sets `underdoc.tenant` itself for each request: the rules
+hold against a query that forgets its tenant, and all queries take their values as parameters.
 
 **Migrations that change rows** run as the owner of the tables, under `FORCE ROW LEVEL SECURITY`. Such a migration turns
 `FORCE` off for its table and on again within its own transaction.

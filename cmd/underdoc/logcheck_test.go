@@ -22,7 +22,7 @@ func TestLogCheck(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 	code, stdout, errOut := runCommand(t, "log", "check")
 	if code != 0 || !strings.Contains(stdout, "3 entries of the class audit, 0 places left by the retention\nhead 3:") {
 		t.Fatalf("a whole chain: %d %q %q", code, stdout, errOut)
@@ -59,7 +59,7 @@ func TestLogCheck(t *testing.T) {
 	if code, stdout, errOut := runCommand(t, "log", "--tenant", "acme", "check"); code != 0 || !strings.Contains(stdout, "head 0:") {
 		t.Errorf("an archived tenant: %d %q %q", code, stdout, errOut)
 	}
-	conn, err := pgx.Connect(ctx, url)
+	conn, err := pgx.Connect(ctx, url.Migrate)
 	if err != nil {
 		t.Fatal(err)
 	}

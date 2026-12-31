@@ -10,8 +10,10 @@
 //	UNDERDOC_SCAN_INTERVAL  how often the folder is checked for changes ("2s")
 //	UNDERDOC_DEV_UI         "1" turns on the component gallery at /dev/ui
 //	UNDERDOC_DEV_USER       a login that stands in for the gate, for development on one machine only
-//	UNDERDOC_DATABASE_URL   PostgreSQL for accounts and what is made in the web (none: the folder is all there is)
-//	UNDERDOC_DATABASE_URL_FILE, UNDERDOC_SECRET_KEY_FILE, UNDERDOC_SECRET_KEY_OLD_FILE
+//	UNDERDOC_DATABASE_URL   PostgreSQL for accounts and what is made in the web, as a LOGIN role without rights (none:
+//	                        the folder is all there is; docs/secrets.md#two-roles-of-the-database)
+//	UNDERDOC_MIGRATE_DATABASE_URL  the same database as the owner of the tables, for the migrations (with the first)
+//	UNDERDOC_DATABASE_URL_FILE, UNDERDOC_MIGRATE_DATABASE_URL_FILE, UNDERDOC_SECRET_KEY_FILE, UNDERDOC_SECRET_KEY_OLD_FILE
 //	                        a file that holds the address or the key instead of the variable; both set stop (secrets.go)
 //	UNDERDOC_TENANTS        "one" tenant, or "many", found by their host name and named by the gate (T-45, tenants.go)
 //	UNDERDOC_STORE_DIR      the content store of the files, with the database (none: no files; docs/files.md)
@@ -325,14 +327,14 @@ func serve(ctx context.Context, dir string, stdout io.Writer) error {
 	}
 	healthy := lib.Healthy
 	build := web.Build{Revision: version.Rev()}
-	url, err := databaseURL()
+	urls, err := databaseURLs()
 	if err != nil {
 		return err
 	}
-	if url != "" {
-		database, err := db.Open(ctx, url)
+	if urls.App != "" {
+		database, err := openDB(ctx, urls)
 		if err != nil {
-			return fmt.Errorf("database: %w", err)
+			return err
 		}
 		defer database.Close()
 		options.DB = database

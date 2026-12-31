@@ -537,7 +537,7 @@ func TestBreakingCopiesTheNearestEntries(t *testing.T) {
 func TestGrantsBecomeAllowEntries(t *testing.T) {
 	ctx := context.Background()
 	url := pgtest.URL(t)
-	conn, err := pgx.Connect(ctx, url)
+	conn, err := pgx.Connect(ctx, url.Migrate)
 	if err != nil {
 		t.Fatal(err)
 	}

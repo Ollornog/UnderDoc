@@ -12,7 +12,17 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Ollornog/UnderDoc/internal/db"
+	"github.com/Ollornog/UnderDoc/internal/db/pgtest"
 )
+
+// useDatabase points the server and the commands at the two addresses of a database (T-157).
+func useDatabase(t *testing.T, urls db.URLs) {
+	t.Helper()
+	t.Setenv("UNDERDOC_DATABASE_URL", urls.App)
+	t.Setenv("UNDERDOC_MIGRATE_DATABASE_URL", urls.Migrate)
+}
 
 // secretFile writes value into a file of the test's own, as an operator puts a secret next to the stack.
 func secretFile(t *testing.T, value string) string {
@@ -90,7 +100,9 @@ func TestStartTakesTheSecretsFromFiles(t *testing.T) {
 	// of saying there is none.
 	t.Setenv("UNDERDOC_SECRET_KEY_FILE", "")
 	t.Setenv("UNDERDOC_DATABASE_URL", "")
-	t.Setenv("UNDERDOC_DATABASE_URL_FILE", secretFile(t, "postgres://underdoc@127.0.0.1:1/underdoc?sslmode=disable&connect_timeout=2\n"))
+	t.Setenv("UNDERDOC_MIGRATE_DATABASE_URL", "")
+	t.Setenv("UNDERDOC_DATABASE_URL_FILE", secretFile(t, "postgres://underdoc_app@127.0.0.1:1/underdoc?sslmode=disable&connect_timeout=2\n"))
+	t.Setenv("UNDERDOC_MIGRATE_DATABASE_URL_FILE", secretFile(t, "postgres://underdoc@127.0.0.1:1/underdoc?sslmode=disable&connect_timeout=2\n"))
 	var out, errOut bytes.Buffer
 	if code := run([]string{"tenant", "add", "acme", "Acme"}, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "database") ||
 		strings.Contains(errOut.String(), "no database") {
@@ -101,7 +113,9 @@ func TestStartTakesTheSecretsFromFiles(t *testing.T) {
 	behindHeaderGate(t)
 	t.Setenv("UNDERDOC_ADDR", freeAddr(t))
 	t.Setenv("UNDERDOC_HEALTH_ADDR", freeAddr(t))
-	for _, name := range []string{"UNDERDOC_DATABASE_URL", "UNDERDOC_SECRET_KEY"} {
+	t.Setenv("UNDERDOC_DATABASE_URL_FILE", "")
+	t.Setenv("UNDERDOC_MIGRATE_DATABASE_URL_FILE", "")
+	for _, name := range []string{"UNDERDOC_DATABASE_URL", "UNDERDOC_MIGRATE_DATABASE_URL", "UNDERDOC_SECRET_KEY"} {
 		t.Run(name+" twice", func(t *testing.T) {
 			t.Setenv(name, "postgres://underdoc@127.0.0.1:1/underdoc")
 			t.Setenv(name+"_FILE", secretFile(t, "postgres://underdoc@127.0.0.1:1/underdoc"))
@@ -119,6 +133,39 @@ func TestStartTakesTheSecretsFromFiles(t *testing.T) {
 			errOut.Reset()
 			if code := run(command, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "both set") {
 				t.Errorf("%s: exit %d, %q", command[0], code, errOut.String())
+			}
+		})
+	}
+}
+
+// TestOneAddressOfTheDatabaseStops: since T-157 the pool and the migrations connect as two roles. One address without
+// the other, or a pool that logs in with rights (the setup of one address before), stops the server and the commands and
+// says how to move.
+func TestOneAddressOfTheDatabaseStops(t *testing.T) {
+	behindHeaderGate(t)
+	t.Setenv("UNDERDOC_ADDR", freeAddr(t))
+	t.Setenv("UNDERDOC_HEALTH_ADDR", freeAddr(t))
+	urls := pgtest.URL(t)
+	for _, c := range []struct {
+		what         string
+		app, migrate string
+		says         string
+	}{
+		{"the application alone", urls.App, "", "two addresses"},
+		{"the migrations alone", "", urls.Migrate, "two addresses"},
+		{"the old address for both", urls.Migrate, urls.Migrate, db.ErrRights.Error()},
+	} {
+		t.Run(c.what, func(t *testing.T) {
+			useDatabase(t, db.URLs{App: c.app, Migrate: c.migrate})
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			err := serve(ctx, t.TempDir(), io.Discard)
+			if err == nil || !strings.Contains(err.Error(), c.says) || !strings.Contains(err.Error(), switchRoles) {
+				t.Errorf("serve: %v", err)
+			}
+			var out, errOut bytes.Buffer
+			if code := run([]string{"tenant", "add", "acme", "Acme"}, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), switchRoles) {
+				t.Errorf("tenant add: exit %d, %q", code, errOut.String())
 			}
 		})
 	}

@@ -346,7 +346,7 @@ func TestARestoreHoldsTheHeadKeptBeforeIt(t *testing.T) {
 		t.Fatalf("before the dump: %+v", before)
 	}
 	dump := filepath.Join(t.TempDir(), "dump")
-	if out, err := exec.Command(pgtest.Tool(t, "pg_dump"), "--format=custom", "--file="+dump, url).CombinedOutput(); err != nil {
+	if out, err := exec.Command(pgtest.Tool(t, "pg_dump"), "--format=custom", "--file="+dump, url.Migrate).CombinedOutput(); err != nil {
 		t.Fatalf("pg_dump: %v %s", err, out)
 	}
 	if err := db.Log(ctx, bob.ID, LogGrant, "", "after the dump"); err != nil {
@@ -354,7 +354,7 @@ func TestARestoreHoldsTheHeadKeptBeforeIt(t *testing.T) {
 	}
 	after := checkChain(t, db, ctx)
 	back := pgtest.URL(t)
-	if out, err := exec.Command(pgtest.Tool(t, "pg_restore"), "--exit-on-error", "--dbname="+back, dump).CombinedOutput(); err != nil {
+	if out, err := exec.Command(pgtest.Tool(t, "pg_restore"), "--exit-on-error", "--dbname="+back.Migrate, dump).CombinedOutput(); err != nil {
 		t.Fatalf("pg_restore: %v %s", err, out)
 	}
 	restored, err := Open(context.Background(), back)
@@ -678,7 +678,7 @@ func TestTheTimeOfTheChainNeverGoesBackWhenTheClockDoes(t *testing.T) {
 func TestTheChainBeforeItsTimeIsMadeAnew(t *testing.T) {
 	ctx := context.Background()
 	url := pgtest.URL(t)
-	conn, err := pgx.Connect(ctx, url)
+	conn, err := pgx.Connect(ctx, url.Migrate)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,7 +5,8 @@ collection as normal files at any time (ADR-13, the way out), and `underdoc impo
 Markdown files like the folder source, into a new collection.
 
 ```bash
-export UNDERDOC_DATABASE_URL=postgres://underdoc@db/underdoc
+export UNDERDOC_DATABASE_URL=postgres://underdoc_app@db/underdoc       # the two roles: docs/secrets.md
+export UNDERDOC_MIGRATE_DATABASE_URL=postgres://underdoc@db/underdoc
 
 underdoc export ./backup                               # a new or empty directory, nothing is overwritten
 underdoc import --owner anna ./backup/Team "Team"      # a new collection owned by the account with the login anna

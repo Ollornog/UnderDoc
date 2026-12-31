@@ -28,7 +28,7 @@ func TestAnUnsettledAccountIsBoundAgain(t *testing.T) {
 	s := newSite(t, Options{DB: database, GateClient: gateOf(t, account.GateConfig{})}, sample)
 	ctx := tenant.With(context.Background(), tenant.Main)
 	// A change of rights holds the lock, as one at the moment of the first sign-in.
-	owner, err := pgx.Connect(ctx, url)
+	owner, err := pgx.Connect(ctx, url.Migrate)
 	if err != nil {
 		t.Fatal(err)
 	}

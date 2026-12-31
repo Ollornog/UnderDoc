@@ -25,22 +25,18 @@ import (
 
 // openDatabase opens the database that export and import work on.
 func openDatabase(ctx context.Context) (*db.DB, error) {
-	url, err := databaseURL()
+	urls, err := databaseURLs()
 	if err != nil {
 		return nil, err
 	}
-	if url == "" {
-		return nil, errors.New("no database: set UNDERDOC_DATABASE_URL or UNDERDOC_DATABASE_URL_FILE")
+	if urls.App == "" {
+		return nil, errors.New("no database: set UNDERDOC_DATABASE_URL and UNDERDOC_MIGRATE_DATABASE_URL, or their _FILE")
 	}
 	// An import brings back the objects of the kinds of modules, which the database must know (ADR-38).
 	if err := learnKinds(); err != nil {
 		return nil, err
 	}
-	database, err := db.Open(ctx, url)
-	if err != nil {
-		return nil, fmt.Errorf("database: %w", err)
-	}
-	return database, nil
+	return openDB(ctx, urls)
 }
 
 // export writes every collection of the tenant of ctx into dir, which must not exist yet or be empty, so nothing is

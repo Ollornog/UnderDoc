@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Ollornog/EightPerDay/core/pgstore"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
 	"github.com/Ollornog/UnderDoc/internal/db/pgtest"
@@ -40,6 +41,18 @@ func open(t *testing.T) *DB {
 		}
 	}
 	return db
+}
+
+// asOwner is a connection of its own as the owner of the tables (URLs.Migrate), for what a test sets up or breaks that
+// the role of the pool may not.
+func asOwner(t *testing.T, db *DB) *pgx.Conn {
+	t.Helper()
+	conn, err := pgx.ConnectConfig(context.Background(), db.owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close(context.Background()) })
+	return conn
 }
 
 func titles(objects []Object) []string {

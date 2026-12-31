@@ -78,8 +78,10 @@ services:
     build:
       context: ../..
     environment:
-      # The address of PostgreSQL with its password, from a file (T-130): secrets/underdoc/database-url next to this one.
+      # The addresses of PostgreSQL with their passwords, from files (T-130, T-157): the pool logs in as underdoc_app
+      # (secrets/underdoc/database-url), the owner migrates (secrets/underdoc/migrate-database-url).
       UNDERDOC_DATABASE_URL_FILE: /run/underdoc/database-url
+      UNDERDOC_MIGRATE_DATABASE_URL_FILE: /run/underdoc/migrate-database-url
       # The content store of the files, in the image's folder for it: a new volume takes over its owner.
       UNDERDOC_STORE_DIR: /var/lib/underdoc/store
       # The headers of the gate count only with the identity token the gate signed for them (T-117), checked with the
@@ -119,12 +121,14 @@ services:
     environment:
       POSTGRES_USER: underdoc
       POSTGRES_DB: underdoc
-      # The same password as in UnderDoc's address, from a file: secrets/postgres/password next to this one.
+      # The same password as in UnderDoc's address of the migrations, from a file: secrets/postgres/password next to this
+      # one. The pool's role and its password (secrets/postgres/app-password) come from postgres-init/ on a new database.
       POSTGRES_PASSWORD_FILE: /run/postgres/password
     volumes:
       # Since PostgreSQL 18 the image keeps its data below /var/lib/postgresql/<major>/docker.
       - postgres:/var/lib/postgresql
       - ./secrets/postgres:/run/postgres:ro
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "underdoc", "-d", "underdoc"]
       interval: 5s

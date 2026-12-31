@@ -31,7 +31,7 @@ func TestAnAdministratorSetsTheHistoryForLaterReaders(t *testing.T) {
 		t.Fatalf("the modules page links no setting: %d", got.Code)
 	}
 	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, address)
+	conn, err := pgx.Connect(ctx, address.Migrate)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -42,18 +42,24 @@ würde von ihm die Header eines Administrators annehmen. `example.env` sagt, wel
 Container bekommen ihre aus der unteren Hälfte jedes Netzes.
 
 **Geheimnisse** sind Dateien, jeder Ordner unter `deploy/gate/secrets/` nur in seinen Container eingehängt (T-130): das
-Client-Geheimnis eines Providers für das Gate (`secrets/gate/`), das Passwort von PostgreSQL
-(`secrets/postgres/password`, gelesen als `POSTGRES_PASSWORD_FILE`) und die Datenbankadresse von UnderDoc mit diesem
-Passwort (`secrets/underdoc/database-url`, `UNDERDOC_DATABASE_URL_FILE`), der optionale Schlüssel, mit dem UnderDoc
+Client-Geheimnis eines Providers für das Gate (`secrets/gate/`), die Passwörter von PostgreSQL
+(`secrets/postgres/password` des Eigentümers, gelesen als `POSTGRES_PASSWORD_FILE`, und `secrets/postgres/app-password`
+der Rolle des Pools, auf einer neuen Datenbank angelegt von
+[postgres-init/app-role.sql](../../deploy/gate/postgres-init/app-role.sql)) und die beiden Datenbankadressen von UnderDoc
+mit diesen Passwörtern ([secrets.md](../../docs/secrets.md#two-roles-of-the-database)): die des Pools
+(`secrets/underdoc/database-url`, `UNDERDOC_DATABASE_URL_FILE`) und die des Eigentümers für die Migrationen
+(`secrets/underdoc/migrate-database-url`, `UNDERDOC_MIGRATE_DATABASE_URL_FILE`), der optionale Schlüssel, mit dem UnderDoc
 Geheimnisse versiegelt (`secrets/underdoc/secret-key`, `UNDERDOC_SECRET_KEY_FILE`), sein Schlüssel der Konto-API und die
 CA. Jede Datei enthält den Wert und sonst nichts, Modus 0600 und lesbar für den Benutzer ihres Containers (PostgreSQL UID
 70, UnderDoc UID 65532, das Gate UID 1000). Eines ist noch eine Variable in `.env` (Modus 0600), weil Caddy es nur so
 liest: `TS_DNS_API_TOKEN`.
 
 ```bash
-cd deploy/gate && mkdir -p secrets/postgres secrets/underdoc && pw="$(openssl rand -hex 24)"
+cd deploy/gate && mkdir -p secrets/postgres secrets/underdoc && pw="$(openssl rand -hex 24)" && app="$(openssl rand -hex 24)"
 printf '%s\n' "$pw" > secrets/postgres/password
-printf 'postgres://underdoc:%s@postgres:5432/underdoc?sslmode=disable\n' "$pw" > secrets/underdoc/database-url
+printf '%s\n' "$app" > secrets/postgres/app-password
+printf 'postgres://underdoc:%s@postgres:5432/underdoc?sslmode=disable\n' "$pw" > secrets/underdoc/migrate-database-url
+printf 'postgres://underdoc_app:%s@postgres:5432/underdoc?sslmode=disable\n' "$app" > secrets/underdoc/database-url
 openssl rand -base64 32 > secrets/underdoc/secret-key      # then UNDERDOC_SECRET_KEY_FILE=/run/underdoc/secret-key in .env
 ```
 

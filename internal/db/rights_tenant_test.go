@@ -98,7 +98,9 @@ func TestTheRightsLockIsHeldPerTenant(t *testing.T) {
 // all finish (T-126): only a part of the pool holds them, so each finds a connection for the reads it makes through the
 // pool while it holds its transaction (the check of who manages, db.forRights).
 func TestChangesOfRightsOfManyTenantsShareTheRoom(t *testing.T) {
-	db, err := Open(inMain(), pgtest.URL(t)+"&pool_max_conns=2")
+	urls := pgtest.URL(t)
+	urls.App += "&pool_max_conns=2"
+	db, err := Open(inMain(), urls)
 	if err != nil {
 		t.Fatal(err)
 	}

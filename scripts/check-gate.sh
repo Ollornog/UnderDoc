@@ -60,14 +60,18 @@ export UNDERDOC_GATE_RANGE="10.231.$net.0/25" UNDERDOC_EDGE_RANGE="10.231.$((net
 export UNDERDOC_GATE_CADDY_IP="10.231.$net.200" UNDERDOC_EDGE_CADDY_IP="10.231.$((net + 1)).200"
 export TS_TLS=internal TS_AUTH_HOST=auth.example.com TS_APP_HOST=wiki.example.com
 UNDERDOC_DB_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
+UNDERDOC_APP_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
 UNDERDOC_OIDC_CLIENT_SECRET="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
 export UNDERDOC_OIDC_CLIENT_SECRET
 # The database's password and UnderDoc's key come from files alone, as compose.yml reads them (T-130): no variable of
 # the run carries them.
+# Two roles (T-157): the owner migrates, the pool logs in as underdoc_app, which postgres-init/ makes on the new volume.
 (umask 022 && printf '%s\n' "$UNDERDOC_DB_PASSWORD" >"$work/postgres/password" &&
-    printf 'postgres://underdoc:%s@postgres:5432/underdoc?sslmode=disable\n' "$UNDERDOC_DB_PASSWORD" >"$work/out/database-url" &&
+    printf '%s\n' "$UNDERDOC_APP_PASSWORD" >"$work/postgres/app-password" &&
+    printf 'postgres://underdoc:%s@postgres:5432/underdoc?sslmode=disable\n' "$UNDERDOC_DB_PASSWORD" >"$work/out/migrate-database-url" &&
+    printf 'postgres://underdoc_app:%s@postgres:5432/underdoc?sslmode=disable\n' "$UNDERDOC_APP_PASSWORD" >"$work/out/database-url" &&
     head -c 32 /dev/urandom | base64 >"$work/out/secret-key")
-unset UNDERDOC_DB_PASSWORD
+unset UNDERDOC_DB_PASSWORD UNDERDOC_APP_PASSWORD
 # The gate reads the client secret from its file (oidc_client_secret_file), as an installation does; the made-up
 # provider gets it as a variable.
 (umask 022 && printf '%s\n' "$UNDERDOC_OIDC_CLIENT_SECRET" >"$work/gate-secrets/oidc-client-secret")
@@ -126,6 +130,7 @@ services:
     volumes: !override
       - postgres:/var/lib/postgresql
       - $work/postgres:/run/postgres:ro
+      - $PWD/deploy/gate/postgres-init:/docker-entrypoint-initdb.d:ro
   idp:
     image: $gate_image
     labels: ["underdoc.test=$run"]
@@ -260,6 +265,7 @@ services:
     volumes: !override
       - postgres:/var/lib/postgresql
       - $work/postgres:/run/postgres:ro
+      - $PWD/deploy/gate/postgres-init:/docker-entrypoint-initdb.d:ro
 EOF
 many() { docker compose -p "$run" --env-file "$work/empty.env" -f deploy/gate/compose.yml -f "$work/many.yml" "$@"; }
 logs() { many logs --no-color --tail 30 "$@" >&2 || true; }

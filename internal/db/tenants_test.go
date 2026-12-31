@@ -13,7 +13,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Ollornog/UnderDoc/internal/db/pgtest"
 	"github.com/Ollornog/UnderDoc/internal/tenant"
 )
 
@@ -433,52 +432,6 @@ func TestTrashExpiresForEveryTenant(t *testing.T) {
 	gone, err = db.ExpireAllTrash(context.Background(), time.Now().Add(time.Minute), nil)
 	if err != nil || gone != 1 {
 		t.Errorf("%d gone, %v", gone, err)
-	}
-}
-
-// TestOpenRefusesARoleThatPassesTheRules: a role with BYPASSRLS that cannot step down stops the start, and the owner of
-// the tables without it works under FORCE ROW LEVEL SECURITY.
-func TestOpenRefusesARoleThatPassesTheRules(t *testing.T) {
-	url := pgtest.URL(t)
-	ctx := context.Background()
-	admin, err := pgx.Connect(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = admin.Close(ctx) }()
-	suffix := strings.TrimPrefix(url[strings.LastIndex(url, "/")+1:strings.Index(url, "?")], "t")
-	bypasser, owner := "bypass_"+suffix, "owner_"+suffix
-	for _, sql := range []string{
-		"CREATE ROLE " + bypasser + " LOGIN BYPASSRLS",
-		"CREATE ROLE " + owner + " LOGIN",
-		"GRANT ALL ON SCHEMA public TO " + bypasser + ", " + owner,
-	} {
-		if _, err := admin.Exec(ctx, sql); err != nil {
-			t.Fatal(err)
-		}
-	}
-	as := func(role string) string { return strings.Replace(url, "//underdoc@", "//"+role+"@", 1) }
-	if _, err := Open(ctx, as(bypasser)); !errors.Is(err, ErrBypass) {
-		t.Errorf("a role with BYPASSRLS: %v", err)
-	}
-	if _, err := admin.Exec(ctx, "DROP OWNED BY "+bypasser); err != nil {
-		t.Fatal(err)
-	}
-	db, err := Open(ctx, as(owner))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	main := inMain()
-	if err := db.SeeAccount(main, anna); err != nil {
-		t.Fatal(err)
-	}
-	var n int
-	if err := db.pool.QueryRow(context.Background(), "SELECT count(*) FROM accounts").Scan(&n); err != nil || n != 0 {
-		t.Errorf("the owner without a tenant sees %d accounts, %v", n, err)
-	}
-	if err := db.pool.QueryRow(main, "SELECT count(*) FROM accounts").Scan(&n); err != nil || n != 1 {
-		t.Errorf("the owner in Main sees %d accounts, %v", n, err)
 	}
 }
 

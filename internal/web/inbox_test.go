@@ -23,7 +23,7 @@ func TestTheInboxThroughTheAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(database.Close)
-	raw, err := pgx.Connect(t.Context(), url)
+	raw, err := pgx.Connect(t.Context(), url.Migrate)
 	if err != nil {
 		t.Fatal(err)
 	}

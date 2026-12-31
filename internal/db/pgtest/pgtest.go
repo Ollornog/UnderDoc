@@ -28,6 +28,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Ollornog/UnderDoc/internal/db/dburl"
 )
 
 const (
@@ -87,7 +89,20 @@ func start() {
 		return
 	}
 	options := fmt.Sprintf("-k %s -c listen_addresses='' -c fsync=off -c synchronous_commit=off -c full_page_writes=off", cluster)
-	failure = run("pg_ctl", "-D", data, "-o", options, "-l", filepath.Join(cluster, "log"), "-w", "-t", "30", "start")
+	if failure = run("pg_ctl", "-D", data, "-o", options, "-l", filepath.Join(cluster, "log"), "-w", "-t", "30", "start"); failure != nil {
+		return
+	}
+	// The role of the pool, as an operator sets it up (docs/secrets.md): it logs in and has no other right. Roles belong
+	// to the server, so it is made once for every database of the run.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	admin, err := pgx.Connect(ctx, address(Owner, "postgres"))
+	if err != nil {
+		failure = err
+		return
+	}
+	defer func() { _ = admin.Close(context.Background()) }()
+	_, failure = admin.Exec(ctx, "CREATE ROLE "+App+" LOGIN")
 }
 
 // closeInherited marks every descriptor above standard error close-on-exec. Go opens its own descriptors that way; one
@@ -200,8 +215,16 @@ func Tool(t *testing.T, name string) string {
 	return filepath.Join(bin, name)
 }
 
-// URL returns the address of a new, empty database, only for this test.
-func URL(t *testing.T) string {
+const (
+	// Owner is the superuser of the server, who migrates (URLs.Migrate).
+	Owner = "underdoc"
+	// App is the role of the pool (URLs.App): it logs in and has no other right.
+	App = "underdoc_app"
+)
+
+// URL returns the two addresses of a new, empty database, only for this test: the role of the pool and the superuser
+// that migrates (T-157).
+func URL(t *testing.T) dburl.URLs {
 	t.Helper()
 	once.Do(start)
 	if failure != nil {
@@ -210,7 +233,7 @@ func URL(t *testing.T) string {
 	name := fmt.Sprintf("t%d_%d", os.Getpid(), count.Add(1))
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	admin, err := pgx.Connect(ctx, address("postgres"))
+	admin, err := pgx.Connect(ctx, address(Owner, "postgres"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,9 +241,18 @@ func URL(t *testing.T) string {
 	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
 		t.Fatal(err)
 	}
-	return address(name)
+	return dburl.URLs{App: address(App, name), Migrate: address(Owner, name)}
 }
 
-func address(database string) string {
-	return "postgres://underdoc@/" + database + "?host=" + strings.ReplaceAll(cluster, "/", "%2F")
+// As is the address of the database of urls for another role of the server.
+func As(urls dburl.URLs, role string) string { return address(role, Database(urls)) }
+
+// Database is the name of the database of urls.
+func Database(urls dburl.URLs) string {
+	rest := urls.Migrate[strings.LastIndex(urls.Migrate, "/")+1:]
+	return rest[:strings.Index(rest, "?")]
+}
+
+func address(role, database string) string {
+	return "postgres://" + role + "@/" + database + "?host=" + strings.ReplaceAll(cluster, "/", "%2F")
 }

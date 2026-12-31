@@ -30,7 +30,7 @@ func writeFiles(t *testing.T, dir string, files map[string]string) {
 // as it was, without its automatic sections (T-28); what the command line needs is asked for.
 func TestWikiCommands(t *testing.T) {
 	_, url := database(t)
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 	wiki := map[string]string{
 		"README.md":         "Our wiki.\n",
 		".umzuege":          "Wiki/a.md\tWiki/b.md\n",
@@ -104,7 +104,7 @@ func TestWikiCommands(t *testing.T) {
 	writeFiles(t, many, map[string]string{
 		"underdoc-rights.yaml": "format: 1\npeople:\n    AB: {id: \"201\", admin: true}\n    CD: {id: \"202\", locked: true}\nspaces:\n    team:\n        owner: AB\n        read: [CD]\n",
 	})
-	t.Setenv("UNDERDOC_DATABASE_URL", secondURL)
+	useDatabase(t, secondURL)
 	// The files of the store need the content store.
 	t.Setenv("UNDERDOC_STORE_DIR", "")
 	if code, _, errOut := runCommand(t, "import", "--wiki", "--owner", "anna", many); code != 1 || !strings.Contains(errOut, "set UNDERDOC_STORE_DIR") {
@@ -169,7 +169,7 @@ func TestWikiDryRun(t *testing.T) {
 		"underdoc-rights.yaml": "format: 1\npeople:\n    AB: {id: \"201\"}\n    CD: {id: \"202\", locked: true}\n" +
 			"groups:\n    - {id: ops, name: Ops, members: [CD]}\nspaces:\n    team:\n        owner: AB\n        read: [CD, nobody]\n",
 	})
-	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	useDatabase(t, url)
 	t.Setenv("UNDERDOC_STORE_DIR", "")
 	_, notes, err := database.Everything(inMain())
 	if err != nil {

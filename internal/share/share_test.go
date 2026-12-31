@@ -137,7 +137,7 @@ func setup(t *testing.T) *fixture {
 	if err := database.EnsureRoots(ctx, anna, true, "admins"); err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{t: t, db: database, store: st, m: m, h: h, dir: filepath.Join(shareDir, tenant.Main), url: url}
+	f := &fixture{t: t, db: database, store: st, m: m, h: h, dir: filepath.Join(shareDir, tenant.Main), url: url.Migrate}
 	roots, err := database.FileRoots(ctx, anna.ID)
 	if err != nil {
 		t.Fatal(err)

@@ -54,21 +54,17 @@ func TestAgentsFindNoWayAroundTheReview(t *testing.T) {
 	})
 }
 
-// withoutDatabaseGuard switches the triggers of migration 086 off, as the owner of the tables, which the connections of
-// the application are not (they SET ROLE AppRole): what is refused then, the application refuses alone.
+// withoutDatabaseGuard switches the triggers of migration 086 off, as the owner of the tables, which the role of the
+// pool is not (T-157): what is refused then, the application refuses alone.
 func withoutDatabaseGuard(t *testing.T, db *DB) {
 	t.Helper()
-	conn, err := db.pool.Acquire(inMain())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Release()
-	for _, sql := range []string{"RESET ROLE", "ALTER TABLE blocks DISABLE TRIGGER blocks_reviewed", "ALTER TABLE blocks DISABLE TRIGGER blocks_reviewed_update",
+	conn := asOwner(t, db)
+	for _, sql := range []string{"ALTER TABLE blocks DISABLE TRIGGER blocks_reviewed", "ALTER TABLE blocks DISABLE TRIGGER blocks_reviewed_update",
 		"ALTER TABLE objects DISABLE TRIGGER objects_reviewed", "ALTER TABLE attachments DISABLE TRIGGER attachments_reviewed",
 		"ALTER TABLE file_versions DISABLE TRIGGER file_versions_reviewed", "ALTER TABLE file_notes DISABLE TRIGGER file_notes_reviewed",
 		"ALTER TABLE page_secrets DISABLE TRIGGER page_secrets_reviewed", "ALTER TABLE page_secret_versions DISABLE TRIGGER page_secret_versions_reviewed",
 		"ALTER TABLE page_secret_readers DISABLE TRIGGER page_secret_readers_reviewed",
-		"ALTER TABLE space_files DISABLE TRIGGER space_files_reviewed", "SET ROLE " + AppRole} {
+		"ALTER TABLE space_files DISABLE TRIGGER space_files_reviewed"} {
 		if _, err := conn.Exec(inMain(), sql); err != nil {
 			t.Fatal(err)
 		}

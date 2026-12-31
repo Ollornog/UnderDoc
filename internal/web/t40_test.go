@@ -119,7 +119,7 @@ func TestTheMarkOfAnAttachmentThroughTheAPI(t *testing.T) {
 	page := decode[apiNode](t, f.send(http.MethodPost, "/api/pages", `{"title":"Plan","parent":"`+team.ID+`"}`, sameSite)).ID
 	att := decode[finished](t, f.put(nil, `"page":"`+page+`"`, "plan.pdf", []byte("%PDF-1.4 plan"), 64)).Attach
 	// The mark as an agent's upload of something it read leaves it.
-	conn, err := pgx.Connect(inMain(), url)
+	conn, err := pgx.Connect(inMain(), url.Migrate)
 	if err != nil {
 		t.Fatal(err)
 	}
