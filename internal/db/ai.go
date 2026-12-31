@@ -220,7 +220,8 @@ func (db *DB) AIFiles(ctx context.Context, wants []AIFileWant, viewer string) ([
 	rows, err := db.pool.Query(ctx, `WITH want AS (SELECT * FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS x(id, name, n)),
 		found AS (
 			SELECT x.n, o.id, ''::text AS attachment, o.title, ''::text AS name, v.blob, o.id AS file, ''::text AS ct,
-				coalesce(m.summary, '') AS summary, coalesce(m.notes, '') AS notes
+				CASE WHEN m.summary_kept THEN '' ELSE coalesce(m.summary, '') END AS summary,
+				CASE WHEN m.notes_kept THEN '' ELSE coalesce(m.notes, '') END AS notes
 			FROM want x JOIN objects o ON o.id = x.id
 			CROSS JOIN LATERAL (SELECT blob FROM file_versions WHERE file = o.id ORDER BY number DESC LIMIT 1) v
 			LEFT JOIN file_notes m ON m.file = o.id
