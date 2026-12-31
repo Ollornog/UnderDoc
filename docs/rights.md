@@ -622,7 +622,8 @@ PUT  /api/users/<id>/admin                         {"admin": false}   administra
 ## The log
 
 Access and changes are logged ([ADR-29](../backlog/ADR-29-roles-on-groups-and-persons.md), migration 024, table
-`audit_log`): opening an object and changing it (each change of the API that went through, an upload, making something)
+`audit_log`): opening an object and changing it (each change of the API that went through, an upload, making something;
+not copying a stretch of a block or asking what a new text would take away, which change nothing, review of T-201)
 once per account, object and hour; roles, the inheritance, owners, groups, members, administrators and links each time,
 with what was done; a link opened, used, a wrong password of a link and an upload through a link, with an empty actor for
 someone without an account; grants taken back and links revoked by a move into something private, visible to its owner;

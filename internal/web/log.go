@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -84,9 +85,14 @@ func (h *handler) logged(next http.Handler) http.Handler {
 	})
 }
 
+// readPaths end the paths that are POSTs but change nothing: copying a stretch of a block, and what a new text would
+// take away. Logged as a change, a copy named the reader by object, while reads are off and outside a release (review
+// of T-201); and as the change of that hour it kept the real one out of the log.
+var readPaths = []string{"/excerpt", "/lost"}
+
 // changedObject is the object a change of the API names, or "" for a change the log keeps otherwise or none at all.
 func changedObject(path string) string {
-	for _, suffix := range rightsPaths {
+	for _, suffix := range slices.Concat(rightsPaths, readPaths) {
 		if strings.HasSuffix(path, suffix) {
 			return ""
 		}

@@ -685,8 +685,9 @@ PUT  /api/users/<id>/admin                         {"admin": false}   administra
 ## Das Protokoll
 
 Zugriffe und Änderungen werden protokolliert ([ADR-29](../../backlog/ADR-29-roles-on-groups-and-persons.md), Migration
-024, Tabelle `audit_log`): ein Objekt öffnen und ändern (jede Änderung der API, die durchging, ein Upload, etwas anlegen)
-einmal je Konto, Objekt und Stunde; Rollen, Vererbung, Besitzer, Gruppen, Mitglieder, Administratoren und Links jedes
+024, Tabelle `audit_log`): ein Objekt öffnen und ändern (jede Änderung der API, die durchging, ein Upload, etwas anlegen;
+nicht das Kopieren eines Ausschnitts eines Blocks oder die Frage, was ein neuer Text wegnähme, die nichts ändern, Review
+von T-201) einmal je Konto, Objekt und Stunde; Rollen, Vererbung, Besitzer, Gruppen, Mitglieder, Administratoren und Links jedes
 Mal, mit dem, was getan wurde; ein Link geöffnet, genutzt, ein falsches Passwort eines Links und ein Upload über einen
 Link, mit leerem Handelnden für jemanden ohne Konto; Gewährungen und Links, die eine Verschiebung in etwas Privates
 zurücknimmt oder widerruft, für ihren Besitzer sichtbar; eine Aktion, die ein Verbot abgelehnt hat (`refused`), mit dem
