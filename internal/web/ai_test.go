@@ -36,6 +36,8 @@ type staleEngine struct {
 	// docs, where set, are found instead of objects: records of any type, such as the text of an attachment of a page,
 	// narrowed to the types a query asks for (T-139).
 	docs []search.Doc
+	// untyped, where set, is what a query without types finds instead of docs: two searches that rank differently.
+	untyped []search.Doc
 }
 
 func (e *staleEngine) setDocs(docs ...search.Doc) {
@@ -65,7 +67,11 @@ func (e *staleEngine) Search(_ context.Context, _ string, q search.Query) (searc
 	}
 	var found []search.Found
 	if e.docs != nil {
-		for _, d := range e.docs {
+		docs := e.docs
+		if len(q.Filters.Types) == 0 && e.untyped != nil {
+			docs = e.untyped
+		}
+		for _, d := range docs {
 			if len(q.Filters.Types) == 0 || slices.Contains(q.Filters.Types, d.Type) {
 				found = append(found, search.Found{Doc: d})
 			}

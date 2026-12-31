@@ -1,7 +1,7 @@
 ---
 type: Task
 title: A test shows that only the hit attachment of a page goes to the model
-status: offen
+status: erledigt
 id: T-166
 milestone: M-13
 points: 1
