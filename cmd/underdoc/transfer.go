@@ -396,6 +396,9 @@ func importWiki(ctx context.Context, owner, dir, title, ref string, archived, dr
 	if err != nil {
 		return err
 	}
+	if err := keepUnrouted(&read); err != nil {
+		return err
+	}
 	clock.done("reading the wiki")
 	// An import only makes new spaces: a second run on the same database would double them (T-189).
 	if err := wikiNotHere(ctx, database, read.Refs); err != nil {
@@ -481,6 +484,9 @@ func importWiki(ctx context.Context, owner, dir, title, ref string, archived, dr
 	if done.Versions > 0 {
 		fmt.Fprintf(stdout, "brought %d versions of the Git history; they belong to %s and name their authors, who get no right from them\n", done.Versions, owner)
 	}
+	if done.Addresses > 0 {
+		fmt.Fprintf(stdout, "kept %d old addresses; each leads there whoever may read where it leads\n", done.Addresses)
+	}
 	clock.print(stdout)
 	return nil
 }
@@ -523,7 +529,7 @@ func dryRunWiki(ctx context.Context, database *db.DB, owner string, read transfe
 	section("accounts it would make, bound to their ids until the first sign-in", done.Accounts)
 	section("links that would break", links)
 	section("entries of rights it would leave out", done.Skipped)
-	section("other warnings", other)
+	section("other warnings", append(other, done.Warnings...))
 	for _, remoteID := range read.Admins {
 		fmt.Fprintf(stdout, "administrator in the wiki, not here: underdoc admin grant %s\n", remoteID)
 	}
@@ -531,6 +537,9 @@ func dryRunWiki(ctx context.Context, database *db.DB, owner string, read transfe
 		done.Objects, len(done.Tops), len(read.Set.Groups), len(blobs), len(read.Locked), len(links))
 	if done.Versions > 0 {
 		fmt.Fprintf(stdout, "would bring %d versions of the Git history\n", done.Versions)
+	}
+	if done.Addresses > 0 {
+		fmt.Fprintf(stdout, "would keep %d old addresses\n", done.Addresses)
 	}
 	return nil
 }

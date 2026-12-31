@@ -172,7 +172,8 @@ func hashTree(fsys fs.FS, expected map[string][]byte) (map[string]string, error)
 			}
 			return nil
 		}
-		if d.IsDir() || name == WikiManifest || name == WikiRights {
+		// The old addresses go into the database alone, no export writes them back (T-192).
+		if d.IsDir() || name == WikiManifest || name == WikiRights || name == WikiAddresses {
 			return nil
 		}
 		if !d.Type().IsRegular() {

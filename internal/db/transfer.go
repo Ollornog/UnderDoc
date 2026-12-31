@@ -448,6 +448,8 @@ type Imported struct {
 	Warnings []string
 	// Accounts are the logins of the accounts it made (ImportSet.NewAccounts, T-189).
 	Accounts []string
+	// Addresses is how many old addresses of a wiki it wrote (ImportSet.Addresses, T-192).
+	Addresses int
 }
 
 var blockID = regexp.MustCompile(`^b[1-9][0-9]{0,8}$`)
@@ -696,6 +698,8 @@ type ImportSet struct {
 	// NewAccounts are made first in the transaction, bound to the lasting IDs of persons before their first sign-in
 	// (T-189); Locked and the groups name them by NewAccountRef until then, the tops and entries by their logins.
 	NewAccounts []NewAccount
+	// Addresses are the old addresses of a wiki (T-192), written after the objects they name.
+	Addresses []OldAddress
 }
 
 // ImportedGroup is a local group an import makes: its parent a group made before it in the same import or a local group
@@ -1141,6 +1145,10 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 			return err
 		}
 		if err := withinStorage(ctx, tx); err != nil {
+			return err
+		}
+		// The old addresses of a wiki, after the objects they lead to (T-192).
+		if err := importAddresses(ctx, tx, set.Addresses, ids, &result); err != nil {
 			return err
 		}
 		if set.DryRun {

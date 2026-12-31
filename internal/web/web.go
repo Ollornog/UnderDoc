@@ -486,7 +486,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	// The modules of the binary (ADR-38).
 	h.plugins(mux, off)
 	off.register(mux, h.moduleOff)
-	mux.HandleFunc("GET /", h.notFound)
+	mux.HandleFunc(fallback, h.oldAddresses(mux))
 	// An address of the API nobody registered answers like one that is off: JSON, 404. Other methods than GET get 405,
 	// as everywhere.
 	mux.HandleFunc("GET /api/", notFoundJSON)

@@ -24,6 +24,11 @@ func moveWiki() map[string]string {
 			"    - dir: dept-ops\n      ref: dept:OPS\n      title: 'Department: Ops'\n" +
 			"    - dir: dept-old\n      ref: dept:OLD\n      title: Old department\n      archived: \"2026-06-01\"\n" +
 			"    - dir: me-ab\n      ref: me:AB\n      title: Notes of AB\n      private: true\n",
+		// Old addresses (T-192): a page, a page by an encoded path, a person's own space, one a route answers, one
+		// that finds nothing.
+		"underdoc-addresses.yaml": "format: 1\naddresses:\n    - {path: /old/company/Wiki/start.md, space: company, page: Wiki/start.md}\n" +
+			"    - {path: \"/old/ops/Wiki/pl%C3%A4n.md\", space: \"dept:OPS\", page: Wiki/plan.md}\n" +
+			"    - {path: /old/me/, space: \"me:AB\", only: AB}\n    - {path: /mcp, space: company}\n    - {path: /old/x, space: nowhere}\n",
 		"spaces/company/repo/README.md":                                      "Company wiki.\n",
 		"spaces/company/repo/log.md":                                         "# Log\n\n- 2026-12-01 started\n",
 		"spaces/company/repo/open-points.md":                                 "# Open points\n\n- none\n",
@@ -77,12 +82,30 @@ func TestWikiMove(t *testing.T) {
 		!strings.Contains(stdout, "reading the wiki ") || !strings.Contains(stdout, "the dry run in the database ") {
 		t.Fatalf("dry run: exit %d, %q %q", code, stdout, errOut)
 	}
+	// The old addresses: three kept, one a route answers and one without its space named (T-192).
+	if !strings.Contains(stdout, "would keep 3 old addresses") ||
+		!strings.Contains(stdout, "underdoc-addresses.yaml: /mcp: a route of UnderDoc answers it, it is left out") ||
+		!strings.Contains(stdout, "underdoc-addresses.yaml: /old/x: ") {
+		t.Errorf("dry run, old addresses: %q", stdout)
+	}
 	code, stdout, errOut = runCommand(t, "import", "--wiki", "--owner", "anna", wiki)
 	imported := stdout
 	if code != 0 || !strings.Contains(stdout, "imported 18 objects in 4 spaces and 2 groups") || !strings.Contains(stdout, `"Old department" (`) ||
 		!strings.Contains(stdout, ", archived)") || !strings.Contains(stdout, ", private)") || !strings.Contains(stdout, "the content store ") ||
 		!strings.Contains(stdout, "the database ") {
 		t.Fatalf("import: exit %d, %q %q", code, stdout, errOut)
+	}
+	if !strings.Contains(stdout, "kept 3 old addresses") || !strings.Contains(errOut, "warning: underdoc-addresses.yaml: /mcp: a route") {
+		t.Errorf("import, old addresses: %q %q", stdout, errOut)
+	}
+	ab, err := first.AccountByRemoteID(inMain(), "301")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{"/old/company/Wiki/start.md": "Start", "/old/ops/Wiki/plän.md": "Plan", "/old/me/": "Notes of AB"} {
+		if o, err := first.OldAddressFor(inMain(), path, ab.ID); err != nil || o.Title != want {
+			t.Errorf("old address %s: %q %v, want %q", path, o.Title, err, want)
+		}
 	}
 	// A second run would make every space twice: refused, and the dry run says the import would fail.
 	for _, args := range [][]string{{"import", "--wiki", "--owner", "anna", wiki}, {"import", "--wiki", "--dry-run", "--owner", "anna", wiki}} {

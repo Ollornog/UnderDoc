@@ -298,6 +298,10 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 			out.Refs = append(out.Refs, a.meta.Ref)
 		}
 	}
+	// The addresses the spaces had, before the accounts are planned: one may hold for a person the import makes (T-192).
+	if out.Set.Addresses, err = r.addresses(); err != nil {
+		return out, err
+	}
 	for _, sha := range slices.Sorted(mapKeys(r.blobs)) {
 		out.Blobs = append(out.Blobs, Blob{SHA256: sha, Path: r.blobs[sha]})
 	}

@@ -122,5 +122,17 @@ func makeAccounts(ctx context.Context, tx pgx.Tx, set *ImportSet) ([]string, err
 		}
 	}
 	set.Groups = groups
+	addresses := slices.Clone(set.Addresses)
+	for i := range addresses {
+		if addresses[i].Person == "" {
+			continue
+		}
+		person, err := swap([]string{addresses[i].Person})
+		if err != nil {
+			return nil, err
+		}
+		addresses[i].Person = person[0]
+	}
+	set.Addresses = addresses
 	return made, nil
 }
