@@ -365,6 +365,17 @@ func (g *Gate) clientFor(host, tenantID string) (*tinysesam.Gate, error) {
 // Mode is GateHeader, GateSigned or GateToken.
 func (g *Gate) Mode() string { return g.mode }
 
+// Expected is the issuer and the audience a token has to name for a request to host within the tenant tenantID, as
+// configured, for the log of a refused one.
+func (g *Gate) Expected(host, tenantID string) (issuer, audience string) {
+	if g.tenants && g.mode == GateSigned {
+		name := tinysesam.RequestHost(host)
+		expected := g.signedFor(g.base, name, tenantID).TokenHosts[name]
+		return expected.Issuer, expected.Audience
+	}
+	return g.base.Issuer, g.base.Audience
+}
+
 // Permissions tells that the two levels of administration follow the gate's permissions of the app (T-98).
 func (g *Gate) Permissions() bool { return g.permissions }
 

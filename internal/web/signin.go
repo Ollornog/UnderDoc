@@ -83,7 +83,8 @@ func (h *handler) whoAny(r *http.Request) (account.User, error) {
 		}
 		return h.bindGate(ctx, user)
 	}
-	return account.User{}, errNotSignedIn
+	// The reason is kept for the answer and the log (B-41).
+	return account.User{}, fmt.Errorf("%w: %w", errNotSignedIn, err)
 }
 
 // bindGate turns a person of the gate into the account of the tenant bound to their lasting ID (ADR-35), made at first

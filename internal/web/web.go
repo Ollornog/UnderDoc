@@ -134,6 +134,8 @@ type handler struct {
 	throttle *auth.Throttle
 	// reveals is the limit on revealing passwords of the text (ADR-7).
 	reveals *auth.Rate
+	// refusals is the brake of the log of refused tokens (B-41).
+	refusals *auth.Rate
 }
 
 // New returns the complete handler with logging and security headers.
@@ -142,7 +144,8 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 		options.Search = search.NewService(nil, TitleFallback(options.DB, store), tenant.Main, log)
 	}
 	h := &handler{store: store, log: log, options: options, bound: map[string]boundAccount{}, noFolder: library.Build(library.Input{}),
-		throttle: auth.NewThrottle(), reveals: auth.NewRate(db.RevealsPerWindow, db.RevealWindow)}
+		throttle: auth.NewThrottle(), reveals: auth.NewRate(db.RevealsPerWindow, db.RevealWindow),
+		refusals: auth.NewRate(1, refusalLogEvery)}
 	if h.options.Modules.IsZero() {
 		policy, err := module.ParsePolicy("", pluginModules(options.Plugins)...)
 		if err != nil {
@@ -589,7 +592,9 @@ func (h *handler) signedIn(next http.Handler) http.Handler {
 			h.message(w, r, http.StatusForbidden, message{Title: "Workspace full", Text: quotaText, Link: "Try again"})
 			return
 		case errors.Is(err, errNotSignedIn):
-			h.notSignedIn(w, r)
+			if !h.refusedToken(w, r, err) {
+				h.notSignedIn(w, r)
+			}
 			return
 		case errors.Is(err, errRefused), errors.Is(err, account.ErrService), errors.Is(err, errLocked):
 			h.refused(w, r, err)

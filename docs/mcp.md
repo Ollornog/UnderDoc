@@ -29,6 +29,9 @@ clients:
   ([sign-in.md](sign-in.md#the-gate)).
 
 A request that reaches `/mcp` without the gate is answered `401`, one without `Remote-Kind` `403`, as everywhere.
+A token the gate passed on and UnderDoc refuses, for example with a wrong audience, is answered `401` as JSON with
+`WWW-Authenticate: Bearer resource_metadata="…", error="invalid_token"`; the log of UnderDoc names the reason
+([sign-in.md](sign-in.md#signed-mode)).
 
 To connect a client, give it the address of the endpoint, for example with Claude Code:
 

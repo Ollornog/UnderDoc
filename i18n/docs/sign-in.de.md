@@ -168,6 +168,12 @@ Was er braucht:
   `UNDERDOC_GATE_JWKS_URL=https://<gate>/auth/identity/jwks.json`, das es über TLS holt (im eingebauten Gate durch Caddy).
   `UNDERDOC_GATE_KIND=legacy` wird abgelehnt: Das Token trägt die Art immer.
 
+Eine falsche Zielgruppe zeigt sich im Log von UnderDoc so, je Grund höchstens einmal in zehn Minuten:
+`{"time":"…","level":"WARN","msg":"identity token refused","reason":"audience does not match","expected_audience":"wiki.example.org"}`.
+Ein falscher Aussteller nennt `expected_issuer`; das Token selbst steht nie im Log. Ein Programm bekommt unter `/mcp` und
+`/api/` `401` als JSON mit `WWW-Authenticate: Bearer resource_metadata="…", error="invalid_token"`, ein Browser die Seite
+*Nicht angemeldet*. Gegen eine falsche Einstellung hilft neues Anmelden nicht.
+
 Der signierte Modus ist die Vorgabe: Eine Instanz, die keinen Modus nennt, läuft so und stoppt beim Start, wo Aussteller,
 Zielgruppe oder Schlüssel des Gates fehlen. Die Identitätsschlüssel kommen aus dem Schlüsselsatz, den der Client für die
 `max-age` behält, die das Gate sendet (300 Sekunden ohne sie, zwischen 60 Sekunden und einer Stunde), ein vom Gate fallen

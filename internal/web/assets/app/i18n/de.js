@@ -1954,6 +1954,7 @@ window.UD_DE = {
     'no such template': 'keine solche Vorlage',
     'notes and a summary are text of at most 50000 characters each': 'Notizen und Zusammenfassung sind je höchstens 50000 Zeichen Text',
     'not found': 'nicht gefunden',
+    'not signed in': 'nicht angemeldet',
     'only a space is archived: a collection at the top, not private, not the folder of the workspace or of a user': 'nur ein Raum wird archiviert: eine Sammlung ganz oben, nicht privat, nicht der Ordner des Arbeitsbereichs oder eines Benutzers',
     'others have replied to this comment; resolve it instead': 'auf diesen Kommentar wurde geantwortet; erledige ihn stattdessen',
     'others may not change this': 'andere dürfen das nicht ändern',

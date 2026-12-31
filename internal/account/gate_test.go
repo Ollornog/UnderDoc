@@ -643,6 +643,10 @@ func TestGateSignedTenants(t *testing.T) {
 		return r
 	}
 	acme := map[string]any{"iss": "https://acme.auth.example.com", "aud": "acme.docs.example", "ts_tenant": "acme"}
+	// What the log of a refused token names (B-41).
+	if issuer, audience := g.Expected("acme.docs.example:443", "acme"); issuer != "https://acme.auth.example.com" || audience != "acme.docs.example" {
+		t.Errorf("expected of acme's host: %q %q", issuer, audience)
+	}
 	if user, err := g.IdentifyTenant(at("acme.docs.example", person(map[string]string{"Remote-Tenant": "acme"}), acme), "acme"); err != nil || user.RemoteID != "7" {
 		t.Fatalf("acme's token on acme's host: %+v %v", user, err)
 	}

@@ -157,6 +157,12 @@ not hold). What it needs:
   `UNDERDOC_GATE_JWKS_URL=https://<gate>/auth/identity/jwks.json`, which it fetches over TLS (through Caddy in the
   built-in gate). `UNDERDOC_GATE_KIND=legacy` is refused: the token always carries the kind.
 
+A wrong audience shows in the log of UnderDoc like this, at most once in ten minutes for each reason:
+`{"time":"…","level":"WARN","msg":"identity token refused","reason":"audience does not match","expected_audience":"wiki.example.org"}`.
+A wrong issuer names `expected_issuer`; the token itself is never logged. A program gets `401` as JSON with
+`WWW-Authenticate: Bearer resource_metadata="…", error="invalid_token"` on `/mcp` and under `/api/`, a browser the page
+*Not signed in*. Signing in again does not help against a wrong setting.
+
 Signed mode is the default: an instance that names no mode runs so, and stops at the start where the gate's issuer,
 audience or keys are missing. The identity keys come from the key set, which the client keeps for the `max-age` the
 gate sends (300 seconds without one, between 60 seconds and an hour), so a key the gate drops counts that long still;
