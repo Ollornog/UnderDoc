@@ -1,5 +1,7 @@
 # Accounts
 
+<p><b>English</b> · <a href="../i18n/docs/accounts.de.md">Deutsch</a></p>
+
 People sign in through the gate in front of UnderDoc, TinySesam ([sign-in.md](sign-in.md),
 [ADR-32](../backlog/ADR-32-sign-in-only-through-the-gate.md)). The gate keeps the accounts; UnderDoc keeps none of a
 person's credentials. Since T-33 UnderDoc asks the gate itself, through the gate's **account API**, to invite a

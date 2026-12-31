@@ -1,5 +1,7 @@
 # Samba
 
+<p><b>English</b> · <a href="../i18n/docs/samba.de.md">Deutsch</a></p>
+
 Files of the view **Files** as a network drive on Windows, macOS and Linux, over SMB ([ADR-30](../backlog/ADR-30-samba-share.md),
 ADR-28, ADR-10). What is saved there becomes a version in UnderDoc, and what changes in the web appears on the share.
 UnderDoc never runs as root: a **companion** container runs smbd, and UnderDoc steers it over a Unix socket.

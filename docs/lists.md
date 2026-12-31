@@ -1,5 +1,7 @@
 # Lists
 
+<p><b>English</b> · <a href="../i18n/docs/lists.de.md">Deutsch</a></p>
+
 A **list** is a table of the documents with typed fields and rows ([ADR-27](../backlog/ADR-27-database-tables.md)): an
 object like a page, in a collection or folder. It has its place, rights, trash and search entry by its title. Lists are
 the module `lists` ([modules.md](modules.md)), which is **off by default**: an administrator switches it on.

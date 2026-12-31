@@ -1,5 +1,7 @@
 # Rights
 
+<p><b>English</b> · <a href="../i18n/docs/rights.de.md">Deutsch</a></p>
+
 Who sees and changes what, for documents and files alike ([ADR-29](../backlog/ADR-29-roles-on-groups-and-persons.md),
 [ADR-36](../backlog/ADR-36-nested-groups-and-rights-per-action-with-allow-and.md)). It replaces the one level for all
 others of ADR-20; the owner, the private collections and the rules for comments stay. Since ADR-36 a right is a single

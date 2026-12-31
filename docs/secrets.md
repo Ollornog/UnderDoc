@@ -1,5 +1,7 @@
 # Passwords in the text
 
+<p><b>English</b> · <a href="../i18n/docs/secrets.de.md">Deutsch</a></p>
+
 A page can hold passwords, keys and other short secrets that the people who run something need: the admin password of a
 switch, the key of a wireless network ([ADR-7](../backlog/ADR-7-passwords-outside-markdown.md)). The text of the page
 holds only a reference, `::secret{id="7k2m9q4x1c"}`; the value lives sealed in the database and comes from the server on

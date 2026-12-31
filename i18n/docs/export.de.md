@@ -81,7 +81,7 @@ backup/
 - **Sammlungen und Ordner** sind Verzeichnisse. Ihre `.underdoc.yaml` enthält, was ein Verzeichnis nicht kann: die ID,
   die Art (`collection` oder `folder`), den genauen Titel, Beschreibung und Zugriffsstufe, wo gesetzt, und die
   Reihenfolge der Einträge, Linien und Abstände eingeschlossen, jeweils mit ihrer ID. Die Zugriffsstufe ist die Rolle
-  des ganzen Mandanten darauf (ADR-29, [rights.md](../../docs/rights.md)): `read`, `comment`, `edit` oder `manage`,
+  des ganzen Mandanten darauf (ADR-29, [rights.md](rights.de.md)): `read`, `comment`, `edit` oder `manage`,
   und `none` bei einer geteilten Sammlung ganz oben, die dem Mandanten nichts gewährt; `inherit: false` markiert ein
   Verzeichnis oder eine Seite, die die Vererbung der Rollen unterbricht. `rights` listet die übrigen Einträge (T-15):
   eine Person nach Anmeldename, eine Gruppe nach Name (`subgroups: false`, wo sie nur für ihre direkten Mitglieder
@@ -204,7 +204,7 @@ backup/
   sie zurück, wo das Programm die Art kennt, und hält mit Namen und Art des Objekts an, wo es sie nicht kennt. Das Zip
   der Weboberfläche lässt sie aus und nennt sie in `.left-out.txt`; der Export in ein Wiki nennt sie in seinen
   Warnungen.
-- **Passwörter im Text gehen nie hinaus** ([secrets.md](../../docs/secrets.md), ADR-7): Eine Seite behält ihre Verweise
+- **Passwörter im Text gehen nie hinaus** ([secrets.md](secrets.de.md), ADR-7): Eine Seite behält ihre Verweise
   `::secret{id="…"}`, und kein Wert wird geschrieben. Importiert zeigt ein Verweis „hier nicht verfügbar“, da ein
   Geheimnis zu seiner Seite in der Datenbank gehört, in der es angelegt wurde.
 
@@ -221,7 +221,7 @@ backup/
   bekommt niemand mehr, als der Export sagt. Die Dateien von `underdoc export` tragen dieselben `rights` je Ordner und
   Datei in `files.yaml`.
 - **Das Archiv** (T-34): Ein archivierter Raum wird mit `archived: true` in seiner `.underdoc.yaml` exportiert und beim
-  Import wieder archiviert ([rights.md](../../docs/rights.md#archived-spaces)); `underdoc import --archived`
+  Import wieder archiviert ([rights.md](rights.de.md#archivierte-räume)); `underdoc import --archived`
   archiviert den neuen Raum, gleichgültig, was das Verzeichnis sagt. Nur die Spitze eines Imports wird archiviert, nie
   ein Ordner darunter.
 - **Geprüfte Orte** (T-35, T-122): Eine geprüfte Sammlung oder ein geprüfter Ordner wird mit `reviewed: true` in seiner
@@ -521,7 +521,7 @@ underdoc export --wiki --history --as anna ./out                  # with the ver
   ```
 
   `ref` ist der Name, unter dem die anderen Räume ihn verlinken, `title` und `description` die des Raums, `archived` der
-  Tag, an dem er ins Archiv ging ([rights.md](../../docs/rights.md#archived-spaces)), `private` ein Raum nur seiner
+  Tag, an dem er ins Archiv ging ([rights.md](rights.de.md#archivierte-räume)), `private` ein Raum nur seiner
   Besitzerin oder seines Besitzers. `tab` und `created` werden behalten und zurückgeschrieben; UnderDoc zeigt beide noch
   nicht. Ein Repository ohne diese Datei ist ein Raum, mit Titel, `--ref` und `--archived` von der Kommandozeile. Alle
   Räume kommen in einer Transaktion, sodass Links zwischen ihnen ihre Seiten finden.
@@ -615,7 +615,7 @@ kommt alles in der einen Transaktion des Imports.
   [files.md](files.de.md#notizen-und-eine-zusammenfassung)): in UnderDoc gezeigt und geändert und so in `meta.json`
   zurückgeschrieben, wie sie dort sind. Autor, Ablauftag und die Felder, die das Wiki ableitet, bleiben in der
   Aufzeichnung der Datei. Notizen und Zusammenfassungen durchlaufen die Regel des Editors für ein als Text getipptes
-  Passwort ([secrets.md](../../docs/secrets.md)); ein Treffer wird genannt, das Feld bleibt nur in der Aufzeichnung,
+  Passwort ([secrets.md](secrets.de.md)); ein Treffer wird genannt, das Feld bleibt nur in der Aufzeichnung,
   wird nie gezeigt und geht zurück, wie es kam. Eine Datei, die die Liste nicht nennt, ein Eintrag ohne Datei und eine
   archivierte Version ohne Begleitdatei werden genannt und behalten, wie sie sind.
 - **Links:** `[text](datei:<name>#page=3)` wird ein Link auf die Datei an ihrer Seite, `![alt](datei:<name>)` zeigt
@@ -685,7 +685,7 @@ authors:                                    # the authors of the Git history, by
   Kürzeln zurück, die er vergibt, für die Personen, die die Datei nennt.
 - **Rollen:** `owner` besitzt den Raum (wo er kein Konto hat oder der Raum keinen nennt, gehört er der importierenden
   Person, und die Warnungen sagen das); `moderators` und Gruppen mit `manage` bekommen die Voreinstellung Members,
-  `write` Edit, `read` Read, `everyone` den ganzen Mandanten mit Read oder Edit ([rights.md](../../docs/rights.md)).
+  `write` Edit, `read` Read, `everyone` den ganzen Mandanten mit Read oder Edit ([rights.md](rights.de.md)).
   Eine Gruppe gilt nur mit `subteams: true` für die Gruppen darin. Wer in mehreren Listen steht, hat die stärkste, wie
   UnderDoc das Erlaubte vereinigt.
 - **Gruppen** werden lokale Gruppen mit ihren Leitern als Admins und Mitglieder; `parent` setzt eine in eine andere,

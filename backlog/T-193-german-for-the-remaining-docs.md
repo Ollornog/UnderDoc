@@ -1,7 +1,7 @@
 ---
 type: Task
 title: German for the remaining docs
-status: offen
+status: erledigt
 id: T-193
 milestone: M-14
 points: 8

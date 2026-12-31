@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file. The format foll
 ## [Unreleased]
 
 ### Changed
+- **Every page of the documentation has a German page (T-193)** under `i18n/docs/`, the two sides link each other, and `tests/test_repo.py` fails for a page without one.
 - **German for the rest of the interface (T-179).** Every script of the workspace has its German words; the check of the interface texts skips the made-up content of `/dev/ui`: a mark `/* i18n:mock */` covers the one statement that follows and only data, never a button, message or labelled control. The language chosen in the profile is kept at the account (`PUT /api/language`); until one is chosen, the interface follows the browser. The pages the server renders (share links, messages, administration, hoster), the names of the modules and what the server says when it refuses are German too, and numbers of spreadsheets follow the chosen language. The API and MCP stay English.
 - **The inbox lists lists with changes of agents to check (T-169, [docs/page-kinds.md](docs/page-kinds.md#the-inbox)).** A list the person may change with an open hint on a row or field is one entry under *To check*, while the module Lists is on; checking or taking back in the list takes it out.
 ### Added

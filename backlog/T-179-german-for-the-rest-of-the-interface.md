@@ -1,7 +1,7 @@
 ---
 type: Task
 title: German for the rest of the interface
-status: offen
+status: erledigt
 id: T-179
 milestone: M-14
 points: 13

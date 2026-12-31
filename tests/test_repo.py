@@ -220,6 +220,17 @@ check("translations keep the shape of the original", hygiene.pruefe_uebersetzung
     ("docs/sign-in.md", "i18n/docs/sign-in.de.md"),
     ("docs/systemd.md", "i18n/docs/systemd.de.md")]))
 
+# Every page of docs/ has a German one, and each side links the other (T-193).
+docs = sorted(p.stem for p in (ROOT / "docs").glob("*.md"))
+r.check("every page of docs/ is found", len(docs) > 20, f"only {len(docs)}")
+r.check("every page of docs/ has its German page", not [d for d in docs if not (ROOT / f"i18n/docs/{d}.de.md").is_file()],
+        ", ".join(d for d in docs if not (ROOT / f"i18n/docs/{d}.de.md").is_file()))
+unlinked = [d for d in docs if (ROOT / f"i18n/docs/{d}.de.md").is_file() and (
+    f"../i18n/docs/{d}.de.md" not in (ROOT / f"docs/{d}.md").read_text(encoding="utf-8")
+    or f"../../docs/{d}.md" not in (ROOT / f"i18n/docs/{d}.de.md").read_text(encoding="utf-8"))]
+r.check("each page of docs/ and its German page link each other", not unlinked, ", ".join(unlinked))
+r.check("no German page without its original", not [p.name for p in (ROOT / "i18n/docs").glob("*.de.md") if p.name[:-6] not in docs])
+
 # GitHub's community detector compares the file with the template and tolerates no foreign content.
 coc = (ROOT / "CODE_OF_CONDUCT.md").read_text(encoding="utf-8")
 r.check("CODE_OF_CONDUCT.md stays pure", coc.startswith("# Contributor Covenant Code of Conduct")
