@@ -139,6 +139,31 @@ func TestBuild(t *testing.T) {
 	if got := Build(spec, read, 0); got.Total != 1 || len(got.Notes) != 0 || !slices.Equal(got.Rows[0], []string{"1.01", "20", "x", "k1"}) {
 		t.Errorf("names as a team wiki matches them: %+v", got)
 	}
+
+	// The order of the block (T-196) comes before the limit; the address of each row and the column that links to it go
+	// with it, the notes of the source too.
+	files["p"] = Rows{Name: "pages", Head: []string{"title", "owner"}, Link: "title", Notes: []string{"More pages."},
+		Rows: [][]string{{"Zeta", "AB"}, {"alpha", ""}, {"Beta", "CD"}}, Refs: []string{"z1", "a1", "b1"}}
+	spec, _ = Parse("```data\nsource: p\ncolumns: owner, title\nsort: title\n```")
+	got = Build(spec, read, 2)
+	if got.Total != 3 || len(got.Rows) != 2 || got.Rows[0][1] != "alpha" || got.Rows[1][1] != "Beta" || !slices.Equal(got.Refs, []string{"a1", "b1"}) ||
+		got.Link != 1 || !slices.Equal(got.Notes, []string{"More pages."}) {
+		t.Errorf("sorted, with addresses: %+v", got)
+	}
+	spec, _ = Parse("```data\nsource: p\nfilter: owner\nsort: -title, colour\n```")
+	got = Build(spec, read, 0)
+	if got.Total != 2 || got.Rows[0][0] != "Zeta" || !slices.Equal(got.Refs, []string{"z1", "b1"}) || got.Link != 0 ||
+		!strings.Contains(strings.Join(got.Notes, " "), `no column "colour", which the order names`) {
+		t.Errorf("filtered and sorted down: %+v", got)
+	}
+	spec, _ = Parse("```data\nsource: a\nsort: Typ=Router, Name\n```")
+	if got := Build(spec, read, 0); got.Rows[0][0] != "r1" || got.Rows[1][0] != "sw1" || got.Link != -1 || !slices.Equal(got.Refs, []string{"", "", ""}) {
+		t.Errorf("a file sorted: %+v", got)
+	}
+	spec, _ = Parse("```data\nsource: a\nsort: \"open\n```")
+	if got := Build(spec, read, 0); got.Total != 0 || len(got.Notes) != 1 {
+		t.Errorf("an order that does not read: %+v", got)
+	}
 }
 
 // TestFieldsOfAnOutsideSystem: a column <system>:<field> takes its values from the outside system (T-31), keyed by the

@@ -167,6 +167,7 @@ func (h *handler) mcpServer(r *http.Request, cache *mcp.SchemaCache) *mcp.Server
 		Description: "One search over pages and the text of files and PDFs, ranked together: one line per hit with its " +
 			"address and section, a short excerpt, at most 20 hits and the total at the end, then what the filters could narrow it by. " +
 			"Error codes are found exactly. Filters: kind, author, changed_days, tags, types, in; offset for the next 20."}, t.search)
+	t.addPageQueryTool(server, readOnly)
 	mcp.AddTool(server, &mcp.Tool{Name: "write",
 		Description: "Write a page, or the section a block opens (underdoc:<id>#b3), as Markdown with the block markers you read, " +
 			"against the version you read (base). Blocks without a marker are new, blocks left out are deleted. dry_run " +

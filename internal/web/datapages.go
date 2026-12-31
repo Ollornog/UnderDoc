@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,18 +41,28 @@ var errSource error = sentence("A source of this table is not to be found, or yo
 
 // dataReader reads the sources of data tables for the reader of the request: a file of the database the reader reads,
 // by its address, its first visible sheet with its first row as the head. file:<name> is a file an import has not
-// found yet (T-28).
+// found yet (T-28). A space, folder or page the reader reads, or pages for every space, gives its pages (pageRows).
 func (h *handler) dataReader(r *http.Request) datapage.Reader {
 	return func(source string) (datapage.Rows, error) {
 		if name, ok := strings.CutPrefix(source, "file:"); ok {
 			return datapage.Rows{}, sentence(fmt.Sprintf("The file %q was not found when this page was imported; choose the file in the table's source.", name))
 		}
+		if strings.TrimSpace(source) == db.AllSpaces && h.options.DB != nil {
+			return h.pageRows(r, db.AllSpaces)
+		}
 		ref, err := parseRef(source)
-		if err != nil || ref.Folder != "" || ref.FilePage != 0 || ref.Address.Block != "" || h.options.DB == nil || h.options.Sheets == nil {
+		if err != nil || ref.Folder != "" || ref.FilePage != 0 || ref.Address.Block != "" || h.options.DB == nil {
 			return datapage.Rows{}, errSource
 		}
 		ctx := r.Context()
 		user, _ := account.From(ctx)
+		// A space, folder or page is a source of its pages (T-196); what is no file is that, or nothing.
+		if o, err := h.options.DB.Object(ctx, ref.Address.Object, user.ID); err == nil && o.Kind != db.KindFile {
+			return h.pageRows(r, o.ID)
+		}
+		if h.options.Sheets == nil {
+			return datapage.Rows{}, errSource
+		}
 		f, err := h.options.DB.File(ctx, ref.Address.Object, user.ID)
 		if err != nil {
 			return datapage.Rows{}, errSource
@@ -129,9 +140,14 @@ func (h *handler) dataTable(r *http.Request, body string) string {
 			b.WriteString(`<th>` + html.EscapeString(h) + `</th>`)
 		}
 		b.WriteString(`</tr></thead><tbody>`)
-		for _, row := range t.Rows {
+		for i, row := range t.Rows {
 			b.WriteString(`<tr>`)
-			for _, c := range row {
+			for k, c := range row {
+				// The column that names a page links to it (T-196); its address is an ID, escaped all the same.
+				if k == t.Link && i < len(t.Refs) && t.Refs[i] != "" {
+					b.WriteString(`<td><a class="font-medium underline underline-offset-4" href="/o/` + html.EscapeString(url.PathEscape(t.Refs[i])) + `">` + html.EscapeString(c) + `</a></td>`)
+					continue
+				}
 				b.WriteString(`<td>` + html.EscapeString(c) + `</td>`)
 			}
 			b.WriteString(`</tr>`)
@@ -155,15 +171,30 @@ func rowsText(t datapage.Table) string {
 
 // dataMarkdown writes a data table for an agent as a Markdown table of at most mcpMaxRows rows, with the total.
 func (h *handler) dataMarkdown(r *http.Request, body string) string {
+	text, _ := h.dataMarkdownRefs(r, body)
+	return text
+}
+
+// dataMarkdownRefs is dataMarkdown that also gives the addresses of the rows it shows, the pages of a query of pages.
+func (h *handler) dataMarkdownRefs(r *http.Request, body string) (string, []string) {
 	spec, err := datapage.Parse(body)
 	if err != nil {
-		return err.Error() + "\n"
+		return err.Error() + "\n", nil
 	}
 	t := datapage.BuildWith(spec, h.dataReader(r), h.sourceFields(r), mcpMaxRows)
 	var b strings.Builder
 	if t.Title != "" {
 		b.WriteString(t.Title + "\n\n")
 	}
+	b.WriteString(markdownTable(t, 0))
+	b.WriteString(rowsText(t) + "\n")
+	return b.String(), refsOnly(t.Refs)
+}
+
+// markdownTable writes the notes and the rows of a table from offset on as a Markdown table; the column that names a
+// page has its address behind (T-196).
+func markdownTable(t datapage.Table, offset int) string {
+	var b strings.Builder
 	for _, note := range t.Notes {
 		b.WriteString("Note: " + note + "\n")
 	}
@@ -176,15 +207,18 @@ func (h *handler) dataMarkdown(r *http.Request, body string) string {
 			head, rule = append(head, cell(c)), append(rule, "---")
 		}
 		b.WriteString("| " + strings.Join(head, " | ") + " |\n| " + strings.Join(rule, " | ") + " |\n")
-		for _, row := range t.Rows {
+		for i := offset; i < len(t.Rows); i++ {
 			var cells []string
-			for _, c := range row {
-				cells = append(cells, cell(c))
+			for k, c := range t.Rows[i] {
+				text := cell(c)
+				if k == t.Link && i < len(t.Refs) && t.Refs[i] != "" {
+					text += " (" + uriScheme + t.Refs[i] + ")"
+				}
+				cells = append(cells, text)
 			}
 			b.WriteString("| " + strings.Join(cells, " | ") + " |\n")
 		}
 	}
-	b.WriteString(rowsText(t) + "\n")
 	return b.String()
 }
 

@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Pages list themselves by their fields
-status: offen
+status: erledigt
 id: T-196
 milestone: M-31
 points: 13

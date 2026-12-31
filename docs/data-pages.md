@@ -20,10 +20,11 @@ columns: Name, Standort Name
 
 | Key | Holds |
 |---|---|
-| `source` | the file, by its address (`underdoc:<id>`, also `<id>` or `/o/<id>`); `file:<name>` is a file an import has not found yet |
+| `source` | the file, by its address (`underdoc:<id>`, also `<id>` or `/o/<id>`); `file:<name>` is a file an import has not found yet; a space, folder or page, or `pages`, for its pages ([below](#pages-as-a-source)) |
 | `title` | the caption of the table |
 | `filter` | which rows show, in one line (below); all without it |
 | `columns` | the columns, apart by commas, in their order; all columns of the file without it |
+| `sort` | the order of the rows that pass, before the limit: columns apart by commas, the first deciding first; `Column` rising, `-Column` falling, `Column=value` those rows first; numbers as numbers, else text without case, empty cells last (T-196); in the order of the file without it |
 | `key` | the column whose cells are the keys of the records of an outside system that a column `<system>:<field>` reads; the first column without it |
 | `sources` | instead of `source`: several files joined into one table (below) |
 
@@ -73,7 +74,7 @@ sources:
 ```
 ````
 
-At most 9 files join one table.
+At most 9 files join one table. Each entry orders its own rows with its own `sort`.
 
 **What shows:** the title, the table (at most 1000 rows in a page, as a team wiki shows, at most 20 through MCP), how many rows pass in all, and
 a word for what is missing: a column the file does not have, a column of an outside system, a source the reader cannot
@@ -84,6 +85,51 @@ tells whether a file exists. The rows show as text, never as HTML.
 a new version of it (`POST /api/uploads` with `"file": "<id>"`). The old version stays among the versions of the file,
 and every data table that names the file shows the new rows. Allowed only the file, the account reads no page and makes
 no other file.
+
+## Pages as a source
+
+A data table whose source is a space, a folder or a page, by its address, lists the pages below it, down to 20 levels;
+`source: pages` lists the pages of every space the reader reads, the archived ones left out (T-196, ADR-47). Each page
+is a row, its fields the columns ([network-plans.md](network-plans.md#fields)):
+
+| Column | Holds |
+|---|---|
+| `title` | the title, a link to the page (through MCP its address behind it) |
+| `owner`, `progress`, `next_step`, `status`, `category`, `by` | the fields of the page |
+| `plus`, `plus_names` | how many back the page, and who |
+| `description`, `kind` | the description and the kind of the page |
+| `folder`, `space` | the title of the folder or page it lies in, and of its space, where the reader reads them |
+| `changed` | the day it last changed (UTC) |
+
+Without `columns` the table shows all of them. The filter, the order and the columns are those of every data table;
+a blank, `_` or `-` in a name does not count, so `next step` is `next_step`. Who does what, across every space, without
+what is done:
+
+````markdown
+```data
+source: pages
+title: Who does what
+columns: title, owner, progress, next_step
+filter: owner & status!=done
+sort: owner, title
+```
+````
+
+`status!=done` lets pages without a status pass too; `status & status!=done` leaves them out.
+
+**Rights:** the database decides every page for the reader of the page, before the limit and before any count, with
+the rights of every other way (an agent where Agents may not read, or that its person lets read nothing, gets nothing;
+another tenant never). A page the reader may not read is in no row and in no count, also in a folder the reader reads,
+and the title of a folder the reader may not read stays empty. A place the reader may not read gives the same words as
+one that is not there. A page by its link (share) shows no list of pages, only a sentence: the link would show the
+maker's pages to whoever holds it.
+
+**Limits and cost:** one query looks at the first 2,000 pages by title the reader reads; more says so, and a folder as
+the source narrows it. The table is computed on every showing, nothing is kept (ADR-47). The pages an agent gets listed
+count as read for its next write (T-38).
+
+**Through MCP** the tool `query_pages` takes `source`, `filter`, `columns`, `sort` and `offset` and answers the same
+rows, 20 at a time with the total, for whom the agent acts ([mcp.md](mcp.md)).
 
 ## Automatic sections
 

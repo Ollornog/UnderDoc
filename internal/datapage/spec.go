@@ -27,6 +27,8 @@ const (
 	// KeyKey names the column whose cells are the keys of the records of an outside system that a column
 	// <system>:<field> reads (T-31); without it, the first column of the file.
 	KeyKey = "key"
+	// KeySort orders the rows that pass the filter, before the limit (ParseSort, T-196).
+	KeySort = "sort"
 )
 
 // Field is one key of a data block with its value as written.

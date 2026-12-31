@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: MIT
+
+package db
+
+import (
+	"context"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// The page query (T-196, ADR-47): the pages of a space or folder with their fields, for a data block whose source is
+// that place and for the MCP tool query_pages. Each viewer gets only the pages they may read; the filter, the order and
+// the columns are the data block's (internal/datapage), applied to what this returns.
+
+// MaxPageQuery is the most pages one query looks at: the first by title among those the viewer reads. A query over more
+// says so and looks at these.
+const MaxPageQuery = 2000
+
+// maxPageDepth is how many levels below its place a page query goes.
+const maxPageDepth = 20
+
+// AllSpaces is the source of a page query over every space the viewer reads, the archived ones left out.
+const AllSpaces = "pages"
+
+// PageRow is a page a page query lists, for its viewer: its fields, its folder and its space with their titles where the
+// viewer reads them ("" where not), when it last changed.
+type PageRow struct {
+	ID, Title, Description, Kind string
+	Fields                       Fields
+	Folder, FolderTitle          string
+	Space, SpaceTitle            string
+	Changed                      time.Time
+}
+
+// PageColumns are the columns of a page query, in their order: what Cell names.
+var PageColumns = []string{"title", "owner", "progress", "next_step", "status", "category", "by", "plus", "plus_names",
+	"description", "kind", "folder", "space", "changed"}
+
+// Cell is the text of the page in a column of PageColumns, compared as a data block compares names of columns: plus is
+// how many back the page, plus_names who; changed is the day.
+func (p PageRow) Cell(column string) string {
+	switch strings.Map(func(r rune) rune {
+		if r == ' ' || r == '_' || r == '-' {
+			return -1
+		}
+		return r
+	}, strings.ToLower(strings.TrimSpace(column))) {
+	case "title", "page":
+		return p.Title
+	case "owner":
+		return p.Fields.Owner
+	case "progress":
+		return p.Fields.Progress
+	case "nextstep":
+		return p.Fields.NextStep
+	case "status":
+		return p.Fields.Status
+	case "category":
+		return p.Fields.Category
+	case "by":
+		return p.Fields.By
+	case "plus":
+		if len(p.Fields.Plus) == 0 {
+			return ""
+		}
+		return strconv.Itoa(len(p.Fields.Plus))
+	case "plusnames":
+		return p.Fields.Plus.String()
+	case "description":
+		return p.Description
+	case "kind":
+		return p.Kind
+	case "folder":
+		return p.FolderTitle
+	case "space":
+		return p.SpaceTitle
+	case "changed":
+		if p.Changed.IsZero() {
+			return ""
+		}
+		return p.Changed.UTC().Format(time.DateOnly)
+	}
+	return ""
+}
+
+// QueryPages returns the pages below a place the viewer reads (a space, a folder or a page; AllSpaces for every space
+// the viewer reads that is not archived), down to 20 levels, that the viewer reads and that are not in the trash, by
+// title, at most MaxPageQuery; more tells there were more the viewer reads. A place the viewer may not read is not found
+// (ErrNotFound), the same as one that is not there; a file is no place of pages (ErrPlace). Rights are decided for each
+// page by object_may, so a page the viewer may not read is in no row and in no count, whatever its place allows.
+func (db *DB) QueryPages(ctx context.Context, place, viewer string) (rows []PageRow, more bool, err error) {
+	root, space := "", ""
+	if place != AllSpaces {
+		o, err := db.Object(ctx, place, viewer)
+		if err != nil {
+			return nil, false, err
+		}
+		if o.Kind != KindCollection && o.Kind != KindFolder && o.Kind != KindPage && o.Kind != KindNotes {
+			return nil, false, ErrPlace
+		}
+		root = o.ID
+		if err := db.pool.QueryRow(ctx, `WITH RECURSIVE up AS (
+				SELECT id, parent, 0 AS depth FROM objects WHERE id = $1
+				UNION ALL SELECT p.id, p.parent, u.depth + 1 FROM objects p JOIN up u ON p.id = u.parent WHERE u.depth < 50
+			) SELECT id FROM up WHERE parent IS NULL`, root).Scan(&space); err != nil {
+			return nil, false, err
+		}
+	}
+	// The titles of folders and spaces are decided once each, not per page (B-14).
+	found, err := db.pool.Query(ctx, `WITH RECURSIVE tops AS (
+			SELECT o.id, o.id AS space FROM objects o
+			WHERE $2::text = '' AND o.parent IS NULL AND o.kind = 'collection' AND o.area = 'docs' AND `+notArchived+` AND `+alive+`
+			UNION ALL SELECT $2::text, $3::text WHERE $2::text <> ''
+		), below AS (
+			SELECT o.id, t.space, 1 AS depth FROM objects o JOIN tops t ON o.parent = t.id WHERE `+alive+`
+			UNION ALL SELECT o.id, b.space, b.depth + 1 FROM objects o JOIN below b ON o.parent = b.id WHERE b.depth < `+strconv.Itoa(maxPageDepth)+` AND `+alive+`
+		), hits AS MATERIALIZED (
+			SELECT o.id, o.title, o.description, o.page_kind, o.fields, coalesce(o.parent, '') AS parent, o.changed, b.space FROM below b JOIN objects o ON o.id = b.id
+			WHERE o.kind = 'page' AND `+alive+` AND `+visible+`
+			ORDER BY lower(o.title), o.id LIMIT $4
+		), places AS MATERIALIZED (
+			SELECT f.id, f.title FROM objects f WHERE f.id IN (SELECT parent FROM hits UNION SELECT space FROM hits) AND object_may(f.id, $1, 'read')
+		)
+		SELECT h.id, h.title, h.description, h.page_kind, h.fields, h.parent, coalesce(f.title, ''), h.space, coalesce(s.title, ''), h.changed
+		FROM hits h LEFT JOIN places f ON f.id = h.parent LEFT JOIN places s ON s.id = h.space
+		ORDER BY lower(h.title), h.id`, viewer, root, space, MaxPageQuery+1)
+	if err != nil {
+		return nil, false, err
+	}
+	rows, err = pgx.CollectRows(found, func(row pgx.CollectableRow) (PageRow, error) {
+		var p PageRow
+		var raw []byte
+		if err := row.Scan(&p.ID, &p.Title, &p.Description, &p.Kind, &raw, &p.Folder, &p.FolderTitle, &p.Space, &p.SpaceTitle, &p.Changed); err != nil {
+			return p, err
+		}
+		p.Fields, err = decodeFields(raw)
+		return p, err
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	if len(rows) > MaxPageQuery {
+		return rows[:MaxPageQuery], true, nil
+	}
+	return rows, false, nil
+}

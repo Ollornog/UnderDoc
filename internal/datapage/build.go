@@ -4,6 +4,7 @@ package datapage
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -13,6 +14,11 @@ type Rows struct {
 	Name string
 	Head []string
 	Rows [][]string
+	// Refs is the address of what each row stands for, such as a page of a query of pages (T-196), "" or nil for none;
+	// Link names the column whose cells link to it. Notes are what the reader should know of the source as a whole.
+	Refs  []string
+	Link  string
+	Notes []string
 }
 
 // Reader reads a source of a table for the reader of the page: the rows of the file a source names. An error is a
@@ -32,6 +38,10 @@ type Table struct {
 	Rows  [][]string
 	Total int
 	Notes []string
+	// Refs is the address each row that shows stands for, "" for none, and Link the column of the head that links to
+	// it, -1 for none (T-196).
+	Refs []string
+	Link int
 }
 
 // Build computes the table of a spec, at most limit rows (all with limit 0), without outside systems.
@@ -40,11 +50,11 @@ func Build(spec Spec, read Reader, limit int) Table { return BuildWith(spec, rea
 // BuildWith computes the table of a spec with the fields of outside systems from fields (nil: none are connected). It
 // asks for the fields of the rows that show only.
 func BuildWith(spec Spec, read Reader, fields Fields, limit int) Table {
-	t := Table{Title: spec.Get(KeyTitle)}
+	t := Table{Title: spec.Get(KeyTitle), Link: -1}
 	if spec.Sources == nil {
-		head, rows, notes := one(spec.Source, nil, read, fields, limit)
-		t.Head, t.Notes = head, notes
-		t.add(rows, limit)
+		p := one(spec.Source, nil, read, fields, limit)
+		t.Head, t.Notes, t.Link = p.head, p.notes, p.link
+		t.add(p, limit)
 		return t
 	}
 	for _, c := range Columns(spec.Get(KeyColumns)) {
@@ -65,30 +75,57 @@ func BuildWith(spec Spec, read Reader, fields Fields, limit int) Table {
 				want = -1 // none of its rows shows
 			}
 		}
-		_, rows, notes := one(src, t.Head, read, fields, want)
-		t.Notes = append(t.Notes, notes...)
-		t.add(rows, limit)
+		p := one(src, t.Head, read, fields, want)
+		t.Notes = append(t.Notes, p.notes...)
+		if t.Link < 0 {
+			t.Link = p.link
+		}
+		t.add(p, limit)
 	}
 	return t
 }
 
-func (t *Table) add(rows [][]string, limit int) {
-	for _, r := range rows {
+func (t *Table) add(p part, limit int) {
+	for i, r := range p.rows {
 		t.Total++
 		if limit == 0 || len(t.Rows) < limit {
 			t.Rows = append(t.Rows, r)
+			ref := ""
+			if i < len(p.refs) {
+				ref = p.refs[i]
+			}
+			t.Refs = append(t.Refs, ref)
 		}
 	}
+}
+
+// part is what one source gives a table: its head, its rows that pass the filter in its order, the address each row
+// stands for, the column that links to it (-1 for none), and its notes.
+type part struct {
+	head  []string
+	rows  [][]string
+	refs  []string
+	link  int
+	notes []string
 }
 
 // one reads a source and gives its rows that pass its filter, in its columns; with joined, the columns of the source
 // stand for those of the joined table in their order. The fields of outside systems are asked for the first want rows
 // (all with want 0, none with want < 0), the ones that show.
-func one(src Source, joined []string, read Reader, fields Fields, want int) ([]string, [][]string, []string) {
+func one(src Source, joined []string, read Reader, fields Fields, want int) part {
 	data, err := read(src.Get(KeySource))
 	if err != nil {
-		return nil, nil, []string{err.Error()}
+		return part{link: -1, notes: []string{err.Error()}}
 	}
+	p := part{link: -1}
+	p.head, p.rows, p.refs, p.link, p.notes = rowsOf(src, data, joined, fields, want)
+	p.notes = append(slices.Clone(data.Notes), p.notes...)
+	return p
+}
+
+// rowsOf takes the rows of a source that pass its filter, in its order and its columns.
+func rowsOf(src Source, data Rows, joined []string, fields Fields, want int) ([]string, [][]string, []string, int, []string) {
+	none := func(notes []string) ([]string, [][]string, []string, int, []string) { return nil, nil, nil, -1, notes }
 	index := map[string]int{}
 	for i, h := range data.Head {
 		if key := columnKey(h); key != "" {
@@ -100,7 +137,16 @@ func one(src Source, joined []string, read Reader, fields Fields, want int) ([]s
 	var notes []string
 	filter, err := ParseFilter(src.Get(KeyFilter))
 	if err != nil {
-		return nil, nil, []string{fmt.Sprintf("%s: %v", data.Name, err)}
+		return none([]string{fmt.Sprintf("%s: %v", data.Name, err)})
+	}
+	order, err := ParseSort(src.Get(KeySort))
+	if err != nil {
+		return none([]string{fmt.Sprintf("%s: %v", data.Name, err)})
+	}
+	for _, c := range order.Columns() {
+		if _, ok := index[columnKey(c)]; !ok {
+			notes = append(notes, fmt.Sprintf("%s has no column %q, which the order names.", data.Name, c))
+		}
 	}
 	for _, c := range filter.Columns() {
 		if _, ok := index[columnKey(c)]; !ok {
@@ -110,14 +156,14 @@ func one(src Source, joined []string, read Reader, fields Fields, want int) ([]s
 	columns := Columns(src.Get(KeyColumns))
 	if len(columns) == 0 {
 		if joined != nil {
-			return nil, nil, append(notes, fmt.Sprintf("%s names no columns for the joined table.", data.Name))
+			return none(append(notes, fmt.Sprintf("%s names no columns for the joined table.", data.Name)))
 		}
 		for _, h := range data.Head {
 			columns = append(columns, Column{Name: h})
 		}
 	}
 	if joined != nil && len(columns) != len(joined) {
-		return nil, nil, append(notes, fmt.Sprintf("%s gives %d columns, the joined table has %d.", data.Name, len(columns), len(joined)))
+		return none(append(notes, fmt.Sprintf("%s gives %d columns, the joined table has %d.", data.Name, len(columns), len(joined))))
 	}
 	var head []string
 	for _, c := range columns {
@@ -146,11 +192,31 @@ func one(src Source, joined []string, read Reader, fields Fields, want int) ([]s
 	if key == "" && len(data.Head) > 0 {
 		key = data.Head[0]
 	}
+	// The rows that pass, in the order of the block, before the limit; each keeps the address it stands for.
+	var passed []int
+	for i, row := range data.Rows {
+		if filter.Match(func(c string) string { return cell(row, c) }) {
+			passed = append(passed, i)
+		}
+	}
+	SortRows(order, passed, func(i int, c string) string { return cell(data.Rows[i], c) })
+	link := -1
+	if data.Link != "" {
+		for i, c := range columns {
+			if !c.IsFixed && c.External == "" && columnKey(c.Name) == columnKey(data.Link) {
+				link = i
+				break
+			}
+		}
+	}
 	var out [][]string
-	var keys []string
-	for _, row := range data.Rows {
-		if !filter.Match(func(c string) string { return cell(row, c) }) {
-			continue
+	var keys, refs []string
+	for _, at := range passed {
+		row := data.Rows[at]
+		if at < len(data.Refs) {
+			refs = append(refs, data.Refs[at])
+		} else {
+			refs = append(refs, "")
 		}
 		keys = append(keys, cell(row, key))
 		line := make([]string, len(columns))
@@ -167,7 +233,7 @@ func one(src Source, joined []string, read Reader, fields Fields, want int) ([]s
 	if fields != nil && len(out) > 0 {
 		notes = append(notes, external(columns, out, keys, data.Name, key, index, fields, want)...)
 	}
-	return head, out, notes
+	return head, out, refs, link, notes
 }
 
 // columnKey is how a name of a column is compared, as a team wiki compares it: in lower case, with only the letters a

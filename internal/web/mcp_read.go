@@ -345,9 +345,11 @@ func (t *mcpTools) computed(o db.Object, blocks []db.Block, automatic bool) (str
 	}
 	var c strings.Builder
 	for _, x := range tables {
-		fmt.Fprintf(&c, "### Data table %s\n%s\n", uri(db.Address{Object: o.ID, Block: x.ID}), t.h.dataMarkdown(t.r, x.Body))
-		// The rows of its files count as read for the next write, as a page of a file does (T-38).
+		text, pages := t.h.dataMarkdownRefs(t.r, x.Body)
+		fmt.Fprintf(&c, "### Data table %s\n%s\n", uri(db.Address{Object: o.ID, Block: x.ID}), text)
+		// The rows of its files count as read for the next write, as a page of a file does, and the pages it lists (T-38).
 		t.noteRead(dataSources(x.Body)...)
+		t.noteRead(pages...)
 	}
 	for _, s := range sections {
 		fmt.Fprintf(&c, "### %s (automatic)\n", s.Name)
