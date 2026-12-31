@@ -211,7 +211,7 @@ window.UDRights = (() => {
   }
   // inviteForm invites a colleague into a local group: the gate makes the account, UnderDoc puts them into the group.
   const inviteForm = (g) =>
-    `<form class="flex flex-wrap items-center gap-2" data-rform="invite" data-g="${esc(g.id)}"><input class="input" name="login" maxlength="200" required placeholder="Login" aria-label="Login of the colleague to invite"><input class="input" name="name" maxlength="200" placeholder="Name" aria-label="Name of the colleague"><input class="input" type="email" name="email" maxlength="320" placeholder="Mail (optional)" aria-label="Mail of the colleague">${submit("Invite")}</form>${signinFor("group:" + g.id)}`;
+    `<form class="flex flex-wrap items-center gap-2" data-rform="invite" data-g="${esc(g.id)}"><input class="input" name="login" data-keep="inv-login:${esc(g.id)}" maxlength="200" required placeholder="Login" aria-label="Login of the colleague to invite"><input class="input" name="name" data-keep="inv-name:${esc(g.id)}" maxlength="200" placeholder="Name" aria-label="Name of the colleague"><input class="input" type="email" name="email" data-keep="inv-mail:${esc(g.id)}"maxlength="320" placeholder="Mail (optional)" aria-label="Mail of the colleague">${submit("Invite")}</form>${signinFor("group:" + g.id)}`;
 
   // groupHistory asks whoever adds to a group whether the old versions of what it reads go along to the new readers
   // (T-48), as the rights dialog does; default no, and only taken where they manage what the group reads, which it says
@@ -239,7 +239,7 @@ window.UDRights = (() => {
           ? `<form class="flex flex-wrap items-center gap-2" data-rform="member" data-g="${esc(g.id)}">${personSelect("account", "")}${groupHistory}${submit("Add")}</form>
             <form class="flex flex-wrap items-center gap-2" data-rform="subgroup" data-g="${esc(g.id)}"><select class="select" name="group" aria-label="Group to put inside">${others.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}${x.source === "local" ? "" : " (from the sign-in)"}</option>`).join("")}</select>${groupHistory}${submit("Put inside")}</form>
             <form class="flex flex-wrap items-center gap-2" data-rform="groupadmin" data-g="${esc(g.id)}">${personSelect("account", "")}${submit("Make group admin")}</form>
-            <form class="flex flex-wrap items-center gap-2" data-rform="group" data-parent="${esc(g.id)}"><input class="input" name="name" maxlength="200" required placeholder="New group inside" aria-label="Name of the new group inside"><input type="hidden" name="description" value="">${submit("Make")}</form>`
+            <form class="flex flex-wrap items-center gap-2" data-rform="group" data-parent="${esc(g.id)}"><input class="input" name="name" data-keep="grp-name:${esc(g.id)}" maxlength="200" required placeholder="New group inside" aria-label="Name of the new group inside"><input type="hidden" name="description" value="">${submit("Make")}</form>`
           : "";
         const invite = me.accounts && local && !g.archived && (may || me.delegate) ? inviteForm(g) : "";
         detail = `<div class="flex flex-col gap-2 ps-4" data-group-detail="${esc(g.name)}">${people ? entries("", people) : hint("No person directly.")}${inner ? entries("data-subgroups", inner) : ""}${admins ? entries("data-admins", admins) : hint("No group admin.")}${forms}${invite}</div>`;
@@ -253,7 +253,7 @@ window.UDRights = (() => {
         small(`data-ract="members" data-g="${esc(g.id)}" aria-expanded="${!!open}"`, "Members") + archive) + detail;
     });
     const make = me.admin
-      ? `<form class="grid gap-2" data-rform="group">${head("New group")}<input class="input" name="name" maxlength="200" required placeholder="Name" aria-label="Name of the group"><input class="input" name="description" maxlength="1000" placeholder="What it is for (optional)" aria-label="Description"><div>${submit("Make the group")}</div></form>`
+      ? `<form class="grid gap-2" data-rform="group">${head("New group")}<input class="input" name="name" data-keep="grp-name:" maxlength="200" required placeholder="Name" aria-label="Name of the group"><input class="input" name="description" data-keep="grp-desc"maxlength="1000" placeholder="What it is for (optional)" aria-label="Description"><div>${submit("Make the group")}</div></form>`
       : "";
     return `${head("Groups")}${hint(me.admin ? "Every group of this workspace. A group holds persons and other groups, and what is granted to it holds for the groups inside it. Groups from the sign-in come with it and can only be read here." : "The groups you belong to, and those you manage as a group admin.")}${rows.length ? entries("", rows.join("")) : hint("No group yet.")}${make}`;
   }
@@ -264,8 +264,8 @@ window.UDRights = (() => {
     load("agents", "/api/me/agents");
     if (st.agents === null) return hint("Loading…");
     return `${head("My agents")}${hint("Agents act for you without a session of yours, such as an assistant signed in with a token. They never manage rights, share, delete for good or read passwords. Narrow here what else they may do.")}<form class="grid gap-2" data-rform="agents">${st.agents.possible
-      .map((a) => `<label class="label"><input class="input" type="checkbox" name="act" value="${esc(a)}"${st.agents.actions.includes(a) ? " checked" : ""}> ${esc(ACTIONWORD[a] || a)}</label>`)
-      .join("")}<div>${submit("Save")}</div></form>${hint("What your agents read counts for their next write for this long: a write to where more people read than read it is marked for you to check. Checking such a mark starts it anew.")}<form class="flex items-center gap-2" data-rform="readhours"><input class="input" type="number" name="hours" min="1" max="168" value="${esc(String(st.agents.readHours || 12))}" aria-label="Hours the reads of my agents count"> hours ${submit("Save")}</form>`;
+      .map((a) => `<label class="label"><input class="input" type="checkbox" name="act" data-keep="agent-act:${esc(a)}" value="${esc(a)}"${st.agents.actions.includes(a) ? " checked" : ""}> ${esc(ACTIONWORD[a] || a)}</label>`)
+      .join("")}<div>${submit("Save")}</div></form>${hint("What your agents read counts for their next write for this long: a write to where more people read than read it is marked for you to check. Checking such a mark starts it anew.")}<form class="flex items-center gap-2" data-rform="readhours"><input class="input" type="number" name="hours" data-keep="agent-hours" min="1" max="168" value="${esc(String(st.agents.readHours || 12))}" aria-label="Hours the reads of my agents count"> hours ${submit("Save")}</form>`;
   }
 
   function usersHtml() {
@@ -349,8 +349,8 @@ window.UDRights = (() => {
     if (!me.admin) return hint(`${k.classes.map((c) => K.days(CLASSWORD[c.name] || esc(c.name), c.days)).join(" · ")}. ${reads}`, " data-keep");
     // A number with its unit is C22's input group.
     const day = (c) =>
-      `<label class="text-sm" for="udkeep-${esc(c.name)}">${CLASSWORD[c.name] || esc(c.name)}</label><div class="input-group w-28"><input class="input" id="udkeep-${esc(c.name)}" type="number" name="${esc(c.name)}" min="${c.min}" max="${c.max}" value="${c.days}" required aria-label="${K.daysOf(CLASSWORD[c.name] || esc(c.name))}"><span data-align="inline-end">${K.unit}</span></div>`;
-    return `<form class="flex flex-col gap-2" data-rform="keep" data-keep><div class="flex flex-wrap items-center gap-2">${k.classes.map(day).join("")}</div><label class="label"><input class="input" type="checkbox" name="accessOn"${k.accessOn ? " checked" : ""}> ${K.logReads}</label>${k.accessOn ? "" : caseHtml(k)}${k.accessOn && k.accessConfirmed ? hint(K.confirmedBy(named(k.accessConfirmed))) : ""}<div>${submit(K.save)}</div></form>`;
+      `<label class="text-sm" for="udkeep-${esc(c.name)}">${CLASSWORD[c.name] || esc(c.name)}</label><div class="input-group w-28"><input class="input" id="udkeep-${esc(c.name)}" type="number" name="${esc(c.name)}" data-keep min="${c.min}" max="${c.max}" value="${c.days}" required aria-label="${K.daysOf(CLASSWORD[c.name] || esc(c.name))}"><span data-align="inline-end">${K.unit}</span></div>`;
+    return `<form class="flex flex-col gap-2" data-rform="keep" data-keep><div class="flex flex-wrap items-center gap-2">${k.classes.map(day).join("")}</div><label class="label"><input class="input" type="checkbox" name="accessOn" data-keep="keep-accessOn"${k.accessOn ? " checked" : ""}> ${K.logReads}</label>${k.accessOn ? "" : caseHtml(k)}${k.accessOn && k.accessConfirmed ? hint(K.confirmedBy(named(k.accessConfirmed))) : ""}<div>${submit(K.save)}</div></form>`;
   }
 
   // caseHtml asks in which case reads go on (T-136), Germany or Austria, with or without a works council, and names what
@@ -358,7 +358,7 @@ window.UDRights = (() => {
   function caseHtml(k) {
     const c = k.cases.find((x) => x.key === st.logCase);
     const options = `<option value="">${K.whichCase}</option>${k.cases.map((x) => `<option value="${esc(x.key)}"${x.key === st.logCase ? " selected" : ""}>${esc(caseWords(x).where)}</option>`).join("")}`;
-    return `<label class="text-sm" for="udkeep-case">${K.caseLabel}</label><select class="select" id="udkeep-case" name="case" data-log-case>${options}</select><label class="label"><input class="input" type="checkbox" name="confirm"${c ? "" : " disabled"}> <span data-confirm-text>${c ? esc(caseWords(c).confirm) : K.chooseFirst}</span></label>${hint(K.neverReplaces, " data-confirm-hint")}`;
+    return `<label class="text-sm" for="udkeep-case">${K.caseLabel}</label><select class="select" id="udkeep-case" name="case" data-log-case>${options}</select><label class="label"><input class="input" type="checkbox" name="confirm" data-keep="keep-confirm:${esc(st.logCase || "")}"${c ? "" : " disabled"}> <span data-confirm-text>${c ? esc(caseWords(c).confirm) : K.chooseFirst}</span></label>${hint(K.neverReplaces, " data-confirm-hint")}`;
   }
 
   function logHtml() {
@@ -403,7 +403,7 @@ window.UDRights = (() => {
       : "";
     const check = st.check ? `<p class="text-muted-foreground text-xs" data-check>${st.check.agent ? "As an agent · " : ""}${st.check.role ? `Role: ${ROLEWORD[st.check.role] || esc(st.check.role)}` : "No role: sees nothing of it"}</p>${decisions(st.check.actions)}` : "";
     return `${head("What may someone do")}${forWhom}${held}
-      ${head("Who sees something")}<form class="grid gap-2" data-rform="who"><input class="input" name="object" required placeholder="Address or ID, such as /o/7k2m9q4x1c" aria-label="Address of the object">${me.admin ? personSelect("account", me.id) : ""}<label class="label"><input class="input" type="checkbox" name="agent"> As their agent</label><div>${submit("Check")}</div></form>${who}${check}`;
+      ${head("Who sees something")}<form class="grid gap-2" data-rform="who"><input class="input" name="object" data-keep="who-object" required placeholder="Address or ID, such as /o/7k2m9q4x1c" aria-label="Address of the object">${me.admin ? personSelect("account", me.id) : ""}<label class="label"><input class="input" type="checkbox" name="agent" data-keep="who-agent"> As their agent</label><div>${submit("Check")}</div></form>${who}${check}`;
   }
 
   // decisions shows, for each action, whether it is allowed and what decided it, with where that comes from (ADR-36), so
@@ -952,6 +952,15 @@ window.UDRights = (() => {
     act(() => api("PUT", objectPath("/grants"), withHist({ kind: f.dataset.kind, who: f.dataset.who, role: sel.value })));
   });
 
+  // sent empties the fields of a form that was taken, on the page as it stands now: a redraw keeps what stands in a field
+  // (data-keep, T-180).
+  const sent = (f) => {
+    const like = [...document.querySelectorAll(`form[data-rform="${f.dataset.rform}"]`)].find(
+      (x) => x.dataset.g === f.dataset.g && x.dataset.parent === f.dataset.parent,
+    );
+    if (like) like.reset();
+  };
+
   document.addEventListener("submit", (e) => {
     const f = e.target.closest("form[data-rform]");
     if (!f) return;
@@ -990,7 +999,7 @@ window.UDRights = (() => {
         });
         return;
       case "group":
-        act(() => api("POST", "/api/groups", { name: v("name"), description: v("description"), parent: f.dataset.parent || "" }), "groups", "people").then(() => f.dataset.parent && refreshMembers(f.dataset.parent));
+        act(() => api("POST", "/api/groups", { name: v("name"), description: v("description"), parent: f.dataset.parent || "" }).then(() => sent(f)), "groups", "people").then(() => f.dataset.parent && refreshMembers(f.dataset.parent));
         return;
       case "subgroup":
         if (!v("group")) return;
@@ -1020,6 +1029,7 @@ window.UDRights = (() => {
         act(async () => {
           const r = await api("POST", `/api/groups/${encodeURIComponent(f.dataset.g)}/invite`, { login: v("login"), name: v("name"), email: v("email") });
           st.signin = { for: "group:" + f.dataset.g, link: r.link, expires: r.expires, warning: r.warning || "" };
+          sent(f);
         }, "people").then(() => refreshMembers(f.dataset.g));
         return;
       case "member":

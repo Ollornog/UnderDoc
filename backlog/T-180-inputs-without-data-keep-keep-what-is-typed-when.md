@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Inputs without data-keep keep what is typed when the view draws again
-status: offen
+status: erledigt
 id: T-180
 milestone: M-14
 points: 2

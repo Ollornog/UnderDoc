@@ -179,7 +179,7 @@ D.deck={t:'slides',n:'Kickoff slides',w:'wide',cur:0,kids:[],path:'projects/towe
 D.qn={t:'notes',n:'Quick notes',w:'full',kids:[],path:'not a file, private notes',by:'you',ch:'today',vis:'Only you',...none,
   notes:[{h:'Call the crane company',b:'Ask for the Tuesday slot.'},{h:'',b:'Spare antenna: check the shelf in the workshop.'},{h:'Shopping',b:'Cable ties\nLabels\nGloves'},{h:'Idea',b:'Put the tower height on the start page.'},{h:'',b:'Rack photo is out of date.'}],
   get stat(){return `${this.notes.length} notes`;},
-  get html(){return `<div class="flex flex-col gap-4"><input class="input mx-auto max-w-lg" type="text" data-addnote placeholder="Take a note, then Enter" aria-label="Take a note"><div class="grid grid-cols-2 gap-2 md:grid-cols-3" data-notes>${this.notes.map(n=>`<article class="card" data-size="sm"><section>${n.h?`<h4 class="font-semibold">${esc(n.h)}</h4>`:''}<p class="text-sm">${esc(n.b).replace(/\n/g,'<br>')}</p></section></article>`).join('')}</div></div>`;}};
+  get html(){return `<div class="flex flex-col gap-4"><input class="input mx-auto max-w-lg" type="text" data-addnote data-keep="addnote" placeholder="Take a note, then Enter" aria-label="Take a note"><div class="grid grid-cols-2 gap-2 md:grid-cols-3" data-notes>${this.notes.map(n=>`<article class="card" data-size="sm"><section>${n.h?`<h4 class="font-semibold">${esc(n.h)}</h4>`:''}<p class="text-sm">${esc(n.b).replace(/\n/g,'<br>')}</p></section></article>`).join('')}</div></div>`;}};
 D.tower.kids=[...D.tower.kids,'ttodo','tboard','deck'];
 D.net.kids=[...D.net.kids,'walk'];
 C.find(c=>c.id==='me').top=['qn','n1'];
@@ -567,7 +567,7 @@ function cmtHtml(t,i){
   const d=D[t.d],cs=d.comments||[],sel=t.cb,g={};cs.forEach(c=>(g[c.b]=g[c.b]||[]).push(c));
   const row=c=>`<li><header><b>${esc(c.who)}</b><time>${esc(c.when)}</time></header><p>${esc(c.t)}</p></li>`;
   const here=sel?`<h3 data-cfor><span>${esc(t.cbl||sel)}</span> <small>#${esc(sel)}</small></h3>${(g[sel]||[]).length?`<ol class="timeline" data-size="sm">${g[sel].map(row).join('')}</ol>`:hint('No comments on this yet.')}
-    <div class="input-group"><input class="input" data-addcmt="${i}" placeholder="Write a comment, then Enter" aria-label="Write a comment"></div>`
+    <div class="input-group"><input class="input" data-addcmt="${i}" data-keep="addcmt:${i}" placeholder="Write a comment, then Enter" aria-label="Write a comment"></div>`
     :hint('A comment belongs to an element of the page. Point at a paragraph, heading, list or table and click its speech bubble.');
   const rest=Object.keys(g).filter(k=>k!==sel).map(k=>cmtGo(i,k,g[k][0].l,String(g[k].length))).join('');
   return drawer('Comments',`${icon('chat')}Comments`,`${here}${rest?`<h3>${sel?'Elsewhere on this page':'On this page'}</h3><div class="item-group" role="list">${rest}</div>`:''}`,'cmt',i);
@@ -748,7 +748,7 @@ function newMenuHtml(where){
   const into=S.into,q=into==='qn',caps=t=>`<h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">${t}</h3>`;
   /* C22's New of the top row: where it goes as segments, a field, a hint, templates and types as entries of a grid. */
   const body=`<div class="flex items-center gap-2 text-sm"><span class="text-muted-foreground">Into</span><div class="button-group flex-wrap" role="group" aria-label="Where it goes">${[['qn','Quick notes','note'],...C.filter(c=>!isDeco(c.id)).map(c=>[c.id,c.n,c.i])].map(x=>`<button type="button" class="btn" data-variant="outline" data-size="xs" data-act="into" data-id="${x[0]}" aria-pressed="${into===x[0]}"${x[0]==='qn'?off('tool','qn'):''}>${icon(x[2])}${x[1]}</button>`).join('')}</div></div>
-    <input class="input" data-quick placeholder="${q?'Just type, Enter keeps it as a note':'Just type, Enter makes a page'}" aria-label="New">
+    <input class="input" data-quick data-keep="quick" placeholder="${q?'Just type, Enter keeps it as a note':'Just type, Enter makes a page'}" aria-label="New">
     <p class="text-muted-foreground text-sm">${q?'A card in Quick notes. It can move to a collection later.':'A Markdown page at the top of '+C.find(c=>c.id===into).n+'. Drag it to its place.'}</p>
     ${!q&&D[into]&&D[into].db&&S.tpls.length?`${caps('From a template')}<div class="grid grid-cols-2 gap-2">${S.tpls.map(x=>`<a href="#" class="item" data-variant="outline" data-size="sm" data-act="newtpl" data-id="${x.id}"><figure>${icon('page')}</figure><section><h4 class="font-semibold">${esc(x.n)}</h4><p class="text-muted-foreground line-clamp-2 text-xs">${esc(x.desc||x.place)}</p></section></a>`).join('')}</div>`:''}
     ${q?'<p class="text-muted-foreground text-sm">Pick a collection for other types.</p>':`${caps('Or start as')}<div class="grid grid-cols-2 gap-2">${addTypes().map(k=>{const l=later('add',k);return `<a${l?' aria-disabled="true" data-later="1" title="Comes later"':` href="#" data-act="newdoc" data-id="${k}"`} class="item" data-size="sm"><figure>${icon(TYPE[k][0])}</figure><section><h4>${k==='page'?'Page, Markdown':TYPE[k][1]}</h4></section></a>`;}).join('')}</div>`}`;
@@ -958,7 +958,7 @@ function sambaHtml(){
   const sm=S.samba;if(!sm||!sm.on)return '';
   const pass=S.sambaPass?note(`App password for <code>${esc(S.sambaPass.name)}</code>, shown only now: <code>${esc(S.sambaPass.password)}</code>. Windows asks for it once and keeps it.`,' data-samba-password'):'';
   if(sm.domain&&!sm.has)return panel(`${ptitle('SMB share')}${hint(sm.suggest?`Reach your files as a network drive on Windows with your domain account <code data-samba-domain-name>${esc(sm.suggest)}</code>: no app password, the domain checks your password.`:'Your account has no name a domain account can have here: ask an administrator.')}${sm.suggest?`<div>${pbtn('data-act="sambadomain"','Use my domain account')}</div>`:''}`,' data-samba data-samba-domain');
-  if(!sm.has)return panel(`${ptitle('SMB share')}${hint('Reach your files as a network drive on Windows, with a user name and an app password of their own. The password is shown once, and only its hash is kept.')}<div class="flex flex-col gap-1.5"><label class="label" for="udsamba">User name</label><input class="input" data-size="sm" id="udsamba" data-samba-name value="${esc(sm.suggest||'')}" aria-label="Samba user name"></div><div>${pbtn('data-act="sambanew"','Make an app password')}</div>${pass}`,' data-samba');
+  if(!sm.has)return panel(`${ptitle('SMB share')}${hint('Reach your files as a network drive on Windows, with a user name and an app password of their own. The password is shown once, and only its hash is kept.')}<div class="flex flex-col gap-1.5"><label class="label" for="udsamba">User name</label><input class="input" data-size="sm" id="udsamba" data-samba-name data-keep value="${esc(sm.suggest||'')}" aria-label="Samba user name"></div><div>${pbtn('data-act="sambanew"','Make an app password')}</div>${pass}`,' data-samba');
   /* Saves over SMB a quota turned away stay on the share without a version, until there is room (ADR-30). */
   const refused=(sm.refused||[]).length?`<div class="alert" data-variant="warning" role="status" data-samba-refused><h2>Not taken from the share</h2><section><ul>${sm.refused.map(x=>`<li><code>${esc(x.library)}/${esc(x.path)}</code>: ${esc(x.why)}</li>`).join('')}</ul>They stay on the share without a version. Make room, then save again.</section></div>`:'';
   if(sm.domain)return panel(`${ptitle('SMB share')}${hint(`Domain account <code data-samba-user>${esc(sm.name)}</code>. In Windows: map a network drive to a path below; a computer of the domain signs in by itself.`)}<ul class="text-muted-foreground text-xs" data-samba-shares>${(sm.shares||[]).map(s=>`<li><code>${esc(s)}</code></li>`).join('')||'<li>No share yet: the next pass of the share gives them.</li>'}</ul>${refused}<div class="flex flex-wrap gap-1.5">${pbtn('data-act="sambadel"','Stop SMB for this account')}</div>`,' data-samba data-samba-domain');
@@ -1066,7 +1066,16 @@ function render(){
      away under the pointer (TestNetworkPlanSection under load, 2026-12-29). */
   const drawerAt=a=>(a.closest('[data-win]')?.dataset.win||'')+'|'+a.getAttribute('aria-label');
   const drawers=[...document.querySelectorAll('aside[data-drawer]')].filter(a=>a.scrollTop).map(a=>[drawerAt(a),a.scrollTop]);
-  const kept=[...document.querySelectorAll('[data-keep]')].map(n=>({k:n.dataset.keep,field:n.tagName==='INPUT'||n.tagName==='TEXTAREA',pick:n.tagName==='SELECT',v:n.value,f:n===ae,a:n.selectionStart,b:n.selectionEnd}));
+  /* What is typed into a field marked data-keep comes through (T-180): its key is the attribute, else the id; every
+     field that keeps needs one of its own. A field nobody changed takes what the redraw brings. Every choice of a form
+     of the tab Rights keeps too, by its form and place in it: a choice falling back to the first entry would give a
+     right to the wrong one. */
+  const inForm=n=>{const f=n.tagName==='SELECT'&&n.form;return f&&f.dataset.rform?[f.dataset.rform,f.dataset.g,f.dataset.parent,f.dataset.kind,f.dataset.who,[...f.querySelectorAll('select')].indexOf(n)].join('|'):'';};
+  const keyOf=n=>n.dataset.keep||n.id||inForm(n);
+  const keeping=()=>[...document.querySelectorAll('[data-keep],#root form[data-rform] select')];
+  const picked=n=>n.selectedIndex!==Math.max(0,[...n.options].findIndex(o=>o.defaultSelected));
+  const kept=keeping().filter(keyOf).map(n=>{const box=n.type==='checkbox'||n.type==='radio',pick=n.tagName==='SELECT';
+    return {k:keyOf(n),box,field:!box&&(n.tagName==='INPUT'||n.tagName==='TEXTAREA'),pick,v:box?n.checked:n.value,typed:box?n.checked!==n.defaultChecked:pick?picked(n):n.value!==n.defaultValue,f:n===ae,a:n.selectionStart,b:n.selectionEnd};});
   const root=document.documentElement,ph=phone();
   if(window.udSetTheme&&window.udTheme&&window.udTheme()!==S.theme)window.udSetTheme(S.theme);
   root.style.zoom=S.scale/100;
@@ -1104,7 +1113,7 @@ function render(){
   /* So does a name being typed into a form of the files, and a button of the files reached by the keyboard keeps the
      focus: a redraw of anything else (a toast going, an upload ending) would otherwise put the first name back and drop
      the focus, and the typing or the Enter after it would go nowhere (2026-11-17). */
-  kept.forEach(x=>{const n=[...document.querySelectorAll('[data-keep]')].find(m=>m.dataset.keep===x.k);if(!n)return;if(x.field||x.pick)n.value=x.v;
+  kept.forEach(x=>{const n=keeping().find(m=>keyOf(m)===x.k);if(!n)return;if(x.field&&x.typed||x.pick&&x.typed&&[...n.options].some(o=>o.value===x.v&&!o.disabled))n.value=x.v;if(x.box&&x.typed)n.checked=x.v;
     if(x.f){n.focus({preventScroll:true});if(x.field&&x.a!==null)n.setSelectionRange(x.a,x.b);}});/* a number input has no selection */
   const tr=document.getElementById('tree');if(tr)tr.scrollTop=S.treeTop;
   drawers.forEach(([k,top])=>{const a=[...document.querySelectorAll('aside[data-drawer]')].find(x=>drawerAt(x)===k);if(a)a.scrollTop=top;});
@@ -1150,7 +1159,7 @@ function aiHtml(){
   return drawer('AI assistant',`${icon('ai')}AI assistant`,`<p class="text-muted-foreground text-sm">About: <b>${esc(about)}</b></p>
     <div role="log" aria-label="Conversation">${S.chat.map(m=>`<div class="bubble" data-align="end">${esc(m.q)}</div><div class="bubble" data-variant="outline">${m.a}</div>`).join('')||hint('Ask about the open document, or let it draft something.')}</div>
     <div class="flex flex-wrap gap-1.5">${['Summarize this','Find related documents','Draft a note from this'].map(x=>pbtn(`data-act="aiask" data-id="${x}"`,x)).join('')}</div>
-    <div class="input-group"><input class="input" data-aiq placeholder="Ask, then Enter" aria-label="Ask the AI"></div>
+    <div class="input-group"><input class="input" data-aiq data-keep="aiq" placeholder="Ask, then Enter" aria-label="Ask the AI"></div>
     ${hint('Which model, and where it runs, is settled in M-13. It is off until an administrator sets it up.')}`,'aid','');
 }
 function applyFind(i,scroll){
@@ -1494,7 +1503,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&S.sel&&!S.sel.soft&&!drag){S.sel=null;render();return;}
   if(e.key!=='Enter')return;
   if(x.dataset.quick!==undefined){const v=x.value.trim();if(!v)return;if(keepTyped(v))render();return;}
-  if(x.dataset.aiq!==undefined){const v=x.value.trim();if(!v)return;S.chat.push({q:v,a:aiAnswer()});render();const n=document.querySelector('[data-aiq]');if(n)n.focus();return;}
+  if(x.dataset.aiq!==undefined){const v=x.value.trim();if(!v)return;S.chat.push({q:v,a:aiAnswer()});x.value='';render();const n=document.querySelector('[data-aiq]');if(n)n.focus();return;}
   if(x.id==='search'&&udSearch.real()){const h=udSearch.first();if(h)udSearch.openHit(h.id,h.anchor,h.heading,h.snippet,S.sq);return;}
   if(x.id==='search'){const h=hitsWithServer();if(h&&h.length){openDoc(h[0]);render();const f=document.getElementById('search');if(f)f.focus();}}
   if(x.dataset.addtag!==undefined&&x.dataset.cname===undefined){const v=x.value.trim().toLowerCase().replace(/^#/,''),id=at(+x.dataset.addtag).d,d=D[id];
@@ -1503,9 +1512,9 @@ document.addEventListener('keydown',e=>{
       saveTags(id,[...d.tags.map(unesc),v]).then(ok=>{const n=!ok&&document.querySelector(`[data-keep="${keep}"]`);if(n&&!n.value)n.value=typed;});}return;}
     if(v&&!d.tags.includes(esc(v))){x.value='';d.tags.push(esc(v));}render();}
   if(x.dataset.desc!==undefined){const id=at(+x.dataset.desc).d;if(D[id]&&D[id].db)saveDescription(id,x.value.trim());return;}
-  if(x.dataset.addcmt!==undefined){const v=x.value.trim(),d=D[at(+x.dataset.addcmt).d];const tt=at(+x.dataset.addcmt);if(v&&tt.cb)(d.comments=d.comments||[]).push({b:tt.cb,l:tt.cbl,who:'A. Keller',when:'now',t:v});render();const n=document.querySelector('[data-addcmt]');if(n)n.focus();return;}
+  if(x.dataset.addcmt!==undefined){const v=x.value.trim(),d=D[at(+x.dataset.addcmt).d];const tt=at(+x.dataset.addcmt);if(v&&tt.cb)(d.comments=d.comments||[]).push({b:tt.cb,l:tt.cbl,who:'A. Keller',when:'now',t:v});x.value='';render();const n=document.querySelector('[data-addcmt]');if(n)n.focus();return;}
   if(x.dataset.addnote!==undefined&&D[at(S.focus).d].blocks){const v=x.value.trim();if(v){x.value='';addCard(at(S.focus).d,v);}return;}
-  if(x.dataset.addnote!==undefined){const v=x.value.trim(),d=D[at(S.focus).d];if(v)d.notes.unshift({h:'',b:v});render();const n=document.querySelector('[data-addnote]');if(n)n.focus();}
+  if(x.dataset.addnote!==undefined){const v=x.value.trim(),d=D[at(S.focus).d];if(v)d.notes.unshift({h:'',b:v});x.value='';render();const n=document.querySelector('[data-addnote]');if(n)n.focus();}
   if(x.dataset.findq!==undefined){const i=+x.dataset.findq,t=at(i);t.cur++;render();const c=document.querySelector(`[data-sc="${i}"] mark[aria-current]`);if(c)c.scrollIntoView({block:'center'});const f=document.querySelector(`[data-findq="${i}"]`);if(f)f.focus();}
 });
 /* Dragging runs on pointer events: it starts anywhere on the item, also on its text, and the whole row counts as the target. */
@@ -1705,7 +1714,7 @@ D['time:export']=fill({t:'time',n:'Export the records',path:'not a file',place:'
 D['vac:27']=fill({t:'vacation',n:'Vacation 2027',w:'wide',path:'not a file, private',place:'Vacation',by:'you',ch:'now',stat:'30 days left',html:'<p>30 days, none planned yet.</p>'});
 D['vac:new']=fill({t:'vacation',n:'Plan a vacation',path:'not a file, private',place:'Vacation',by:'you',ch:'now',stat:'draft',html:'<p class="text-muted-foreground text-sm">From, to and a note. A request to someone else is a question for M-24.</p>'});
 const boardDoc=(n,notes)=>fill({t:'notes',n,w:'full',path:'not a file, private notes',place:'Notes › '+n,by:'you',ch:'today',notes,get stat(){return `${this.notes.length} notes`;},
-  get html(){return `<div class="flex flex-col gap-4"><input class="input mx-auto max-w-lg" type="text" data-addnote placeholder="Take a note, then Enter" aria-label="Take a note"><div class="grid grid-cols-2 gap-2 md:grid-cols-3" data-notes>${this.notes.map(x=>`<article class="card" data-size="sm"><section>${x.h?`<h4 class="font-semibold">${esc(x.h)}</h4>`:''}<p class="text-sm">${esc(x.b).replace(/\n/g,'<br>')}</p></section></article>`).join('')}</div></div>`;}});
+  get html(){return `<div class="flex flex-col gap-4"><input class="input mx-auto max-w-lg" type="text" data-addnote data-keep="addnote" placeholder="Take a note, then Enter" aria-label="Take a note"><div class="grid grid-cols-2 gap-2 md:grid-cols-3" data-notes>${this.notes.map(x=>`<article class="card" data-size="sm"><section>${x.h?`<h4 class="font-semibold">${esc(x.h)}</h4>`:''}<p class="text-sm">${esc(x.b).replace(/\n/g,'<br>')}</p></section></article>`).join('')}</div></div>`;}});
 D['nb:ideas']=boardDoc('Ideas',[{h:'Start page',b:'Show the tower height.'},{h:'',b:'A map of the site.'}]);
 Object.assign(TYPE,{ipnet:['net','IP range'],devices:['hd','Device list'],cal:['cal','Calendar'],time:['clock','Time'],vacation:['sun','Vacation']});
 const netDoc=(n,used,rows,txt)=>fill({t:'ipnet',n,w:'wide',path:'not a file, lives in the database',by:'A. Keller',ch:'Oct 28',vis:'Group ops, inherited',tags:['network'],stat:used+' used',html:`<p>${txt} The page <a href="#" class="font-medium underline underline-offset-4" data-act="open" data-id="plan">Network plan</a> can embed this range, and a value can come from an address.</p>`+tableHtml(['Address','Name','Kind','Note'],rows)});
@@ -2020,7 +2029,7 @@ function blocksHtml(d,w,i){
    block of the board, so it has its handle, comments and versions; editing the board writes its cards as a page. */
 function notesHtml(d,w,i){
   /* C22's quick notes: a field to add, a grid of small cards, each a block with its handle in its top corner. */
-  const add=d.canEdit?`<input class="input mx-auto max-w-lg" type="text" data-addnote placeholder="Take a note, then Enter" aria-label="Take a note">`:'';
+  const add=d.canEdit?`<input class="input mx-auto max-w-lg" type="text" data-addnote data-keep="addnote:${d.sid||d.n}" placeholder="Take a note, then Enter" aria-label="Take a note">`:'';
   const cards=d.blocks.map(b=>`<article class="card${b.align?' text-'+b.align:''}" data-size="sm" id="w${i}${b.id}" data-block="${b.id}">${handleHtml(d,w,i,b,false,true)}<section>${b.html}</section></article>`).join('');
   return `<div class="flex flex-col gap-4">${add}${cards?`<div class="grid grid-cols-2 gap-2 md:grid-cols-3" data-notes>${cards}</div>`:'<p class="text-muted-foreground">No notes yet.</p>'}</div>`;
 }
@@ -2056,7 +2065,7 @@ function edBarHtml(key,i){
       <select class="select" data-size="sm" data-edtype="${key}" aria-label="Turn into" title="Turn into">${KINDS.map(k=>`<option value="${k[0]}"${k[0]===((e&&e.kind)||'p')?' selected':''}>${k[1]}</option>`).join('')}</select>
       <div role="group" aria-label="Format">${FMT.map(f=>b('edfmt',f[0],f[1],f[2])).join('')}${b('edsecret','','Password: kept sealed, the text holds a reference','lock').replace(' aria-label="Password: kept sealed, the text holds a reference"',' aria-label="Password"')}</div>
       <div role="group" aria-label="Table" data-edtable="${key}"${e&&e.table?'':' hidden'}>${TABLE.map(f=>b('edtable',f[0],f[1],f[2])).join('')}</div>
-      <div role="group" aria-label="Marked text" data-edsel="${key}"${e&&e.marked?'':' hidden'}>${b('edselcopy','','Copy as text, with no tie','copy').replace('aria-label="Copy as text, with no tie"','aria-label="Copy as text"')}${b('edselembed','','Embed elsewhere: copies the address of the marked text','link').replace('aria-label="Embed elsewhere: copies the address of the marked text"','aria-label="Embed elsewhere"')}<input class="input" data-size="sm" data-edvalname="${key}" placeholder="Name it as a value" aria-label="Name of the value" maxlength="80">${b('edselvalue','','Make the marked text a value with this name, and copy its address','list').replace('aria-label="Make the marked text a value with this name, and copy its address"','aria-label="Make a value"')}</div>
+      <div role="group" aria-label="Marked text" data-edsel="${key}"${e&&e.marked?'':' hidden'}>${b('edselcopy','','Copy as text, with no tie','copy').replace('aria-label="Copy as text, with no tie"','aria-label="Copy as text"')}${b('edselembed','','Embed elsewhere: copies the address of the marked text','link').replace('aria-label="Embed elsewhere: copies the address of the marked text"','aria-label="Embed elsewhere"')}<input class="input" data-size="sm" data-edvalname="${key}" data-keep="edval:${key}" placeholder="Name it as a value" aria-label="Name of the value" maxlength="80">${b('edselvalue','','Make the marked text a value with this name, and copy its address','list').replace('aria-label="Make the marked text a value with this name, and copy its address"','aria-label="Make a value"')}</div>
       <small data-edstatus="${key}">${esc((e&&e.status)||'')}</small></div>`;
 }
 const edAPI=key=>{
@@ -2353,7 +2362,7 @@ function cmtRowHtml(d,c,t,i,reply,replies=''){
   if(!reply&&c.canResolve)acts.push(B('cmtres',c.resolved?'Reopen':'Resolve'));
   if(c.mine&&d.canComment)acts.push(B('cmtedit','Edit'),B('cmtdel',t.cdel===c.id?'Delete? Yes':'Delete'));
   return `<li data-cmt="${c.id}"${done?' data-state="done"':''}><header><b>${esc(c.who)}</b><time>${when(c.at)}${c.edited?' · edited':''}</time>${done?'<span class="badge" data-variant="outline">resolved</span>':''}</header>
-    ${t.cedit===c.id?`<input class="input" data-size="sm" data-editcmt="${i}" data-id="${c.id}" value="${esc(c.body)}" maxlength="10000" aria-label="Change the comment, then Enter">`:`<p>${esc(c.body)}</p>`}
+    ${t.cedit===c.id?`<input class="input" data-size="sm" data-editcmt="${i}" data-id="${c.id}" data-keep="editcmt:${c.id}" value="${esc(c.body)}" maxlength="10000" aria-label="Change the comment, then Enter">`:`<p>${esc(c.body)}</p>`}
     ${done?`<p>Resolved by ${esc(c.resolvedBy)}, ${when(c.resolved)}</p>`:''}${acts.length?`<div class="flex flex-wrap gap-1">${acts.join('')}</div>`:''}${replies}</li>`;
 }
 function dbCmtHtml(t,i){
@@ -2361,10 +2370,10 @@ function dbCmtHtml(t,i){
   if(!d.cmts){S.cmtFocus=i;if(!d.cmtLoading)setTimeout(()=>loadComments(key));return drawer('Comments',head,hint('Loading…'),'cmt',i);}
   const sel=t.cb||'',blk=sel&&d.blocks.find(b=>b.id===sel),label=k=>{if(!k)return 'The whole page';const b=d.blocks.find(x=>x.id===k);return b?blockLabel(b):'A block that is gone';};
   const tops=d.cmts.filter(c=>!c.parent),thread=c=>{const rs=d.cmts.filter(r=>r.parent===c.id).map(r=>cmtRowHtml(d,r,t,i,true)).join('');
-    const field=t.creply===c.id?`<input class="input" data-size="sm" data-replycmt="${i}" data-id="${c.id}" placeholder="Reply, then Enter" maxlength="10000" aria-label="Reply">`:'';
+    const field=t.creply===c.id?`<input class="input" data-size="sm" data-replycmt="${i}" data-id="${c.id}" data-keep="replycmt:${c.id}" placeholder="Reply, then Enter" maxlength="10000" aria-label="Reply">`:'';
     return cmtRowHtml(d,c,t,i,false,(rs?`<ol class="timeline" data-size="sm">${rs}</ol>`:'')+field);};
   const list=tops.filter(c=>c.block===sel).map(thread).join(''),here=list?`<ol class="timeline" data-size="sm">${list}</ol>`:hint('No comments on this yet.');
-  const add=d.canComment&&(!sel||blk)?`<div class="input-group"><input class="input" data-addcmt="${i}" placeholder="Write a comment, then Enter" maxlength="10000" aria-label="Write a comment"></div>`:'';
+  const add=d.canComment&&(!sel||blk)?`<div class="input-group"><input class="input" data-addcmt="${i}" data-keep="addcmt:${i}:${key}:${sel}" placeholder="Write a comment, then Enter" maxlength="10000" aria-label="Write a comment"></div>`:'';
   const why=!d.canComment?hint('Others may only read here, so comments can be read, not added.'):sel&&!blk?hint('This block is gone. Its comments stay and can still be answered.'):'';
   const pos=k=>!k?-1:(x=>x<0?1e9:x)(d.blocks.findIndex(b=>b.id===k));
   const rest=[...new Set(tops.map(c=>c.block))].filter(k=>k!==sel).sort((x,y)=>pos(x)-pos(y)).map(k=>cmtGo(i,k,label(k),`${k?'#'+esc(k)+' · ':''}${d.cmts.filter(c=>c.block===k).length}`)).join('');
@@ -2390,7 +2399,8 @@ function cmtKey(x,e){
   if(e.key!=='Enter')return false;
   e.preventDefault();const v=x.value.trim();if(!v)return true;
   const typed=x.value,again=()=>document.querySelector(`[data-${field}="${i}"]`)||document.querySelector(`[data-addcmt="${i}"]`);
-  const done=ok=>{if(ok){if(field==='replycmt')t.creply=null;if(field==='editcmt')t.cedit=null;}render();const f=again();if(f){if(!ok)f.value=typed;f.focus();}};
+  /* What was sent leaves its field before the redraw, which keeps what stands in it (data-keep, T-180). */
+  const done=ok=>{if(ok){if(field==='replycmt')t.creply=null;if(field==='editcmt')t.cedit=null;const sent=again();if(sent&&sent.value===typed)sent.value=sent.defaultValue;}render();const f=again();if(f){if(!ok)f.value=typed;f.focus();}};
   if(field==='editcmt')changeComment(t.d,+ds.id,{body:v}).then(done);
   else postComment(t.d,field==='addcmt'?(t.cb||''):'',v,field==='replycmt'?+ds.id:0).then(done);
   return true;
