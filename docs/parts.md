@@ -106,7 +106,9 @@ its own embeddings get everywhere or copies. Of a page the viewer may not see no
   copied through the clipboard ([below](#where-a-copy-came-from)).
 - **Moving a block into another page** (`POST …/blocks/{block}/move {"page", "after"}`, who may change both pages) takes
   its parts and its section along under a new block ID there; every reference is rewritten in the same transaction and
-  the old addresses redirect. The menu of a block offers it while reading and while editing (**Move to page**,
+  the old addresses redirect. The pages that embed what moves are locked before anything changes (T-183); one that came
+  to embed it during the move and is held by someone else at that moment keeps its text, and the redirect leads its
+  embedding to the new place. The menu of a block offers it while reading and while editing (**Move to page**,
   then a page of the database): it goes to the end of that page. While editing, the page is saved first and the editor
   opens again on what is left.
 - **A page in the trash** keeps nothing that moved to a new master when it went: a block goes, a part leaves its block

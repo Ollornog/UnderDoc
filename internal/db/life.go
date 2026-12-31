@@ -289,8 +289,13 @@ func usesIn(ctx context.Context, tx pgx.Tx, page, target string) ([]use, error) 
 	})
 }
 
-// rewriteBlock changes the Markdown of a block outside the change at hand, with a version and its references.
+// rewriteBlock changes the Markdown of a block outside the change at hand, with a version and its references. It locks
+// the row of the page before the row of the block, as every writer does (T-183): the other way round, a person writing
+// the block met the move of a block it embeds in a deadlock.
 func rewriteBlock(ctx context.Context, tx pgx.Tx, page, block, viewer, origin string, change func(string) string) error {
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR NO KEY UPDATE", page); err != nil {
+		return err
+	}
 	var body string
 	if err := tx.QueryRow(ctx, "SELECT body FROM blocks WHERE page = $1 AND id = $2 FOR UPDATE", page, block).Scan(&body); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -578,6 +583,19 @@ func insertBlock(ctx context.Context, tx pgx.Tx, page, after, body, viewer, orig
 	return id, err
 }
 
+// lockEmbedders locks, in the order of their IDs, the pages whose blocks refer to the blocks of page, or to a part or the
+// section of one: those whose embeddings a move rewrites (redirectAll). A move takes them before it changes anything
+// (T-183): every write that changes the size of a block takes the counter of the tenant's storage (migration 021) and
+// holds it until it commits, so a page locked after that met a person who held it and waited for the counter in a
+// deadlock. Archived pages and the rules page keep their text and are not taken.
+func lockEmbedders(ctx context.Context, tx pgx.Tx, page string, blocks []string) error {
+	_, err := tx.Exec(ctx, `SELECT 1 FROM objects WHERE id IN (
+			SELECT r.page FROM refs r WHERE r.target = $1 AND split_part(r.target_block, '.', 1) = ANY ($2) AND r.page <> $1
+				AND NOT object_archived(r.page) AND r.page IS DISTINCT FROM (SELECT rules_page FROM agent_settings))
+		ORDER BY id FOR NO KEY UPDATE`, page, blocks)
+	return err
+}
+
 // redirectAll rewrites every reference to the old addresses, in every page but those of archived spaces and the rules
 // page, and keeps a redirect for each, so links and bookmarks to the old place keep working (ADR-22, B-6). It runs in the transaction of the move.
 func redirectAll(ctx context.Context, tx pgx.Tx, page, viewer string, moved map[string]Address) error {
@@ -611,7 +629,23 @@ func redirectAll(ctx context.Context, tx pgx.Tx, page, viewer string, moved map[
 		replacer = append(replacer, `ref="`+old.String()+`"`, `ref="`+moved[t].String()+`"`)
 	}
 	r := strings.NewReplacer(replacer...)
+	// The pages found here were locked before the move changed anything (lockEmbedders, T-183). One that came to embed a
+	// block since and is held by someone else now is left as it is, as archived pages are: waiting for it here, after
+	// the move took the counter of the tenant's storage, met its writer in a deadlock. The redirect leads it to the new
+	// place.
+	skipped := map[string]bool{}
 	for _, x := range places {
+		if skipped[x.page] {
+			continue
+		}
+		var held int
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM (SELECT 1 FROM objects WHERE id = $1 FOR NO KEY UPDATE SKIP LOCKED) x", x.page).Scan(&held); err != nil {
+			return err
+		}
+		if held == 0 {
+			skipped[x.page] = true
+			continue
+		}
 		if err := rewriteBlock(ctx, tx, x.page, x.block, viewer, "", r.Replace); err != nil {
 			return err
 		}
@@ -1090,6 +1124,9 @@ func (db *DB) moveBlockTo(ctx context.Context, pageID, blockID, viewer, toPage, 
 			return err
 		}
 		if err := sameBlocks(ctx, tx, pageID, blockID, false, seen); err != nil {
+			return err
+		}
+		if err := lockEmbedders(ctx, tx, pageID, []string{blockID}); err != nil {
 			return err
 		}
 		id, err = moveBlockTx(ctx, tx, pageID, blockID, viewer, toPage, after)

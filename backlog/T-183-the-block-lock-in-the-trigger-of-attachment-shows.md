@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The block lock in the trigger of attachment_shows keeps the lock order
-status: offen
+status: erledigt
 id: T-183
 milestone: M-30
 points: 1

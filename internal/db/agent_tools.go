@@ -136,6 +136,14 @@ func (db *DB) moveSectionTo(ctx context.Context, pageID, blockID, viewer, toPage
 			bodies = append(bodies, b.Body)
 		}
 		end := start + max(markdown.SectionEnd(bodies), 1)
+		// The pages that embed any of them, before the first moves (T-183, lockEmbedders).
+		var section []string
+		for _, b := range current[start:end] {
+			section = append(section, b.ID)
+		}
+		if err := lockEmbedders(ctx, tx, pageID, section); err != nil {
+			return err
+		}
 		at := after
 		for _, b := range current[start:end] {
 			id, err := moveBlockTx(ctx, tx, pageID, b.ID, viewer, toPage, at)
