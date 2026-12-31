@@ -218,8 +218,9 @@ func TestWebToolsExportAndMCP(t *testing.T) {
 	if got := s.send(http.MethodPut, "/api/log/settings", `{"versions":365,"audit":365,"access":90,"accessOn":true,"confirm":true,"case":"de-council"}`, sameSite).Code; got != http.StatusOK {
 		t.Fatalf("reads on = %d", got)
 	}
+	// The class access is the auditor's to read (T-186): the administrator reads only her own opens there.
 	opens := func() (n int) {
-		for _, e := range decode[[]apiEntry](t, s.get("/api/log")) {
+		for _, e := range decode[[]apiEntry](t, s.send(http.MethodGet, "/api/log", "", auditorOf)) {
 			if e.Object == team.ID && e.Action == "open" {
 				n++
 			}
