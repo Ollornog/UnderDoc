@@ -218,7 +218,10 @@ check("translations keep the shape of the original", hygiene.pruefe_uebersetzung
     ("docs/news.md", "i18n/docs/news.de.md"),
     ("docs/tenants.md", "i18n/docs/tenants.de.md"),
     ("docs/sign-in.md", "i18n/docs/sign-in.de.md"),
-    ("docs/systemd.md", "i18n/docs/systemd.de.md")]))
+    ("docs/systemd.md", "i18n/docs/systemd.de.md"),
+    *((f"docs/{name}.md", f"i18n/docs/{name}.de.md") for name in (
+        "data-pages", "editor", "export", "files", "modules", "parts", "rights", "search", "secrets", "services",
+        "tables", "time-tracking"))]))
 
 # Every page of docs/ has a German one, and each side links the other (T-193).
 docs = sorted(p.stem for p in (ROOT / "docs").glob("*.md"))

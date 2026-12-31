@@ -246,8 +246,8 @@ durchsuchen gibt.
 - Für Netztopologien ist `flowchart` mit `subgraph` die stabile Basis, denn `architecture-beta` ist noch Beta.
 - **Entschieden am 2026-11-24 (T-3):** Die Inline-Stile von Mermaid widersprechen der strengen CSP, daher zeichnet Mermaid in
   einem abgeschotteten, sandboxed Frame, und der Arbeitsbereich zeigt das Ergebnis als Bild
-  ([parts.md](../../docs/parts.md#diagrams)). D2 bleibt die Rückfallebene, da es auf dem Server rendert.
-- **Mindmaps** sind die `mindmap` von Mermaid, auf dieselbe Weise gezeichnet ([parts.md](../../docs/parts.md#mind-maps),
+  ([parts.md](parts.de.md#diagramme)). D2 bleibt die Rückfallebene, da es auf dem Server rendert.
+- **Mindmaps** sind die `mindmap` von Mermaid, auf dieselbe Weise gezeichnet ([parts.md](parts.de.md#mindmaps),
   T-100).
 - **Später:** Zeichnen über Excalidraw und draw.io, als Dateien im Ordner gespeichert.
 
@@ -259,7 +259,7 @@ durchsuchen gibt.
   (AES-256-GCM der Go-Standardbibliothek, `UNDERDOC_SECRET_KEY`), ein Schlüssel für alles Versiegelte.
 - **Eine Berechtigung je Passwort:** als Vorgabe wer seine Seite liest, je Passwort enger auf Personen und Gruppen
   (entschieden in ADR-7 am 2026-11-20; der Plan davor sagte, die Seite zu lesen reiche nie). Der Wert kommt auf Klick vom
-  Server, nie im HTML der Seite, und jedes Aufdecken wird protokolliert. Gebaut: [secrets.md](../../docs/secrets.md).
+  Server, nie im HTML der Seite, und jedes Aufdecken wird protokolliert. Gebaut: [secrets.md](secrets.de.md).
 - **Nie enthalten** in Suche, Exporten, Berichten, öffentlichen Freigaben oder der API.
 - **Später:** eine Warnung, wenn Markdown aussieht, als enthielte es ein Passwort.
 - **Ehrliche Grenze:** Wer Server und Schlüssel hat, kann alles lesen. Das ist bequeme Betriebsdokumentation, kein

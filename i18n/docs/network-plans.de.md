@@ -22,7 +22,7 @@ Kategorie, von, Plus und Status stehen unter dem Titel. Agenten setzen sie mit `
 ([mcp.de.md](mcp.de.md)), die API ist `PUT /api/pages/<id>/fields` mit den Feldern als JSON-Objekt. Eine Datei wird so
 genannt, wie Menschen sie schreiben (`underdoc:<id>`, `/o/<id>` oder die ID); `file:<name>` ist eine Datei, die ein Import
 nicht gefunden hat. Der Export schreibt die Felder als `fields:` ins Front Matter der Seite
-([export.md](../../docs/export.md)); ein Teamwiki hält sie in eigenen Schlüsseln (unten). Eine Kopie der Seite behält
+([export.md](export.de.md)); ein Teamwiki hält sie in eigenen Schlüsseln (unten). Eine Kopie der Seite behält
 ihre Felder, auch die der Seiten darunter; die Dateien ihres Netzplans sind dieselben und werden nach ihren eigenen Rechten
 gelesen.
 
@@ -47,7 +47,7 @@ Er wird beim Anzeigen für den Leser berechnet und nie gespeichert:
 
 - was der Plan sagt: die Basis des Soll-Plans, wie viele Zeilen er hinzufügt, entfernt und ändert, und was sich nicht lesen
   lässt;
-- ein **Diagramm** (Mermaid, gezeichnet im abgeschotteten Rahmen der Diagramme, [parts.md](../../docs/parts.md#diagrams)):
+- ein **Diagramm** (Mermaid, gezeichnet im abgeschotteten Rahmen der Diagramme, [parts.md](parts.de.md#diagramme)):
   jeder Standort ein Kasten mit seinen Routern, Firewalls, Switches und Netzen, ein Netz verbunden mit dem Gerät, an dem es
   hängt, die Kabel mit ihren Ports und die VPN-Tunnel zwischen den Standorten;
 - **Tabellen**: Standorte, Netze (VLAN, Adresse, Gateway, DNS), Geräte in den Netzen, Geräte mit Ports, Kabel,
@@ -114,7 +114,7 @@ vollständiges Beispiel steht in der [englischen Fassung](../../docs/network-pla
 
 ## Ein Teamwiki
 
-Der Import eines Teamwikis ([export.md](../../docs/export.md#a-git-markdown-wiki)) macht die Schlüssel seines Front
+Der Import eines Teamwikis ([export.md](export.de.md#ein-git-markdown-wiki)) macht die Schlüssel seines Front
 Matters zu Feldern: `kategorie` → category, `von` → by, `plus` → plus, `status` → status, `netzplan` → netplan,
 `netzplan_soll` → netplan_target. Ein Plan wird über die Datei in der Ablage seines Bereichs gefunden (ein `datei:` vor dem
 Namen entfällt), sonst bleibt er `file:<name>`. Ein Wert, den ein Feld nicht fassen kann, bleibt nur im Front Matter, mit

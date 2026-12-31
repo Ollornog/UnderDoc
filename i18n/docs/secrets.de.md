@@ -22,7 +22,7 @@ jedes Mal wird protokolliert.
   Spalte Password, T-84) oder `label: value` innerhalb einer Zelle (in einer Tabelle mit zwei Spalten zählen die Köpfe
   ebenfalls als Paar, `| Password | hunter2 |`, und die Spalte unter Password zählt trotzdem: Kein Passwort wird wegen
   eines Hinweises zu viel, etwa eines Kopfes Notes, übersehen), hält im Editor die ganze Seite zurück, bevor etwas
-  gesendet wird: Der Wert wird unterstrichen, der Status sagt „Not saved: is this a password?“, und unter der Zeile macht
+  gesendet wird: Der Wert wird unterstrichen, der Status sagt „Nicht gespeichert: ist das ein Passwort?“, und unter der Zeile macht
   **Als Passwort behalten** aus dem Wert ein Passwort und setzt seinen Verweis an seine Stelle, **Es ist kein Passwort**
   speichert den Text wie getippt. Etiketten enden auf password, passwort oder kennwort oder sind passphrase, pw, pwd,
   pin, secret, geheimnis, token oder api key; der Wert ist ein Wort von 4 bis 200 Zeichen, kein Platzhalter wie `***`
@@ -43,10 +43,10 @@ jedes Mal wird protokolliert.
   an. Der Import eines Teamwikis benennt solche Notizen und Zusammenfassungen von Dateien nach derselben Regel. Eine
   Person im Browser wird vom Editor gefragt und nicht noch einmal geprüft; die Dateien von Dateien werden nicht
   angesehen (ADR-7).
-- **Beim Lesen wie beim Schreiben** erscheint der Verweis als Maske, `••••••••`, mit **Zeigen**, das den Wert an Ort und
-  Stelle zeigt, bis die Seite neu gezeichnet wird, und **Kopieren**, das ihn in die Zwischenablage legt, ohne ihn zu
+- **Beim Lesen wie beim Schreiben** erscheint der Verweis als Maske, `••••••••`, mit **Reveal** (aufdecken), das den Wert an Ort und
+  Stelle zeigt, bis die Seite neu gezeichnet wird, und **Copy** (kopieren), das ihn in die Zwischenablage legt, ohne ihn zu
   zeigen.
-- **Verborgen:** Wer die Seite liest, dieses Passwort aber nicht aufdecken darf, sieht „Passwort verborgen“.
+- **Verborgen:** Wer die Seite liest, dieses Passwort aber nicht aufdecken darf, sieht „Password hidden“ (Passwort verborgen).
 - **Hier nicht verfügbar:** Ein Verweis außerhalb der Seite seines Passworts, einer, dessen Passwort gelöscht wurde, und
   einer, der nichts nennt, sehen gleich aus, sodass eine kopierte oder geratene ID nichts verrät.
 - **Die Passwörter einer Seite** stehen in ihren Einstellungen, jedes mit wann und von wem es zuletzt geändert wurde, ob
@@ -125,7 +125,7 @@ oder sagt nur „in etwas Privates“.
 
 Werte sind mit AES-256-GCM der Go-Standardbibliothek unter `UNDERDOC_SECRET_KEY` versiegelt, demselben Tresor, der die
 Geheimnisse fremder Systeme und die NT-Hashes von Samba versiegelt
-([sign-in.md](sign-in.de.md)). Jede Version ist an ihren Mandanten, ihr Passwort und ihre Nummer gebunden,
+([sign-in.md](sign-in.de.md#geheimnisse-fremder-systeme)). Jede Version ist an ihren Mandanten, ihr Passwort und ihre Nummer gebunden,
 ein in eine andere Zeile kopierter versiegelter Wert lässt sich also nicht öffnen.
 
 - **Ohne Schlüssel** werden Passwörter weder angelegt noch aufgedeckt; der Editor und die API sagen das, und nichts fällt

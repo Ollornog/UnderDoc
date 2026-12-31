@@ -39,7 +39,7 @@ sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
 sudo apt install -y postgresql
 ```
 
-UnderDoc nutzt zwei Rollen ([Two roles of the database](../../docs/secrets.md#two-roles-of-the-database)): Der Eigentümer der Datenbank führt die Migrationen
+UnderDoc nutzt zwei Rollen ([Two roles of the database](secrets.de.md#zwei-rollen-der-datenbank)): Der Eigentümer der Datenbank führt die Migrationen
 aus, und der Server verbindet sich mit einer Rolle ohne eigene Rechte. `--pwprompt` fragt nach jedem Passwort, so steht
 es in keinem Verlauf; nimm Buchstaben und Ziffern (`openssl rand -hex 24`), die in einer Adresse nicht kodiert werden
 müssen:
@@ -55,7 +55,7 @@ Loopback und fragt dort nach dem Passwort; lass es so.
 
 ## Meilisearch
 
-Die Suche (ADR-24, [search.md](../../docs/search.md)) läuft als eigener Dienst. Nimm die Version, die
+Die Suche (ADR-24, [search.md](search.de.md)) läuft als eigener Dienst. Nimm die Version, die
 [`deploy/compose.yml`](../../deploy/compose.yml) festlegt, gegen die auch die Tests laufen, und vergleiche die Prüfsumme
 mit der auf ihrer Release-Seite bei GitHub:
 
@@ -71,7 +71,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now meilisearch
 ```
 
 Eine neuere Version hebt ihre Datenbank beim Start selbst an (`MEILI_UPGRADE_DB`); mache vorher einen Snapshot, wie
-[Updating Meilisearch](../../docs/services.md#updating-meilisearch) sagt.
+[Updating Meilisearch](services.de.md#meilisearch-aktualisieren) sagt.
 
 ## UnderDoc
 
@@ -109,7 +109,7 @@ Ordner, die sie lesen oder schreiben, liest und schreibt der Nutzer `underdoc`.
 ### Aktualisieren
 
 Baue das neue Programm, installiere es über das alte und `sudo systemctl restart underdoc`: Der Start führt die
-Migrationen aus. Sichere vorher Datenbank und Speicher ([export.md](../../docs/export.md)).
+Migrationen aus. Sichere vorher Datenbank und Speicher ([export.md](export.de.md)).
 
 ## Ein Gate mit eigenem Zertifikat
 

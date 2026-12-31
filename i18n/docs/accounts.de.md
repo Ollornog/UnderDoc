@@ -23,7 +23,7 @@ selbst**, wer was darf, bevor es die Schranke ruft:
 |---|---|---|---|
 | **Administrator** (`UNDERDOC_ADMIN_ROLE`) | in jede lokale Gruppe | jedes Konto außer dem eigenen | jedes Konto, als Freigeber der Schranke |
 | **Delegierter Administrator** (`UNDERDOC_DELEGATE_ROLE`) | in jede lokale Gruppe | jedes Konto außer dem eines Administrators, eines anderen Delegierten oder dem eigenen | nein |
-| **Gruppen-Admin** | in die Gruppen, die er verwaltet | die Personen, die nur in seinen Gruppen sind ([unten](#gruppen-admins)); einen neuen Link nur für die, die er eingeladen hat, vor der ersten Anmeldung | nein |
+| **Gruppen-Admin** | in die Gruppen, die er verwaltet | die Personen, die nur in seinen Gruppen sind ([unten](#gruppen-admins-b-7)); einen neuen Link nur für die, die er eingeladen hat, vor der ersten Anmeldung | nein |
 | Alle anderen | nein | nein | nein |
 
 - **Nur eine Person im Browser**, angemeldet als Sitzung (`Remote-Auth: session`): nie ein Agent, ein Schlüssel, ein
@@ -91,7 +91,7 @@ in UnderDoc und in der Schranke, mit dem, was der Betrachter darf:
   Konten, die UnderDoc angelegt hat oder übergeben bekam), und **immer in UnderDoc** (die Sperre von UnderDoc). Gesperrt
   wird erst in UnderDoc, dann in der Schranke; entsperrt erst in der Schranke, dann in UnderDoc, so bleibt das Konto bei
   einem Fehler unterwegs gesperrt (B-7). Ein Konto, das der Betreiber der Schranke gesperrt hat, entsperrt nur der
-  Betreiber. Einem Gruppen-Admin wird stattdessen **Remove from my groups** angeboten ([oben](#gruppen-admins)).
+  Betreiber. Einem Gruppen-Admin wird stattdessen **Remove from my groups** angeboten ([oben](#gruppen-admins-b-7)).
 - **Reset access** (neues Telefon, vergessenes Passwort), nach der ersten Anmeldung: UnderDoc bittet die Schranke um ihre
   Freigabe `tinysesam.account.reset_access`, und wer gefragt hat, **bestätigt sie in der Schranke** mit dem angezeigten
   Code und einem eigenen Step-up. Die Schranke lässt nur einen Inhaber ihrer Freigeber-Rolle bestätigen, die ADR-35 auf die

@@ -32,7 +32,7 @@ what, before it calls the gate:
 |---|---|---|---|
 | An **administrator** (`UNDERDOC_ADMIN_ROLE`) | into every local group | every account but their own | every account, as the gate's approver |
 | A **delegated administrator** (`UNDERDOC_DELEGATE_ROLE`) | into every local group | every account but an administrator's, another delegate's or their own | no |
-| A **group admin** | into the groups they manage | the persons in none but their groups ([below](#group-admins)); a new link only for whom they invited, before the first sign-in | no |
+| A **group admin** | into the groups they manage | the persons in none but their groups ([below](#group-admins-b-7)); a new link only for whom they invited, before the first sign-in | no |
 | Anyone else | no | no | no |
 
 - **Only a person in the browser**, signed in as a session (`Remote-Auth: session`): never an agent, a key, an app
@@ -100,7 +100,7 @@ UnderDoc and in the gate, with what the viewer may do:
   UnderDoc made or was handed, [below](#accounts-that-exist-already)), and **always in UnderDoc** ([the lock of
   UnderDoc](#the-lock-of-underdoc)). A lock is set in UnderDoc first, then in the gate; an unlock goes to the gate first,
   then to UnderDoc, so a failure on the way leaves the account locked (B-7). An account the gate's operator locked is
-  unlocked only by the operator. A group admin is offered **Remove from my groups** instead ([above](#group-admins)).
+  unlocked only by the operator. A group admin is offered **Remove from my groups** instead ([above](#group-admins-b-7)).
 - **Reset access** (new phone, forgotten password), after the first sign-in: UnderDoc asks the gate for its approval
   `tinysesam.account.reset_access`, and the person who asked **confirms it in the gate** with the code shown and a step-up
   of their own. The gate lets only a holder of its approver role confirm it, which ADR-35 sets to UnderDoc's administrator

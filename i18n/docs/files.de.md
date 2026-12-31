@@ -61,7 +61,7 @@ Dateien hat drei Arten von Wurzeln, alle Sammlungen in einem eigenen Bereich (AD
   (ADR-29, 2026-11-19; vorher bearbeitete der ganze Mandant eine neue).
 
 Rollen für Personen, Gruppen und den Mandanten gelten hier wie bei den Dokumenten, an jeder Wurzel, jedem Ordner und jeder
-Datei ([rights.md](../../docs/rights.md), ADR-29); die Schreiber des Ordners des Mandanten sind dort eine Gruppe mit der
+Datei ([rights.md](rights.de.md), ADR-29); die Schreiber des Ordners des Mandanten sind dort eine Gruppe mit der
 Rolle Bearbeiten. Der Ordner des Mandanten und die Benutzerordner werden nie gelöscht oder verschoben. Dateien und Ordner
 bleiben in der Ansicht Dateien, Seiten bei den Dokumenten: ein Verschieben oder Kopieren zwischen beiden wird abgelehnt.
 Eine Datei oder ein Ordner, in eine andere Wurzel verschoben, muss mit jeder Version darunter, den Papierkorb
@@ -89,9 +89,9 @@ Browser, dieselbe Datei erneut zu wählen setzt ihn also fort.
 Eine Datei, die unter dem Namen einer Datei im selben Ordner hochgeladen wird, ohne Rücksicht auf Groß- und
 Kleinschreibung, wird zur neuen Version dieser Datei. Eine ältere Version kommt als neue Version zurück, so geht nichts
 verloren. Die Versionen sind für wer die Datei bearbeiten darf; wer sie nur liest, bekommt die aktuelle
-([rights.md](../../docs/rights.md)), und jede lesende Person sieht die Versionen ab dem Moment, in dem sie die Datei zu
+([rights.md](rights.de.md)), und jede lesende Person sieht die Versionen ab dem Moment, in dem sie die Datei zu
 lesen begann, der Eigentümer und die Verwaltenden alle (der Horizont je Konto, T-67,
-[rights.md](../../docs/rights.md#known-limits)). Eine Version, die ein Agent mit dem Inhalt einer von ihm gelesenen Datei
+[rights.md](rights.de.md#bekannte-grenzen)). Eine Version, die ein Agent mit dem Inhalt einer von ihm gelesenen Datei
 dorthin hochlädt, wo mehr sie lesen dürfen, ist markiert, bis eine Person, die die Datei bearbeiten darf, sie prüft
 (`POST /api/files/<id>/versions/<n>/check`); ein so markierter Anhang zeigt es in den Anhängen seiner Seite (`wider`), bis
 eine Person, die die Seite bearbeiten darf, ihn prüft (`POST /api/pages/<id>/attachments/<attachment>/check`). Ein Upload
@@ -211,12 +211,12 @@ Datei liest, liest sie; wer sie bearbeiten darf, ändert sie: im Browser („Not
   gesehen hat. Kopien behalten die Marken. Migration 073.
 - **Von der Suche gefunden** (T-87, [search.md](search.de.md#was-gefunden-wird)), unter den Überschriften *Zusammenfassung* und *Notizen*.
 - **Keine Passwörter.** Jede Änderung unterliegt der Regel für als Text getippte Passwörter (ADR-7,
-  [secrets.md](../../docs/secrets.md), auch im Browser, da diese Felder keinen Editor haben, der fragt): ein neuer Wert, der
+  [secrets.md](secrets.de.md), auch im Browser, da diese Felder keinen Editor haben, der fragt): ein neuer Wert, der
   wie eines aussieht, wird mit 422 abgelehnt, mit Feld und Zeile benannt, nie mit dem Wert. Ein Agent nennt Werte, die keine
   sind, in `plain`, wie bei einer Seite; eine Person im Browser antwortet „Es ist kein Passwort, wie getippt speichern“
   (`plain_confirmed`, für Agenten abgelehnt). Ein Wert, der schon da war, wird nicht erneut erfragt.
 - **Aus einem Teamwiki.** Der Import eines Teamwikis übernimmt sie aus der Liste seines Speichers (`notizen`,
-  `zusammenfassung`, `zus_ki`, `zus_fuer`, [export.md](../../docs/export.md#the-file-store-of-a-wiki)). Ein Feld, das wie
+  `zusammenfassung`, `zus_ki`, `zus_fuer`, [export.md](export.de.md#der-dateispeicher-eines-wikis)). Ein Feld, das wie
   ein Passwort aussieht, bleibt allein im Datensatz des Speichers: nie gezeigt, vom Export so zurückgeschrieben, wie es kam,
   und ersetzt, sobald jemand das Feld neu schreibt. Der Export schreibt in UnderDoc Geändertes zurück in `meta.json`.
 - **Kopien.** Eine Kopie einer Datei, allein oder in einem kopierten Ordner, hat ihre Notizen und Zusammenfassung: die
@@ -259,7 +259,7 @@ backup/
 ```
 
 `underdoc import --backup` bringt den ganzen Export zurück, die Dateien zuletzt
-([export.md](../../docs/export.md#a-whole-backup)); für sich allein bringt
+([export.md](export.de.md#eine-ganze-sicherung)); für sich allein bringt
 `underdoc import [--tenant <id>] --files --owner <login> <dir>/files` sie zurück: zuerst wird jede Kopie jedes Inhalts
 gegen ihren Hash geprüft, dann kommt alles in einer Transaktion. IDs werden behalten, wo sie frei sind. Eigentümer und
 Verfasser werden an ihrem Anmeldenamen gefunden, sonst gilt der angegebene Eigentümer; ein Benutzerordner kommt als Ordner

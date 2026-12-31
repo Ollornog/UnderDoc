@@ -5,7 +5,7 @@ englische Original.
 
 Was UnderDoc protokolliert, wer es liest und was ein Betreiber in Deutschland oder Österreich prüft, bevor er es in
 einem Unternehmen betreibt ([T-44](../../backlog/T-44-log-classes-retention-audit-role-and-self-disclosu.md)). Die
-Technik steht in [rights.md](../../docs/rights.md#the-log).
+Technik steht in [rights.md](rights.de.md#das-protokoll).
 
 > **Keine Rechtsberatung.** Diese Seite nennt die Regeln, auf die ein Betreiber trifft, und wo sie nachzulesen sind,
 > Stand Dezember 2026. Sie ersetzt weder Anwalt noch Datenschutzbeauftragte noch Betriebsrat. **Vor Veröffentlichung
@@ -16,12 +16,12 @@ Technik steht in [rights.md](../../docs/rights.md#the-log).
 
 | Punkt | Wie |
 |---|---|
-| Fünf Klassen mit eigener Aufbewahrung | `versions`, `audit`, `ai` (jede Nutzung des Moduls KI: Zweck, Modell, Größen, nie der Text, [ai.md](../../docs/ai.md#the-log)) und `feeds` (was der Server für das Modul News abgerufen hat: Host und Anzahl, nie eine Adresse, [news.de.md](news.de.md)) 365 Tage, `access` 90 Tage als Vorgabe, je Mandant in Grenzen einstellbar; ältere Einträge werden stündlich gelöscht, die Löschung wird protokolliert |
+| Fünf Klassen mit eigener Aufbewahrung | `versions`, `audit`, `ai` (jede Nutzung des Moduls KI: Zweck, Modell, Größen, nie der Text, [ai.md](ai.de.md#das-log)) und `feeds` (was der Server für das Modul News abgerufen hat: Host und Anzahl, nie eine Adresse, [news.de.md](news.de.md)) 365 Tage, `access` 90 Tage als Vorgabe, je Mandant in Grenzen einstellbar; ältere Einträge werden stündlich gelöscht, die Löschung wird protokolliert |
 | Sparsam als Vorgabe | Lesezugriffe von Personen sind aus; das Lesen eines Agenten ist nie ein Eintrag, nur die Markierung, was er gelesen hat |
 | Eine Audit-Rolle getrennt vom Administrator | die Rolle `underdoc-audit` (oder die Berechtigung `underdoc.audit`) im Gate; liest das ganze Protokoll, ändert nichts; ein Administrator, der sie sich selbst gibt, steht im Audit (`audit role`) |
 | Lesezugriffe nur für den Auditor | wer was gelesen hat (`access`), liest nur der Auditor; Administratoren und wer ein Objekt verwaltet lesen die übrigen Klassen (Versionen, Audit, KI, Feeds) und von den Lesezugriffen nur ihre eigenen (T-186) |
-| Änderungen am Audit fallen auf | die Klasse `audit` ist je Mandant eine Hash-Kette; `underdoc log [--tenant <id>] check` findet einen geänderten Eintrag und einen außerhalb der Frist gelöschten, solange er jünger als 30 Tage ist (einen älteren innerhalb der eingestellten Frist sieht sie nicht), und nennt den Kopf der Kette, den der Betreiber außerhalb aufbewahrt (etwa beim Betriebsrat) und dem nächsten Prüfen mit `--head <seq>:<hash>` mitgibt, **mindestens alle 30 Tage**; den neuen Kopf erst nach einem grünen Lauf aufheben: nur so fällt eine neu geschriebene Kette auf. Frist und Prüfung rechnen das Alter eines Eintrags der Klasse ab seiner Aufnahme in die Kette, nicht ab seinem eigenen Datum: Ein rückdatierter Eintrag kann weder dahinter gelöschte junge Einträge verdecken, noch altert er beim Import sofort weg. Die Anwendung selbst ändert und löscht keinen Eintrag: Ihre Datenbankrolle liest und ergänzt nur, die Aufbewahrung läuft in Funktionen des Eigentümers, die nach der Uhr der Datenbank mindestens 30 Tage behalten; wer die Rechte des Eigentümers hat, kann es weiterhin, und der außerhalb aufbewahrte Kopf zeigt es ([rights.md](../../docs/rights.md#the-chain-of-the-audit), ADR-41, ADR-46) |
-| Pseudonymisiert für den Auditor, freigegeben von zweien | der Auditor liest die Einträge anderer unter einem Pseudonym; die Namen eines Zeitraums (optional eines Objekts oder Pseudonyms) zeigen sich 24 Stunden lang, nachdem eine zweite Person, eine Administratorin oder ein anderer Auditor, sie mit Grund freigegeben hat; nie wer gefragt hat, nie ein Agent; jeder Schritt ist ein Eintrag der Klasse `audit` (T-133, [rights.md](../../docs/rights.md#the-log)) |
+| Änderungen am Audit fallen auf | die Klasse `audit` ist je Mandant eine Hash-Kette; `underdoc log [--tenant <id>] check` findet einen geänderten Eintrag und einen außerhalb der Frist gelöschten, solange er jünger als 30 Tage ist (einen älteren innerhalb der eingestellten Frist sieht sie nicht), und nennt den Kopf der Kette, den der Betreiber außerhalb aufbewahrt (etwa beim Betriebsrat) und dem nächsten Prüfen mit `--head <seq>:<hash>` mitgibt, **mindestens alle 30 Tage**; den neuen Kopf erst nach einem grünen Lauf aufheben: nur so fällt eine neu geschriebene Kette auf. Frist und Prüfung rechnen das Alter eines Eintrags der Klasse ab seiner Aufnahme in die Kette, nicht ab seinem eigenen Datum: Ein rückdatierter Eintrag kann weder dahinter gelöschte junge Einträge verdecken, noch altert er beim Import sofort weg. Die Anwendung selbst ändert und löscht keinen Eintrag: Ihre Datenbankrolle liest und ergänzt nur, die Aufbewahrung läuft in Funktionen des Eigentümers, die nach der Uhr der Datenbank mindestens 30 Tage behalten; wer die Rechte des Eigentümers hat, kann es weiterhin, und der außerhalb aufbewahrte Kopf zeigt es ([rights.md](rights.de.md#die-kette-des-audits), ADR-41, ADR-46) |
+| Pseudonymisiert für den Auditor, freigegeben von zweien | der Auditor liest die Einträge anderer unter einem Pseudonym; die Namen eines Zeitraums (optional eines Objekts oder Pseudonyms) zeigen sich 24 Stunden lang, nachdem eine zweite Person, eine Administratorin oder ein anderer Auditor, sie mit Grund freigegeben hat; nie wer gefragt hat, nie ein Agent; jeder Schritt ist ein Eintrag der Klasse `audit` (T-133, [rights.md](rights.de.md#das-protokoll)) |
 | Zugriffe auf das Protokoll werden protokolliert | jedes Lesen des Protokolls anderer durch Administrator oder Auditor und jede Abfrage nach Person, gleich durch wen (`log read`); eine Abfrage nach Person braucht einen Grund |
 | Selbstauskunft | jede Person exportiert, was das Protokoll über sie enthält, als JSON oder CSV, im Reiter Rechte → Protokoll oder per `GET /api/log/mine?format=json\|csv`; der Export wird protokolliert (`log export`) |
 | Keine Rankings | kein Bericht nach Person, kein Aktivitätswert, keine Bestenliste |
@@ -29,7 +29,7 @@ Technik steht in [rights.md](../../docs/rights.md#the-log).
 
 **Die Fristen der Klassen gelten nur für das Protokoll.** Die Versionen der Inhalte behalten ebenfalls Autor und
 Zeitpunkt und werden davon nicht gelöscht: Seitenversionen bleiben mit der Seite, Dateiversionen werden ausgedünnt
-([files.md](../../docs/files.md)), als Vorgabe bleibt je Woche eine dauerhaft.
+([files.md](files.de.md)), als Vorgabe bleibt je Woche eine dauerhaft.
 
 **Wer ein Objekt verwaltet, liest, was damit geschah, nicht wer es tat.** Wer ein Objekt verwaltet, liest die Einträge
 dazu; Einträge anderer zeigen Zeit, Aktion und Objekt, ohne wer sie schrieb und ohne ihr Detail, das Personen nennt,
@@ -146,7 +146,7 @@ englisch oder deutsch (`GET /api/log/profile?lang=en|de`), erzeugt aus den Einst
 Abrufs. Nach einer Änderung der Einstellungen neu abrufen.
 
 Geltungsbereich; das System und seine Module; Zwecke; die Daten jeder Klasse (diese Seite und
-[rights.md](../../docs/rights.md#the-log)), der Versionsverlauf der Inhalte eingeschlossen; keine Leistungs- oder
+[rights.md](rights.de.md#das-protokoll)), der Versionsverlauf der Inhalte eingeschlossen; keine Leistungs- oder
 Verhaltenskontrolle, und die Ausnahmen; keine Rankings; ob Lesezugriffe protokolliert werden, aus welchem Anlass und
 wie weit; Rollen (Administrator, Auditor, Verwalter eines Objekts) und ob eine zweite Person zustimmt; dass Zugriffe auf
 das Protokoll protokolliert werden; das Verfahren bei einem Anlass, mit dem Betriebsrat; Agenten und was sie

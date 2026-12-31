@@ -4,7 +4,7 @@
 
 Das Modul **AI** beantwortet eine Frage aus den Dokumenten, die eine Person lesen darf, und nennt die Seiten, aus denen
 die Antwort stammt ([ADR-39](../../backlog/ADR-39-ai-models-through-one-gateway.md), T-112, T-113, Migration 106). Es
-ist standardmäßig aus ([docs/modules.md](../../docs/modules.md)). Eingeschaltet tut es nichts, bis ein Administrator ein
+ist standardmäßig aus ([docs/modules.md](modules.de.md)). Eingeschaltet tut es nichts, bis ein Administrator ein
 Modell einrichtet: Ohne das verlässt nichts den Server.
 
 ## Das Modell
@@ -17,7 +17,7 @@ Chat-API von OpenAI spricht, geht: ein gehosteter, Mistral oder einer im eigenen
 |---|---|
 | Address | die Basis der API, `https://…/v1`; UnderDoc sendet an `<address>/chat/completions` und sonst nirgends hin; ohne Benutzer, Query oder Fragment |
 | Model | der Name, unter dem der Endpunkt das Modell kennt |
-| Key | optional; versiegelt im Tresor als Geheimnis `ai:key` ([docs/secrets.md](../../docs/secrets.md)), gesendet als `Authorization: Bearer`, nie wieder gezeigt, weder in der Seite noch in der API noch im Log; braucht `UNDERDOC_SECRET_KEY` |
+| Key | optional; versiegelt im Tresor als Geheimnis `ai:key` ([docs/secrets.md](secrets.de.md)), gesendet als `Authorization: Bearer`, nie wieder gezeigt, weder in der Seite noch in der API noch im Log; braucht `UNDERDOC_SECRET_KEY` |
 | Timeout | 5 bis 120 Sekunden, Standard 60 |
 | Answer length | 100 bis 4000 Token, Standard 800 |
 | Per person | 1 bis 1000 Nutzungen je Stunde, Standard 30 |
@@ -41,9 +41,9 @@ Fragen darf eine angemeldete Person oder ihr Agent, nicht der Besucher eines Fre
 1000 Zeichen.
 
 **Das Modell liest als Agent der Person.** UnderDoc sucht die Frage mit den Rechten der Person (die Suche aus
-[docs/search.md](../../docs/search.md), ohne Archiv und Papierkorb) und liest die Treffer dann in einer Abfrage noch
+[docs/search.md](search.de.md), ohne Archiv und Papierkorb) und liest die Treffer dann in einer Abfrage noch
 einmal aus der Datenbank, jeden mit `object_decide(…, 'read', agent => true)`. Was die Person nicht lesen darf, was ihre
-Agenten nicht lesen dürfen (*No agents*, [docs/rights.md](../../docs/rights.md)), was im Papierkorb liegt und was einem
+Agenten nicht lesen dürfen (*No agents*, [docs/rights.md](rights.de.md)), was im Papierkorb liegt und was einem
 anderen Mandanten gehört, erreicht das Modell nie, auch wenn der Index der Suche hinterherhinkt. Der Text ist der
 gespeicherte Text der Seite, ab dem Block, auf den der Treffer zeigt; höchstens sechs Seiten, je 6000 Zeichen und
 insgesamt 24000. Ein Vorschlag eines Agenten, der in einem geprüften Ordner wartet, gehört nicht zur Seite und wird nie gesendet.
@@ -54,7 +54,7 @@ deshalb ein zweites Mal nur über die Texte von Dateien gesucht, und die Treffer
 Ein Treffer in einer Datei der Ansicht Dateien gibt den Text ihrer **aktuellen Version**, die jeder ihrer Leser liest,
 nie eine ältere (der Horizont aus T-67); ein Treffer in einem Anhang einer Seite gibt den Text dieses Anhangs, nach den
 Rechten seiner Seite und dem Horizont des Lesers darauf (einer, den nur Versionen von vor seinem Kommen zeigten, ist
-nicht seiner, [rights.md](../../docs/rights.md#known-limits)), gefunden über die Seite und den Namen, den die Suche zeigt, nie eine Datei, die ein Block der Seite
+nicht seiner, [rights.md](rights.de.md#bekannte-grenzen)), gefunden über die Seite und den Namen, den die Suche zeigt, nie eine Datei, die ein Block der Seite
 nur anzeigt (`/api/files/<id>/content`): Eine solche Datei ist nur über einen eigenen Treffer Quelle, mit ihren eigenen
 Rechten. Der Text ist der beste des Inhalts, was er selbst sagt vor dem, was in Pixeln erkannt wurde (OCR), ab der Seite
 des Textes, auf die der Treffer zeigt, in ganzen Seiten. Es gilt dieselbe Prüfung wie für eine Seite, in derselben einen
@@ -67,14 +67,14 @@ einer Datei ist Inhalt wie der Text einer Seite und nicht vertrauenswürdig: Der
 hochgeladen haben kann, der eines Browsers von dem, der die Datei ändern darf (Prüfung N7). Was immer er dem Modell sagt, es bekommt nichts anderes, und eine Quelle,
 die es nennt, ohne sie bekommen zu haben, wird gestrichen. Vorerst Seiten, Notiz-Boards, Dateien und Anhänge.
 
-**Zusammenfassung und Notizen einer Datei sind ebenfalls Quellen** (T-163, [files.md](../../docs/files.md#notes-and-a-summary)):
+**Zusammenfassung und Notizen einer Datei sind ebenfalls Quellen** (T-163, [files.md](files.de.md#notizen-und-eine-zusammenfassung)):
 Wer die Datei liest, liest sie, und das Modell bekommt sie nach derselben Prüfung. Ein Treffer in der Zusammenfassung oder
 in den Notizen gibt dieses Feld, ein Treffer im Text den Text; die Quelle heißt `<Datei> › Summary` oder
 `<Datei> › Notes` und öffnet die Datei, deren Fenster sie zeigt. So kann auch eine Datei ohne eigenen Text, etwa ein
 Bild, darüber antworten.
 
 **Passwörter erreichen das Modell nie.** Bevor etwas gekürzt wird, fällt jeder Verweis auf ein Passwort der Seite
-(`::secret{…}`) heraus, und jedes als Text getippte Passwort, das die Regel aus [docs/secrets.md](../../docs/secrets.md)
+(`::secret{…}`) heraus, und jedes als Text getippte Passwort, das die Regel aus [docs/secrets.md](secrets.de.md)
 findet, wird durch `[password removed]` ersetzt, auch in Code-Blöcken; ebenso Schlüssel in JSON oder YAML,
 `--password`-Optionen, Passwörter in Adressen und Bearer-Token. Die Frage wird genauso gesäubert.
 
@@ -95,14 +95,14 @@ nur Verborgenes. Dann wird kein Modell gefragt.
 
 ## Für Agenten über MCP
 
-Ein Agent fragt über das Werkzeug `ask_ai` des MCP-Servers ([docs/mcp.md](../../docs/mcp.md#tools), T-138,
+Ein Agent fragt über das Werkzeug `ask_ai` des MCP-Servers ([docs/mcp.md](mcp.de.md#werkzeuge), T-138,
 [ADR-44](../../backlog/ADR-44-agents-ask-the-ai-and-files-as-sources.md)), das es nur bei eingeschaltetem Modul gibt. Es
 ist derselbe Weg wie `POST /api/ai/answer`: die Suche der Person, noch einmal als ihr Agent gelesen, dieselbe Säuberung,
 dieselben Grenzen und dasselbe Log. *No agents*, die Grenzen, die eine Person ihren eigenen Agenten setzt
 (`PUT /api/me/agents`), und jedes Verbot gelten also; wer seinen Agenten das Lesen nimmt, lässt ihnen nichts zu fragen.
 Die Nutzung zählt für die Person und wird als die eines Agenten protokolliert.
 
-- Die Antwort steht innerhalb der Grenze der MCP-Antworten (B-7, [docs/mcp.md](../../docs/mcp.md#who-reads-what-an-agent-writes)):
+- Die Antwort steht innerhalb der Grenze der MCP-Antworten (B-7, [docs/mcp.md](mcp.de.md#wer-liest-was-ein-agent-schreibt)):
   Sie entsteht aus dem, was Menschen schrieben, daher wird eine Zeile darin, die wie eine von UnderDoc aussieht, maskiert.
 - Darunter eine Zeile je Quelle: Nummer, Titel, Adresse (`underdoc:<id>#<block>`, ein Anhang so, wie `read_file_page` ihn
   liest, `underdoc:<page>#a3#page=2`) und `· cited`, wo die Antwort sie nennt.
@@ -120,7 +120,7 @@ Text, mit dem Hinweis, sie zu prüfen, darunter ihre Quellen (Seiten, Dateien un
 ist als *cited* markiert, wenn die Antwort sie nennt. Eine Suche ohne Treffer hat stattdessen **Ask the AI for other
 searches**, und jeder Vorschlag, der etwas findet, ist ein Knopf, der ihn sucht. Das Skript des Moduls
 (`internal/web/modassets/ai/script.js`) steht nur in der Seite, solange das Modul an und für die Person nicht versteckt
-ist ([docs/modules.md](../../docs/modules.md#the-script-of-a-module)). Administratoren erreichen die Einrichtung des
+ist ([docs/modules.md](modules.de.md#das-skript-eines-moduls)). Administratoren erreichen die Einrichtung des
 Modells unter Administration › AI.
 
 ## Vorschläge für eine Suche ohne Treffer
@@ -137,7 +137,7 @@ die die Person nicht lesen darf. Antworten, Grenzen und Log sind die einer Frage
 
 ## Das Log
 
-Jede Nutzung ist ein Eintrag der Klasse `ai` ([docs/rights.md](../../docs/rights.md)) und wird **vor** dem Senden
+Jede Nutzung ist ein Eintrag der Klasse `ai` ([docs/rights.md](rights.de.md)) und wird **vor** dem Senden
 geschrieben: Lässt er sich nicht schreiben, wird nichts gesendet. Der Eintrag `ai` nennt Zweck, Modell, Zahl der
 Passagen und Zeichen; `ai result` die verbrauchten Token oder den Fehler. Nie die Frage, ein Wort einer Seite, einen
 Titel oder eine ID. Die Nutzung eines Agenten ist die der Person, als die eines Agenten markiert. Die Grenzen zählen

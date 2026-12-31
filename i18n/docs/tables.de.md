@@ -22,7 +22,7 @@ und der Text für die Suche bleiben in UnderDoc (`internal/sheet`).
 | `.csv`, `.tsv` | ja | ein Blatt mit dem Namen der Datei; UTF-8 mit oder ohne Byte-Order-Mark, sonst Windows-1252; das Trennzeichen (Komma, Semikolon, Tab) aus der ersten Zeile; jede Zelle ist Text |
 | `.xls`, `.xlsb` | nein | die PDF-Vorschau des Office-Moduls, wenn es eines gibt |
 
-Der Typ kommt vom Inhalt, wie bei jeder Datei ([docs/files.md](../../docs/files.md)): Ein Zip namens `.xlsx`, das keine
+Der Typ kommt vom Inhalt, wie bei jeder Datei ([docs/files.md](files.de.md)): Ein Zip namens `.xlsx`, das keine
 Arbeitsmappe enthält, antwortet, warum es nicht gelesen werden kann.
 
 ## Wie es erscheint
@@ -70,7 +70,7 @@ PDF-Vorschau einen Klick darunter.
   Anfangszelle ist umrahmt. **Einbetten** gibt dem markierten Bereich, oder dem Blatt ohne Markierung, seine ID und legt
   seine Zeile `::embed{ref=…}` in die Zwischenablage (die Zeile steht auch unter der Tabelle); **Erste Zeile ist der
   Kopf** gehört dazu. **CSV**, **XLSX** und **ODS** herunterladen lädt den markierten Bereich oder das Blatt (XLSX und ODS
-  mit den Zahlenformaten der Zellen, [docs/export.md](../../docs/export.md#tables-in-and-out-a-page-as-pdf)).
+  mit den Zahlenformaten der Zellen, [docs/export.md](export.de.md#tabellen-hinein-und-hinaus-eine-seite-als-pdf)).
 - **Namen und Tabellen** listet die definierten Namen und Excel-Tabellen der sichtbaren Blätter, jede mit **Einbetten**;
   ein Name für eine Zelle ist ein Wert, der auch mit einem Doppelpunkt in einen Satz geht (`:embed{ref=…}`).
 - **Verwendet in Seiten** listet die Tabellen der Datei mit ID: was aus jeder in der aktuellen Version wurde (erscheint
@@ -92,7 +92,7 @@ PDF-Vorschau einen Klick darunter.
 
 `GET /api/files/{id}/sheets/export?sheet=&range=&format=xlsx` (oder `ods`, `csv`) lädt denselben Bereich als
 Arbeitsmappe seiner sichtbaren Zellen, Werte und Zahlenformate herunter (ADR-37,
-[docs/export.md](../../docs/export.md#tables-in-and-out-a-page-as-pdf)).
+[docs/export.md](export.de.md#tabellen-hinein-und-hinaus-eine-seite-als-pdf)).
 `GET /api/files/{id}/tables/{table}/export?format=` macht dasselbe für eine Tabelle nach ihrer ID, dort, wo sie jetzt
 steht; der Arbeitsbereich bietet es unter einer eingebetteten Tabelle an (T-90).
 

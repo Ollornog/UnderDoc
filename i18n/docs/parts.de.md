@@ -26,7 +26,7 @@ VAT is <!-- part t3 name="vat" -->19 %<!-- /part t3 -->.
 ```
 
 - Die Marker sind HTML-Kommentare, jeder Markdown-Betrachter lässt sie also weg, und der Export behält sie, wie sie sind
-  ([docs/export.md](../../docs/export.md)): Ein Import gibt jedem Teil seine ID zurück.
+  ([docs/export.md](export.de.md)): Ein Import gibt jedem Teil seine ID zurück.
 - Ein Teil mit `name` ist ein **Wert** aus M-3: dieselben Marker, Grenzen und Wahlmöglichkeiten, mit einem Namen, um ihn
   zu finden.
 - Ein öffnender Marker bildet mit dem ersten schließenden Marker derselben ID danach **im selben Absatz** (oder in

@@ -66,12 +66,12 @@ Alles, was eine lesende Person lesen darf, und nichts anderes:
   Seiten des Ordners (M-1). Tabellen in einer Seite werden über ihre Zellen gefunden.
 - **Dateien** der Ansicht Dateien (M-2, ADR-28) über ihren Namen und den Text ihrer aktuellen Version und die **Anhänge
   einer Seite**, etwa ein eingefügter Scan, über ihren Text: Ein Treffer darauf öffnet ihre Seite an dem Block, der sie
-  zeigt. Von den Texten, die eine Datei hat ([docs/files.md](../../docs/files.md#text-for-the-search)), kommt der, den
+  zeigt. Von den Texten, die eine Datei hat ([docs/files.md](files.de.md#text-für-die-suche)), kommt der, den
   ihr Inhalt gibt (Server, dann Browser), vor dem in Pixeln Erkannten (ein Modell, dann OCR auf dem Server); jeder
   Datensatz sagt, woher sein Text kam (`origin`, Typ `file`). Dateien folgen der Regel der Dokumente: Wer eine Rolle auf
-  der Datei hat, liest sie (ADR-29, [docs/rights.md](../../docs/rights.md)), und den Ordner einer Person liest nur sie.
+  der Datei hat, liest sie (ADR-29, [docs/rights.md](rights.de.md)), und den Ordner einer Person liest nur sie.
   Die Ordner und Wurzeln der Ansicht Dateien sind Orte, keine Inhalte, und werden selbst nicht gefunden.
-- **Notizen und Zusammenfassungen von Dateien** (T-87, [docs/files.md](../../docs/files.md#notes-and-a-summary)): nach dem
+- **Notizen und Zusammenfassungen von Dateien** (T-87, [docs/files.md](files.de.md#notizen-und-eine-zusammenfassung)): nach dem
   Text der Datei, jede unter eigener Überschrift, *Zusammenfassung* und *Notizen*, die ein Treffer nennt; wer die Datei
   liest, findet sie, und ein Treffer öffnet die Datei, deren Fenster sie zeigt. Ein Feld, das im Datensatz eines Imports
   bleibt (es sah wie ein Passwort aus), wird nie indiziert. Jede Änderung stellt die Datei in die Warteschlange
@@ -93,7 +93,7 @@ findet, und die Stufen der Einträge ab „lesen“, jede mit den dort erlaubten
 `account:<id>`, `group:<id>`, `direct:<id>`, Felder `readers`, `l0a` … `l5d`, ADR-36) und ob kein Agent ihn finden darf
 (`no_agents`). Jede Abfrage trägt die Token der fragenden Person, ihrer Gruppen in jeder Tiefe und der Gruppen, in denen
 sie direkt ist, und ob sie ein Agent ist; die erste Stufe, die eines ihrer Token nennt, entscheidet, Verbot vor
-Erlaubnis ([docs/rights.md](../../docs/rights.md#one-check)). Eine Änderung von Einträgen stellt das Objekt und alles
+Erlaubnis ([docs/rights.md](rights.de.md#eine-prüfung)). Eine Änderung von Einträgen stellt das Objekt und alles
 darunter in die Warteschlange, und jeder Treffer wird vor dem Anzeigen noch einmal in der Datenbank geprüft. Die Zählungen
 neben den Treffern (Typ, Sammlung, Autor, Tags) werden aus den geprüften Treffern gemacht, nicht von der Engine
 genommen: Die Token einer lesenden Person lassen die von Gruppen weg, deren Erlaubnis für sie nicht gilt (archivierte
@@ -136,7 +136,7 @@ Volltext.
   Typ, Sammlung, Autor, Zeit der letzten Änderung und Tags, die alle vorhanden sein müssen. Enter öffnet den ersten
   Treffer.
 - Ein Treffer öffnet seine Seite beim Abschnitt, dorthin gescrollt, mit markierten Wörtern.
-- **Das Archiv** (T-34, [docs/rights.md](../../docs/rights.md#archived-spaces)): Datensätze archivierter Bereiche werden
+- **Das Archiv** (T-34, [docs/rights.md](rights.de.md#archivierte-räume)): Datensätze archivierter Bereiche werden
   durch einen Filter auf ihre Sammlung ganz oben weggelassen (`collection NOT IN …` in Meilisearch, `must_not` in
   OpenSearch, ebenso in der Titelsuche, die ihn vor ihrer Grenze anwendet, wie den Filter eines ausgeschalteten Moduls),
   die Zählungen neben den Treffern lassen sie also auch weg. Der Filter *Auch im Archiv* (`archive=1`) nimmt sie dazu; eine

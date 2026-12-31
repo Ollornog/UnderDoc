@@ -45,7 +45,7 @@ Sammlung, einem Ordner oder einer Seite) legt unter diesem Ort einen Ordner an, 
 Datei, in ihrer Reihenfolge, mit ihren Tags und dem Datum, an dem sie entstanden sind.
 
 - Er wird abgelehnt wie jeder Import an einen Ort (`MayImportInto`, wie bei einem Zip mit Markdown,
-  [docs/export.md](../../docs/export.md)): Nur wer dort anlegen darf, importiert, nie ein Agent oder ein App-Passwort, nie
+  [docs/export.md](export.de.md)): Nur wer dort anlegen darf, importiert, nie ein Agent oder ein App-Passwort, nie
   ein Besucher eines Freigabelinks; der Ordner erbt die Rechte seines Orts, und nichts in der Datei vergibt ein Recht.
 - Ein Link, den die Person schon als Lesezeichen liest oder der früher in der Datei vorkam, wird ausgelassen und als
   bekannt gezählt; zwei Adressen sind derselbe Link, wenn sie sich nur im Fragment oder im Schrägstrich am Ende
@@ -64,7 +64,7 @@ und wieder in einen leeren Ort importiert ist es dieselbe Datei.
 
 ## Sicherung
 
-Die eigene Sicherung von UnderDoc (`underdoc export`, [docs/export.md](../../docs/export.md#layout)) trägt jedes
+Die eigene Sicherung von UnderDoc (`underdoc export`, [docs/export.md](export.de.md#aufbau)) trägt jedes
 Lesezeichen als Objekt seiner Sammlung, mit Art, Titel, Beschreibung und Tags, und daneben in
 `.underdoc-bookmarks.json` seine Adresse, Beschreibung und sein Datum, in Sammlungen wie in privaten Notizen. Eine
 Wiederherstellung gibt jedem seine Adresse zurück, auch wo das Objekt eine neue ID bekommt; eine, die kein einfacher

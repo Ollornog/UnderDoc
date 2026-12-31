@@ -5,7 +5,7 @@
 Eine **Liste** ist eine Tabelle der Dokumente mit typisierten Feldern und Zeilen
 ([ADR-27](../../backlog/ADR-27-database-tables.md)): ein Objekt wie eine Seite, in einer Sammlung oder einem Ordner. Sie
 hat ihren Ort, Rechte, Papierkorb und wird über ihren Titel gefunden. Listen sind das Modul `lists`
-([modules.md](../../docs/modules.md)), das **standardmäßig aus** ist: Ein Administrator schaltet es ein.
+([modules.md](modules.de.md)), das **standardmäßig aus** ist: Ein Administrator schaltet es ein.
 
 ## Im Arbeitsbereich
 
@@ -66,7 +66,7 @@ sonst: nicht in den Zeilen, ihrem Verlauf oder ihren Hinweisen, nicht in einer K
 - **Wer.** Wer die Liste ändern darf, sieht den Papierkorb, löscht und stellt wieder her; das Leeren braucht zusätzlich
   das Recht **delete** und den Browser. Ein Agent löscht auch, mit einem eigenen Hinweis (siehe
   [Änderungen durch Agenten](#änderungen-durch-agenten)), sieht den Papierkorb aber nicht, stellt nichts wieder her und
-  leert ihn nicht. Wo [nur Agenten schreiben](../../docs/rights.md#who-writes-here), sieht eine Person den Papierkorb
+  leert ihn nicht. Wo [nur Agenten schreiben](rights.de.md#wer-hier-schreibt), sieht eine Person den Papierkorb
   und prüft und nimmt zurück, was ein Agent gelöscht hat; was eine Person dort gelöscht hat, bleibt, und löschen kann
   dort nur ein Agent. Wer eine Zeile oder ein Feld zurücknimmt, das ein Agent angelegt hat, legt es ebenfalls in den
   Papierkorb, als hätte er es gelöscht, mit seinem Hinweis; Wiederherstellen bringt es zurück, wie es war (T-185). Wer die Liste erst liest, seit etwas gelöscht wurde,
@@ -74,7 +74,7 @@ sonst: nicht in den Zeilen, ihrem Verlauf oder ihren Hinweisen, nicht in einer K
 
 ## Rechte
 
-Es gelten die Rechte der Liste ([rights.md](../../docs/rights.md)): Wer sie liest, liest Felder, Zeilen und den Verlauf
+Es gelten die Rechte der Liste ([rights.md](rights.de.md)): Wer sie liest, liest Felder, Zeilen und den Verlauf
 der Zeilen (ab dem Zeitpunkt, seit dem er liest, wenn der Verlauf nicht mitgegeben wurde), wer schreiben darf, ändert
 Felder und Zeilen. **Agenten fügen Felder und Zeilen mit dem Hinweis auf KI hinzu und ändern sie**
 ([unten](#änderungen-durch-agenten)), löschen aber keine; Anlegen, Umbenennen oder Löschen einer Liste folgt den Regeln
@@ -155,7 +155,7 @@ Antwort 409 und nichts wird geschrieben.
 ## Export und Sicherung
 
 Der Papierkorb einer Liste steht in keinem Export und keiner Sicherung, wie der Papierkorb der Objekte. Im Export der Kommandozeile ist eine Liste ein Verzeichnis mit `.underdoc.yaml` und `.underdoc-list.json`
-([export.md](../../docs/export.md)): ihre Felder, ihre Zeilen mit Verlauf, Personen mit ihrem Login. Die Sicherung trägt
+([export.md](export.de.md)): ihre Felder, ihre Zeilen mit Verlauf, Personen mit ihrem Login. Die Sicherung trägt
 auch, welche Fassung einer Zeile ein Agent schrieb (`"agent": true`), und die offenen Änderungen der Agenten (T-151):
 `open` an einer Zeile mit `base` (die Fassung davor, `null`, wo ein Agent die Zeile anlegte), `head`, `for` als Login,
 `at` und `wider`, und `open_fields` für die Felder mit `made`, `name` und `choices` von davor. Eine Wiederherstellung

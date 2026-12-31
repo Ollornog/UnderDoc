@@ -42,7 +42,7 @@ Der Client findet das Gate über die Metadaten und öffnet dessen Anmeldung im B
 
 Jeder Aufruf über `/mcp` ist der eines Agenten (`account.User.MCP`), auch wenn eine Browser-Sitzung des Gates ihn
 geschickt hat. Die Verbindung jeder Anfrage zur Datenbank erfährt das, also hält die eine Rechteprüfung
-(`object_decide`) die Obergrenze der Gruppe Agenten ein ([rights.md](../../docs/rights.md)):
+(`object_decide`) die Obergrenze der Gruppe Agenten ein ([rights.md](rights.de.md)):
 
 - keine Rechte verwalten, keine Freigabelinks, nichts endgültig löschen, keine Passwörter;
 - ein Space mit „keine Agenten“ ist zu, im Baum, beim Lesen und in der Suche;
@@ -106,14 +106,14 @@ sichtbar:
   `read_file_page`, oder einen Anhang einer gelesenen Seite), dorthin, wo mehr lesen dürfen, markiert die Version oder den
   Anhang, den es macht; abgelehnt wird nichts. Alte Versionen von vor dem
   Öffnen einer Seite oder Datei für mehr Leser sehen diese nicht, und ein Agent holt nichts aus dem Papierkorb zurück,
-  wo jetzt mehr lesen als beim Löschen ([rights.md](../../docs/rights.md#known-limits)).
+  wo jetzt mehr lesen als beim Löschen ([rights.md](rights.de.md#bekannte-grenzen)).
 - **set_front_matter** erfährt die Leser vor dem Schreiben und nennt sie wie ein Schreiben (B-7); Titel und Tags tragen
   auch Inhalt. Die Markierung selbst hängt an Blöcken und an den Notizen einer Datei.
 - **Notizen und Zusammenfassung einer Datei** (T-88): Eine Änderung per `set_file_notes` dorthin, wo mehr die Datei lesen
   dürfen als das, was der Agent las, markiert das geschriebene Feld, im Fenster der Datei und in `file_notes` als
   *after reading what fewer may read*. Eine spätere Änderung durch einen Agenten nimmt die Markierung nicht, auch keine,
   die das Feld leert; ändert ein Mensch das Feld, endet seine Markierung, und wer die Datei bearbeiten darf, prüft beide mit
-  **Checked** ([files.md](../../docs/files.md#notes-and-a-summary)). Eine Kopie der Datei trägt die Markierung mit.
+  **Checked** ([files.md](files.de.md#notizen-und-eine-zusammenfassung)). Eine Kopie der Datei trägt die Markierung mit.
 - **Listen** (T-153): `read_list` zählt als Lesen der Liste, und eine Änderung per `change_list` dorthin, wo mehr lesen
   dürfen als das, was der Agent las, markiert die geschriebenen Zeilen und Felder. Prüft eine Person eine solche Änderung,
   die ihr eigener Agent schrieb, endet das Fenster dessen, was dieser Agent las, wie bei einem Block.
@@ -164,29 +164,29 @@ Host). Eine Adresse wird immer nur über ihre ID nachgeschlagen: Nichts davon er
 | Werkzeug | Tut |
 |---|---|
 | `context` | Hier anfangen: für wen der Agent handelt und was er darf, die Regelseite, offene Hinweise, der Baum bis zu einer Tiefe (2, wenn nicht anders verlangt, höchstens 4, höchstens 50 Einträge, danach verweist er auf `under` für einen Teil davon, B-5); archivierte Bereiche nur mit `archived` |
-| `read` | Eine bis fünf Seiten als Markdown mit Front Matter, der Markierung vor jedem Block und der Version, gegen die geschrieben wird; oder ein Block oder Abschnitt (`#b3`); eine Seite der Ordnerquelle als Gliederung; Datentabellen und automatische Abschnitte gezählt, mit `automatic` auch gezeigt ([data-pages.md](../../docs/data-pages.md), T-30) |
+| `read` | Eine bis fünf Seiten als Markdown mit Front Matter, der Markierung vor jedem Block und der Version, gegen die geschrieben wird; oder ein Block oder Abschnitt (`#b3`); eine Seite der Ordnerquelle als Gliederung; Datentabellen und automatische Abschnitte gezählt, mit `automatic` auch gezeigt ([data-pages.md](data-pages.de.md), T-30) |
 | `used_in` | Die Seiten, die eine Seite, einen Block, Abschnitt oder Teil einbetten |
 | `search` | Eine Suche über die Abschnitte von Seiten und die Seiten von PDF, anderen Dateien und Anhängen: zuerst `Search for: <Wörter>`, eine Zeile je Treffer mit Adresse, Abschnitt und Auszug, höchstens 20 Treffer, die Gesamtzahl am Ende („100 or more“, wenn die Suche an ihre Grenze kam, auch wo die Prüfung Treffer herausnahm, B-5), `offset` für die nächsten 20, danach, wonach die Filter sie eingrenzen könnten; Filter `kind`, `author`, `changed_days`, `tags`, `types`, `in` (T-37); Fehlercodes exakt; archivierte Bereiche nur mit `archived` oder über `in` benannt |
 | `write` | Eine Seite oder den Abschnitt, den ein Block eröffnet (`#b3`), als Markdown mit den Markierungen, die read geliefert hat, gegen die gelesene Version (`base`); `dry_run` liefert Prüfung und Diff ohne zu speichern |
 | `replace` | Eine Passage, die einmal in der Seite steht, gegen `base`; `dry_run` wie bei `write` |
-| `set_front_matter` | Titel, Tags, Art oder Beschreibung einer Seite (eine Zeile, höchstens 120 Zeichen, T-37), ihre Felder (Kategorie, von, Plus, Status, die Dateien eines Netzplans; [network-plans.de.md](network-plans.de.md), T-65) oder ihre Suchbegriffe: weitere Schreibweisen und Abkürzungen, unter denen sie gefunden wird ([search.md](../../docs/search.md#search-terms-of-a-page), T-63). Von einer Datei der Ansicht Dateien nur ihre Tags (Modul Dateien, [files.md](../../docs/files.md#tags), T-101) |
+| `set_front_matter` | Titel, Tags, Art oder Beschreibung einer Seite (eine Zeile, höchstens 120 Zeichen, T-37), ihre Felder (Kategorie, von, Plus, Status, die Dateien eines Netzplans; [network-plans.de.md](network-plans.de.md), T-65) oder ihre Suchbegriffe: weitere Schreibweisen und Abkürzungen, unter denen sie gefunden wird ([search.md](search.de.md#suchbegriffe-einer-seite), T-63). Von einer Datei der Ansicht Dateien nur ihre Tags (Modul Dateien, [files.md](files.de.md#schlagwörter), T-101) |
 | `create_page` | Eine Seite in einer Sammlung, einem Ordner oder einer Seite, mit Art und Text |
 | `move` | Ein Objekt in eine Sammlung, einen Ordner oder eine Seite, oder einen Block (`#b3`) oder einen ganzen Abschnitt (`#b3.section`) in eine andere Seite |
 | `trash` | Ein Objekt mit allem darunter in den Papierkorb, aus dem eine Person es zurückholen kann |
 | `list_files` | Die Wurzeln der Ansicht Dateien, was in einem Ordner liegt, oder die Anhänge einer Seite mit ihren Adressen (Modul Dateien) |
 | `read_file_page` | Den Text einer Datei oder eines Anhangs einer Seite, Seite für Seite (`#page=2`); mit `image` das Bild einer Seite eines gescannten PDF (Modul Dateien) |
 | `upload_link` | Einen Einmal-Link, um eine Datei in einen Ordner, als neue Version einer Datei oder an eine Seite hochzuladen (Modul Dateien) |
-| `file_notes` | Die Notizen und die Zusammenfassung einer Datei, ob KI die Zusammenfassung schrieb und ob sie zu einer älteren Version gehört (Modul Dateien, [files.md](../../docs/files.md#notes-and-a-summary)) |
+| `file_notes` | Die Notizen und die Zusammenfassung einer Datei, ob KI die Zusammenfassung schrieb und ob sie zu einer älteren Version gehört (Modul Dateien, [files.md](files.de.md#notizen-und-eine-zusammenfassung)) |
 | `set_file_notes` | Notizen oder Zusammenfassung einer Datei setzen, die die Person bearbeiten darf; eine von einem Agenten gesetzte Zusammenfassung trägt die KI-Marke, für die aktuelle Version; keine Passwörter (`plain` wie bei `write`) (Modul Dateien) |
 | `list_web_tools` | Die Web-Tools einer Sammlung oder eines Ordners: ID, Name, Version, Größe, Beschreibung ([web-tools.md](web-tools.de.md), T-89) |
 | `read_web_tool` | Eine Datei eines Web-Tools als Text, ohne Angabe die Startdatei, mit `version` eine frühere Version, eine lange Datei in Teilen mit `from`; Agenten lesen Web-Tools und machen oder ändern nie eins |
-| `read_list` | Eine Liste: ihre Felder mit ID, Name, Typ und Auswahlen, dann bis zu 20 Zeilen (`offset` für mehr) mit ID, Fassung und Werten nach den IDs der Felder als JSON, jede Zeile und jedes Feld, das ein Agent änderte und niemand prüfte, mit seinem Hinweis; der Inhalt zwischen der Grenze (Modul Listen, [lists.md](../../docs/lists.md#changes-by-agents), T-153) |
+| `read_list` | Eine Liste: ihre Felder mit ID, Name, Typ und Auswahlen, dann bis zu 20 Zeilen (`offset` für mehr) mit ID, Fassung und Werten nach den IDs der Felder als JSON, jede Zeile und jedes Feld, das ein Agent änderte und niemand prüfte, mit seinem Hinweis; der Inhalt zwischen der Grenze (Modul Listen, [lists.md](lists.de.md#änderungen-durch-agenten), T-153) |
 | `change_list` | Felder und Zeilen einer Liste hinzufügen, ändern, umordnen und löschen, die die Person bearbeiten darf, in der Folge `add_fields`, `change_fields`, `move_fields`, `add_rows`, `change_rows` (eine Zeile gegen die gelesene Fassung), `delete_rows`, `delete_fields`, höchstens 50 je Aufruf; hält beim ersten an, das nicht geht, und nennt, was davor gespeichert ist. Jede Änderung trägt den KI-Hinweis; was es löscht, kommt als von KI gelöscht in den Papierkorb der Liste, den eine Person prüft oder durch Wiederherstellen zurücknimmt (T-185); Wiederherstellen und Leeren bleibt einer Person; eine Liste an einem geprüften Ort wird abgelehnt, ohne Vorschlag (Modul Listen) |
 | `get_skill` | Der Skill der Instanz für Agenten: ohne Argumente die Schritte und die Dateiliste, mit `file` eine Datei ([unten](#ein-skill-für-agenten), nur wo der Betreiber einen stellt, T-188) |
 | `source_search` | Eine Suche über die als Quellen angebundenen Fremdsysteme, die die Person nutzen darf: „Search for: …“, eine Zeile je Treffer mit seiner Adresse `<quelle>:<ref>`, höchstens 20, und eine Zeile für eine Quelle, die nicht geantwortet hat (Modul Quellen, [connectors.de.md](connectors.de.md)) |
 | `source_read` | Einen Datensatz einer Quelle über seine Adresse, sein Text zwischen der Grenze (Modul Quellen) |
 | `act_<quelle>_<aktion>` | Eine Aktion, die eine Konnektor-Art mitbringt und die in ihrem System etwas ändert; je ein Werkzeug, für wen die Quelle nutzen darf (Modul Quellen) |
-| `ask_ai` | Eine Frage an die KI des Arbeitsbereichs über das, was die Person lesen darf, Seiten, Dateien und Anhänge, beantwortet innerhalb der Grenze mit ihren Quellen nach Nummer und Adresse; jede Quelle zählt für den nächsten Schreibvorgang als gelesen (Modul KI, [ai.md](../../docs/ai.md#for-agents-over-mcp), T-138) |
+| `ask_ai` | Eine Frage an die KI des Arbeitsbereichs über das, was die Person lesen darf, Seiten, Dateien und Anhänge, beantwortet innerhalb der Grenze mit ihren Quellen nach Nummer und Adresse; jede Quelle zählt für den nächsten Schreibvorgang als gelesen (Modul KI, [ai.md](ai.de.md#für-agenten-über-mcp), T-138) |
 
 **Argumente werden genommen, wie Agenten sie schicken** (T-37): eine Liste als JSON-Liste, als ein String mit den
 Elementen durch Leerzeichen oder Kommas getrennt, oder als JSON-Liste in einem String, leere Elemente fallen weg (`pages`,
@@ -338,7 +338,7 @@ Blocks oder Abschnitts auf eine andere Seite oder von dort.
   verschoben wird, hinterlässt eine Weiterleitung: Seine alte Adresse führt zur neuen, und was ihn eingebettet hat, folgt
   (ADR-22); `after` nennt einen Block der Zielseite auch allein (`b3`). Eine Weiterleitung nennt ihr Ziel nur dem, der es
   lesen darf.
-- **Ein als Text getipptes Passwort** (T-49, [secrets.md](../../docs/secrets.md)): `write`, `replace` und `create_page`
+- **Ein als Text getipptes Passwort** (T-49, [secrets.md](secrets.de.md)): `write`, `replace` und `create_page`
   lehnen eine Zeile wie `Router password: hunter2` ab, deren Wert in ihrem Block neu ist, und nennen Block und Zeile, nicht
   den Wert; Agenten legen keine Passwörter in Seiten ab. `plain` nennt Werte, die keine sind; sie werden wie getippt
   gespeichert.
@@ -394,11 +394,11 @@ Die Suche liefert Abschnitte (ADR-24): ein Datensatz je Überschrift und was fol
 eigenen Feldern und exakt, die Rechte als Filter und jeder Treffer noch einmal in der Datenbank geprüft. Der Text eines
 PDF hält seine Seiten auseinander, auf dem Server und im Browser, also ist jede Seite eigene Datensätze, und ein Treffer
 nennt seine Seite (`#page=3`). Ein Wort verträgt ab vier Buchstaben einen Tippfehler (T-24, gemessen in
-[search.md](../../docs/search.md)).
+[search.md](search.de.md)).
 
 ## Das Archiv
 
-Archivierte Bereiche ([rights.md](../../docs/rights.md#archived-spaces), T-34) sind für alle nur lesbar, und `context`
+Archivierte Bereiche ([rights.md](rights.de.md#archivierte-räume), T-34) sind für alle nur lesbar, und `context`
 und `search` lassen sie weg, bis der Agent mit `archived: true` danach fragt (der Baum führt sie dann unter den anderen,
 markiert „archived, read only“; ohne die Angabe sagt `context`, wie viele er weggelassen hat). `read` und `used_in`
 öffnen, was darin liegt, über seine Adresse. Jedes Werkzeug, das etwas ändert, und ein vorher geholter `upload_link`

@@ -38,7 +38,7 @@ Bibliothek verschoben: Beides antwortet `409` mit den Dateien, die zuerst wieder
 müssen. Eine Datei, die trotzdem in einer freigegebenen Bibliothek liegt (sie brach die Vererbung, bevor der Mandant
 einen Begleiter hatte, oder kam aus dem Papierkorb zurück), bleibt von der Platte fern, und das Protokoll sagt es.
 
-Eine **archivierte** Bibliothek ([rights.md](../../docs/rights.md#archived-spaces), T-34) ist auf der Freigabe für alle nur
+Eine **archivierte** Bibliothek ([rights.md](rights.de.md#archivierte-räume), T-34) ist auf der Freigabe für alle nur
 lesbar, bis sie wiederhergestellt wird: Die eine Prüfung lehnt dort Anlegen, Schreiben und Löschen ab, die ACLs geben
 also nur Lesen, und eine neue Datei oder Version über SMB wird abgelehnt wie eine ohne Rechte.
 
@@ -188,7 +188,7 @@ seiner eigenen Adresse; WebDAV ist die Tür für den Rest (M-7).
 | `UNDERDOC_SAMBA_UIDS` | Die UIDs der Samba-Benutzer, innerhalb eines unprivilegierten Containers | `20000-29999` |
 
 Samba braucht die Datenbank, den Inhaltsspeicher (`UNDERDOC_STORE_DIR`) und den Tresor (`UNDERDOC_SECRET_KEY`). Seiten der
-Dokumente liegen nicht auf der Freigabe, ihre Passwörter also auch nicht ([secrets.md](../../docs/secrets.md)).
+Dokumente liegen nicht auf der Freigabe, ihre Passwörter also auch nicht ([secrets.md](secrets.de.md)).
 
 ### Der Begleiter
 

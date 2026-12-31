@@ -77,7 +77,7 @@ Ansichten braucht, zeigt sie auf seiner einen Seite, mit seinem eigenen Skript.
 
 ## Aus einem Teamwiki
 
-Der Import eines Teamwikis (T-28, [export.md](../../docs/export.md#the-file-store-of-a-wiki)) macht jedes Tool der
+Der Import eines Teamwikis (T-28, [export.md](export.de.md#der-dateispeicher-eines-wikis)) macht jedes Tool der
 Ablage eines Bereichs (`tools/<name>/…`) zu einem Web-Tool der Sammlung dieses Bereichs: Titel und Beschreibung aus
 `tools/.meta/<name>.json`, jede frühere Version aus `tools/.archiv/<name>/<JJJJMMTT-hhmmss>/` zu dieser Zeit. Er behält
 alle Versionen, die er mitbringt; die Grenze von fünf gilt ab dem nächsten Hochladen. Der Export schreibt die Tools dorthin
@@ -87,7 +87,7 @@ gemachte Version schiebt die vorige unter ihrer Zeit nach `tools/.archiv`. Ein T
 der Import nennt es.
 
 Die eigene Sicherung von UnderDoc trägt die Tools mit allen Versionen im Manifest der Dateien und bringt sie an ihre Orte
-zurück ([files.md](../../docs/files.md#backup)).
+zurück ([files.md](files.de.md#sicherung)).
 
 ## Herunterladen, Kopieren, Agenten (T-89)
 

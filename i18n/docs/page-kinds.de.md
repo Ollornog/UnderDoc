@@ -27,7 +27,7 @@ Die Regeln stehen einmal, in `internal/pagekind`; die Datenbank führt sie beim 
   `POST /api/pages`, oder die Art ihrer Vorlage: How-to und Runbook sind how-tos (Anleitungen), Decision eine
   explanation (Erklärung), Meeting notes ein record (Datensatz).
 - Die Art steht als `kind:` im Front Matter eines Exports, so wie ein Board mit schnellen Notizen `kind: notes` sagt,
-  und ein Import liest sie zurück ([export.md](../../docs/export.md)).
+  und ein Import liest sie zurück ([export.md](export.de.md)).
 
 ### Namen, die ein Import liest
 
@@ -181,7 +181,7 @@ Menschen dürfen die Seite weiterhin bearbeiten. Strukturseiten tragen keines vo
 | `GET /api/pages/<id>/blocks/<block>/change` | der Diff: `before`, `now`, `version`; für alle, die die Seite ändern dürfen |
 | `POST /api/pages/<id>/blocks/<block>/check` | `{"version": n}`: Checked |
 | `POST /api/pages/<id>/blocks/<block>/takeback` | `{"version": n}`: zurücknehmen; ein verwendeter Block braucht einen Weg, wie beim Löschen |
-| `GET /api/search?check=ai` | der Filter **AI changes to check**: Seiten mit offenen Hinweisen, die die lesende Person lesen darf, mit oder ohne Wörter, und Listen mit einer Zeile oder einem Feld, das ein Agent änderte und niemand prüfte (T-152, [lists.md](../../docs/lists.md#changes-by-agents)), solange ihr Modul an ist |
+| `GET /api/search?check=ai` | der Filter **AI changes to check**: Seiten mit offenen Hinweisen, die die lesende Person lesen darf, mit oder ohne Wörter, und Listen mit einer Zeile oder einem Feld, das ein Agent änderte und niemand prüfte (T-152, [lists.md](lists.de.md#änderungen-durch-agenten)), solange ihr Modul an ist |
 
 **Für den Import (T-28):** Ein Team-Wiki führt seine Prüfung als `geprüft: <KÜRZEL> <JJJJ-MM-TT>` im Front Matter einer
 Seite. `pagekind.ParseChecked` liest sie, und `db.MarkPageChecked` gibt die Markierung jedem Block der Seite und beendet
@@ -204,7 +204,7 @@ geprüfter Bereich benennt. Nur wer den Ort verwaltet, schaltet ihn, im Browser 
 privaten Notizen. Ihn auszuschalten wendet nichts an: Was wartet, wartet weiter. Die Einstellungen des Bereichs oder
 Ordners zeigen den Schalter, und der Kopf jeder Seite darunter sagt **Reviewed** und, wenn es von oben gilt, woher.
 
-**Neben „Wer hier schreibt“.** Ein Ort sagt auch, wer ihn schreibt ([rights.md](../../docs/rights.md#who-writes-here),
+**Neben „Wer hier schreibt“.** Ein Ort sagt auch, wer ihn schreibt ([rights.md](rights.de.md#wer-hier-schreibt),
 T-187): nur Menschen, gemeinsam oder nur KI. Beide Einstellungen sind getrennt. An einem Ort „nur Menschen“ wird die
 Änderung eines Agenten abgewiesen und wartet nicht als Vorschlag. An einem Ort „nur KI“, der zugleich geprüft ist,
 wartet die Änderung eines Agenten, und eine Person nimmt sie an oder verwirft sie; Menschen schreiben dort nicht selbst.
@@ -369,7 +369,7 @@ zuerst:
 
 - **Proposals** (Vorschläge): die Vorschläge in [geprüften Ordnern](#geprüfte-ordner) zu den Objekten, die die Person
   ändern darf (bei einer neuen Seite: an den Orten, an denen sie anlegen darf), mit dem Ort, für wen der Agent arbeitet,
-  und ob er `older` (älter als der [Horizont](../../docs/rights.md) der Person) oder `stale` ist. Sein Text steht nur
+  und ob er `older` (älter als der [Horizont](rights.de.md) der Person) oder `stale` ist. Sein Text steht nur
   auf seiner Seite, mit Checked und Take back; ein Vorschlag einer Datei (eine neue Datei, eine Version, Notizen; T-124)
   öffnet gleich die Vorschläge seiner Datei oder seines Ordners, denn die haben keine Seite.
 - **To check** (zu prüfen): die offenen [Hinweise auf KI-Änderungen](#änderungen-durch-agenten) auf Seiten, die die

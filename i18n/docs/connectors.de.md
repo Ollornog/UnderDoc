@@ -6,10 +6,10 @@ UnderDoc erreicht fremde Systeme, etwa ein CRM, ein Ticketsystem oder ein Postfa
 [T-31](../../backlog/T-31-connectors-to-outside-systems-through-an-extension.md), [ADR-34](../../backlog/ADR-34-underdoc-as-an-mcp-server-for-its-documents-and-ot.md)).
 Suchen und Lesen gehen für jede Quelle denselben Weg, mit einer einzigen Rechteprüfung. Eine Art von Konnektor kann
 Aktionen mitbringen, die in ihrem System etwas ändern, und die Spalten `<system>:<feld>` von Datenseiten lesen seine
-Felder ([data-pages.md](../../docs/data-pages.md)). Agenten nutzen dasselbe über MCP ([mcp.de.md](mcp.de.md)).
+Felder ([data-pages.md](data-pages.de.md)). Agenten nutzen dasselbe über MCP ([mcp.de.md](mcp.de.md)).
 
 Das Modul ist standardmäßig aus. Wer die Instanz betreibt, erlaubt es (`UNDERDOC_MODULES=…,sources`), und die
-Administratoren eines Mandanten schalten es ein ([modules.md](../../docs/modules.md)). Ausgeschaltet bleibt keine Route
+Administratoren eines Mandanten schalten es ein ([modules.md](modules.de.md)). Ausgeschaltet bleibt keine Route
 und kein Werkzeug, und die eingerichteten Quellen bleiben, wie sie waren. Quellen brauchen den Tresor
 (`UNDERDOC_SECRET_KEY`), der ihre Zugangsdaten versiegelt. Ein fremdes System wird nur erreicht, wo es der Betreiber der
 Instanz erlaubt: [erlaubte Ziele](#erlaubte-ziele).

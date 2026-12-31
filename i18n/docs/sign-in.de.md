@@ -46,7 +46,7 @@ Client-Geheimnis eines Providers für das Gate (`secrets/gate/`), die Passwörte
 (`secrets/postgres/password` des Eigentümers, gelesen als `POSTGRES_PASSWORD_FILE`, und `secrets/postgres/app-password`
 der Rolle des Pools, auf einer neuen Datenbank angelegt von
 [postgres-init/app-role.sql](../../deploy/gate/postgres-init/app-role.sql)) und die beiden Datenbankadressen von UnderDoc
-mit diesen Passwörtern ([secrets.md](../../docs/secrets.md#two-roles-of-the-database)): die des Pools
+mit diesen Passwörtern ([secrets.md](secrets.de.md#zwei-rollen-der-datenbank)): die des Pools
 (`secrets/underdoc/database-url`, `UNDERDOC_DATABASE_URL_FILE`) und die des Eigentümers für die Migrationen
 (`secrets/underdoc/migrate-database-url`, `UNDERDOC_MIGRATE_DATABASE_URL_FILE`), der optionale Schlüssel, mit dem UnderDoc
 Geheimnisse versiegelt (`secrets/underdoc/secret-key`, `UNDERDOC_SECRET_KEY_FILE`), sein Schlüssel der Konto-API und die
@@ -127,7 +127,7 @@ Art von Konto er hat.
 | `UNDERDOC_GATE_COOKIE` oder `UNDERDOC_GATE_TOKEN_HEADER` | Token-Modus: woher das Token kommt | das Gate-Cookie |
 | `UNDERDOC_GATE_KIND` | Leer oder `required`: Eine Anfrage ohne `Remote-Kind` oder mit einem anderen Wert als `user` oder `service` wird abgelehnt (403). `legacy`: der Weg zurück für einen Proxy, der `Remote-Kind` noch nicht setzt, nur im Header-Modus, mit Warnung beim Start | `required` |
 | `UNDERDOC_ADMIN_ROLE` | Die Rolle der App im Gate, deren Träger UnderDoc verwalten (`UNDERDOC_ADMIN_GROUP` wird noch als alter Name gelesen). Die eigene `admin` des Gates ist es nie, und sie zu nennen stoppt den Start | `underdoc-admin` |
-| `UNDERDOC_SPACES_ROLE` | Die Rolle der App im Gate, deren Träger Bereiche anlegen dürfen, die Sammlungen ganz oben ([rights.md](../../docs/rights.md#spaces)). Administratoren dürfen es ohnehin | `underdoc-spaces` |
+| `UNDERDOC_SPACES_ROLE` | Die Rolle der App im Gate, deren Träger Bereiche anlegen dürfen, die Sammlungen ganz oben ([rights.md](rights.de.md#räume)). Administratoren dürfen es ohnehin | `underdoc-spaces` |
 | `UNDERDOC_DELEGATE_ROLE` | Die Rolle der App im Gate, deren Träger delegierte Administratoren sind: die Konten jeder Gruppe und das Archivieren von Gruppen, sonst nichts eines Administrators ([accounts.de.md](accounts.de.md)). Nie die Rolle des Administrators oder die `admin` des Gates | `underdoc-delegate` |
 | `UNDERDOC_AUDIT_ROLE` | Die Rolle der App im Gate, deren Träger das Audit-Protokoll lesen (T-44, `account.PermAudit`). Ein Administrator liest es nicht, weil er einer ist; nie die `admin` des Gates oder eine Rolle der Administratoren, und nie auf der Erlaubnisliste der Einladungen (`UNDERDOC_ACCOUNTS_ROLES`): Gib sie jedem Prüfer im Gate | `underdoc-audit` |
 | `UNDERDOC_GATE_PERMISSIONS` | `on`: Die zwei Ebenen der Verwaltung folgen den Berechtigungen der App im Gate statt den zwei Rollen ([unten](#die-ebenen-aus-den-berechtigungen-des-gates), T-98). Nur hinter einem Proxy des Gates, der `Remote-Permissions` entfernt | `off` |
@@ -227,7 +227,7 @@ Claim `ts_perms`), und der Client vergleicht es exakt.
 
 **Wie sich jemand angemeldet hat.** Der Client liest `Remote-Auth` (`session`, `oauth`, `apikey`, `app-password`). Jede
 Anfrage, die nicht als Sitzung angemeldet ist, gehört zur eingebauten Gruppe Agenten, ein fehlender oder unbekannter Wert
-eingeschlossen ([rights.md](../../docs/rights.md#the-group-agents)): Sie darf nie Rechte verwalten, teilen, endgültig
+eingeschlossen ([rights.md](rights.de.md#die-gruppe-agents)): Sie darf nie Rechte verwalten, teilen, endgültig
 löschen oder Passwörter lesen, und der Agent eines Administrators verwaltet nichts. Ein Gate-Token von vor TinySesam
 0.26.3 hat kein `ts_auth`, ist also ein Agent, bis es abläuft.
 
@@ -243,7 +243,7 @@ Im Token-Modus ist die Art signiert und immer erforderlich.
 **Dienstkonten** kommen nur mit einer dauerhaften ID herein, die ein Administrator in `UNDERDOC_SERVICE_ACCOUNTS` erlaubt
 hat; jede andere Anfrage, die das Gate ein Dienstkonto nennt, wird abgelehnt (403, die Seite „Refused“). Eine erlaubte ID
 ist ein Dienstkonto, welche Art eine Anfrage auch nennt, und ein Dienstkonto ist immer ein Agent
-([rights.md](../../docs/rights.md#service-accounts)): Es gehört nie zu allen Angemeldeten oder zu einer Rolle des Gates,
+([rights.md](rights.de.md#dienstkonten)): Es gehört nie zu allen Angemeldeten oder zu einer Rolle des Gates,
 sieht die Ordnerquelle leer und bekommt nur, was ihm selbst oder einer lokalen Gruppe, in die es kommt, gewährt wird. Die
 Liste wird beim Start gelesen, der die Konten dieser IDs in der Datenbank markiert, sodass sie für jede Entscheidung über
 sie gilt.
@@ -255,7 +255,7 @@ einer Maschine für das Gate, als das Konto mit der dauerhaften ID 1 und der Rol
 
 ## Freigabelinks
 
-Ein Link trägt ein eigenes Token und braucht keine Anmeldung ([rights.md](../../docs/rights.md)). Ein Link zum
+Ein Link trägt ein eigenes Token und braucht keine Anmeldung ([rights.md](rights.de.md)). Ein Link zum
 Kommentieren oder Bearbeiten wird von einem Konto des Mandanten angenommen: Seine Seite führt zu `/link/<token>`, hinter
 das Gate, wo die angemeldete Person die Rolle ab dann hält; ein Agent nimmt nie einen an. Das Passwort eines Links gilt
 für beide Adressen.
@@ -313,7 +313,7 @@ nicht angeboten. Das Paket `vault` ist der Baustein für spätere Module: `vault
 `Use` und `Delete`. Derselbe Tresor versiegelt die Passwörter im Text und die NT-Hashes von Samba. **Den Schlüssel
 wechseln** (2026-11-20): Starte mit dem neuen Schlüssel in `UNDERDOC_SECRET_KEY` und dem alten in
 `UNDERDOC_SECRET_KEY_OLD`, führe `underdoc rekey` aus und entferne dann den alten
-([secrets.md](../../docs/secrets.md#the-key)).
+([secrets.md](secrets.de.md#der-schlüssel)).
 
 ## Bibliotheken
 

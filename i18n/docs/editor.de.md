@@ -9,7 +9,7 @@ zeigt sich das Markdown.
 ## Wie aus einer Seite ein Text wird
 
 Eine Seite ist eine Liste von Blöcken (ADR-19). Der Editor fügt sie zu einem Text zusammen, jeden Block nach einer
-Markierungszeile, derselben Markierung wie im Export ([export.md](../../docs/export.md)), mit einer Leerzeile zwischen den
+Markierungszeile, derselben Markierung wie im Export ([export.md](export.de.md)), mit einer Leerzeile zwischen den
 Blöcken:
 
 ```markdown
@@ -77,12 +77,12 @@ bringt das gemeinsame Bearbeiten).
   berührte Zelle.
 - `/` am Anfang einer leeren Zeile öffnet die Arten; Tippen filtert sie, Pfeiltasten wählen, Enter nimmt eine, Escape
   schließt.
-- **Passwörter** (ADR-7, [secrets.md](../../docs/secrets.md)): „Passwort“ im Schrägstrich-Menü oder das Schloss in der Leiste am
+- **Passwörter** (ADR-7, [secrets.md](secrets.de.md)): „Passwort“ im Schrägstrich-Menü oder das Schloss in der Leiste am
   Cursor fragt den Wert in einem Dialog mit verbergendem Feld ab, bewahrt ihn versiegelt auf dem Server auf und schreibt
   nur `::secret{id="…"}`. Abseits des Cursors erscheint der Verweis als Maske mit Aufdecken, Kopieren und Ändern; am
   Cursor ist er Text. Ein aufgedeckter Wert wird nach einer halben Minute wieder verdeckt. Ein Wert, der nach einer
   Beschriftung wie „Password:“ als Text getippt wurde, wird vor dem Speichern der Seite erfragt und kann an Ort und Stelle
-  zum Passwort werden ([secrets.md](../../docs/secrets.md), `src/plain.js`).
+  zum Passwort werden ([secrets.md](secrets.de.md), `src/plain.js`).
 - Die Adresse eines Blocks oder einer Seite allein in eine leere Zeile eingefügt, bettet ihn ein (ADR-18).
 - Ein von einer Seite von UnderDoc kopierter Text merkt sich beim Einfügen, woher er kam, in der Version des Blocks, in
   dem er landet ([parts.md](parts.de.md#woher-eine-kopie-kam), T-41); die Kopie bleibt eine Kopie.

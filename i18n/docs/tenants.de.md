@@ -146,13 +146,13 @@ mit ihrem Verbrauch auf, und nichts eines Arbeitsbereichs antwortet dort.
   Agenten an geprüften Orten vorschlagen; Versionen von Blöcken zählen nicht). Über der Grenze kommt kein neues Konto
   hinein, über das Gate oder auf der Kommandozeile angelegt, während die vorhandenen weiter anmelden; und kein Block, keine
   Kopie, kein Import, keine Vorlage und kein Upload vergrößert den Speicher, während Verkleinern immer geht. Die
-  Kontingente der Dateien ([docs/files.md](../../docs/files.md)) gelten daneben. Der Speicher ist ein Zähler je Mandant,
+  Kontingente der Dateien ([docs/files.md](files.de.md)) gelten daneben. Der Speicher ist ein Zähler je Mandant,
   den Trigger führen (`tenant_storage`, Migration 021, Web-Werkzeuge 110, Vorschläge 088), auf welchem Weg auch immer ein
   Block, eine Dateiversion, ein Anhang, ein Upload, eine Version eines Werkzeugs oder ein Vorschlag kommt oder geht; eine
   Prüfung liest eine Zeile, und ein Schreibvorgang hält die Zeile seines Mandanten, bis er abschließt, sodass nicht zwei
   Schreibvorgänge, die jeder für sich passen, zusammen die Grenze überschreiten.
 - Liste und Seite eines Mandanten zeigen verbraucht / Grenze mit einem Balken, ⚠ ab neun Zehnteln und ✗, wenn voll.
-- **Module**, die er nutzen darf, aus denen, die die Instanz erlaubt ([docs/modules.md](../../docs/modules.md)).
+- **Module**, die er nutzen darf, aus denen, die die Instanz erlaubt ([docs/modules.md](modules.de.md)).
 - **Eigene Domains** neben der Subdomain.
 - Der Hoster sieht Namen, Zustände und Zahlen, nie Inhalte. Seine Konten gehören dem Mandanten `hoster`, den die
   zeilenweise Sicherheit vor jedem anderen abschirmt.
@@ -175,7 +175,7 @@ Eigentümer der Tabellen oder ein Superuser (`UNDERDOC_MIGRATE_DATABASE_URL`) mi
 bei jedem Start Lesen und Schreiben. UnderDoc startet nicht, wenn die Rolle des Pools Superuser ist, `BYPASSRLS` hat,
 etwas vom Schema besitzt oder Mitglied einer Rolle ist; so gilt die zeilenweise Sicherheit für sie, und nichts in einer
 Sitzung (`RESET ROLE`, `SET ROLE`, `set_config('role', …)`, `SET row_security = off`) hebt sie auf. Die Einrichtung
-steht in [secrets.md](../../docs/secrets.md#two-roles-of-the-database). Der Pool setzt `underdoc.tenant` für jede
+steht in [secrets.md](secrets.de.md#zwei-rollen-der-datenbank). Der Pool setzt `underdoc.tenant` für jede
 Anfrage selbst: Die Regeln halten gegen eine Abfrage, die ihren Mandanten vergisst, und alle Abfragen nehmen Werte als
 Parameter.
 
@@ -198,7 +198,7 @@ Trennungstest durch jede Tür des Webs, `TestTenantsSeeNothingOfEachOther` in `i
 als dieselbe Person und prüft Baum, Seiten, Suche, Einbettungen, Links, Kommentare, Verwendungen, Versionen, Papierkorb,
 Export und jede Änderung: Nichts eines Mandanten erreicht den anderen.
 
-Die Tabellen der Zeiterfassung (`time_…`, die Migrationen von EightPerDay, [docs/time-tracking.md](../../docs/time-tracking.md))
+Die Tabellen der Zeiterfassung (`time_…`, die Migrationen von EightPerDay, [docs/time-tracking.md](time-tracking.de.md))
 unterliegen denselben Regeln: Der Wächter schlägt fehl, wenn er weniger als sechs davon findet, und ihr Zugriffsprotokoll
 lässt einen endgültig gelöschten Mandanten seine Zeilen mitnehmen (`underdoc.tenant_erase`).
 

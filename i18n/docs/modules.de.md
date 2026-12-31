@@ -4,12 +4,12 @@
 
 Jedes Modul von UnderDoc lässt sich ein- und ausschalten ([ADR-25](../../backlog/ADR-25-modules-and-profiles.md)). Heute
 sind es neun: **Dokumente** (Sammlungen, Ordner und Seiten mit Kommentaren, Einbettungen, Tags, Anhängen, dem
-Papierkorb und der Ordnerquelle), **Dateien** (die Ansicht Dateien aus [docs/files.md](../../docs/files.md): ihre
+Papierkorb und der Ordnerquelle), **Dateien** (die Ansicht Dateien aus [docs/files.md](files.de.md): ihre
 Wurzeln, Dateien mit Versionen, Uploads), **Zeiterfassung** (EightPerDay unter `/time/`,
 [time-tracking.de.md](time-tracking.de.md)), **Quellen** (fremde Systeme, die über Konnektoren durchsucht und gelesen
 werden, [connectors.de.md](connectors.de.md)), **Listen** (eigene Tabellen mit typisierten Feldern,
 [lists.de.md](lists.de.md)), **Suche lernt** (`search-learning`, Synonyme und verwandte Suchen, aus der Nutzung gelernt,
-[docs/search.md](../../docs/search.md#learning-from-use)), **Lesezeichen** (die Art Lesezeichen, mit Import und Export
+[docs/search.md](search.de.md#lernen-aus-der-nutzung)), **Lesezeichen** (die Art Lesezeichen, mit Import und Export
 für Browser, [bookmarks.de.md](bookmarks.de.md)), **News** (Feeds, die jede Person abonniert,
 [news.de.md](news.de.md)) und **KI** (`ai`, Antworten mit ihren Quellen von einem Modell, das die Administratoren
 einrichten, [ai.de.md](ai.de.md)). Alle außer den ersten beiden sind standardmäßig aus. Die Module der späteren

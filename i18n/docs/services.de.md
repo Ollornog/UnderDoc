@@ -10,10 +10,10 @@ README), oder mit der eigenen Schranke von UnderDoc aus [`deploy/gate/compose.ym
 
 | Dienst | Wofür | Profil | Port (nur Loopback) | Einstellungen in UnderDoc |
 |---|---|---|---|---|
-| Meilisearch | Die Suche (ADR-24, [docs/search.md](../../docs/search.md)), die Standard-Engine | immer | 7700 | `UNDERDOC_SEARCH_URL=http://127.0.0.1:7700`, der Schlüssel in der Datei aus `UNDERDOC_SEARCH_KEY_FILE` oder in `UNDERDOC_SEARCH_KEY` |
+| Meilisearch | Die Suche (ADR-24, [docs/search.md](search.de.md)), die Standard-Engine | immer | 7700 | `UNDERDOC_SEARCH_URL=http://127.0.0.1:7700`, der Schlüssel in der Datei aus `UNDERDOC_SEARCH_KEY_FILE` oder in `UNDERDOC_SEARCH_KEY` |
 | Mailpit | Fängt in Entwicklung und Tests jede Mail ab (M-7, M-22); es stellt nichts zu | immer | 1025 (SMTP), 8025 (Web) | noch keine: UnderDoc verschickt bisher keine Mail (bis M-22 steht `scripts/check-services.sh` dafür ein) |
 | OpenSearch | Die Suche, als Wahl aus ADR-24 | `opensearch` | 9200 | `UNDERDOC_SEARCH_ENGINE=opensearch`, `UNDERDOC_SEARCH_URL=http://127.0.0.1:9200` |
-| Gotenberg | Vorschauen von Office-Dateien ([docs/files.md](../../docs/files.md)) | `office` | 3000 | `UNDERDOC_OFFICE_URL=http://127.0.0.1:3000` |
+| Gotenberg | Vorschauen von Office-Dateien ([docs/files.md](files.de.md)) | `office` | 3000 | `UNDERDOC_OFFICE_URL=http://127.0.0.1:3000` |
 
 ```bash
 cd deploy
@@ -26,7 +26,7 @@ UnderDoc liest den Schlüssel von Meilisearch aus einer Datei, die nur UnderDoc 
 `UNDERDOC_SEARCH_KEY_FILE`, oder, wo es in einem Container läuft, der seine Einstellungen aus einer `.env`-Datei
 bekommt, aus `UNDERDOC_SEARCH_KEY` (ein Nur-Lese-Container kann kein Compose-Secret aus der Umgebung annehmen). Ein
 neuer Index wird von selbst gefüllt, wenn `serve` startet, und ein Index, den der Suchdienst verloren hat, während
-UnderDoc läuft, binnen Sekunden ([docs/search.md](../../docs/search.md)); `underdoc reindex` füllt ihn von Hand neu.
+UnderDoc läuft, binnen Sekunden ([docs/search.md](search.de.md)); `underdoc reindex` füllt ihn von Hand neu.
 
 **Regeln, die die Datei einhält:**
 
@@ -35,7 +35,7 @@ UnderDoc läuft, binnen Sekunden ([docs/search.md](../../docs/search.md)); `unde
   Meilisearch ohne `MEILI_MASTER_KEY`.
 - OpenSearch läuft ohne sein Sicherheits-Plugin, wie in den Tests: kein Benutzer, kein TLS, nur auf Loopback und im
   Netz dieser Dienste erreichbar. Für alles über einen Test hinaus schalte das Plugin mit einem Zertifikat ein, dem das
-  System vertraut, und einem Benutzer mit den Rechten auf die Indizes `<prefix>-*` ([docs/search.md](../../docs/search.md))
+  System vertraut, und einem Benutzer mit den Rechten auf die Indizes `<prefix>-*` ([docs/search.md](search.de.md))
   und setze `UNDERDOC_SEARCH_USER`.
 - Das Netz hat einen festen Namen, `underdoc-services`. UnderDoc in einem Container eines anderen Compose-Projekts
   tritt ihm bei (`networks: {underdoc-services: {external: true}}`) und erreicht die Dienste unter ihren Namen, etwa

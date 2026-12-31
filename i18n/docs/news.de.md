@@ -20,7 +20,7 @@ Person für sich abonniert (M-26, T-120, T-121,
   und ein Datum; kein HTML, kein Bild, nichts wird von der Seite des Feeds geladen. Die neuesten 500 eines Feeds bleiben.
 - **Das Protokoll** nennt, was der Server geholt hat, nur als Host und Anzahl, in einer eigenen Klasse, `feeds`, die
   jeder Mandant 30 bis 3650 Tage behält, standardmäßig ein Jahr, wie das Audit (ADR-40, Migration 115,
-  [rights.md](../../docs/rights.md#the-log)).
+  [rights.md](rights.de.md#das-protokoll)).
 
 ## Im Arbeitsbereich
 
@@ -45,4 +45,4 @@ prozentkodiert) öffnet ihn nach einem Neuladen wieder, ebenso ein Tab davon in 
 ## Sicherung
 
 Die eigene Sicherung von UnderDoc trägt jedes Abonnement mit seinen Einträgen und dem Gelesenen, nach dem Login seiner
-Person (`.underdoc-feeds.json`, [docs/export.md](../../docs/export.md#layout)); das Zip des Webs trägt keines.
+Person (`.underdoc-feeds.json`, [docs/export.md](export.de.md#aufbau)); das Zip des Webs trägt keines.
