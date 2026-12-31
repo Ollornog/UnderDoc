@@ -114,6 +114,16 @@ type archivedFile struct {
 	sidecar             []byte
 }
 
+// storeLeftOut tells why the import leaves a path of a store out (relative to the store; dir for a directory), "" where
+// it reads it. It is the one rule for the import and for the comparison with the source (B-22), so the comparison never
+// counts as missing what the import leaves out on purpose.
+func storeLeftOut(rel string, dir bool) string {
+	if dir && (rel == storeText || strings.HasPrefix(rel, storeText+"/")) {
+		return "derived text is drawn anew here, it was left out"
+	}
+	return ""
+}
+
 // readStore reads the store of a space into a root of the view Files, with the IDs its links need given here.
 func (r *wikiReader) readStore(a *wikiArea, dir string, login func(code string) string) (*db.FileNode, error) {
 	root := &db.FileNode{Object: db.Object{ID: id.New(), Kind: db.KindCollection, Title: a.meta.Title}}
@@ -160,8 +170,8 @@ func (r *wikiReader) readStore(a *wikiArea, dir string, login func(code string) 
 		case rel == "":
 			return nil
 		case d.IsDir():
-			if rel == storeText {
-				r.warn(full, "derived text is drawn anew here, it was left out")
+			if why := storeLeftOut(rel, true); why != "" {
+				r.warn(full, why)
 				return fs.SkipDir
 			}
 			return nil

@@ -172,6 +172,15 @@ func hashTree(fsys fs.FS, expected map[string][]byte) (map[string]string, error)
 			}
 			return nil
 		}
+		// What the import leaves out of a store is no difference: the same rule as the import (B-22).
+		if parts := strings.SplitN(name, "/", 4); len(parts) == 4 && parts[0] == SpacesDir && parts[2] == spaceStore {
+			if storeLeftOut(parts[3], d.IsDir()) != "" {
+				if d.IsDir() {
+					return fs.SkipDir
+				}
+				return nil
+			}
+		}
 		// The old addresses go into the database alone, no export writes them back (T-192).
 		if d.IsDir() || name == WikiManifest || name == WikiRights || name == WikiAddresses {
 			return nil

@@ -669,7 +669,8 @@ needs no owner and changes nothing. A wiki of one repository is named as for its
   temporary files (`TMPDIR`), with the files of the stores from the content store, and puts that next to `<dir>`; the
   directories `.git` belong to neither side. Every page is compared with what the import keeps of it, without its
   automatic sections; every other file of a repository and of a store, every earlier version in `.archiv`, every file of
-  a web tool and every `meta.json` byte for byte by its SHA-256.
+  a web tool and every `meta.json` byte for byte by its SHA-256. What the import leaves out of a store on purpose
+  (`.text/`) is no difference (B-22).
 - **The spaces** of both manifests by their directory: one missing here, one only here, and a `ref`, title,
   description, day of the archive or private mark that differs.
 - **The rights** person by person: the id and the lock of each person of either file, the owner of each space, and what

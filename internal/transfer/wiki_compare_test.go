@@ -32,6 +32,8 @@ func TestWikiCompare(t *testing.T) {
 	database := open(t)
 	_, person := peopleIn(t, database)
 	source := cleanRightsCorpus()
+	// Derived text the import leaves out is no difference either (B-22: one rule for both).
+	source["store:company/.text/dateien/manual.pdf.txt"] = "derived text"
 	importWikiWith(t, database, source, person)
 	here, _ := exportWiki(t, database)
 	clean, err := CompareWiki(mapFS(source), mapFS(here), WikiOptions{})

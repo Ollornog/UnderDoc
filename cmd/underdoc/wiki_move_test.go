@@ -38,6 +38,7 @@ func moveWiki() map[string]string {
 		"spaces/company/repo/Wiki/img/logo.svg":                              "<svg xmlns=\"\"/>\n",
 		"spaces/company/store/meta.json":                                     `[{"ordner":"dateien","name":"plan.png","groesse":9,"sha256":"` + sha(png) + `","von":"AB","erstellt":"2026-12-01 09:05","notizen":"Floor two.","zusammenfassung":"A plan.","zus_ki":true}]`,
 		"spaces/company/store/dateien/plan.png":                              png,
+		"spaces/company/store/.text/dateien/plan.png.txt":                    "derived text, drawn anew here (B-22)",
 		"spaces/company/store/.archiv/dateien/20261130-080000-plan.png":      old,
 		"spaces/company/store/.archiv/dateien/20261130-080000-plan.png.json": `{"ordner":"dateien","name":"plan.png","groesse":13,"sha256":"` + sha(old) + `","von":"CD","erstellt":"2026-11-30 08:00"}`,
 		"spaces/company/store/tools/calc/index.html":                         "<!doctype html><title>Calc</title>",
