@@ -524,6 +524,62 @@ const TX=UDI18n.table('shell', {
     trash: 'Alive in the trash',
     ai: 'AI',
   },
+  prof: {
+    set: {acct: 'Account', look: 'Appearance', navi: 'Navigation', docs: 'Documents', notif: 'Notifications'},
+    adm: {mods: 'Modules', users: 'Users and groups', src: 'Sources', store: 'Storage and backup', signin: 'Sign-in', audit: 'Audit log'},
+  },
+  priv: {
+    views: {todo: 'To-do', cal: 'Calendar', time: 'Time', vac: 'Vacation', notes: 'Notes'},
+    open: (name) => `Open ${name}`,
+    addTodoIn: (name) => `Add a to-do in ${name}`,
+    addTodo: 'Add a to-do',
+    allCalendars: 'All calendars',
+    nov: (d) => `Nov ${d}`,
+    thisWeek: 'This week',
+    lastWeek: 'Last week',
+    october: 'October',
+    weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+    week: (n) => `Week ${n}`,
+    days: (n) => `${n} days`,
+    mar: 'Mar',
+    jul: 'Jul',
+    onlyYou: 'Only you can see this.',
+    nothingOpen: 'Nothing open. Pick a list in nav2.',
+  },
+  time: {
+    path: 'not a file, private',
+    place: 'Private › Time tracking',
+    vis: 'Only you, and your organization what you record for it',
+    by: 'you',
+    stat: 'Time tracking',
+    lock: 'Only you see this. What you record for the organization of this workspace its administrators see.',
+  },
+  samba: {
+    share: 'SMB share',
+    shownOnce: (name, pass) => `App password for <code>${name}</code>, shown only now: <code>${pass}</code>. Windows asks for it once and keeps it.`,
+    domainHint: (name) => `Reach your files as a network drive on Windows with your domain account <code data-samba-domain-name>${name}</code>: no app password, the domain checks your password.`,
+    noDomainName: 'Your account has no name a domain account can have here: ask an administrator.',
+    useDomain: 'Use my domain account',
+    intro: 'Reach your files as a network drive on Windows, with a user name and an app password of their own. The password is shown once, and only its hash is kept.',
+    userName: 'User name',
+    userAria: 'Samba user name',
+    make: 'Make an app password',
+    notTaken: 'Not taken from the share',
+    stay: 'They stay on the share without a version. Make room, then save again.',
+    domainAccount: (name) => `Domain account <code data-samba-user>${name}</code>. In Windows: map a network drive to a path below; a computer of the domain signs in by itself.`,
+    noShare: 'No share yet: the next pass of the share gives them.',
+    stopAccount: 'Stop SMB for this account',
+    account: (name) => `User name <code data-samba-user>${name}</code>. In Windows: map a network drive to a path below, with this name and your app password.`,
+    newPass: 'New app password',
+    removePass: 'Remove the app password',
+    askStop: 'Stop SMB for this account? The share turns it away at once.',
+    askRemove: 'Remove the app password? SMB stops at once for this account.',
+  },
+  account: {
+    gate: 'Name, mail and groups come from the sign-in gate, which also keeps the ways in and the sessions. Favorites, settings and the private area belong to this account.',
+    agent: 'This request comes from an agent, not from a session: it may not manage rights, share or delete for good.',
+    signOut: 'Sign out',
+  },
 });
 const TYPE = new Proxy({folder:['folder',TX.types.folder],page:['page',TX.types.page],table:['table',TX.types.table],excel:['excel',TX.types.excel],images:['images',TX.types.images],view:['view',TX.types.view],db:['db',TX.types.db]},
   {get:(o,k)=>k in o||typeof k!=='string'?o[k]:['page',esc(k)]});
@@ -1411,7 +1467,7 @@ const NEWS=[{id:1,f:'sec',date:'09:40',unread:true,h:'Switch firmware 9.4 fixes 
   {id:2,f:'rel',date:'Mon',unread:true,h:'Office suite 26.2 is out',b:'Better import of slides. A made-up entry.'},
   {id:3,f:'blog',date:'Oct 30',unread:false,h:'How we document a tower build',b:'A short story about pages, values and photos. A made-up entry.'}];
 /* Private: only its user sees it. Each entry is a view like any other: nav1 opens its lists in nav2, nav2 opens one in nav3, nav3 opens into the active window. */
-const PRIVV=[['todo','To-do','check'],['cal','Calendar','cal'],['time','Time','clock'],['vac','Vacation','sun'],['notes','Notes','note']];
+const PRIVV=[['todo','check'],['cal','cal'],['time','clock'],['vac','sun'],['notes','note']].map(([id,ico])=>[id,TX.priv.views[id],ico]);
 /* i18n:mock */
 const TL=[{id:'mine',n:'My to-dos',i:'check',items:[{t:'Renew the first aid course',done:false,due:'Nov 20'},{t:'Hand in travel expenses',done:true},{t:'Plan the winter holidays',done:false}]},
   {id:'shop',n:'Shopping',i:'list',items:[{t:'Cable ties',done:false},{t:'Labels',done:false},{t:'Gloves',done:true}]},
@@ -1427,27 +1483,27 @@ const TLANG=UDI18n.table('language', {
     row: 'Interface',
     hint: 'German covers a first part of the interface so far, the rest stays English. This browser keeps the choice; choosing loads the page again.',
   });
-const PROFSET=[['acct','Account','user'],['look','Appearance','sun'],['navi','Navigation','panel'],['docs','Documents','page'],['lang',TLANG.title,'globe'],['notif','Notifications','mail']];
-const PROFADM=[['mods','Modules','grid'],['users','Users and groups','user'],['src','Sources','db'],['store','Storage and backup','hd'],['signin','Sign-in','lock'],['audit','Audit log','list']];
+const PROFSET=[['acct','user'],['look','sun'],['navi','panel'],['docs','page'],['lang','globe'],['notif','mail']].map(([id,ico])=>[id,id==='lang'?TLANG.title:TX.prof.set[id],ico]);
+const PROFADM=[['mods','grid'],['users','user'],['src','db'],['store','hd'],['signin','lock'],['audit','list']].map(([id,ico])=>[id,TX.prof.adm[id],ico]);
 /* A to-do in nav3 is C22's small entry with its checkbox (done is checked and struck through); its title opens it. */
 const tickRow=(l,k,x)=>{const t=at(S.focus),id=`ti:${l.id}/${k}`;return `<label class="item" data-size="xs" role="listitem"${t&&t.d===id?' aria-current="page"':''}><input class="input" type="checkbox" data-act="tick" data-l="${l.id}" data-id="${k}" aria-label="${TX.coll.done(esc(x.t))}"${x.done?' checked':''}><section><h4><button type="button" data-act="open" data-id="${id}" title="${esc(x.t)}">${esc(x.t)}</button></h4></section>${x.due?`<aside><time>${x.due}</time></aside>`:''}</label>`;};
 /* Private lists follow the rule of collections: a click opens one and closes what is not kept open, a double click keeps one open. */
 function privPart(v,sec){
-  const pinned=(S.spin[v]||{})[sec],hd=(n,doc,add='')=>`<section><header data-sechead="${sec}"><a href="#" data-act="open" data-id="${doc}" title="Open ${esc(n)}">${pinned?pinMark():''}<span>${esc(n)}</span></a>${add}</header>`;
-  if(v==='todo'){const l=TL.find(x=>x.id===sec);if(!l)return '';return hd(l.n,'tl:'+l.id,newBtn(`data-act="tadd" data-id="${l.id}" aria-label="Add a to-do in ${esc(l.n)}" title="Add a to-do"`))+`<div class="item-group" role="list">${l.items.map((x,k)=>tickRow(l,k,x)).join('')}</div></section>`;}
+  const R=TX.priv,D_=R.weekdays,pinned=(S.spin[v]||{})[sec],hd=(n,doc,add='')=>`<section><header data-sechead="${sec}"><a href="#" data-act="open" data-id="${doc}" title="${R.open(esc(n))}">${pinned?pinMark():''}<span>${esc(n)}</span></a>${add}</header>`;
+  if(v==='todo'){const l=TL.find(x=>x.id===sec);if(!l)return '';return hd(l.n,'tl:'+l.id,newBtn(`data-act="tadd" data-id="${l.id}" aria-label="${R.addTodoIn(esc(l.n))}" title="${R.addTodo}"`))+`<div class="item-group" role="list">${l.items.map((x,k)=>tickRow(l,k,x)).join('')}</div></section>`;}
   if(v==='cal'){const cs=sec==='all'?CALS:CALS.filter(c=>c.id===sec);if(!cs.length)return '';const ev=cs.flatMap(c=>Object.entries(c.ev).map(([d,n])=>[+d,n,c])).sort((a,b)=>a[0]-b[0]);
-    return hd(sec==='all'?'All calendars':cs[0].n,'cal:'+sec)+`<ul class="workspace-tree">${ev.map(e=>listRow(`ev:${e[2].id}/${e[0]}`,'clock',e[1],'Nov '+e[0])).join('')}</ul>${sec!=='all'&&cs[0].src?`<p class="text-muted-foreground text-xs">${cs[0].src}.</p>`:''}</section>`;}
-  if(v==='time'){const P={week:['priv:time','This week',[['Mon','8:12'],['Tue','8:27'],['Wed','7:45'],['Thu','7:16']]],last:['time:last','Last week',[['Mon','8:00'],['Tue','8:05'],['Wed','8:30'],['Thu','7:50'],['Fri','6:10']]],oct:['time:oct','October',[['Week 40','39:10'],['Week 41','40:05'],['Week 42','38:20'],['Week 43','40:00']]]}[sec];if(!P)return '';
+    return hd(sec==='all'?R.allCalendars:cs[0].n,'cal:'+sec)+`<ul class="workspace-tree">${ev.map(e=>listRow(`ev:${e[2].id}/${e[0]}`,'clock',e[1],R.nov(e[0]))).join('')}</ul>${sec!=='all'&&cs[0].src?`<p class="text-muted-foreground text-xs">${cs[0].src}.</p>`:''}</section>`;}
+  if(v==='time'){const P={week:['priv:time',R.thisWeek,[[D_[0],'8:12'],[D_[1],'8:27'],[D_[2],'7:45'],[D_[3],'7:16']]],last:['time:last',R.lastWeek,[[D_[0],'8:00'],[D_[1],'8:05'],[D_[2],'8:30'],[D_[3],'7:50'],[D_[4],'6:10']]],oct:['time:oct',R.october,[[R.week(40),'39:10'],[R.week(41),'40:05'],[R.week(42),'38:20'],[R.week(43),'40:00']]]}[sec];if(!P)return '';
     return hd(P[1],P[0])+`<ul class="workspace-tree">${P[2].map(r=>listRow(P[0],'cal',r[0],r[1])).join('')}</ul></section>`;}
-  if(v==='vac'){const P={y26:['priv:vac','2026',[['Mar 02 – 13','10 days ✓'],['Jul 20 – 27','8 days ✓'],['Nov 24 – 28','5 days △']]],y27:['vac:27','2027',[]]}[sec];if(!P)return '';
+  if(v==='vac'){const P={y26:['priv:vac','2026',[[R.mar+' 02 – 13',R.days(10)+' ✓'],[R.jul+' 20 – 27',R.days(8)+' ✓'],[R.nov('24 – 28'),R.days(5)+' △']]],y27:['vac:27','2027',[]]}[sec];if(!P)return '';
     return hd(P[1],P[0])+`<ul class="workspace-tree">${P[2].map(r=>listRow(P[0],'sun',r[0],r[1])).join('')}</ul></section>`;}
   if(v==='notes'){const b=BOARDS.find(x=>x.id===sec);if(!b)return '';const ns=D[b.doc].notes;return hd(b.n,b.doc)+`<ul class="workspace-tree">${ns.map(n=>listRow(b.doc,'note',esc(n.h||n.b.split('\n')[0]))).join('')}</ul></section>`;}
   return '';
 }
 function privNav3(v){
-  const lock=navLabel('lock','Only you can see this.'),so=S.so[v]||{};
+  const lock=navLabel('lock',TX.priv.onlyYou),so=S.so[v]||{};
   const parts=SECTIONS[v]().filter(x=>so[x[0]]).map(x=>privPart(v,x[0])).join('');
-  return `<div id="tree">${lock}${parts||muted('Nothing open. Pick a list in nav2.')}</div>`;
+  return `<div id="tree">${lock}${parts||muted(TX.priv.nothingOpen)}</div>`;
 }
 /* The time tracking (module Time, docs/time-tracking.md): with the module on, Time and Vacation of the private area are
    EightPerDay's pages, each opened like a document; its window shows the page in a frame of the same origin, which
@@ -1456,11 +1512,11 @@ const timeReal=v=>S.real&&S.timeOn&&(v==='time'||v==='vac')&&!!window.UnderDocTi
 TYPE.epd=['clock',TX.types.epd];
 function timePseudos(){
   if(!window.UnderDocTime)return;
-  [...UnderDocTime.pages,...UnderDocTime.leave].forEach(p=>pseudo('epd:'+p.path,{t:'epd',n:p.name,path:'not a file, private',
-    place:'Private › Time tracking',vis:'Only you, and your organization what you record for it',by:'you',ch:'',stat:'Time tracking',src:'/time'+p.path}));
+  const T=TX.time;[...UnderDocTime.pages,...UnderDocTime.leave].forEach(p=>pseudo('epd:'+p.path,{t:'epd',n:p.name,path:T.path,
+    place:T.place,vis:T.vis,by:T.by,ch:'',stat:T.stat,src:'/time'+p.path}));
 }
 function timeNav3(v){
-  const lock=navLabel('lock','Only you see this. What you record for the organization of this workspace its administrators see.');
+  const lock=navLabel('lock',TX.time.lock);
   const list=v==='vac'?UnderDocTime.leave:UnderDocTime.pages;
   return `<div id="tree">${lock}<ul class="workspace-tree">${list.map(p=>listRow('epd:'+p.path,p.icon,p.name)).join('')}</ul></div>`;
 }
@@ -1468,26 +1524,27 @@ function timeNav3(v){
 function sambaHtml(){
   if(S.samba===undefined){S.samba=null;fget('/api/samba').then(x=>{S.samba=x;render();}).catch(()=>{S.samba={on:false};});}
   const sm=S.samba;if(!sm||!sm.on)return '';
-  const pass=S.sambaPass?note(`App password for <code>${esc(S.sambaPass.name)}</code>, shown only now: <code>${esc(S.sambaPass.password)}</code>. Windows asks for it once and keeps it.`,' data-samba-password'):'';
-  if(sm.domain&&!sm.has)return panel(`${ptitle('SMB share')}${hint(sm.suggest?`Reach your files as a network drive on Windows with your domain account <code data-samba-domain-name>${esc(sm.suggest)}</code>: no app password, the domain checks your password.`:'Your account has no name a domain account can have here: ask an administrator.')}${sm.suggest?`<div>${pbtn('data-act="sambadomain"','Use my domain account')}</div>`:''}`,' data-samba data-samba-domain');
-  if(!sm.has)return panel(`${ptitle('SMB share')}${hint('Reach your files as a network drive on Windows, with a user name and an app password of their own. The password is shown once, and only its hash is kept.')}<div class="flex flex-col gap-1.5"><label class="label" for="udsamba">User name</label><input class="input" data-size="sm" id="udsamba" data-samba-name data-keep value="${esc(sm.suggest||'')}" aria-label="Samba user name"></div><div>${pbtn('data-act="sambanew"','Make an app password')}</div>${pass}`,' data-samba');
+  const M=TX.samba,share=ptitle(M.share),noShare=`<li>${M.noShare}</li>`;
+  const pass=S.sambaPass?note(M.shownOnce(esc(S.sambaPass.name),esc(S.sambaPass.password)),' data-samba-password'):'';
+  if(sm.domain&&!sm.has)return panel(`${share}${hint(sm.suggest?M.domainHint(esc(sm.suggest)):M.noDomainName)}${sm.suggest?`<div>${pbtn('data-act="sambadomain"',M.useDomain)}</div>`:''}`,' data-samba data-samba-domain');
+  if(!sm.has)return panel(`${share}${hint(M.intro)}<div class="flex flex-col gap-1.5"><label class="label" for="udsamba">${M.userName}</label><input class="input" data-size="sm" id="udsamba" data-samba-name data-keep value="${esc(sm.suggest||'')}" aria-label="${M.userAria}"></div><div>${pbtn('data-act="sambanew"',M.make)}</div>${pass}`,' data-samba');
   /* Saves over SMB a quota turned away stay on the share without a version, until there is room (ADR-30). */
-  const refused=(sm.refused||[]).length?`<div class="alert" data-variant="warning" role="status" data-samba-refused><h2>Not taken from the share</h2><section><ul>${sm.refused.map(x=>`<li><code>${esc(x.library)}/${esc(x.path)}</code>: ${esc(x.why)}</li>`).join('')}</ul>They stay on the share without a version. Make room, then save again.</section></div>`:'';
-  if(sm.domain)return panel(`${ptitle('SMB share')}${hint(`Domain account <code data-samba-user>${esc(sm.name)}</code>. In Windows: map a network drive to a path below; a computer of the domain signs in by itself.`)}<ul class="text-muted-foreground text-xs" data-samba-shares>${(sm.shares||[]).map(s=>`<li><code>${esc(s)}</code></li>`).join('')||'<li>No share yet: the next pass of the share gives them.</li>'}</ul>${refused}<div class="flex flex-wrap gap-1.5">${pbtn('data-act="sambadel"','Stop SMB for this account')}</div>`,' data-samba data-samba-domain');
-  return panel(`${ptitle('SMB share')}${hint(`User name <code data-samba-user>${esc(sm.name)}</code>. In Windows: map a network drive to a path below, with this name and your app password.`)}<ul class="text-muted-foreground text-xs" data-samba-shares>${(sm.shares||[]).map(s=>`<li><code>${esc(s)}</code></li>`).join('')||'<li>No share yet: the next pass of the share gives them.</li>'}</ul>${refused}<div class="flex flex-wrap gap-1.5">${pbtn('data-act="sambanew"','New app password')}${pbtn('data-act="sambadel"','Remove the app password')}</div>${pass}`,' data-samba');
+  const refused=(sm.refused||[]).length?`<div class="alert" data-variant="warning" role="status" data-samba-refused><h2>${M.notTaken}</h2><section><ul>${sm.refused.map(x=>`<li><code>${esc(x.library)}/${esc(x.path)}</code>: ${esc(x.why)}</li>`).join('')}</ul>${M.stay}</section></div>`:'';
+  if(sm.domain)return panel(`${share}${hint(M.domainAccount(esc(sm.name)))}<ul class="text-muted-foreground text-xs" data-samba-shares>${(sm.shares||[]).map(s=>`<li><code>${esc(s)}</code></li>`).join('')||noShare}</ul>${refused}<div class="flex flex-wrap gap-1.5">${pbtn('data-act="sambadel"',M.stopAccount)}</div>`,' data-samba data-samba-domain');
+  return panel(`${share}${hint(M.account(esc(sm.name)))}<ul class="text-muted-foreground text-xs" data-samba-shares>${(sm.shares||[]).map(s=>`<li><code>${esc(s)}</code></li>`).join('')||noShare}</ul>${refused}<div class="flex flex-wrap gap-1.5">${pbtn('data-act="sambanew"',M.newPass)}${pbtn('data-act="sambadel"',M.removePass)}</div>${pass}`,' data-samba');
 }
 function sambaAct(act){
   if(act==='sambanew'){const f=document.querySelector('[data-samba-name]');
     fsend('/api/samba/password','POST',{name:f?f.value:''}).then(a=>{S.sambaPass=a;S.samba=undefined;render();}).catch(e=>toast(e.message));}
   if(act==='sambadomain')fsend('/api/samba/domain','POST',{}).then(()=>{S.samba=undefined;render();}).catch(e=>toast(e.message));
-  if(act==='sambadel'&&window.confirm(S.samba&&S.samba.domain?'Stop SMB for this account? The share turns it away at once.':'Remove the app password? SMB stops at once for this account.'))
+  if(act==='sambadel'&&window.confirm(S.samba&&S.samba.domain?TX.samba.askStop:TX.samba.askRemove))
     fsend('/api/samba/password','DELETE').then(()=>{S.sambaPass=null;S.samba=undefined;render();}).catch(e=>toast(e.message));
 }
 /* The account: C22's entry with the avatar, the groups as badges, then its links. */
 function accountHtml(){
   const u=S.user;
   return panel(`<div class="item" data-size="sm" data-who><figure><span class="avatar"><span>${esc(u.initials)}</span></span></figure><section><h4>${esc(u.name)}</h4><p class="text-muted-foreground text-xs break-words">${esc(u.email||u.login)}</p></section></div><div class="flex flex-wrap gap-1">${u.groups.map(g=>`<span class="badge" data-variant="outline">${esc(g)}</span>`).join('')}</div>
-    ${hint(`Name, mail and groups come from the sign-in gate, which also keeps the ways in and the sessions. Favorites, settings and the private area belong to this account.${u.agent?' This request comes from an agent, not from a session: it may not manage rights, share or delete for good.':''}`)}<div class="flex flex-wrap gap-1.5">${plink('/.tinysesam/logout','Sign out')}</div>`)+sambaHtml()+(window.UDSources&&UDSources.on()?panel('<section data-sources-mine></section>'):'');
+    ${hint(`${TX.account.gate}${u.agent?' '+TX.account.agent:''}`)}<div class="flex flex-wrap gap-1.5">${plink('/.tinysesam/logout',TX.account.signOut)}</div>`)+sambaHtml()+(window.UDSources&&UDSources.on()?panel('<section data-sources-mine></section>'):'');
 }
 /* Mail and news in nav3: C22's entries, the sender and the date over the subject; unread is bold (data-state), the open
    one aria-current. */
