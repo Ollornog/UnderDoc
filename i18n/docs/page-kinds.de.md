@@ -300,8 +300,9 @@ verweigert):
 - **Annehmen** verschiebt durch denselben Zugang, als die Person: Sie braucht die Rechte der Verschiebung selbst (Löschen,
   wo es weggeht, Anlegen oder Schreiben, wo es ankommt), sonst wird es abgelehnt und wartet weiter.
 - **Zurück aus dem Papierkorb** an einen geprüften Ort, was Doku für Menschen enthält (`restore`, ein Vorschlag des Orts,
-  der nennt, was zurückkommt). Er ist `stale`, sobald es inzwischen zurückgekommen ist, endgültig weg ist oder nach dem
-  Vorschlag erneut gelöscht wurde; solange auch sein Ort im Papierkorb liegt, bleibt es verweigert.
+  der nennt, was zurückkommt). Er ist `stale`, sobald es inzwischen zurückgekommen ist oder nach dem Vorschlag erneut
+  gelöscht wurde; solange auch sein Ort im Papierkorb liegt, bleibt es verweigert. Was endgültig geht, gelöscht, mit
+  dem geleerten Papierkorb oder wenn seine Frist abläuft, nimmt seine Vorschläge zum Zurückholen mit (T-156).
 - **Überall Gelöschtes**, das in Doku für Menschen eines geprüften Orts zurückgeholt wird (`removed`, ein Vorschlag der
   Seite, der die Blöcke zeigt, für den Horizont so alt wie ihr Löschen), und eine Kopie davon, die dort an Stelle seiner
   Einbettungen behalten wird (Vorschläge der Blöcke, die es einbetten, wie jede Änderung eines Blocks).

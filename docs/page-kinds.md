@@ -273,8 +273,9 @@ refused):
 - **Accepting** makes the move through the same door, as the person: they need the rights of the move themselves (to
   delete where it leaves, to create or write where it arrives), else it is refused and keeps waiting.
 - **Back from the trash** into a reviewed place, what holds human documentation (`restore`, a proposal of the place,
-  naming what comes back). It is stale once it came back meanwhile, went for good, or was deleted again since the agent
-  proposed it; while its place is in the trash too it stays refused.
+  naming what comes back). It is stale once it came back meanwhile or was deleted again since the agent proposed it;
+  while its place is in the trash too it stays refused. What goes for good, purged, with the trash emptied or as the
+  trash expires, takes its proposals of a restore along (T-156).
 - **What was deleted everywhere** brought back into human documentation of a reviewed place (`removed`, a proposal of
   the page, showing the blocks, as old as their removal for the horizon), and a copy of it kept there in place of its
   embeddings (proposals of the blocks that embed it, as any change of a block).

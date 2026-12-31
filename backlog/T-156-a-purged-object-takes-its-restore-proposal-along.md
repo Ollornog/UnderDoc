@@ -1,7 +1,7 @@
 ---
 type: Task
 title: A purged object takes its restore proposal along
-status: offen
+status: erledigt
 id: T-156
 milestone: M-20
 points: 1
