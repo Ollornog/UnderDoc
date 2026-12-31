@@ -184,7 +184,9 @@ Kürzel der Person nennen oder die Seite verlinken. Ihr Feld `participants` sagt
 Ziffern jeder Schrift, ohne Leerzeichen, höchstens 40); `cases`, der Ordner der Vorgänge als `underdoc:<id>`, im selben
 Bereich wie die Seite und lesbar für den Schreibenden; und `depth`, wie viele Ebenen unter diesem Ordner ein Vorgang
 liegt (2 für Vorgänge in Ordnern nach Jahr). Es wird gesetzt wie die anderen Felder (`PUT /api/pages/<id>/fields`, MCP
-`set_front_matter`) und bleibt wie `refs`, wenn es nicht genannt wird; ein leeres `{}` entfernt es.
+`set_front_matter`) und bleibt wie `refs`, wenn es nicht genannt wird; ein leeres `{}` entfernt es. Ein Import behält es
+nur ebenso: ein Ordner des Imports selbst oder einer, der da ist, den die Besitzerin der Seite liest, in ihrem Bereich
+(Review von T-200).
 
 - **Was ein Vorgang ist:** eine Seite in dieser Tiefe. Ein großer Vorgang ist ein Ordner in dieser Tiefe: Er zählt über
   seine erste Seite, seine Übersicht, nicht über die Seiten danach oder unter einer Seite. Eine Seite eine Ebene zu hoch

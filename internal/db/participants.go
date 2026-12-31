@@ -81,9 +81,10 @@ func wordRune(r rune) bool {
 	return r != utf8.RuneError && (unicode.IsLetter(r) || unicode.IsNumber(r))
 }
 
-// importParticipation gives the folder of the cases its ID here, from the key of the import or an ID that is there;
-// else the participation goes.
-func importParticipation(ctx context.Context, tx pgx.Tx, p *Participation, ids map[string]string) (*Participation, error) {
+// importParticipation gives the folder of the cases its ID here, from the key of the import or an ID that is there,
+// which the owner of the page reads, in the same space as the page and not the page itself, as checkNewParticipation
+// holds it in the browser and MCP (review of T-200); else the participation goes.
+func importParticipation(ctx context.Context, tx pgx.Tx, p *Participation, ids map[string]string, page, owner string) (*Participation, error) {
 	if p == nil || p.empty() {
 		return nil, nil
 	}
@@ -92,11 +93,14 @@ func importParticipation(ctx context.Context, tx pgx.Tx, p *Participation, ids m
 		c.Cases = to
 		return &c, nil
 	}
-	if !id.Valid(c.Cases) {
+	if !id.Valid(c.Cases) || c.Cases == page {
 		return nil, nil
 	}
 	var there bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM objects WHERE id = $1)`, c.Cases).Scan(&there); err != nil || !there {
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM objects o WHERE o.id = $2 AND `+alive+` AND `+visible+`)`, owner, c.Cases).Scan(&there); err != nil || !there {
+		return nil, err
+	}
+	if same, err := sameSpaceIn(ctx, tx, page, c.Cases); err != nil || !same {
 		return nil, err
 	}
 	return &c, nil
@@ -130,8 +134,15 @@ func (db *DB) checkNewParticipation(ctx context.Context, page, viewer string, p 
 
 // sameSpace tells whether two objects lie in the same space; nothing of either is told to anyone.
 func (db *DB) sameSpace(ctx context.Context, a, b string) (bool, error) {
+	return sameSpaceIn(ctx, db.pool, a, b)
+}
+
+// sameSpaceIn is sameSpace in a transaction, which sees what it made.
+func sameSpaceIn(ctx context.Context, q interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, a, b string) (bool, error) {
 	var same bool
-	err := db.pool.QueryRow(ctx, `WITH RECURSIVE up AS (
+	err := q.QueryRow(ctx, `WITH RECURSIVE up AS (
 			SELECT o.id AS start, o.id, o.parent, 0 AS depth FROM objects o WHERE o.id = ANY(ARRAY[$1, $2]::text[])
 			UNION ALL SELECT u.start, o.id, o.parent, u.depth + 1 FROM up u JOIN objects o ON o.id = u.parent WHERE u.depth < 50
 		), tops AS (SELECT start, id FROM up WHERE parent IS NULL)

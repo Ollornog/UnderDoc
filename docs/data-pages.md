@@ -173,7 +173,8 @@ name or link the page. Its field `participants` says how: `code`, the short name
 space, at most 40); `cases`, the folder of the cases as `underdoc:<id>`, in the same space as the page, one the writer
 reads; and `depth`, how many levels below that folder a case lies (2 for cases in folders by year). It is set as the
 other fields (`PUT /api/pages/<id>/fields`, MCP `set_front_matter`) and, like `refs`, stays when not named; an empty one
-`{}` removes it.
+`{}` removes it. An import keeps it only so too: a folder of the import itself, or one that is there, that the owner of
+the page reads, in its space (review of T-200).
 
 - **What a case is:** a page at that depth. A large case is a folder at that depth: it counts by its first page, its
   overview, and not by the pages after it or below a page. A page one level too high or too deep is no case.
