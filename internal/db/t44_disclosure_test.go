@@ -232,7 +232,8 @@ func TestTheSelfDisclosureMasksThoseNoAccountHas(t *testing.T) {
 }
 
 // An own name of several words stays whole where only the first word of a place is matched, and a longer name of another
-// that begins with it is masked (T-148).
+// that begins with it is masked (T-148). Of "person Name (ID)" the ID tells whose it is: of an account that is gone
+// neither the surname nor the ID stays (T-181).
 func TestTheSelfDisclosureKeepsAnOwnNameOfSeveralWords(t *testing.T) {
 	db, ctx := setup(t)
 	anna := account.User{ID: "u-anna", Login: "aberg", Name: "Anna Berg"}
@@ -244,8 +245,13 @@ func TestTheSelfDisclosureKeepsAnOwnNameOfSeveralWords(t *testing.T) {
 		{"read: allow for person Anna Berg (u-anna) on g-1", "read: allow for person Anna Berg (u-anna) on g-1"},
 		{"a right of person anna berg", "a right of person anna berg"},
 		{"to Anna Berg, person Anna Berg: kept", "to Anna Berg, person Anna Berg: kept"},
-		{"read: allow for person Anna Bergmann (u-gone)", "read: allow for person someone Bergmann (u-gone)"},
-		{"read: allow for person Anna Berg Stone (u-gone)", "read: allow for person someone Berg Stone (u-gone)"},
+		{"read: allow for person Anna Bergmann (u-gone)", "read: allow for person someone (someone)"},
+		{"read: allow for person Anna Berg Stone (u-gone)", "read: allow for person someone (someone)"},
+		{"read: deny for person Gone Stone (u-gone) on g-2", "read: deny for person someone (someone) on g-2"},
+		{"write: deny for person Gone (Ops) Stone (u-gone) on g-3; on behalf of u-anna", "write: deny for person someone (someone) on g-3; on behalf of u-anna"},
+		{"read: allow for person Anna Berg (u-gone) on g-4", "read: allow for person Anna Berg (someone) on g-4"},
+		// The person under a name they bore before.
+		{"read: allow for person Anna Young (u-anna) on g-5", "read: allow for person Anna Young (u-anna) on g-5"},
 	}
 	for _, c := range cases {
 		if err := db.Log(ctx, anna.ID, LogGrant, "", c[0]); err != nil {

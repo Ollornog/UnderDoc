@@ -128,6 +128,10 @@ var idPlaces = []*regexp.Regexp{
 	regexp.MustCompile(`(^)([^\s,;:()]+) (\(gate |locked |unlocked |into |out of |made an administrator|no longer an administrator|taken out of )`),
 }
 
+// namedPerson is "Name (ID)" behind "person " as DescribeDecision writes it; the name may be of several words and hold
+// brackets.
+var namedPerson = regexp.MustCompile(`^(.*?) \(([^\s()]+)\)( on |;|$)`)
+
 // maskOthers returns what masks the identifiers of every other account of the tenant in a detail of the person's own
 // entries: the ID, the login, the name, the e-mail address, the account in the gate and the Samba users, each where it
 // stands as a whole word, in any case, but those of digits only; and whatever stands where an identifier stands
@@ -194,6 +198,22 @@ func (db *DB) maskOthers(ctx context.Context, accountID string) (func(string) st
 			var b strings.Builder
 			last := 0
 			for _, at := range place.FindAllStringSubmatchIndex(detail, -1) {
+				if detail[at[2]:at[3]] == "person " {
+					if m := namedPerson.FindStringSubmatch(detail[at[4]:]); m != nil {
+						// The ID tells whose the whole is. Of an account that is gone nobody knows the name any more,
+						// so all of it goes (T-181), but a name the person bears themselves.
+						if !isOwn(m[2]) {
+							name := MaskedSomeone
+							if isOwn(m[1]) {
+								name = m[1]
+							}
+							b.WriteString(detail[last:at[4]])
+							b.WriteString(name + " (" + MaskedSomeone + ")")
+							last = at[4] + len(m[1]+" ("+m[2]+")")
+						}
+						continue
+					}
+				}
 				if v := detail[at[4]:at[5]]; v != MaskedSomeone && !isOwn(v) && !ownName(detail[at[4]:]) {
 					b.WriteString(detail[last:at[4]])
 					b.WriteString(MaskedSomeone)

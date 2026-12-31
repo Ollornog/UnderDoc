@@ -1,7 +1,7 @@
 ---
 type: Task
 title: A deleted account leaves no surname and id in person Name (ID)
-status: offen
+status: erledigt
 id: T-181
 milestone: M-6
 points: 1
