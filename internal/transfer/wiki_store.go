@@ -259,13 +259,7 @@ func (r *wikiReader) readStore(a *wikiArea, dir string, login func(code string) 
 		described := slices.Contains(storeFolders, folderName) && !strings.Contains(strings.TrimPrefix(rel, folderName+"/"), "/") && nested
 		if e := entries[rel]; e != nil {
 			f.src.Entry = e
-			f.node.Description = e.Description
-			if clean, err := db.CleanTags(e.Tags); err == nil && slices.Equal(clean, e.Tags) {
-				f.node.Tags = e.Tags
-			} else if len(e.Tags) > 0 {
-				r.warn(rel, "its tags are kept in the store only, UnderDoc cannot keep them as they are")
-			}
-			f.node.Notes = r.storeNotes(rel, e)
+			r.describe(f.node, rel, e)
 			if e.SHA256 != "" && e.SHA256 != f.node.Versions[0].Blob {
 				r.warn(rel, "the hash in the list of the store is not the one of the file")
 			}
@@ -307,6 +301,16 @@ func (r *wikiReader) readStore(a *wikiArea, dir string, login func(code string) 
 		if _, err := db.CleanFileName(f.node.Title); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
+		// What its last sidecar says of it comes along, so it comes back from the trash as the wiki had it (B-26): its
+		// description, tags, notes and summary. The sidecars themselves stay in its record, for the export.
+		var meta wikiFileMeta
+		if last := f.archive[len(f.archive)-1]; last.sidecar != nil && json.Unmarshal(last.sidecar, &meta) == nil {
+			r.describe(f.node, name, &meta)
+			if f.node.Notes != nil {
+				v := versions[len(versions)-1]
+				f.node.Notes.ChangedBy, f.node.Notes.Changed = v.Author, v.At
+			}
+		}
 		if f.node.Source, err = json.Marshal(f.src); err != nil {
 			return nil, err
 		}
@@ -324,6 +328,18 @@ func (r *wikiReader) readStore(a *wikiArea, dir string, login func(code string) 
 	root.Source = source
 	a.store = byPath
 	return root, nil
+}
+
+// describe gives a file of a store what an entry of its list (or a sidecar, the same form) says of it: its description,
+// its tags where UnderDoc can keep them as they are, its notes and summary.
+func (r *wikiReader) describe(n *db.FileNode, rel string, e *wikiFileMeta) {
+	n.Description = e.Description
+	if clean, err := db.CleanTags(e.Tags); err == nil && slices.Equal(clean, e.Tags) {
+		n.Tags = e.Tags
+	} else if len(e.Tags) > 0 {
+		r.warn(rel, "its tags are kept in the store only, UnderDoc cannot keep them as they are")
+	}
+	n.Notes = r.storeNotes(rel, e)
 }
 
 // storeNotes are the notes and the summary of a file from its entry in the list of the store (T-59), nil where it has

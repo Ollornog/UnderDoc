@@ -163,7 +163,7 @@ func storeCorpus() map[string]string {
 			len(storePDFOld), shaOf(storePDFOld)),
 		"store:company/.archiv/dateien/20261130-090000a-manual.pdf":      storePDFOlder,
 		"store:company/.archiv/dateien/20261202-130000-gone.pdf":         "%PDF gone",
-		"store:company/.archiv/dateien/20261202-130000-gone.pdf.json":    `{"ordner":"dateien","name":"gone.pdf","groesse":9,"sha256":"aa","von":"AB","erstellt":"2026-11-01 10:00"}`,
+		"store:company/.archiv/dateien/20261202-130000-gone.pdf.json":    `{"ordner":"dateien","name":"gone.pdf","groesse":9,"sha256":"aa","von":"AB","erstellt":"2026-11-01 10:00","beschreibung":"Old plan","tags":["plan"],"notizen":"Keep for the audit."}`,
 		"store:company/.archiv/dateien/20261020-100000-gone.pdf":         "%PDF gone v1",
 		"store:company/.archiv/dateien/20261020-100000-gone.pdf.json":    `{"ordner":"dateien","name":"gone.pdf","groesse":12,"sha256":"bb","von":"CD","erstellt":"2026-10-20 10:00"}`,
 		"store:company/tools/rechner/index.html":                         "<!doctype html><title>Calc</title>",
@@ -968,8 +968,10 @@ func TestWikiStoreDeleted(t *testing.T) {
 	if _, err := database.Restore(ctx, gone.ID, anna.ID); err != nil {
 		t.Fatal(err)
 	}
-	if back := files(false)["dateien/gone.pdf"]; back == nil || len(back.Versions) != 2 || back.Trashed {
-		t.Errorf("the file brought back: %+v", back)
+	// It comes back as the wiki had it: what its last sidecar says (B-26).
+	if back := files(false)["dateien/gone.pdf"]; back == nil || len(back.Versions) != 2 || back.Trashed || back.Description != "Old plan" ||
+		!slices.Equal(back.Tags, []string{"plan"}) || back.Notes == nil || back.Notes.Notes != "Keep for the audit." {
+		t.Errorf("the file brought back: %+v, notes %+v", back, back.Notes)
 	}
 }
 

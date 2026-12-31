@@ -541,7 +541,8 @@ every content goes there first, checked against its hash, then everything comes 
   the author and time of its sidecar; one without a sidecar keeps the time of its name, is by whoever imports, and is
   named. The archive itself is no folder in UnderDoc.
 - **Deleted files** (B-23): the wiki keeps a file it deletes in `.archiv`. Archived versions whose file is not there come
-  in as one file at its place, with all of them as its versions, in the trash of the store: nobody sees it as a file, and
+  in as one file at its place, with all of them as its versions and the description, tags, notes and summary of its last
+  sidecar (B-26), in the trash of the store: nobody sees it as a file, and
   the owner of the space finds it in their trash, as deleted by them, and brings it back to its folder (whoever imports
   owns it as every file of the import and finds it too, where they read the space). Its time in the trash runs from the
   import, so it is not purged the first night for its old day. The export of the server writes it back to `.archiv` as
