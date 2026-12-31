@@ -169,6 +169,9 @@ func WriteWiki(spaces []*db.Node, store WikiStore, put Put) (WikiWritten, error)
 			if m.Refs == nil {
 				m.Refs = a.src.Refs
 			}
+			if m.Participants == nil {
+				m.Participants = a.src.Participants
+			}
 		}
 		data, err := yaml.Marshal(m)
 		if err != nil {

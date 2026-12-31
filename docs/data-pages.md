@@ -166,6 +166,28 @@ whoever changes another field. No name is taken from a title.
   is no finding, so the check tells nothing of that page ([page-kinds.md](page-kinds.md#the-check-at-write-time)).
 - **The import** of a team wiki reads them from the front matter as its manifest says ([export.md](export.md#reference-fields)).
 
+### The cases of a person
+
+The page of a person lists the cases the person takes part in (T-200, ADR-48): the cases that name the person's short
+name or link the page. Its field `participants` says how: `code`, the short name (letters and digits of any script, no
+space, at most 40); `cases`, the folder of the cases as `underdoc:<id>`, in the same space as the page, one the writer
+reads; and `depth`, how many levels below that folder a case lies (2 for cases in folders by year). It is set as the
+other fields (`PUT /api/pages/<id>/fields`, MCP `set_front_matter`) and, like `refs`, stays when not named; an empty one
+`{}` removes it.
+
+- **What a case is:** a page at that depth. A large case is a folder at that depth: it counts by its first page, its
+  overview, and not by the pages after it or below a page. A page one level too high or too deep is no case.
+- **Names the short name:** the short name as written, upper and lower case as they are, with no letter or digit of
+  any script right before or after it, anywhere in the title, the description, the fields or the text of the case,
+  code blocks, link texts and addresses included. `(ABCD)`, `ABCD_` and `ABCD-x` name ABCD; `XABCD`, `ABCD2` and `ÄABCD`
+  do not.
+- **Links the page:** any link of the case to the page of the person, as *Links here* counts them.
+- **The section** *Cases with participation* says under its heading which short name it looks for, and lists each case
+  once, the last in the tree first, with status and description, at most 200, decided for the reader before the limit:
+  no case the reader may not read is in a row or a count. It is computed whenever the page shows, so a case written
+  after an import counts as one that came with it. Without a case there is no section.
+- **The import** of a team wiki marks the person pages as its manifest says ([export.md](export.md#people-and-their-cases)).
+
 ## Automatic sections
 
 Below its text, a page shows sections the server computes for its reader, each named with *(automatic)* and left out
@@ -176,6 +198,7 @@ when empty:
 | Network plan | on a page whose fields name the files of a network plan: tables and a diagram, the target against the actual plan ([network-plans.md](network-plans.md)) |
 | Records that link here | pages of the kind record that link to this page: the cases of a customer or a person |
 | Pages that name this as *field* | the pages whose reference field names this page, the last in the tree first ([above](#reference-fields)) |
+| Cases with participation | on the page of a person: the cases that name its short name or link it, the last in the tree first ([above](#the-cases-of-a-person)) |
 | Links here | the other pages that link to this page |
 | Embedded in | the pages that embed this page or a part of it |
 | Embedded content | what this page embeds |

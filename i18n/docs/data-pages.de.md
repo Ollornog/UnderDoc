@@ -177,6 +177,30 @@ aus einem Titel genommen.
   ([page-kinds.de.md](page-kinds.de.md#die-prüfung-beim-schreiben)).
 - **Der Import** eines Teamwikis liest sie aus dem Frontmatter, wie sein Manifest es sagt ([export.de.md](export.de.md#referenzfelder)).
 
+### Die Vorgänge einer Person
+
+Die Seite einer Person listet die Vorgänge, an denen die Person beteiligt ist (T-200, ADR-48): die Vorgänge, die das
+Kürzel der Person nennen oder die Seite verlinken. Ihr Feld `participants` sagt wie: `code`, das Kürzel (Buchstaben und
+Ziffern jeder Schrift, ohne Leerzeichen, höchstens 40); `cases`, der Ordner der Vorgänge als `underdoc:<id>`, im selben
+Bereich wie die Seite und lesbar für den Schreibenden; und `depth`, wie viele Ebenen unter diesem Ordner ein Vorgang
+liegt (2 für Vorgänge in Ordnern nach Jahr). Es wird gesetzt wie die anderen Felder (`PUT /api/pages/<id>/fields`, MCP
+`set_front_matter`) und bleibt wie `refs`, wenn es nicht genannt wird; ein leeres `{}` entfernt es.
+
+- **Was ein Vorgang ist:** eine Seite in dieser Tiefe. Ein großer Vorgang ist ein Ordner in dieser Tiefe: Er zählt über
+  seine erste Seite, seine Übersicht, nicht über die Seiten danach oder unter einer Seite. Eine Seite eine Ebene zu hoch
+  oder zu tief ist kein Vorgang.
+- **Nennt das Kürzel:** das Kürzel, wie es geschrieben ist, Groß- und Kleinschreibung wie sie sind, ohne Buchstaben oder
+  Ziffer irgendeiner Schrift direkt davor oder danach, irgendwo in Titel, Beschreibung, Feldern oder Text des Vorgangs,
+  Codeblöcke, Linktexte und Adressen eingeschlossen. `(ABCD)`, `ABCD_` und `ABCD-x` nennen ABCD; `XABCD`, `ABCD2` und
+  `ÄABCD` nicht.
+- **Verlinkt die Seite:** jeder Link des Vorgangs auf die Seite der Person, wie *Verweise hierher* sie zählt.
+- **Der Abschnitt** *Vorgänge mit Beteiligung* sagt unter seiner Überschrift, welches Kürzel er sucht, und listet jeden
+  Vorgang einmal, das Letzte im Baum zuerst, mit Status und Beschreibung, höchstens 200, für die lesende Person vor der
+  Grenze entschieden: Kein Vorgang, den sie nicht lesen darf, steht in einer Zeile oder einer Zählung. Er wird bei jedem
+  Anzeigen berechnet, also zählt ein nach einem Import geschriebener Vorgang wie einer, der mitkam. Ohne Vorgang gibt es
+  keinen Abschnitt.
+- **Der Import** eines Teamwikis markiert die Personenseiten, wie sein Manifest es sagt ([export.de.md](export.de.md#personen-und-ihre-vorgänge)).
+
 ## Automatische Abschnitte
 
 Unter ihrem Text zeigt eine Seite Abschnitte, die der Server für die lesende Person berechnet, jeder mit *(automatisch)*
@@ -187,6 +211,7 @@ benannt und weggelassen, wenn er leer ist:
 | Netzplan | auf einer Seite, deren Felder die Dateien eines Netzplans nennen: Tabellen und ein Diagramm, das Soll gegen den Ist-Plan ([network-plans.de.md](network-plans.de.md)) |
 | Datensätze, die hierher verlinken | Seiten der Art record, die auf diese Seite verlinken: die Fälle eines Kunden oder einer Person |
 | Seiten, die diese als *Feld* nennen | die Seiten, deren Referenzfeld diese Seite nennt, das Letzte im Baum zuerst ([oben](#referenzfelder)) |
+| Vorgänge mit Beteiligung | auf der Seite einer Person: die Vorgänge, die ihr Kürzel nennen oder sie verlinken, das Letzte im Baum zuerst ([oben](#die-vorgänge-einer-person)) |
 | Verweise hierher | die anderen Seiten, die auf diese Seite verlinken |
 | Eingebettet in | die Seiten, die diese Seite oder einen Teil davon einbetten |
 | Eingebettete Inhalte | was diese Seite einbettet |

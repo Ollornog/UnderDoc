@@ -45,6 +45,9 @@ type Fields struct {
 	// Refs name other pages by a field of their own (T-195, ADR-48): a case its customer and its region, say. The page
 	// named lists the pages that name it. Nil keeps the stored ones, as for the search terms; an empty list removes them.
 	Refs []FieldRef `json:"refs,omitzero" yaml:"refs,omitempty"`
+	// Participants make the page the page of a person whose cases list themselves on it (T-200): its short name, the
+	// folder of the cases and their depth. Nil keeps the stored one; an empty one removes it.
+	Participants *Participation `json:"participants,omitempty" yaml:"participants,omitempty"`
 }
 
 // People are the people of a field such as plus, each a short name, each once (B-19). Until B-19 plus was a count; a
@@ -121,12 +124,13 @@ const (
 const ListsHere = "here"
 
 // ErrFields is a field that is not one line within its limit, or a count of plus out of its range.
-var ErrFields = errors.New("a field is one line: category, by, status and owner of at most 80 characters, progress of at most 200, next_step of at most 500, a network plan file of at most 300, plus at most 500 names of at most 80 characters, lists here or a folder as underdoc:<id>, lists_sort an order such as status=open, -plus, title, at most 20 search terms of at most 80 characters, at most 50 refs each with a key such as customer and a page you may read or a name of at most 200 characters")
+var ErrFields = errors.New("a field is one line: category, by, status and owner of at most 80 characters, progress of at most 200, next_step of at most 500, a network plan file of at most 300, plus at most 500 names of at most 80 characters, lists here or a folder as underdoc:<id>, lists_sort an order such as status=open, -plus, title, at most 20 search terms of at most 80 characters, at most 50 refs each with a key such as customer and a page you may read or a name of at most 200 characters, participants with a short name of letters and digits, a folder of cases you may read in the same space and a depth from 1 to 10")
 
 // Empty tells that a page holds no field.
 func (f Fields) Empty() bool {
 	return f.Category == "" && f.By == "" && len(f.Plus) == 0 && f.Status == "" && f.Owner == "" && f.Progress == "" && f.NextStep == "" &&
-		f.NetPlan == "" && f.NetPlanTarget == "" && f.Lists == "" && f.ListsSort == "" && len(f.SearchTerms) == 0 && len(f.Refs) == 0
+		f.NetPlan == "" && f.NetPlanTarget == "" && f.Lists == "" && f.ListsSort == "" && len(f.SearchTerms) == 0 && len(f.Refs) == 0 &&
+		(f.Participants == nil || f.Participants.empty())
 }
 
 // clean trims the fields and checks their limits.
@@ -169,7 +173,10 @@ func (f Fields) clean() (Fields, error) {
 	if f.SearchTerms, err = cleanTerms(f.SearchTerms); err != nil {
 		return Fields{}, err
 	}
-	f.Refs, err = cleanRefs(f.Refs)
+	if f.Refs, err = cleanRefs(f.Refs); err != nil {
+		return Fields{}, err
+	}
+	f.Participants, err = cleanParticipation(f.Participants)
 	return f, err
 }
 
@@ -246,6 +253,9 @@ func (f Fields) stored() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if f.Participants != nil && f.Participants.empty() {
+		f.Participants = nil
+	}
 	return json.Marshal(f)
 }
 
@@ -271,7 +281,7 @@ func (db *DB) PageFields(ctx context.Context, objectID, viewer string) (Fields, 
 }
 
 // SetPageFields sets all fields of a page the viewer may change, in the browser and through MCP alike; empty fields
-// remove them, but the search terms and the references stay unless their list is named. Only a page has fields.
+// remove them, but the search terms, the references and the participants stay unless they are named. Only a page has fields.
 func (db *DB) SetPageFields(ctx context.Context, objectID, viewer string, f Fields) (Fields, error) {
 	f, err := f.clean()
 	if err != nil {
@@ -288,11 +298,19 @@ func (db *DB) SetPageFields(ctx context.Context, objectID, viewer string, f Fiel
 	if err := db.checkNewRefs(ctx, objectID, viewer, f.Refs); err != nil {
 		return Fields{}, err
 	}
+	// So is the folder of the cases of a person (T-200), in the same space.
+	if err := db.checkNewParticipation(ctx, objectID, viewer, f.Participants); err != nil {
+		return Fields{}, err
+	}
 	if err := db.proposeOr(ctx, o, viewer, ProposeFields, f, false); err != nil {
 		return Fields{}, err
 	}
 	if err := db.mayDo(ctx, o, viewer, ActWrite); err != nil {
 		return Fields{}, err
+	}
+	keepParticipants := f.Participants == nil
+	if f.Participants != nil && f.Participants.empty() {
+		f.Participants = nil
 	}
 	raw, err := json.Marshal(f)
 	if err != nil {
@@ -302,8 +320,10 @@ func (db *DB) SetPageFields(ctx context.Context, objectID, viewer string, f Fiel
 	if err := db.asSeen(ctx, objectID, ProposeFields, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `UPDATE objects SET fields = $2::jsonb
 			|| CASE WHEN $3 AND fields ? 'search_terms' THEN jsonb_build_object('search_terms', fields -> 'search_terms') ELSE '{}'::jsonb END
-			|| CASE WHEN $4 AND fields ? 'refs' THEN jsonb_build_object('refs', fields -> 'refs') ELSE '{}'::jsonb END, changed = now()
-			WHERE id = $1 RETURNING fields`, objectID, raw, f.SearchTerms == nil, f.Refs == nil).Scan(&stored)
+			|| CASE WHEN $4 AND fields ? 'refs' THEN jsonb_build_object('refs', fields -> 'refs') ELSE '{}'::jsonb END
+			|| CASE WHEN $5 AND fields ? 'participants' THEN jsonb_build_object('participants', fields -> 'participants') ELSE '{}'::jsonb END,
+			changed = now()
+			WHERE id = $1 RETURNING fields`, objectID, raw, f.SearchTerms == nil, f.Refs == nil, keepParticipants).Scan(&stored)
 	}); err != nil {
 		return Fields{}, err
 	}

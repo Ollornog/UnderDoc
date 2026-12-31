@@ -568,6 +568,32 @@ refs:
   out while it is as the import made it; one a person changed stays in the text. A reference changed in UnderDoc does
   not change the key in the front matter yet.
 
+### People and their cases
+
+A wiki that shows on each person page the cases that name the person's short name or link the page comes in with its
+person pages marked so that UnderDoc lists them the same way, computed whenever the page shows (T-200,
+[data-pages.md](data-pages.md#the-cases-of-a-person)). The manifest says where they lie:
+
+```yaml
+participants:
+    - folder: Wiki/team/people        # the person pages lie directly in it; its overview is none
+      code: ^[A-Z][A-Z0-9]{1,11}$     # the short name, the file name in upper case, must match this
+      cases: Wiki/cases               # the folder of the cases, in the same space
+      depth: 2                        # Wiki/cases/<year>/<case>.md, and a large case <year>/<case>/übersicht.md
+```
+
+- **A person page** is a page directly in `folder`, not its overview. Its short name is its file name without `.md` in
+  upper case (`abcd.md` is ABCD); one that does not match `code` is named in the warnings and lists nothing.
+- **The cases** are the pages `depth` levels below `cases`, and a folder there by its overview: the same pages as
+  `Wiki/cases/*/*.md` and `Wiki/cases/*/*/übersicht.md`, never the pages below a large case. Only the space of the
+  person page counts.
+- **Names:** the short name as a word of its own in the case, upper case as written, in its text, title, description
+  and fields. What the wiki kept in keys of the front matter that UnderDoc holds in no field is not searched; the
+  front matter as it came is kept for the export only.
+- **The section the wiki computed** (`## Vorgänge mit Beteiligung (automatisch)` and the like) is left out as every
+  such section; the section of UnderDoc takes its place. The export writes the manifest back with its `participants`
+  and the person pages as they came.
+
 ### The file store of a wiki
 
 `spaces/<dir>/store/` holds the files of a space as the wiki keeps them: `meta.json`, the folders `dateien`, `rohdaten`,

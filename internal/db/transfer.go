@@ -992,6 +992,9 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 			if err := importRefs(ctx, tx, f.Refs, ids, a.id); err != nil {
 				return err
 			}
+			if f.Participants, err = importParticipation(ctx, tx, f.Participants, ids); err != nil {
+				return err
+			}
 			raw, err := f.stored()
 			if err != nil {
 				return fmt.Errorf("%s: %w", a.n.Title, err)

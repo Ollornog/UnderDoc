@@ -51,4 +51,15 @@ supplier the same way. What a reader may not read must never show, not as a row,
 
 The customer pages of a wiki that moves in list their cases at once, each reader what they may read, and the overview of
 the cases lists them all. A reference changed in UnderDoc is not written back into the key of the front matter yet; the
-front matter goes out as it came. Pages that name a person (an owner by code or link) are not part of this decision.
+front matter goes out as it came.
+
+## Addendum: the cases of a person (T-200, 2026-12-31)
+
+The person pages of the wiki list the cases that name the person's short name or link the page. Unlike a customer, a
+person is named in the text, and cases written after the move must count too, so nothing is derived onto the case:
+the person page holds its participation (short name, folder of the cases, depth), and the section is computed whenever
+the page shows, by the same rules as above (rights before the limit, the last in the tree first, at most 200). The
+short name counts as a word of its own by the letters and digits of every script, upper and lower case as written, in
+title, description, fields and text; a link to the page counts as well. The candidates are the pages at the depth of
+the cases and a folder there by its first page, so the pages below a large case never count. Keys of the front matter
+that come in as no field are not searched, a deviation from the wiki that reads its raw files.

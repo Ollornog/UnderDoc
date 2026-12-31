@@ -229,6 +229,8 @@ type apiAuto struct {
 	Unnamed bool `json:"unnamed,omitempty"`
 	// Field is the reference field of a section of the pages that name this one (T-195), such as customer.
 	Field string `json:"field,omitempty"`
+	// Intro is a sentence under the heading that says what the section lists, such as the short name it looks for.
+	Intro string `json:"intro,omitempty"`
 	// HTML is a section the server lays out itself, such as a network plan (T-65), every text in it escaped; it shows in
 	// place of the items. Markdown is the same for an agent, Count how many rows it has, Files the files it read.
 	HTML     string   `json:"html,omitempty"`
@@ -253,6 +255,8 @@ const (
 	autoTags      = "tags"
 	// autoNamed are the pages that name a page by a reference field (T-195), one section per field.
 	autoNamed = "named"
+	// autoParticipants are the cases a person takes part in, on the page of the person (T-200).
+	autoParticipants = "participants"
 )
 
 // autoSections computes the automatic sections of a page for the reader of the request; empty sections are left out.
@@ -340,6 +344,7 @@ func (h *handler) autoSections(r *http.Request, o db.Object, lang string) []apiA
 	}
 	if o.Kind == db.KindPage {
 		out = append(out, h.namedBy(r, o, lang)...)
+		out = append(out, h.takesPart(r, o, lang)...)
 		out = append(out, h.fieldTables(r, o, lang)...)
 	}
 	return out
@@ -361,15 +366,40 @@ func (h *handler) namedBy(r *http.Request, o db.Object, lang string) []apiAuto {
 		if len(out) == 0 || out[len(out)-1].Field != p.Key {
 			out = append(out, apiAuto{Key: autoNamed, Field: p.Key, Name: translate(lang, namedText.Name, p.Key)})
 		}
-		var parts []string
-		for _, s := range []string{p.Fields.Status, p.Description} {
-			if s != "" {
-				parts = append(parts, s)
-			}
-		}
-		note := strings.Join(parts, " · ")
 		s := &out[len(out)-1]
-		s.Items = append(s.Items, apiAutoItem{Title: p.Title, URL: route.Object(p.ID), Note: note})
+		s.Items = append(s.Items, caseItem(p))
 	}
 	return out
+}
+
+// caseItem is a page of a case in a section: its title, and its status and description as its note.
+func caseItem(p db.NamedPage) apiAutoItem {
+	var parts []string
+	for _, s := range []string{p.Fields.Status, p.Description} {
+		if s != "" {
+			parts = append(parts, s)
+		}
+	}
+	return apiAutoItem{Title: p.Title, URL: route.Object(p.ID), Note: strings.Join(parts, " · ")}
+}
+
+// takesPartText holds the words of the cases a person takes part in (T-200).
+var takesPartText = struct{ Name, Intro string }{
+	Name:  "Cases with participation",
+	Intro: "Case pages that name the short name %s or link this page.",
+}
+
+// takesPart is the section of the cases a person takes part in, on the page of the person: the last in the tree first,
+// each as in the section of a reference field, only the pages the reader reads (db.TakesPart); none without a case.
+func (h *handler) takesPart(r *http.Request, o db.Object, lang string) []apiAuto {
+	user, _ := account.From(r.Context())
+	code, cases, err := h.options.DB.TakesPart(r.Context(), o.ID, user.ID)
+	if err != nil || len(cases) == 0 {
+		return nil
+	}
+	s := apiAuto{Key: autoParticipants, Name: translate(lang, takesPartText.Name), Intro: translate(lang, takesPartText.Intro, code)}
+	for _, p := range cases {
+		s.Items = append(s.Items, caseItem(p))
+	}
+	return []apiAuto{s}
 }

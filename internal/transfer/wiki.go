@@ -48,6 +48,8 @@ type wikiManifest struct {
 	Spaces []wikiSpaceMeta `yaml:"spaces"`
 	// Refs are the keys of the front matter that name other pages (T-195, wiki_refs.go).
 	Refs []WikiRefField `yaml:"refs,omitempty"`
+	// Participants are the person pages that list the cases of their people (T-200, wiki_participants.go).
+	Participants []WikiParticipants `yaml:"participants,omitempty"`
 }
 
 // wikiSpaceMeta is a space of the manifest: its directory below SpacesDir, the name the others link it by, and what the
@@ -95,6 +97,8 @@ type areaSource struct {
 	Archived string `json:"archived,omitempty"`
 	// Refs are the reference fields of the manifest (T-195), kept with each space so the export writes them back.
 	Refs []WikiRefField `json:"refs,omitempty"`
+	// Participants are the person pages of the manifest (T-200), kept so as well.
+	Participants []WikiParticipants `json:"participants,omitempty"`
 	// Files are the files of the space that are not pages, by their path, as they were.
 	Files map[string][]byte `json:"files,omitempty"`
 	// Rights keeps what the file of rights of the wiki named that UnderDoc holds nowhere else, for the export of the

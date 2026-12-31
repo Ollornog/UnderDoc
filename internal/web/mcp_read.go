@@ -353,6 +353,9 @@ func (t *mcpTools) computed(o db.Object, blocks []db.Block, automatic bool) (str
 	}
 	for _, s := range sections {
 		fmt.Fprintf(&c, "### %s (automatic)\n", s.Name)
+		if s.Intro != "" {
+			c.WriteString(s.Intro + "\n")
+		}
 		if s.Markdown != "" {
 			c.WriteString(s.Markdown)
 			// The files of the section count as read for the next write, as a data table's do (T-38).

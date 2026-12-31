@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Person pages list the cases they take part in
-status: offen
+status: erledigt
 id: T-200
 milestone: M-31
 points: 3

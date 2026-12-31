@@ -39,6 +39,8 @@ var germanTables = [][2]string{
 	{"Status", "Status"},
 	// The pages that name a page by a reference field (T-195).
 	{"Pages that name this as %s", "Seiten, die diese als %s nennen"},
+	{"Cases with participation", "Vorgänge mit Beteiligung"},
+	{"Case pages that name the short name %s or link this page.", "Vorgangsseiten, die das Kürzel %s nennen oder diese Seite verlinken."},
 	// Tables of spreadsheets that do not show.
 	{"%s is no longer a spreadsheet", "%s ist keine Tabellendatei mehr"},
 	{"Sheet %s is no longer in %s", "Blatt %s ist nicht mehr in %s"},

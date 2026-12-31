@@ -624,6 +624,33 @@ refs:
   `list` weg, solange sie ist, wie der Import sie anlegte; eine, die jemand geändert hat, bleibt im Text. Eine in UnderDoc
   geänderte Referenz ändert den Schlüssel im Frontmatter noch nicht.
 
+### Personen und ihre Vorgänge
+
+Ein Wiki, das auf jeder Personenseite die Vorgänge zeigt, die das Kürzel der Person nennen oder die Seite verlinken,
+kommt mit markierten Personenseiten herein, sodass UnderDoc sie ebenso listet, bei jedem Anzeigen berechnet (T-200,
+[data-pages.de.md](data-pages.de.md#die-vorgänge-einer-person)). Das Manifest sagt, wo sie liegen:
+
+```yaml
+participants:
+    - folder: Wiki/team/people        # die Personenseiten liegen direkt darin; seine Übersicht ist keine
+      code: ^[A-Z][A-Z0-9]{1,11}$     # das Kürzel, der Dateiname in Großbuchstaben, muss hierauf passen
+      cases: Wiki/cases               # der Ordner der Vorgänge, im selben Raum
+      depth: 2                        # Wiki/cases/<jahr>/<vorgang>.md und ein großer Vorgang <jahr>/<vorgang>/übersicht.md
+```
+
+- **Eine Personenseite** ist eine Seite direkt in `folder`, nicht seine Übersicht. Ihr Kürzel ist ihr Dateiname ohne
+  `.md` in Großbuchstaben (`abcd.md` ist ABCD); eines, das nicht auf `code` passt, nennen die Warnungen, und die Seite
+  listet nichts.
+- **Die Vorgänge** sind die Seiten `depth` Ebenen unter `cases` und ein Ordner dort über seine Übersicht: dieselben
+  Seiten wie `Wiki/cases/*/*.md` und `Wiki/cases/*/*/übersicht.md`, nie die Seiten unter einem großen Vorgang. Nur der
+  Raum der Personenseite zählt.
+- **Nennt:** das Kürzel als eigenes Wort im Vorgang, Großschreibung wie geschrieben, in Text, Titel, Beschreibung und
+  Feldern. Was das Wiki in Schlüsseln des Frontmatters hielt, die UnderDoc in keinem Feld führt, wird nicht durchsucht;
+  das Frontmatter, wie es kam, bleibt nur für den Export.
+- **Der Abschnitt, den das Wiki berechnete** (`## Vorgänge mit Beteiligung (automatisch)` und ähnliche), wird wie jeder
+  solche Abschnitt weggelassen; der Abschnitt von UnderDoc tritt an seine Stelle. Der Export schreibt das Manifest mit
+  seinen `participants` und die Personenseiten zurück, wie sie kamen.
+
 ### Der Dateispeicher eines Wikis
 
 `spaces/<dir>/store/` enthält die Dateien eines Raums, wie das Wiki sie führt: `meta.json`, die Ordner `dateien`,
