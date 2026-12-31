@@ -740,7 +740,8 @@ database.
 
 **The pool changes no entry (T-157, [ADR-46](../backlog/ADR-46-the-pool-logs-in-as-a-role-of-its-own.md), migration
 140).** The pool logs in as a role of its own ([secrets.md](secrets.md#two-roles-of-the-database)) that reads the log
-and adds entries, and has no UPDATE or DELETE on `audit_log` and no writing on `audit_chain` and `audit_chain_gone`;
+and adds entries with their content and their own time, never with a place, a hash or a time of the chain (T-199),
+and has no UPDATE or DELETE on `audit_log` and no writing on `audit_chain` and `audit_chain_gone`;
 it cannot switch the trigger off. The retention runs in functions of the owner (`audit_expire`, `log_expire`): only the
 tenant of the connection, and nothing younger than the least retention of the class on the clock of the database (30
 days for the audit, 7 for reads), whatever the settings or the caller say; a tenant's log goes with the tenant, once

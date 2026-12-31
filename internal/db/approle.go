@@ -85,6 +85,17 @@ var appLimits = []string{
 	"REVOKE INSERT, UPDATE, DELETE ON audit_chain, audit_chain_gone FROM %s",
 }
 
+// appColumns are the tables the role of the pool writes only some columns of (T-199): the columns the database sets
+// itself stay out of its reach. The place of an entry in the chain of the audit, its hash and its time of the chain are
+// the trigger's: an entry written with a place of its own would pass the chain, which links only an entry without one,
+// or take the place of the next entry and stop the log.
+var appColumns = []struct {
+	table, privilege string
+	without          []string
+}{
+	{"audit_log", "INSERT", []string{"chain_seq", "chain_hash", "chained_at"}},
+}
+
 // logDefiners are the functions with the rights of their owner that the role of the pool calls (migration 140): it
 // alone may, PUBLIC may not. The trigger of the chain, audit_chain_link, is one too, and nobody calls it: firing a
 // trigger needs no EXECUTE, and with it the pool could hang it on a table of its own.
@@ -111,6 +122,22 @@ func grantApp(ctx context.Context, conn *pgx.Conn, app string) error {
 		}
 		for _, limit := range appLimits {
 			statements = append(statements, fmt.Sprintf(limit, role))
+		}
+		// The columns a table keeps for its trigger: the right on the table goes, the right on each other column it has
+		// (a generated column takes none) comes back.
+		for _, c := range appColumns {
+			var columns string
+			if err := tx.QueryRow(ctx, `SELECT coalesce(string_agg(quote_ident(attname), ', ' ORDER BY attnum), '') FROM pg_attribute
+				WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped AND attgenerated = '' AND NOT attname = ANY($2)`,
+				c.table, c.without).Scan(&columns); err != nil {
+				return err
+			}
+			if columns == "" {
+				return fmt.Errorf("the rights of %s: %s has no column to write", app, c.table)
+			}
+			table := pgx.Identifier{c.table}.Sanitize()
+			statements = append(statements, "REVOKE "+c.privilege+" ON "+table+" FROM "+role,
+				"GRANT "+c.privilege+" ("+columns+") ON "+table+" TO "+role)
 		}
 		// EXECUTE again at every start: a restore with the rights of PostgreSQL's default hands it to PUBLIC.
 		statements = append(statements, "REVOKE ALL ON FUNCTION audit_chain_link() FROM PUBLIC, "+role)

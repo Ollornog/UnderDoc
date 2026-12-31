@@ -88,5 +88,8 @@ no such statement (T-157).
   of the schema with the rights of its owner for both (`TestEveryFunctionWithTheRightsOfItsOwnerIsShut`).
 - `ExpireLog` takes no moment any more: the clock of the database decides. Tests age the log with a role that may write
   the tables (`asWriter`), which also stands for the attacker of the chain tests: one with the rights of the owner.
+- The pool inserts an entry with the columns of its content alone (`appColumns`, T-199): the place in the chain, its
+  hash and its time of the chain are the trigger's. An entry with a place of its own would pass the trigger, which links
+  only an entry without one, or take the place of the next entry and stop the log.
 - This closes the known limit M12 of ADR-41 for the role of the pool, not for whoever holds the rights of the owner,
   which the process of UnderDoc holds too.
