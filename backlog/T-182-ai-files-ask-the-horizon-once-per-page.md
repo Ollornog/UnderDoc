@@ -1,7 +1,7 @@
 ---
 type: Task
 title: AI files ask the horizon once per page
-status: offen
+status: erledigt
 id: T-182
 milestone: M-30
 points: 1

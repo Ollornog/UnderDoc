@@ -217,24 +217,7 @@ func (db *DB) AIFiles(ctx context.Context, wants []AIFileWant, viewer string) ([
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	rows, err := db.pool.Query(ctx, `WITH want AS (SELECT * FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS x(id, name, n)),
-		found AS (
-			SELECT x.n, o.id, ''::text AS attachment, o.title, ''::text AS name, v.blob, o.id AS file, ''::text AS ct,
-				CASE WHEN m.summary_kept THEN '' ELSE coalesce(m.summary, '') END AS summary,
-				CASE WHEN m.notes_kept THEN '' ELSE coalesce(m.notes, '') END AS notes
-			FROM want x JOIN objects o ON o.id = x.id
-			CROSS JOIN LATERAL (SELECT blob FROM file_versions WHERE file = o.id ORDER BY number DESC LIMIT 1) v
-			LEFT JOIN file_notes m ON m.file = o.id
-			WHERE o.kind = 'file' AND `+alive+` AND (object_decide(o.id, $3, 'read', true, true)).allowed
-			UNION ALL
-			SELECT x.n, o.id, a.id, o.title, a.name, a.blob, NULL::text, a.content_type, '', ''
-			FROM want x JOIN objects o ON o.id = x.id JOIN attachments a ON a.page = o.id AND a.name = x.name
-			WHERE o.kind = 'page' AND `+alive+` AND (object_decide(o.id, $3, 'read', true, true)).allowed AND `+attachmentSeen3+`)
-		SELECT f.id, f.attachment, f.title, f.name, coalesce(t.text, ''), f.summary, f.notes
-		FROM found f
-		CROSS JOIN LATERAL (SELECT file_text_best(f.blob, f.file, f.ct) AS text) t
-		WHERE t.text IS NOT NULL OR f.summary <> '' OR f.notes <> ''
-		ORDER BY f.n, length(f.attachment), f.attachment`, ids, names, viewer)
+	rows, err := db.pool.Query(ctx, aiFilesQuery, ids, names, viewer)
 	if err != nil {
 		return nil, err
 	}
@@ -244,3 +227,29 @@ func (db *DB) AIFiles(ctx context.Context, wants []AIFileWant, viewer string) ([
 		return f, err
 	})
 }
+
+// aiFilesQuery is the query of AIFiles, for the objects $1, the names $2 and the account $3. A page named with several
+// attachments is decided once, its rights and its horizon alike (T-182), materialized as seenNamesQuery is, so neither is
+// asked again for every name or attachment.
+const aiFilesQuery = `WITH want AS (SELECT * FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS x(id, name, n)),
+	pages AS MATERIALIZED (
+		SELECT o.id, o.title, version_horizon(o.id, $3) AS horizon
+		FROM objects o WHERE o.id IN (SELECT id FROM want) AND o.kind = 'page' AND ` + alive + `
+			AND (object_decide(o.id, $3, 'read', true, true)).allowed),
+	found AS (
+		SELECT x.n, o.id, ''::text AS attachment, o.title, ''::text AS name, v.blob, o.id AS file, ''::text AS ct,
+			CASE WHEN m.summary_kept THEN '' ELSE coalesce(m.summary, '') END AS summary,
+			CASE WHEN m.notes_kept THEN '' ELSE coalesce(m.notes, '') END AS notes
+		FROM want x JOIN objects o ON o.id = x.id
+		CROSS JOIN LATERAL (SELECT blob FROM file_versions WHERE file = o.id ORDER BY number DESC LIMIT 1) v
+		LEFT JOIN file_notes m ON m.file = o.id
+		WHERE o.kind = 'file' AND ` + alive + ` AND (object_decide(o.id, $3, 'read', true, true)).allowed
+		UNION ALL
+		SELECT x.n, p.id, a.id, p.title, a.name, a.blob, NULL::text, a.content_type, '', ''
+		FROM want x JOIN pages p ON p.id = x.id JOIN attachments a ON a.page = p.id AND a.name = x.name
+		WHERE attachment_seen(a.page, a.id, a.at, p.horizon))
+	SELECT f.id, f.attachment, f.title, f.name, coalesce(t.text, ''), f.summary, f.notes
+	FROM found f
+	CROSS JOIN LATERAL (SELECT file_text_best(f.blob, f.file, f.ct) AS text) t
+	WHERE t.text IS NOT NULL OR f.summary <> '' OR f.notes <> ''
+	ORDER BY f.n, length(f.attachment), f.attachment`
