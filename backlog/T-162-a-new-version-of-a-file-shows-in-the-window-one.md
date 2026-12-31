@@ -5,7 +5,7 @@ status: offen
 id: T-162
 milestone: M-15
 points: 1
-sprint: später
+sprint: SA
 created: '2026-12-29'
 ---
 # T-162 — A new version of a file shows in the window one request sooner

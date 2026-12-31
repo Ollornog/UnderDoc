@@ -5,7 +5,7 @@ status: offen
 id: T-163
 milestone: M-13
 points: 2
-sprint: S1
+sprint: SA
 created: '2026-12-30'
 ---
 # T-163 — Notes and summaries of files as a source of an AI answer

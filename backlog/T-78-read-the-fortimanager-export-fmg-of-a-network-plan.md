@@ -2,7 +2,7 @@
 type: Task
 title: Read the FortiManager export (fmg) of a network plan
 status: offen
-sprint: später
+sprint: SA
 id: T-78
 milestone: M-31
 points: 5

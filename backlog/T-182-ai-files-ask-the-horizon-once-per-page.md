@@ -5,7 +5,7 @@ status: offen
 id: T-182
 milestone: M-30
 points: 1
-sprint: S1
+sprint: SA
 created: '2026-12-30'
 ---
 # T-182 — AI files ask the horizon once per page

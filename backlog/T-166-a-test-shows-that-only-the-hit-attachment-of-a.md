@@ -5,7 +5,7 @@ status: offen
 id: T-166
 milestone: M-13
 points: 1
-sprint: S1
+sprint: SA
 created: '2026-12-30'
 ---
 # T-166 — A test shows that only the hit attachment of a page goes to the model

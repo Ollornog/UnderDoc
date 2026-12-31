@@ -5,7 +5,7 @@ status: offen
 id: T-184
 milestone: M-6
 points: 5
-sprint: S2
+sprint: SA
 created: '2026-12-30'
 ---
 # T-184 — Deleted rows and fields of a list go to the trash first

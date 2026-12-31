@@ -5,7 +5,7 @@ status: offen
 id: T-174
 milestone: M-14
 points: 1
-sprint: S1
+sprint: SA
 created: '2026-12-30'
 ---
 # T-174 — A browser test turns the phone

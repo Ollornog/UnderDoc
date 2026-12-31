@@ -5,7 +5,7 @@ status: offen
 id: T-177
 milestone: M-17
 points: 3
-sprint: S1
+sprint: SA
 created: '2026-12-30'
 ---
 # T-177 — A restore beside the stock puts attachments on the new pages

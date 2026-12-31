@@ -5,7 +5,7 @@ status: offen
 id: T-123
 milestone: M-17
 points: 8
-sprint: später
+sprint: SA
 created: '2026-12-29'
 ---
 # T-123 — Wiki export writes the history back as Git commits

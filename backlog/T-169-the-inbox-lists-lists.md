@@ -5,7 +5,7 @@ status: offen
 id: T-169
 milestone: M-6
 points: 2
-sprint: S1
+sprint: SA
 created: '2026-12-30'
 ---
 # T-169 — The inbox lists lists

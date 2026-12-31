@@ -5,7 +5,7 @@ status: offen
 id: T-186
 milestone: M-31
 points: 2
-sprint: S1
+sprint: SA
 created: '2026-12-30'
 ---
 # T-186 — Only the auditor reads the access log, admins see the operating classes

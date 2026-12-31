@@ -5,7 +5,7 @@ status: offen
 id: T-183
 milestone: M-30
 points: 1
-sprint: S1
+sprint: SA
 created: '2026-12-30'
 ---
 # T-183 — The block lock in the trigger of attachment_shows keeps the lock order

@@ -5,7 +5,7 @@ status: offen
 id: T-180
 milestone: M-14
 points: 2
-sprint: S1
+sprint: SA
 created: '2026-12-30'
 ---
 # T-180 — Inputs without data-keep keep what is typed when the view draws again

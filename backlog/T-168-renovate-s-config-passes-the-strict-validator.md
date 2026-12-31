@@ -5,7 +5,7 @@ status: offen
 id: T-168
 milestone: M-30
 points: 1
-sprint: S1
+sprint: SA
 created: '2026-12-30'
 ---
 # T-168 — Renovate's config passes the strict validator

@@ -5,7 +5,7 @@ status: offen
 id: T-173
 milestone: M-32
 points: 1
-sprint: S1
+sprint: SA
 created: '2026-12-30'
 ---
 # T-173 — check-gate.sh shows the refused invitation at the real gate

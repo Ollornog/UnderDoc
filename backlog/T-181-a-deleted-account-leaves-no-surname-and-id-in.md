@@ -5,7 +5,7 @@ status: offen
 id: T-181
 milestone: M-6
 points: 1
-sprint: S1
+sprint: SA
 created: '2026-12-30'
 ---
 # T-181 — A deleted account leaves no surname and id in person Name (ID)

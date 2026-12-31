@@ -5,7 +5,7 @@ status: offen
 id: T-156
 milestone: M-20
 points: 1
-sprint: S1
+sprint: SA
 created: '2026-12-29'
 ---
 # T-156 — A purged object takes its restore proposal along

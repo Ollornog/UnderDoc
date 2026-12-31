@@ -5,7 +5,7 @@ status: offen
 id: T-164
 milestone: M-13
 points: 2
-sprint: S1
+sprint: SA
 created: '2026-12-30'
 ---
 # T-164 — A browser test clicks a source of an attachment

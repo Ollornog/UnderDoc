@@ -5,7 +5,7 @@ status: offen
 id: T-185
 milestone: M-6
 points: 3
-sprint: S2
+sprint: SA
 created: '2026-12-30'
 ---
 # T-185 — Agents may move rows and fields of a list to its trash and reorder fields, deniable per place

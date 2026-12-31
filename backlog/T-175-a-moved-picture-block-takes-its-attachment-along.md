@@ -5,7 +5,7 @@ status: offen
 id: T-175
 milestone: M-30
 points: 5
-sprint: S1
+sprint: SA
 created: '2026-12-30'
 ---
 # T-175 — A moved picture block takes its attachment along

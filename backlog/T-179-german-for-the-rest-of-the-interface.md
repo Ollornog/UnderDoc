@@ -5,7 +5,7 @@ status: offen
 id: T-179
 milestone: M-14
 points: 13
-sprint: S2
+sprint: SA
 created: '2026-12-30'
 ---
 # T-179 — German for the rest of the interface

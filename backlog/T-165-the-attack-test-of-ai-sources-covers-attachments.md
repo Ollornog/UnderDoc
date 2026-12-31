@@ -5,7 +5,7 @@ status: offen
 id: T-165
 milestone: M-13
 points: 1
-sprint: S1
+sprint: SA
 created: '2026-12-30'
 ---
 # T-165 — The attack test of AI sources covers attachments of another tenant
