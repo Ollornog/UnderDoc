@@ -1,7 +1,7 @@
 ---
 type: Task
 title: A browser test turns the phone
-status: offen
+status: erledigt
 id: T-174
 milestone: M-14
 points: 1
