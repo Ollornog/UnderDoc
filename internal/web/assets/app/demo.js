@@ -601,6 +601,71 @@ const TX=UDI18n.table('shell', {
     nothingHere: 'Nothing here.',
     mailHint: 'Comes with M-22. Made-up mail.',
   },
+  msg: {
+    topOnly: 'Only administrators and whoever holds the role to create spaces make a collection at the top.',
+    checked: 'Checked.',
+    nameValue: 'Type a name for the value first.',
+    headerRow: 'The header row stays: a table needs one.',
+    lastColumn: 'The last column stays: a table needs one.',
+    notInTable: 'The cursor is not in a table.',
+    onClipboard: 'What you wrote is on the clipboard.',
+    noClipboard: 'The clipboard could not be written.',
+    choosePage: 'Choose a page first.',
+    addressCopied: 'Address copied. Paste it alone into a block to embed this one.',
+    mayNotAdd: 'Others may not add here.',
+    folderFailed: 'The folder could not be made.',
+    ownerSets: 'Only the owner sets what others may do.',
+    accessFailed: 'What others may do could not be saved.',
+    mayNotChange: 'Others may not change this.',
+    turnedFailed: (kind) => `It could not be turned into a ${kind}.`,
+    notSavedYet: 'The page is not saved yet. Try again in a moment.',
+    mayNotChangeName: (name) => `You may not change ${name}.`,
+    blockNotMoved: 'The block could not be moved.',
+    movedTo: (name) => `Moved to ${name}. Its old address leads there.`,
+    noteNotKept: 'The note could not be kept.',
+    mayNotChangePage: 'Others may not change this page.',
+    stays: (detail) => `${detail} What you wrote stays in the editor.`,
+    saveFailed: 'The page could not be saved. What you wrote stays in the editor.',
+    notAligned: 'The block could not be aligned.',
+    backEverywhere: 'It is back, everywhere.',
+    copyHere: 'The copy is in this page now.',
+    didNotWork: 'That did not work.',
+    mayNotAddPages: 'Others may not add pages here.',
+    pageFailed: 'The page could not be made.',
+    commentsFailed: 'The comments could not be loaded.',
+    readNotComment: 'Others may only read here, not comment.',
+    commentReplied: 'Others have replied to this comment. Resolve it instead.',
+    commentLength: 'A comment has 1 to 10000 characters.',
+    mayNotChangeColl: 'Others may not change this collection.',
+    notAdded: (kind) => `The ${kind} could not be added.`,
+    notRemoved: (kind) => `The ${kind} could not be removed.`,
+    movedMeanwhile: 'Someone moved it meanwhile: nothing was changed. Reload to see where it lies now.',
+    notMovedThere: 'It could not be moved there.',
+    notCopied: 'It could not be copied.',
+    nothingDeleted: 'Nothing was deleted.',
+    mayNotDelete: 'Others may not delete this.',
+    notDeleted: 'It could not be deleted.',
+    inTrash: (name) => `${name} is in the trash.`,
+    deleted: (name) => `${name} is deleted.`,
+    problemsUnread: 'The problems could not be read.',
+    trashUnread: 'The trash could not be read.',
+    restoreFirst: (name) => `First restore ${name}, where it lay.`,
+    cannotGoBack: 'It cannot go back there.',
+    restoredReload: 'Restored. Reload to see it where it lay.',
+    backPrivate: (name) => `${name} is back, in your private notes: its place is in the trash.`,
+    back: (name) => `${name} is back.`,
+    mayNotAddThere: 'Others may not add there.',
+    notRestored: 'It could not be restored.',
+    typeTrash: 'Type Trash to empty it.',
+    typeName: 'Type its name exactly to delete it for good.',
+    onlyOwnerForever: 'Only its owner or an administrator deletes it for good, in the browser.',
+    confirmGate: (code) => `Confirm it in the sign-in gate, code ${code}`,
+    trashNotEmptied: 'The trash could not be emptied.',
+    movedToFiles: (name) => `Moved to the files as ${name}.`,
+    proposed: 'Proposed, not saved: a person accepts it in the browser.',
+    restoredVersion: 'Restored as a new version.',
+    toTrash: 'Moved to the trash.',
+  },
 });
 const TYPE = new Proxy({folder:['folder',TX.types.folder],page:['page',TX.types.page],table:['table',TX.types.table],excel:['excel',TX.types.excel],images:['images',TX.types.images],view:['view',TX.types.view],db:['db',TX.types.db]},
   {get:(o,k)=>k in o||typeof k!=='string'?o[k]:['page',esc(k)]});
@@ -1893,7 +1958,7 @@ document.addEventListener('click',e=>{
     case 'secup':case 'secdown':{const L=SORT[S.view],k=L.findIndex(x=>x.id===a.id),j=k+(act==='secup'?-1:1);if(k>=0&&j>=0&&j<L.length)[L[k],L[j]]=[L[j],L[k]];break;}
     case 'copen':onlyThis(a.id);break;
     case 'cpin':togglePin(a.id);break;
-    case 'newcoll':{if(S.canCreate&&!a.id&&!S.canSpaces){toast('Only administrators and whoever holds the role to create spaces make a collection at the top.');break;}
+    case 'newcoll':{if(S.canCreate&&!a.id&&!S.canSpaces){toast(TX.msg.topOnly);break;}
       if(S.canCreate&&(!a.id||(D[a.id]&&D[a.id].real&&D[a.id].t==='coll'))){const par=a.id&&D[a.id]?a.id:'';
       /* At the top it is its maker's alone until shared: the dialog asks with whom (ADR-29, 2026-11-19). */
       if(!par&&window.UDRights){UDRights.create({title:freeName('New collection'),url:'/api/collections',onMade:node=>placeCollection(node,'',false)});return;}
@@ -1914,7 +1979,7 @@ document.addEventListener('click',e=>{
     case 'focus':S.focus=+a.id;break;
     case 'fdir':case 'fopen':case 'fnewdir':case 'fup':case 'frestore':case 'fcheck':case 'ftrash':if(!filesAct(act,a))return;break;
     case 'fatt':moveAttachment(a.id,a.att);break;
-    case 'acheck':fsend('/api/pages/'+encodeURIComponent(D[a.id].sid)+'/attachments/'+encodeURIComponent(a.att)+'/check','POST').then(()=>{toast('Checked.');loadAttachments(a.id);}).catch(e=>toast(e.message));break;
+    case 'acheck':fsend('/api/pages/'+encodeURIComponent(D[a.id].sid)+'/attachments/'+encodeURIComponent(a.att)+'/check','POST').then(()=>{toast(TX.msg.checked);loadAttachments(a.id);}).catch(e=>toast(e.message));break;
     case 'sambanew':case 'sambadel':case 'sambadomain':sambaAct(act);return;
     case 'tog':S.tog[a.id]=!kidsOpen(a.id);break;
     case 'open':{const d=D[a.id],fold=d.t==='folder'||d.t==='dir'||d.kids.length>0;
@@ -1936,7 +2001,7 @@ document.addEventListener('click',e=>{
     case 'waysno':endWays(false);break;
     case 'restoreremoved':removedAct(a.id,'restore');break;
     case 'edselcopy':case 'edselembed':case 'edselvalue':{const e=t&&EDS[t.d];if(!e)return;
-      if(act==='edselvalue'){const n=document.querySelector(`[data-edvalname="${t.d}"]`),name=n?n.value.trim():'';if(!name){toast('Type a name for the value first.');if(n)n.focus();return;}markOrCopy(e,true,name);return;}
+      if(act==='edselvalue'){const n=document.querySelector(`[data-edvalname="${t.d}"]`),name=n?n.value.trim():'';if(!name){toast(TX.msg.nameValue);if(n)n.focus();return;}markOrCopy(e,true,name);return;}
       markOrCopy(e,act==='edselembed');return;}
     case 'keepcopy':removedAct(a.id,'copy',a.page);break;
     case 'trpurge':if(hadAsk!==a.id){S.trashAsk=a.id;break;}purgeTrash(a.id);break;
@@ -2004,20 +2069,20 @@ document.addEventListener('click',e=>{
     /* Passwords in the text (ADR-7, secrets.js): asked for in a dialog, kept sealed, and the reference goes where the cursor is. */
     case 'edsecret':{const e=EDS[t.d];if(e&&window.UDSecrets)UDSecrets.make(D[t.d].sid).then(ref=>{if(ref&&EDS[t.d]===e)e.ed.insert(ref);});return;}
     case 'secrets':if(window.UDSecrets)UDSecrets.open(D[a.id].sid,D[a.id].n);return;
-    case 'edtable':{const e=EDS[t.d];if(e&&!e.ed.table(a.k))toast(a.k==='rowDelete'?'The header row stays: a table needs one.':a.k==='colDelete'?'The last column stays: a table needs one.':'The cursor is not in a table.');return;}
+    case 'edtable':{const e=EDS[t.d];if(e&&!e.ed.table(a.k))toast(a.k==='rowDelete'?TX.msg.headerRow:a.k==='colDelete'?TX.msg.lastColumn:TX.msg.notInTable);return;}
     case 'edmove':{const e=EDS[t.d];if(e)e.ed.moveBlock(a.id,a.k);break;}
     case 'eddel':{const e=EDS[t.d];if(e)e.ed.deleteBlock(a.id);break;}
     case 'balign':alignBlock(t.d,a.id,a.k);break;
-    case 'edcopy':{const text=S.edNote&&S.edNote[t.d];if(text)(navigator.clipboard?navigator.clipboard.writeText(text):Promise.reject()).then(()=>toast('What you wrote is on the clipboard.'),()=>toast('The clipboard could not be written.'));return;}
+    case 'edcopy':{const text=S.edNote&&S.edNote[t.d];if(text)(navigator.clipboard?navigator.clipboard.writeText(text):Promise.reject()).then(()=>toast(TX.msg.onClipboard),()=>toast(TX.msg.noClipboard));return;}
     case 'ednote':if(S.edNote)delete S.edNote[t.d];break;
     case 'bcmt':commentOn(t.d,a.id);return;
     case 'bmenu':if(!(hadBm&&hadBm.w===i&&hadBm.id===a.id))S.bmenu={w:i,id:a.id};S.bmove=null;break;
     case 'bmoveto':S.bmenu={w:i,id:a.id};S.bmove={w:i,id:a.id};break;
-    case 'bmovego':{const sel=document.getElementById('bmovesel'),target=sel&&sel.value;if(!target){toast('Choose a page first.');S.bmenu={w:i,id:a.id};return;}
+    case 'bmovego':{const sel=document.getElementById('bmovesel'),target=sel&&sel.value;if(!target){toast(TX.msg.choosePage);S.bmenu={w:i,id:a.id};return;}
       moveToPage(i,t.d,a.id,target);return;}
     case 'blkedit':setEdit(t,true);t.src=false;S.focusNext={d:t.d,id:a.id};break;
     case 'blkaddr':{const addr=location.origin+'/o/'+encodeURIComponent(D[t.d].sid)+'#'+a.id;
-      (navigator.clipboard?navigator.clipboard.writeText(addr):Promise.reject()).then(()=>toast('Address copied. Paste it alone into a block to embed this one.'),()=>toast(addr));return;}
+      (navigator.clipboard?navigator.clipboard.writeText(addr):Promise.reject()).then(()=>toast(TX.msg.addressCopied),()=>toast(addr));return;}
     case 'src':t.src=!t.src;t.top=0;if(t.src)setEdit(t,false);break;
     case 'find':t.find=!t.find;if(t.find){render();const f=document.querySelector(`[data-findq="${i}"]`);if(f)f.focus();return;}break;
     case 'findnav':t.cur+=+a.id;render();{const c=document.querySelector(`[data-sc="${i}"] mark[aria-current]`);if(c)c.scrollIntoView({block:'center'});}return;
@@ -2478,7 +2543,7 @@ const same={credentials:'same-origin',headers:{'Content-Type':'application/json'
 async function createFolder(parent,title){
   try{const r=await fetch('/api/folders',{...same,method:'POST',body:JSON.stringify({title,parent:D[parent].sid})});if(!r.ok)throw new Error(String(r.status));
     const node=await r.json();node.owner=S.user.name;node.mine=true;const id=addNode(node);D[parent].kids.push(id);S.tog[parent]=true;rebuildPlaces();S.just=id;renameHere(id);}
-  catch(e){toast(e.message==='403'?'Others may not add here.':'The folder could not be made.');}
+  catch(e){toast(e.message==='403'?TX.msg.mayNotAdd:TX.msg.folderFailed);}
 }
 /* A collection turns into a folder and back: the same object, shown in nav2 or only in nav3 (ADR-16). */
 /* What others may do (ADR-20): only the owner sets it, and the database keeps it; made-up content keeps it here. If the
@@ -2488,7 +2553,7 @@ async function setAccess(id,level){
   const before=D[id].acc;if(level)D[id].acc=level;else delete D[id].acc;render();
   if(!D[id].db)return;
   try{const r=await fetch('/api/objects/'+encodeURIComponent(D[id].sid)+'/access',{...same,method:'POST',body:JSON.stringify({access:level})});if(!r.ok)throw new Error(String(r.status));}
-  catch(e){if(before)D[id].acc=before;else delete D[id].acc;render();toast(e.message==='403'?'Only the owner sets what others may do.':'What others may do could not be saved.');}
+  catch(e){if(before)D[id].acc=before;else delete D[id].acc;render();toast(e.message==='403'?TX.msg.ownerSets:TX.msg.accessFailed);}
 }
 /* The archive of spaces (T-34, docs/rights.md#archived-spaces). Every word stands in TA, so the translation (T-32) finds
    them in one place. ARCH holds the archived spaces the viewer may read, loaded when the archive is shown; they sit in C
@@ -2520,7 +2585,7 @@ async function setArchived(id,on){
 }
 async function convertKind(id,kind){
   if(D[id].db){try{const r=await fetch('/api/objects/'+encodeURIComponent(D[id].sid)+'/kind',{...same,method:'POST',body:JSON.stringify({kind})});if(!r.ok)throw new Error(String(r.status));}
-    catch(e){toast(e.message==='403'?'Others may not change this.':'It could not be turned into a '+kind+'.');return;}}
+    catch(e){toast(e.message==='403'?TX.msg.mayNotChange:TX.msg.turnedFailed(TYPE[kind][1]));return;}}
   D[id].t=kind==='folder'?'folder':'coll';D[id].i=kind==='folder'?'folder':'grid';rebuildPlaces();render();
 }
 async function createCollection(parent,title){
@@ -2608,18 +2673,18 @@ function moveToHtml(d,i,b){
 async function moveToPage(i,key,block,target){
   const d=D[key],to=D[target];if(!d||!to||!d.sid||!to.sid)return;
   const e=EDS[key];
-  if(e){await e.ed.flush();if(e.ed.dirty){toast('The page is not saved yet. Try again in a moment.');return;}}
+  if(e){await e.ed.flush();if(e.ed.dirty){toast(TX.msg.notSavedYet);return;}}
   const blocks=await fetch('/api/doc/'+pathOf(to.sid),{credentials:'same-origin',headers:{Accept:'application/json'}}).then(r=>r.ok?r.json():null).catch(()=>null);
   const last=blocks&&blocks.blocks&&blocks.blocks.length?blocks.blocks[blocks.blocks.length-1].id:'';
   const r=await fetch('/api/pages/'+pathOf(d.sid)+'/blocks/'+encodeURIComponent(block)+'/move',{method:'POST',credentials:'same-origin',
     headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({page:to.sid,after:last})}).catch(()=>null);
-  if(!r||!r.ok){toast(r&&r.status===403?'You may not change '+to.n+'.':'The block could not be moved.');return;}
+  if(!r||!r.ok){toast(r&&r.status===403?TX.msg.mayNotChangeName(to.n):TX.msg.blockNotMoved);return;}
   S.bmove=null;S.bmenu=null;
   /* The block leaves the page here too, at once: an editor made again before the page is loaded starts from d.blocks. */
   if(d.blocks)d.blocks=d.blocks.filter(x=>x.id!==block);
   if(EDS[key]===e&&e){delete EDS[key];e.ed.discard();}
   d.loaded=false;to.loaded=false;loadDoc(key);if(S.wins.some(w=>w.tabs.some(x=>x.d===target)))loadDoc(target);
-  toast('Moved to '+to.n+'. Its old address leads there.');
+  toast(TX.msg.movedTo(to.n));
 }
 function blocksHtml(d,w,i){
   const key=Object.keys(D).find(k=>D[k]===d);
@@ -2641,7 +2706,7 @@ async function addCard(key,md){
   const d=D[key];
   try{const r=await fetch(pageURL(key)+'/blocks',{...same,method:'POST',body:JSON.stringify({after:'',md})});if(!r.ok)throw new Error(String(r.status));
     d.blocks.unshift(blockOf(await r.json()));syncBlocks(d);d.ch='now';render();const n=document.querySelector('[data-addnote]');if(n)n.focus();}
-  catch(e){toast(e.message==='403'?'Others may not change this.':'The note could not be kept.');}
+  catch(e){toast(e.message==='403'?TX.msg.mayNotChange:TX.msg.noteNotKept);}
 }
 /* New with Quick notes chosen: the card goes on top of the account's board, made in the private notes the first time. */
 async function quickNote(md){
@@ -2649,7 +2714,7 @@ async function quickNote(md){
     const a=await r.json();let key=SID[a.board.id];
     if(!key||!D[key]){a.board.t='notes';key=addNode(a.board);const parent=SID[a.in];if(parent&&D[parent]&&!D[parent].kids.includes(key))D[parent].kids.unshift(key);rebuildPlaces();}
     D[key].loaded=false;delete D[key].blocks;await loadDoc(key);openDoc(key);render();}
-  catch(e){toast('The note could not be kept.');}
+  catch(e){toast(TX.msg.noteNotKept);}
 }
 /* The editor of a page lives on through every render: render() draws an empty place for it, and mountEditors() puts the
    same editor back there, with its text, selection and undo. An editor whose place is gone is saved and closed. */
@@ -2724,7 +2789,7 @@ function makeEditor(key){
       /* A pasted or dropped image becomes an attachment of the page (ADR-28). */
       upload:f=>uploadAttachment(key,f),
       /* A text that breaks a blocking writing rule (T-20) says which and how to fix it. */
-      error:err=>toast(err&&err.message==='403'?'Others may not change this page.':err&&err.message==='400'&&err.detail?err.detail+' What you wrote stays in the editor.':'The page could not be saved. What you wrote stays in the editor.'),
+      error:err=>toast(err&&err.message==='403'?TX.msg.mayNotChangePage:err&&err.message==='400'&&err.detail?TX.msg.stays(err.detail):TX.msg.saveFailed),
       conflict:text=>{S.edNote=S.edNote||{};S.edNote[key]=text;if(EDS[key]===e){delete EDS[key];e.ed.discard();}d.loaded=false;loadDoc(key);},
       saved:edSaved(key),
       inUse:q=>askWays(q.inUse).then(m=>m&&Object.fromEntries(Object.entries(m).map(([ref,w])=>[ref.split('#')[1],w]))),
@@ -2800,13 +2865,13 @@ async function alignBlock(key,id,align){
   const show=a=>{b.align=a;if(EDS[key])EDS[key].ed.setAlign(id,a);render();};
   show(to);
   try{const r=await fetch(pageURL(key)+'/blocks/'+encodeURIComponent(id)+'/align',{...same,method:'PUT',body:JSON.stringify({align:to})});if(!r.ok)throw new Error(String(r.status));}
-  catch(e){show(before);toast(e.message==='403'?'Others may not change this page.':'The block could not be aligned.');}
+  catch(e){show(before);toast(e.message==='403'?TX.msg.mayNotChangePage:TX.msg.notAligned);}
 }
 async function moveBlockTo(key,id,after){
   const d=D[key],before=d.blocks.slice(),k=d.blocks.findIndex(x=>x.id===id);if(k<0)return;
   const [b]=d.blocks.splice(k,1);d.blocks.splice(after?d.blocks.findIndex(x=>x.id===after)+1:0,0,b);syncBlocks(d);render();
   try{const r=await fetch(pageURL(key)+'/blocks/'+encodeURIComponent(id)+'/move',{...same,method:'POST',body:JSON.stringify({after})});if(!r.ok)throw new Error(String(r.status));}
-  catch(e){d.blocks=before;syncBlocks(d);render();toast(e.message==='403'?'Others may not change this page.':'The block could not be moved.');}
+  catch(e){d.blocks=before;syncBlocks(d);render();toast(e.message==='403'?TX.msg.mayNotChangePage:TX.msg.blockNotMoved);}
 }
 /* Leaving the page saves what is not saved yet. */
 const flushEditors=()=>Object.values(EDS).forEach(e=>e.ed.flush());
@@ -2872,8 +2937,8 @@ document.addEventListener('copy',ev=>{
    into the page that embeds it. Every open page of the database draws again. */
 async function removedAct(id,what,page){
   try{const r=await fetch('/api/removed/'+encodeURIComponent(id)+'/'+what,{...same,method:'POST',...(page?{body:JSON.stringify({page})}:{})});if(!r.ok)throw new Error(String(r.status));
-    toast(what==='restore'?'It is back, everywhere.':'The copy is in this page now.');}
-  catch(e){toast(e.message==='403'?'Others may not change this page.':'That did not work.');return;}
+    toast(what==='restore'?TX.msg.backEverywhere:TX.msg.copyHere);}
+  catch(e){toast(e.message==='403'?TX.msg.mayNotChangePage:TX.msg.didNotWork);return;}
   for(const k of Object.keys(D))if(D[k].db&&D[k].loaded&&!EDS[k]){D[k].loaded=false;loadDoc(k);}
 }
 function toast(text){S.toast=text;render();setTimeout(()=>{S.toast='';render();},2600);}
@@ -2910,7 +2975,7 @@ async function createPage(parent,title,template){
     D[parent].kids.push(id);S.tog[parent]=true;rebuildPlaces();openDoc(id);S.just=id;
     const w=S.wins[S.focus],t=w&&w.tabs[w.a];if(t&&t.d===id)setEdit(t,true);
     S.focusNext={d:id};render();}
-  catch(e){toast(e.message==='403'?'Others may not add pages here.':'The page could not be made.');}
+  catch(e){toast(e.message==='403'?TX.msg.mayNotAddPages:TX.msg.pageFailed);}
 }
 
 /* Comments on pages of the database (ADR-18, ADR-20): on the whole page or on one block through its ID, with replies one
@@ -2935,12 +3000,12 @@ async function loadComments(key){
   const d=D[key];if(!d||!d.sid||d.cmtLoading)return;d.cmtLoading=true;
   try{const r=await fetch(pageURL(key)+'/comments',{credentials:'same-origin',headers:{Accept:'application/json'}});if(!r.ok)throw new Error(String(r.status));
     const a=await r.json();d.cmts=a.comments;d.canComment=!!a.canComment;sortCmts(d);recount(d);}
-  catch(e){d.cmts=d.cmts||[];toast('The comments could not be loaded.');}
+  catch(e){d.cmts=d.cmts||[];toast(TX.msg.commentsFailed);}
   d.cmtLoading=false;render();
   /* The drawer opened while its comments were loading: its field takes the typing once it is there. */
   if(S.cmtFocus!==undefined&&S.cmtFocus!==null){const f=document.querySelector(`[data-addcmt="${S.cmtFocus}"]`);S.cmtFocus=null;if(f)f.focus();}
 }
-const cmtFailed=(e,what)=>toast(e.message==='403'?'Others may only read here, not comment.':e.message==='409'?'Others have replied to this comment. Resolve it instead.':e.message==='400'?'A comment has 1 to 10000 characters.':what);
+const cmtFailed=(e,what)=>toast(e.message==='403'?TX.msg.readNotComment:e.message==='409'?TX.msg.commentReplied:e.message==='400'?TX.msg.commentLength:what);
 async function postComment(key,block,body,parent){
   const d=D[key];
   try{const r=await fetch(pageURL(key)+'/comments',{...same,method:'POST',body:JSON.stringify({block:block||'',body,parent:parent||0})});if(!r.ok)throw new Error(String(r.status));
@@ -3051,14 +3116,14 @@ async function addDivider(kind,cont,after){
   /* After what is being placed already, as a sort's moves (inOrder): the line goes where the entries are shown. */
   return inOrder(async()=>{try{const r=await fetch('/api/dividers',{...same,method:'POST',body:JSON.stringify({kind,parent:D[cont].sid,after:after?D[after].sid:''})});if(!r.ok)throw new Error(String(r.status));
     const id=addNode(await r.json());list.splice(after?list.indexOf(after)+1:0,0,id);rebuildPlaces();render();}
-  catch(e){toast(e.message==='403'?'Others may not change this collection.':'The '+kind+' could not be added.');}});
+  catch(e){toast(e.message==='403'?TX.msg.mayNotChangeColl:TX.msg.notAdded(TYPE[kind][1]));}});
 }
 async function removeDivider(id){
   const i=C.findIndex(c=>c.id===id);
   if(i>=0){C.splice(i,1);delete D[id];return;}
   const list=parentList(id),k=list.indexOf(id);
   if(D[id].db){try{const r=await fetch('/api/objects/'+encodeURIComponent(D[id].sid),{...same,method:'DELETE'});if(!r.ok)throw new Error(String(r.status));}
-    catch(e){toast(e.message==='403'?'Others may not change this collection.':'The '+D[id].n.toLowerCase()+' could not be removed.');return;}}
+    catch(e){toast(e.message==='403'?TX.msg.mayNotChangeColl:TX.msg.notRemoved(D[id].n));return;}}
   if(k>=0)list.splice(k,1);rebuildPlaces();render();
 }
 /* A 409 of a move (N16): 'moved' where someone moved it elsewhere meanwhile, told by the code of the answer, not its
@@ -3071,7 +3136,7 @@ async function refusal(r){try{const m=(await r.json()).error||'';return m.includ
 async function moveObject(id,cont,after,undo,from){
   try{const r=await fetch('/api/objects/'+encodeURIComponent(D[id].sid)+'/move',{...same,method:'POST',body:JSON.stringify({parent:cont?D[cont].sid:'',after:after?D[after].sid:'',from})});
     if(!r.ok)throw new Error(r.status===403&&await refusal(r)||r.status===409&&await movedAway(r)||String(r.status));return true;}
-  catch(e){undo();toast(e.message==='403'?'Others may not change this.':e.message==='moved'?'Someone moved it meanwhile: nothing was changed. Reload to see where it lies now.':/^\d+$/.test(e.message)?'It could not be moved there.':e.message);return false;}
+  catch(e){undo();toast(e.message==='403'?TX.msg.mayNotChange:e.message==='moved'?TX.msg.movedMeanwhile:/^\d+$/.test(e.message)?TX.msg.notMovedThere:e.message);return false;}
 }
 /* A copy lands right after what it copies, or where a drop with Ctrl puts it. In the database the server copies the
    whole tree; made-up content is copied here. Only the top copy says it is one. */
@@ -3083,7 +3148,7 @@ async function copyNow(ids,p,after){
   for(const id of ids){
     let n;
     if(D[id].db){try{const r=await fetch('/api/objects/'+encodeURIComponent(D[id].sid)+'/copy',{...same,method:'POST',body:JSON.stringify({parent:p?D[p].sid:'',after:prev?D[prev].sid:''})});if(!r.ok)throw new Error(String(r.status));n=addNode(await r.json());}
-      catch(e){toast(e.message==='403'?'Others may not add here.':'It could not be copied.');break;}}
+      catch(e){toast(e.message==='403'?TX.msg.mayNotAdd:TX.msg.notCopied);break;}}
     else{n=copyLocal(id);D[n].n=D[id].n+' (copy)';}
     if(p){const L=D[p].kids;L.splice(prev?L.indexOf(prev)+1:0,0,n);S.tog[p]=true;}
     else C.splice(prev?C.findIndex(c=>c.id===prev)+1:0,0,asTop({id:n,i:D[n].private?'lock':D[n].i||'folder'}));
@@ -3143,11 +3208,11 @@ async function deleteObject(id){
   const d=D[id];if(!d)return;
   if(d.db){try{let r=await fetch('/api/objects/'+encodeURIComponent(d.sid),{...same,method:'DELETE'});
       /* What of it is embedded elsewhere is gone through one by one, with the same for all (ADR-22). */
-      if(r.status===409){const ways=await askWays((await r.json()).inUse||[]);if(!ways){toast('Nothing was deleted.');return;}
+      if(r.status===409){const ways=await askWays((await r.json()).inUse||[]);if(!ways){toast(TX.msg.nothingDeleted);return;}
         r=await fetch('/api/objects/'+encodeURIComponent(d.sid),{...same,method:'DELETE',body:JSON.stringify({ways})});}
       if(!r.ok)throw new Error(r.status===403&&await refusal(r)||String(r.status));}
-    catch(e){toast(e.message==='403'?'Others may not delete this.':/^\d+$/.test(e.message)?'It could not be deleted.':e.message);return;}}
-  dropLocal(id);toast(d.db?plain(d.n)+' is in the trash.':plain(d.n)+' is deleted.');if(d.db&&trashOpen())loadTrash();
+    catch(e){toast(e.message==='403'?TX.msg.mayNotDelete:/^\d+$/.test(e.message)?TX.msg.notDeleted:e.message);return;}}
+  dropLocal(id);toast(d.db?TX.msg.inTrash(plain(d.n)):TX.msg.deleted(plain(d.n)));if(d.db&&trashOpen())loadTrash();
 }
 /* The trash is a page of the window: what the viewer deleted, and what was theirs, newest first, each with where it lay.
    Restore puts it back there, at the end; deleting for good asks in place as well. */
@@ -3177,26 +3242,26 @@ async function loadProblems(){
     const a=await r.json();S.problems={db:a.database.map(x=>({page:esc(x.page),title:esc(x.title),block:esc(x.block),ref:esc(x.ref),why:esc(x.why)})),src:a.source.map(x=>({source:esc(x.source),message:esc(x.message)})),more:!!a.more,
       /* Pages and folders that break the writing rules of their kind (T-20); kinds.js escapes the findings. */
       rules:(a.rules||[]).map(x=>({page:esc(x.page),title:esc(x.title),kind:x.kind,findings:x.findings||[]}))};}
-  catch(e){S.problems={db:[],src:[],rules:[],more:false};toast('The problems could not be read.');return;}
+  catch(e){S.problems={db:[],src:[],rules:[],more:false};toast(TX.msg.problemsUnread);return;}
   render();
 }
 async function loadTrash(){
   try{const r=await fetch('/api/trash',{credentials:'same-origin',headers:{Accept:'application/json'}});if(!r.ok)throw new Error(String(r.status));
     S.trash=(await r.json()).map(x=>({id:esc(x.id),n:esc(x.n),t:x.t,place:esc(x.place),placeGone:!!x.placeDeleted,at:when(x.at),who:esc(x.who),purge:!!x.purge}));}
-  catch(e){S.trash=[];toast('The trash could not be read.');return;}
+  catch(e){S.trash=[];toast(TX.msg.trashUnread);return;}
   render();
 }
 async function restoreTrash(sid){
   const x=(S.trash||[]).find(y=>y.id===sid);
   try{const r=await fetch('/api/trash/'+encodeURIComponent(sid)+'/restore',{...same,method:'POST'});
-    if(r.status===400){toast(x&&x.placeGone?'First restore '+plain(x.place.split(' › ').pop())+', where it lay.':'It cannot go back there.');return;}
+    if(r.status===400){toast(x&&x.placeGone?TX.msg.restoreFirst(plain(x.place.split(' › ').pop())):TX.msg.cannotGoBack);return;}
     if(!r.ok)throw new Error(String(r.status));
     const a=await r.json(),id=addNode(a.node),p=a.parent?SID[a.parent]:'';
-    if(a.parent&&!(D[p]&&!D[p].gone)){toast('Restored. Reload to see it where it lay.');loadTrash();return;}
+    if(a.parent&&!(D[p]&&!D[p].gone)){toast(TX.msg.restoredReload);loadTrash();return;}
     if(p){D[p].kids.push(id);S.tog[p]=true;}else C.splice(C.filter(c=>D[c.id]&&D[c.id].real).length,0,asTop({id,i:D[id].i}));
     rebuildPlaces();const top=COLL[id]?COLL[id].id:id;if(C.some(c=>c.id===top))S.open[top]=true;S.just=id;
-    toast(plain(D[id].n)+(x&&x.placeGone?' is back, in your private notes: its place is in the trash.':' is back.'));loadTrash();}
-  catch(e){toast(e.message==='403'?'Others may not add there.':'It could not be restored.');}
+    toast(x&&x.placeGone?TX.msg.backPrivate(plain(D[id].n)):TX.msg.back(plain(D[id].n)));loadTrash();}
+  catch(e){toast(e.message==='403'?TX.msg.mayNotAddThere:TX.msg.notRestored);}
 }
 /* Deleting for good asks for the name typed in, which the server checks (B-3): the trash's own name to empty it. A
    wrong name keeps the field open. */
@@ -3204,12 +3269,12 @@ function trashConfirm(key){const n=document.querySelector(`[data-trconfirm="${ke
 async function trashGone(url,key,done){
   const confirm=trashConfirm(key);
   try{const r=await fetch(url,{...same,method:'DELETE',body:JSON.stringify({confirm})});
-    if(r.status===400){S.trashAsk=key;render();const n=document.querySelector(`[data-trconfirm="${key}"]`);if(n){n.value=confirm;n.focus();}toast(key==='all'?'Type Trash to empty it.':'Type its name exactly to delete it for good.');return;}
-    if(r.status===403){toast('Only its owner or an administrator deletes it for good, in the browser.');return;}
+    if(r.status===400){S.trashAsk=key;render();const n=document.querySelector(`[data-trconfirm="${key}"]`);if(n){n.value=confirm;n.focus();}toast(key==='all'?TX.msg.typeTrash:TX.msg.typeName);return;}
+    if(r.status===403){toast(TX.msg.onlyOwnerForever);return;}
     /* The instance asks the gate to have it confirmed (T-33): the gate's page, and back here to delete it. */
-    if(r.status===202){const a=await r.json();if(a&&typeof a.approveUrl==='string'&&/^https?:\/\//.test(a.approveUrl)){toast('Confirm it in the sign-in gate, code '+(a.matchCode||''));location.assign(a.approveUrl);return;}}
+    if(r.status===202){const a=await r.json();if(a&&typeof a.approveUrl==='string'&&/^https?:\/\//.test(a.approveUrl)){toast(TX.msg.confirmGate(a.matchCode||''));location.assign(a.approveUrl);return;}}
     if(!r.ok)throw new Error(String(r.status));toast(done);}
-  catch(e){toast(key==='all'?'The trash could not be emptied.':'It could not be deleted.');}
+  catch(e){toast(key==='all'?TX.msg.trashNotEmptied:TX.msg.notDeleted);}
   loadTrash();
 }
 function emptyTrash(){return trashGone('/api/trash','all','The trash is empty of what was yours.');}
@@ -3382,7 +3447,7 @@ async function moveAttachment(key,att){
     if(top){const l=await fget('/api/spaces/'+encodeURIComponent(top)+'/files');if(l.root)parent=l.root.id;}
     if(!parent){const a=await fget('/api/files');parent=(a.roots.find(r=>r.role==='user')||{}).id;}
     const f=await fsend('/api/pages/'+encodeURIComponent(sid)+'/attachments/'+encodeURIComponent(att)+'/move','POST',{parent});
-    toast(`Moved to the files as ${f.n}.`);D[key].loaded=false;loadDoc(key);}
+    toast(TX.msg.movedToFiles(f.n));D[key].loaded=false;loadDoc(key);}
   catch(e){toast(e.message);}
 }
 /* Uploads go in chunks, and a broken one resumes where the server says it stands: the browser keeps the ID of each
@@ -3431,7 +3496,7 @@ async function uploadFiles(files,target,dir){
     const up={name:f.name,size:f.size,done:0,state:'uploading',dir};FS.ups.push(up);render();
     try{const done=await uploadOne(f,target,up);up.state='done';up.result=done;
       /* In a reviewed place the upload of an agent waits as a proposal (T-124): no file yet, the answer says so. */
-      if(done.proposed)toast(done.message||'Proposed, not saved: a person accepts it in the browser.');
+      if(done.proposed)toast(done.message||TX.msg.proposed);
       if(done.id&&FS.text.browser){if(done.type==='application/pdf')browserText(done.id);else if(OCR_TYPES.includes(done.type))browserOCR(done.id);}}catch(e){up.err=e.message;}
     render();
   }
@@ -3446,9 +3511,9 @@ function filesAct(act,a){
     case 'fopen':openFile(a.id);break;
     case 'fnewdir':FS.form=FS.form===a.id?null:a.id;break;
     case 'fup':{const pick=a.file?document.querySelector(`[data-fpick-file="${a.file}"]`):document.querySelector(`[data-fpick="${a.id}"]`);if(pick)pick.click();return false;}
-    case 'frestore':fsend('/api/files/'+encodeURIComponent(a.id)+'/versions/'+encodeURIComponent(a.n)+'/restore','POST').then(()=>{toast('Restored as a new version.');openFile(a.id);}).catch(e=>toast(e.message));break;
-    case 'fcheck':fsend('/api/files/'+encodeURIComponent(a.id)+'/versions/'+encodeURIComponent(a.n)+'/check','POST').then(()=>{toast('Checked.');openFile(a.id);}).catch(e=>toast(e.message));break;
-    case 'ftrash':{const key=SID[a.id],parent=D[key]&&D[key].fparent;fsend('/api/objects/'+encodeURIComponent(a.id),'DELETE').then(()=>{toast('Moved to the trash.');const w=S.wins[S.focus];if(w.tabs[0].d===key)fallback(w);if(parent)loadDir(parent);loadRoots();}).catch(e=>toast(e.message));break;}
+    case 'frestore':fsend('/api/files/'+encodeURIComponent(a.id)+'/versions/'+encodeURIComponent(a.n)+'/restore','POST').then(()=>{toast(TX.msg.restoredVersion);openFile(a.id);}).catch(e=>toast(e.message));break;
+    case 'fcheck':fsend('/api/files/'+encodeURIComponent(a.id)+'/versions/'+encodeURIComponent(a.n)+'/check','POST').then(()=>{toast(TX.msg.checked);openFile(a.id);}).catch(e=>toast(e.message));break;
+    case 'ftrash':{const key=SID[a.id],parent=D[key]&&D[key].fparent;fsend('/api/objects/'+encodeURIComponent(a.id),'DELETE').then(()=>{toast(TX.msg.toTrash);const w=S.wins[S.focus];if(w.tabs[0].d===key)fallback(w);if(parent)loadDir(parent);loadRoots();}).catch(e=>toast(e.message));break;}
   }
   return true;
 }
