@@ -468,6 +468,62 @@ const TX=UDI18n.table('shell', {
     snippetHead: ['Text', 'Kind', 'Page', 'Used in'],
     snippetNote: 'Parts, sections and blocks that other pages embed.',
   },
+  mods: {
+    mail: ['Mail', 'An entry in nav1'],
+    private: ['Private area', 'Entries at the bottom of nav1'],
+    bookmarks: ['Bookmarks', 'A document type, with an import'],
+    news: ['News', 'An entry in nav1'],
+    ai: ['AI assistant', 'A drawer on the right'],
+    network: ['Network', 'IP ranges and device lists, as document types'],
+    lists: ['To-do and Kanban', 'Two document types'],
+    video: ['Video', 'A document type'],
+    slides: ['PowerPoint', 'A document type'],
+    notes: ['Quick notes', 'A document type'],
+  },
+  look: {
+    stages: ['Icon', 'Stacked', 'Text', 'Beside'],
+    on: 'On',
+    off: 'Off',
+    appearance: 'Appearance',
+    theme: 'Theme',
+    themes: {system: 'System', light: 'Light', dark: 'Dark'},
+    scale: 'Page scale',
+    smaller: 'Smaller',
+    backTo: 'Back to 100%',
+    larger: 'Larger',
+    navigation: 'Navigation',
+    clicks: 'Clicks',
+    clicksHint: 'A click opens only this. Ctrl and click selects it too, Shift and click a range: dragging one moves them all, and on a window they open as tabs. A double click keeps a collection open, or no longer; a middle click opens a document as a tab of its own. A click on a collection closes the others unless they are kept open. Anything with children also opens them in nav3, and a second click closes them.',
+    lists: 'Lists',
+    openUpTo: 'Open by themselves up to',
+    children: 'children',
+    width: 'Width, or drag the right edge of each column',
+    backDefault: 'Back to the default',
+    reset: (px) => `${px} px, reset`,
+    documents: 'Documents',
+    openFor: 'Open documents for',
+    reading: 'Reading',
+    editing: 'Editing',
+    openHint: 'The button left of the title turns a document between reading and editing; this says how it opens. Only pages you may change open for editing.',
+    notifications: 'Notifications',
+    notifHint: 'Mail for mentions and replies comes with M-16.',
+    keepHint: 'These belong to you. With the database your account keeps them; without, this browser does.',
+  },
+  admin: {
+    users: ['Users and groups', 'Who exists, who is in which group, who may administer. Comes with M-5.'],
+    src: ['Sources', 'Connections to outside systems. Switch on the module Sources to set them up.'],
+    store: ['Storage and backup', 'Where documents lie, the share, the export. Comes with M-2.'],
+    signin: ['Sign-in', 'How people sign in. The gate in front decides today.'],
+    audit: ['Audit log', 'Who did what. Comes with M-2 and M-5.'],
+    signinHint: 'Everyone signs in through the sign-in gate in front of UnderDoc. Who may come in, the ways in and the accounts are managed there; administrators hold the role of the app there.',
+    modules: 'Modules',
+    offHint: 'Off means gone for everyone, and no data is touched.',
+    offAdminHint: 'Off means gone for everyone, and no data is touched. Only administrators see this part of the profile.',
+    switchModules: 'Switch modules',
+    hideForMe: 'Hide modules for me',
+    trash: 'Alive in the trash',
+    ai: 'AI',
+  },
 });
 const TYPE = new Proxy({folder:['folder',TX.types.folder],page:['page',TX.types.page],table:['table',TX.types.table],excel:['excel',TX.types.excel],images:['images',TX.types.images],view:['view',TX.types.view],db:['db',TX.types.db]},
   {get:(o,k)=>k in o||typeof k!=='string'?o[k]:['page',esc(k)]});
@@ -1299,45 +1355,45 @@ function compact(){
   S.wins.forEach(w=>{if(w.a>=w.tabs.length)w.a=w.tabs.length-1;if(w.a===0&&!w.tabs[0].d&&w.tabs.length>1)w.a=1;});
   S.focus=Math.max(0,S.wins.indexOf(f));
 }
-const MODS=[['mail','Mail','An entry in nav1'],['private','Private area','Entries at the bottom of nav1'],['bookmarks','Bookmarks','A document type, with an import'],['news','News','An entry in nav1'],['ai','AI assistant','A drawer on the right'],['network','Network','IP ranges and device lists, as document types'],['lists','To-do and Kanban','Two document types'],['video','Video','A document type'],['slides','PowerPoint','A document type'],['notes','Quick notes','A document type']];
+const MODS=['mail','private','bookmarks','news','ai','network','lists','video','slides','notes'].map(id=>[id,...TX.mods[id]]);
 const MODTYPE={bookmark:'bookmarks',todo:'lists',kanban:'lists',video:'video',slides:'slides',notes:'notes',ipnet:'network',devices:'network'};
 const shown=id=>{const m=MODTYPE[D[id].t];return !m||S.mods[m];};
-const STAGES=[50,84,116,172],STAGENAMES=[['0','Icon'],['1','Stacked'],['2','Text'],['3','Beside']];
+const STAGES=[50,84,116,172],STAGENAMES=TX.look.stages.map((n,i)=>[String(i),n]);
 const seg3=(act,opts,cur)=>segs(act,opts,cur);
 const plink=(href,label)=>`<a class="btn" data-variant="outline" data-size="xs" href="${href}">${label}</a>`;
 /* An entry of a panel list (C22's framed small .item): a name, a quiet line below it, a mark at its end. */
 const pitem=(tag,attrs,name,sub,side)=>`<${tag} class="item" data-variant="outline" data-size="sm" role="listitem" ${attrs}><section><h4>${name}</h4>${sub?`<p class="text-muted-foreground text-xs">${sub}</p>`:''}</section>${side?`<aside>${side}</aside>`:''}</${tag}>`;
-const onOff=on=>`<span class="badge" data-variant="${on?'secondary':'outline'}">${on?'✓ On':'✗ Off'}</span>`;
+const onOff=on=>`<span class="badge" data-variant="${on?'secondary':'outline'}">${on?'✓ '+TX.look.on:'✗ '+TX.look.off}</span>`;
 const plabel=t=>`<h4 class="text-sm font-medium">${t}</h4>`;
 function settingsHtml(sec){
-  let b='';
-  if(sec==='look') b=`${ptitle('Appearance')}${prow('Theme',seg3('theme',[['system','System'],['light','Light'],['dark','Dark']],S.theme))}
-    ${prow('Page scale',`<div class="button-group" role="group" aria-label="Page scale">${pbtn('data-act="scale" data-id="-10" aria-label="Smaller"','−')}${pbtn('data-act="scale" data-id="0" title="Back to 100%"',S.scale+'%')}${pbtn('data-act="scale" data-id="10" aria-label="Larger"','+')}</div>`)}`;
-  if(sec==='navi') b=`${ptitle('Navigation')}
-    ${plabel('Clicks')}${hint('A click opens only this. Ctrl and click selects it too, Shift and click a range: dragging one moves them all, and on a window they open as tabs. A double click keeps a collection open, or no longer; a middle click opens a document as a tab of its own. A click on a collection closes the others unless they are kept open. Anything with children also opens them in nav3, and a second click closes them.')}
-    ${plabel('Lists')}<label class="flex flex-wrap items-center justify-between gap-3" for="limit"><span class="text-sm">Open by themselves up to</span><div class="input-group w-32"><input class="input" id="limit" type="number" min="0" max="50" value="${S.limit}"><span data-align="inline-end">children</span></div></label>
-    ${plabel('Width, or drag the right edge of each column')}
+  let b='';const L=TX.look;
+  if(sec==='look') b=`${ptitle(L.appearance)}${prow(L.theme,seg3('theme',Object.entries(L.themes),S.theme))}
+    ${prow(L.scale,`<div class="button-group" role="group" aria-label="${L.scale}">${pbtn(`data-act="scale" data-id="-10" aria-label="${L.smaller}"`,'−')}${pbtn(`data-act="scale" data-id="0" title="${L.backTo}"`,S.scale+'%')}${pbtn(`data-act="scale" data-id="10" aria-label="${L.larger}"`,'+')}</div>`)}`;
+  if(sec==='navi') b=`${ptitle(L.navigation)}
+    ${plabel(L.clicks)}${hint(L.clicksHint)}
+    ${plabel(L.lists)}<label class="flex flex-wrap items-center justify-between gap-3" for="limit"><span class="text-sm">${L.openUpTo}</span><div class="input-group w-32"><input class="input" id="limit" type="number" min="0" max="50" value="${S.limit}"><span data-align="inline-end">${L.children}</span></div></label>
+    ${plabel(L.width)}
     ${prow('Nav1',seg3('s1',STAGENAMES,S.s1))}${prow('Nav2',seg3('s2',STAGENAMES,S.s2))}
-    ${prow('Nav3',pbtn('data-act="w3reset" title="Back to the default"',`${S.w3} px, reset`))}`;
-  if(sec==='docs') b=`${ptitle('Documents')}${prow('Open documents for',seg3('openedit',[['false','Reading'],['true','Editing']],!!S.openEdit))}
-    ${hint('The button left of the title turns a document between reading and editing; this says how it opens. Only pages you may change open for editing.')}`;
+    ${prow('Nav3',pbtn(`data-act="w3reset" title="${L.backDefault}"`,L.reset(S.w3)))}`;
+  if(sec==='docs') b=`${ptitle(L.documents)}${prow(L.openFor,seg3('openedit',[['false',L.reading],['true',L.editing]],!!S.openEdit))}
+    ${hint(L.openHint)}`;
   if(sec==='lang') b=ptitle(TLANG.title)+prow(TLANG.row,seg3('lang',[['en','English'],['de','Deutsch']],UDI18n.lang))+hint(TLANG.hint);
-  if(sec==='notif') b=ptitle('Notifications')+hint('Mail for mentions and replies comes with M-16.');
-  return panel(`${b}${sec==='lang'?'':hint('These belong to you. With the database your account keeps them; without, this browser does.')}`);
+  if(sec==='notif') b=ptitle(L.notifications)+hint(L.notifHint);
+  return panel(`${b}${sec==='lang'?'':hint(L.keepHint)}`);
 }
-const ADMINTXT={users:['Users and groups','Who exists, who is in which group, who may administer. Comes with M-5.'],src:['Sources','Connections to outside systems. Switch on the module Sources to set them up.'],store:['Storage and backup','Where documents lie, the share, the export. Comes with M-2.'],signin:['Sign-in','How people sign in. The gate in front decides today.'],audit:['Audit log','Who did what. Comes with M-2 and M-5.']};
+const ADMINTXT=TX.admin;
 function adminHtml(sec){
   /* Users and groups are the tab Rights (rights.js), shown here too for the administration in the profile (ADR-16, ADR-29). */
   if(sec==='users'&&S.real&&window.UDRights) return UDRights.nav3('users',S.user)+UDRights.nav3('groups',S.user);
   if(sec==='audit'&&S.real&&window.UDRights) return UDRights.nav3('log',S.user);
-  if(sec==='signin') return panel(`${ptitle('Sign-in')}${hint('Everyone signs in through the sign-in gate in front of UnderDoc. Who may come in, the ways in and the accounts are managed there; administrators hold the role of the app there.')}`);
-  if(sec==='mods'&&!document.getElementById('root').hasAttribute('data-demo')) return panel(`${ptitle('Modules')}<div class="item-group" role="list">${(S.modules||[]).map(m=>pitem('article','',esc(m.name),esc(m.description),m.on?onOff(true):'<span class="badge" data-variant="outline">✗ Off</span>')).join('')}</div>${hint('Off means gone for everyone, and no data is touched.')}<div class="flex flex-wrap gap-1.5">${S.user.admin?plink('/admin/modules','Switch modules'):''}${plink('/account/modules','Hide modules for me')}</div>`);
+  if(sec==='signin') return panel(`${ptitle(ADMINTXT.signin[0])}${hint(ADMINTXT.signinHint)}`);
+  if(sec==='mods'&&!document.getElementById('root').hasAttribute('data-demo')) return panel(`${ptitle(ADMINTXT.modules)}<div class="item-group" role="list">${(S.modules||[]).map(m=>pitem('article','',esc(m.name),esc(m.description),onOff(m.on))).join('')}</div>${hint(ADMINTXT.offHint)}<div class="flex flex-wrap gap-1.5">${S.user.admin?plink('/admin/modules',ADMINTXT.switchModules):''}${plink('/account/modules',ADMINTXT.hideForMe)}</div>`);
   /* What a deletion at the same moment as making something below it left alive in the trash (T-52): a page of the server. */
   /* Sources of outside systems (T-61): sources.js fills it, only while the module Sources is on. */
   if(sec==='src'&&S.real&&window.UDSources&&UDSources.on()) return panel('<section data-sources-admin></section>');
-  if(sec==='store'&&S.real&&S.user.admin) return panel(`${ptitle(ADMINTXT[sec][0])}${hint(ADMINTXT[sec][1])}<div class="flex flex-wrap gap-1.5">${plink('/admin/trash','Alive in the trash')}${(S.modules||[]).some(m=>m.id==='ai'&&m.on)?plink('/admin/ai','AI'):''}</div>`);
+  if(sec==='store'&&S.real&&S.user.admin) return panel(`${ptitle(ADMINTXT[sec][0])}${hint(ADMINTXT[sec][1])}<div class="flex flex-wrap gap-1.5">${plink('/admin/trash',ADMINTXT.trash)}${(S.modules||[]).some(m=>m.id==='ai'&&m.on)?plink('/admin/ai',ADMINTXT.ai):''}</div>`);
   if(sec!=='mods') return panel(`${ptitle(ADMINTXT[sec][0])}${hint(ADMINTXT[sec][1])}`);
-  return panel(`${ptitle('Modules')}<div class="item-group" role="list">${MODS.map(m=>pitem('button',`type="button" data-act="mod" data-id="${m[0]}" aria-pressed="${S.mods[m[0]]}"`,m[1],m[2],onOff(S.mods[m[0]]))).join('')}</div>${hint('Off means gone for everyone, and no data is touched. Only administrators see this part of the profile.')}`);
+  return panel(`${ptitle(ADMINTXT.modules)}<div class="item-group" role="list">${MODS.map(m=>pitem('button',`type="button" data-act="mod" data-id="${m[0]}" aria-pressed="${S.mods[m[0]]}"`,m[1],m[2],onOff(S.mods[m[0]]))).join('')}</div>${hint(ADMINTXT.offAdminHint)}`);
 }
 /* A row of a list in nav3 that opens one thing (C22 tree row); the column at its end is a small. */
 const listRow=(id,ico,label,side='')=>{const t=at(S.focus);return `<li><div><span data-toggle aria-hidden="true"></span><button type="button" data-act="open" data-id="${id}" title="${label}"${t&&t.d===id?' aria-current="page"':''}>${icon(ico)}<span>${label}</span></button>${side?`<small>${side}</small>`:''}</div></li>`;};
