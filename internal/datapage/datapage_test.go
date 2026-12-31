@@ -132,6 +132,13 @@ func TestBuild(t *testing.T) {
 	if got := Build(spec, read, 0); got.Total != 0 || !strings.Contains(strings.Join(got.Notes, " "), "gives 1 columns") {
 		t.Errorf("a source with too few columns: %+v", got)
 	}
+	// Names of columns as a team wiki matches them (T-189): lower case, by letters a to z and digits alone; a name with
+	// none of them in lower case as it is.
+	files["d"] = Rows{Name: "räume.csv", Head: []string{"Raum-Nr.", "Größe in m²", "Ø", "Key"}, Rows: [][]string{{"1.01", "20", "x", "k1"}, {"1.02", "", "y", "k2"}}}
+	spec, _ = Parse("```data\nsource: d\nfilter: raum nr~1.0 & größeinm\ncolumns: RAUMNR, gr-ein-m, ø, KEY\n```")
+	if got := Build(spec, read, 0); got.Total != 1 || len(got.Notes) != 0 || !slices.Equal(got.Rows[0], []string{"1.01", "20", "x", "k1"}) {
+		t.Errorf("names as a team wiki matches them: %+v", got)
+	}
 }
 
 // TestFieldsOfAnOutsideSystem: a column <system>:<field> takes its values from the outside system (T-31), keyed by the

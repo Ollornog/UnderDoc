@@ -31,8 +31,9 @@ Other keys are kept as they are and written back, so a later version or an impor
 
 **The file:** a CSV or TSV file (UTF-8 with or without a byte order mark, else Windows-1252; the separator, comma,
 semicolon or tab, from the first line), or a workbook (`.xlsx`, `.xlsm`, `.ods`): its first visible sheet, the first row
-the head ([tables.md](tables.md)). Column names are matched without regard to case or the spaces around them; names with
-spaces and umlauts work as they are.
+the head ([tables.md](tables.md)). Column names are matched as a team wiki matches them (T-189): in lower case and by
+their letters a to z and digits alone, so `Raum-Nr.` finds `raum nr`; a name with none of them is matched in lower case
+as it is.
 
 **The filter** is one line:
 
@@ -74,7 +75,7 @@ sources:
 
 At most 9 files join one table.
 
-**What shows:** the title, the table (at most 500 rows in a page, at most 20 through MCP), how many rows pass in all, and
+**What shows:** the title, the table (at most 1000 rows in a page, as a team wiki shows, at most 20 through MCP), how many rows pass in all, and
 a word for what is missing: a column the file does not have, a column of an outside system, a source the reader cannot
 read. A file the reader may not read shows **no row and the same words as a file that is not there**, so a table never
 tells whether a file exists. The rows show as text, never as HTML.

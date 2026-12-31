@@ -91,7 +91,7 @@ func one(src Source, joined []string, read Reader, fields Fields, want int) ([]s
 	}
 	index := map[string]int{}
 	for i, h := range data.Head {
-		if key := strings.ToLower(strings.TrimSpace(h)); key != "" {
+		if key := columnKey(h); key != "" {
 			if _, seen := index[key]; !seen {
 				index[key] = i
 			}
@@ -103,7 +103,7 @@ func one(src Source, joined []string, read Reader, fields Fields, want int) ([]s
 		return nil, nil, []string{fmt.Sprintf("%s: %v", data.Name, err)}
 	}
 	for _, c := range filter.Columns() {
-		if _, ok := index[strings.ToLower(c)]; !ok {
+		if _, ok := index[columnKey(c)]; !ok {
 			notes = append(notes, fmt.Sprintf("%s has no column %q, which the filter names.", data.Name, c))
 		}
 	}
@@ -131,13 +131,13 @@ func one(src Source, joined []string, read Reader, fields Fields, want int) ([]s
 			}
 		default:
 			head = append(head, c.Name)
-			if _, ok := index[strings.ToLower(strings.TrimSpace(c.Name))]; !ok {
+			if _, ok := index[columnKey(c.Name)]; !ok {
 				notes = append(notes, fmt.Sprintf("%s has no column %q.", data.Name, c.Name))
 			}
 		}
 	}
 	cell := func(row []string, name string) string {
-		if i, ok := index[strings.ToLower(strings.TrimSpace(name))]; ok && i < len(row) {
+		if i, ok := index[columnKey(name)]; ok && i < len(row) {
 			return row[i]
 		}
 		return ""
@@ -170,6 +170,22 @@ func one(src Source, joined []string, read Reader, fields Fields, want int) ([]s
 	return head, out, notes
 }
 
+// columnKey is how a name of a column is compared, as a team wiki compares it: in lower case, with only the letters a
+// to z and the digits, so `Raum-Nr.` finds `raum nr`. A name with none of them is compared in lower case as it is.
+func columnKey(name string) string {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	key := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, lower)
+	if key == "" {
+		return lower
+	}
+	return key
+}
+
 // external fills the columns of outside systems of the first want rows (all with 0, none below), asking each system once per
 // column with the keys of those rows.
 func external(columns []Column, out [][]string, keys []string, name, key string, index map[string]int, fields Fields, want int) []string {
@@ -188,7 +204,7 @@ func external(columns []Column, out [][]string, keys []string, name, key string,
 		}
 		if !asked {
 			asked = true
-			if _, ok := index[strings.ToLower(strings.TrimSpace(key))]; !ok {
+			if _, ok := index[columnKey(key)]; !ok {
 				return []string{fmt.Sprintf("%s has no column %q for the keys of the outside system.", name, key)}
 			}
 		}

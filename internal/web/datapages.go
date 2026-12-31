@@ -26,8 +26,8 @@ import (
 // embedded and what it embeds, and on an overview the pages of its folder it does not lead to and the pages per tag.
 // They hold only what the reader may read.
 
-// dataRows is how many rows a data table shows in a page; MCP shows mcpMaxRows.
-const dataRows = 500
+// dataRows is how many rows a data table shows in a page, as many as a team wiki shows (T-189); MCP shows mcpMaxRows.
+const dataRows = 1000
 
 // sentence is what a data table tells its reader about a source, a whole sentence, as datapage.Reader asks.
 type sentence string
