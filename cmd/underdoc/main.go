@@ -145,7 +145,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, usage)
 			return 2
 		}
-		err = importFiles(ctx, owner, rest[0], stdout, stderr)
+		err = importFiles(ctx, owner, rest[0], stdout, stderr, nil)
 	case args[0] == "reindex":
 		ctx, rest, terr := tenantFlag(context.Background(), args[1:])
 		if terr != nil || len(rest) != 0 {

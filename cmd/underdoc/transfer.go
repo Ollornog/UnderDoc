@@ -140,7 +140,8 @@ func importBackup(ctx context.Context, owner, dir string, stdout, stderr io.Writ
 	if !hasFiles {
 		return nil
 	}
-	return importFiles(ctx, owner, filepath.Join(dir, transfer.FilesDir), stdout, stderr)
+	// The attachments of a page that got a new ID come to that page, whose texts name them there (T-177).
+	return importFiles(ctx, owner, filepath.Join(dir, transfer.FilesDir), stdout, stderr, done.Renamed)
 }
 
 // exportFiles writes the view Files and the attachments of pages below files/, with their content from the store: a
@@ -195,7 +196,7 @@ func hashOf(r io.Reader) (string, error) {
 
 // importFiles reads a files/ directory of an export back: the content into the store, checked against its hash, then the
 // roots, files, versions and attachments into the database in one transaction (docs/files.md).
-func importFiles(ctx context.Context, owner, dir string, stdout, stderr io.Writer) error {
+func importFiles(ctx context.Context, owner, dir string, stdout, stderr io.Writer, pages map[string]string) error {
 	config, err := readFilesConfig()
 	if err != nil {
 		return err
@@ -245,6 +246,11 @@ func importFiles(ctx context.Context, owner, dir string, stdout, stderr io.Write
 			if got != sha {
 				return fmt.Errorf("%s: the content does not match its hash %s", name, sha)
 			}
+		}
+	}
+	for i, a := range in.Attachments {
+		if id, ok := pages[a.Page]; ok {
+			in.Attachments[i].Page = id
 		}
 	}
 	done, err := database.ImportFiles(ctx, owner, in.Roots, in.Attachments, func(sha string) bool { return s.Has(t, sha) })

@@ -282,7 +282,8 @@ POST /api/objects/{id}/import-zip      form fields file (the zip), title, plain
 1. The groups of `.underdoc-groups.yaml`, every collection in the order of the root `.underdoc.yaml`, the private
    notes below `private/<login>/` and the subscriptions of `.underdoc-feeds.json`, all in one transaction. Each collection and object belongs to the owner it names.
 2. The files below `files/` ([files.md](files.md#backup)), with `UNDERDOC_STORE_DIR`. A backup that has `files/` is
-   refused before anything changes when there is no store.
+   refused before anything changes when there is no store. A page that got a new ID in step 1, as in a restore beside
+   the stock, gets its attachments there, and the addresses of its pictures name it (T-177).
 
 - **People** are found once, the same way for owners, groups, private notes, versions and horizons: by the lasting ID of
   the gate that `.underdoc-accounts.json` names (ADR-35), and only where that account has the same login here; else, for

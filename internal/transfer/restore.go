@@ -176,6 +176,10 @@ func Restore(ctx context.Context, database *db.DB, fsys fs.FS, fallback string) 
 		return out, err
 	}
 	set.Owners, set.Accounts = true, byLogin
+	// The attachments of the pages come with files/, so their addresses follow a page to a new ID (T-177).
+	if _, err := fs.Stat(fsys, FilesDir); err == nil {
+		set.Attachments = true
+	}
 	if set.ReadSince, err = readReaders(fsys); err != nil {
 		return out, err
 	}

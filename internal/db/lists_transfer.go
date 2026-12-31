@@ -233,7 +233,7 @@ func importList(ctx context.Context, tx pgx.Tx, listID, owner string, n *Node, a
 				v = account
 			case f.Type == FieldText:
 				text, _ := v.(string)
-				v = relink(text, ids)
+				v = relink(text, ids, false)
 			}
 			out[fieldID] = v
 		}

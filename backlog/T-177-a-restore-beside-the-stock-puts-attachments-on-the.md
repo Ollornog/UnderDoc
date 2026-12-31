@@ -1,7 +1,7 @@
 ---
 type: Task
 title: A restore beside the stock puts attachments on the new pages
-status: offen
+status: erledigt
 id: T-177
 milestone: M-17
 points: 3

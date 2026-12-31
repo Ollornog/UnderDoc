@@ -700,6 +700,10 @@ type ImportSet struct {
 	NewAccounts []NewAccount
 	// Addresses are the old addresses of a wiki (T-192), written after the objects they name.
 	Addresses []OldAddress
+	// Attachments tells that the attachments of the pages come after the import, to the IDs the pages get (ImportFiles
+	// with the renames, T-177): the addresses of attachments in the texts then follow a page that got a new ID. Without
+	// it they stay as written, as nothing brings the attachments to the new page.
+	Attachments bool
 }
 
 // ImportedGroup is a local group an import makes: its parent a group made before it in the same import or a local group
@@ -1053,7 +1057,7 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 		for _, a := range all {
 			next := max(a.n.NextBlock, 1)
 			// The history first, oldest first, so the version of today's text is the newest (T-109).
-			kept, last, versions, err := importHistory(ctx, tx, a.id, a.owner, a.n, byLogin, ids, &result)
+			kept, last, versions, err := importHistory(ctx, tx, a.id, a.owner, a.n, byLogin, ids, set.Attachments, &result)
 			if err != nil {
 				return err
 			}
@@ -1073,7 +1077,7 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 				if !blockID.MatchString(b.ID) {
 					return errors.New("block ID " + strconv.Quote(b.ID) + " is not valid")
 				}
-				body := relink(b.Body, ids)
+				body := relink(b.Body, ids, set.Attachments)
 				if pictures != nil {
 					body = pictures.Replace(body)
 				}
@@ -1128,7 +1132,7 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 		var reviewed []string
 		for _, a := range all {
 			if set.Owners {
-				if err := importProposals(ctx, tx, a.id, a.n, numbers[a.id], byLogin, ids, &result); err != nil {
+				if err := importProposals(ctx, tx, a.id, a.n, numbers[a.id], byLogin, ids, set.Attachments, &result); err != nil {
 					return err
 				}
 			}
@@ -1174,7 +1178,7 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 // name of their author as their origin, at their time but never later than now. A version whose text cannot be a block
 // is left out and named, and so is the rest of the history of its block. Links to objects of the import follow them, as
 // in today's text. It returns the next block after the blocks of the history and the last text of each block.
-func importHistory(ctx context.Context, tx pgx.Tx, pageID, by string, n *Node, byLogin, ids map[string]string, result *Imported) (int, map[string]*string, []int64, error) {
+func importHistory(ctx context.Context, tx pgx.Tx, pageID, by string, n *Node, byLogin, ids map[string]string, attachments bool, result *Imported) (int, map[string]*string, []int64, error) {
 	next := 1
 	broken := map[string]bool{}
 	last := map[string]*string{}
@@ -1191,7 +1195,7 @@ func importHistory(ctx context.Context, tx pgx.Tx, pageID, by string, n *Node, b
 			continue
 		}
 		if v.Body != nil {
-			body := relink(*v.Body, ids)
+			body := relink(*v.Body, ids, attachments)
 			v.Body = &body
 			err := checkBody(*v.Body)
 			if err == nil && (strings.ContainsRune(*v.Body, 0) || !utf8.ValidString(*v.Body)) {
@@ -1230,7 +1234,7 @@ func importHistory(ctx context.Context, tx pgx.Tx, pageID, by string, n *Node, b
 // here is kept stale, so accepting it is refused, never applied to another text. Links in its text and the place of a
 // move follow the new IDs. Whom the agent works for whose account is not here is named as imported. A person accepts a
 // proposal with their own rights, so nothing in it gives one.
-func importProposals(ctx context.Context, tx pgx.Tx, objectID string, n *Node, numbers []int64, byLogin, ids map[string]string, result *Imported) error {
+func importProposals(ctx context.Context, tx pgx.Tx, objectID string, n *Node, numbers []int64, byLogin, ids map[string]string, attachments bool, result *Imported) error {
 	for _, p := range n.Proposals {
 		if !ProposalCarried(p.Op) {
 			result.Skipped = append(result.Skipped, fmt.Sprintf("%s: a proposal of an agent (%s) a backup does not carry is left out", n.Title, p.Op))
@@ -1256,7 +1260,7 @@ func importProposals(ctx context.Context, tx pgx.Tx, objectID string, n *Node, n
 		}
 		var body *string
 		if p.Body != nil {
-			b := relink(*p.Body, ids)
+			b := relink(*p.Body, ids, attachments)
 			body = &b
 		}
 		payload := p.Payload
@@ -1288,7 +1292,7 @@ func importProposals(ctx context.Context, tx pgx.Tx, objectID string, n *Node, n
 			var v pagePayload
 			if err := json.Unmarshal(payload, &v); err == nil {
 				for i := range v.Blocks {
-					v.Blocks[i].Body = relink(v.Blocks[i].Body, ids)
+					v.Blocks[i].Body = relink(v.Blocks[i].Body, ids, attachments)
 				}
 				payload, _ = json.Marshal(v)
 			}
@@ -1455,16 +1459,24 @@ var (
 	objectLink = regexp.MustCompile(`(/o/)([^\s)#/"?<>]+)`)
 	// Both the line ::embed and the inline :embed of a part (ADR-22).
 	embedRef = regexp.MustCompile(`(:embed\{ref=")([^"#]+)`)
+	// The address of an attachment names its page (T-177).
+	attachmentPage = regexp.MustCompile(`(/api/pages/)([0-9a-hjkmnp-tv-z]{10})(/attachments/)`)
 )
 
 // relink points the links and embeddings of an imported block at the IDs its pages got: /o/<old> and ref="<old>" become
-// the new ID wherever the old one, or the key of an imported page, is known. Everything else stays as written.
-func relink(body string, ids map[string]string) string {
-	for _, re := range []*regexp.Regexp{objectLink, embedRef} {
+// the new ID wherever the old one, or the key of an imported page, is known. With attachments, as the import brings the
+// attachments of its pages to their new IDs (ImportSet.Attachments, T-177), so does the page in the address of an
+// attachment. Everything else stays as written.
+func relink(body string, ids map[string]string, attachments bool) string {
+	res := []*regexp.Regexp{objectLink, embedRef}
+	if attachments {
+		res = append(res, attachmentPage)
+	}
+	for _, re := range res {
 		body = re.ReplaceAllStringFunc(body, func(m string) string {
 			parts := re.FindStringSubmatch(m)
 			if id, ok := ids[parts[2]]; ok {
-				return parts[1] + id
+				return parts[1] + id + strings.Join(parts[3:], "")
 			}
 			return m
 		})
