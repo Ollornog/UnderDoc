@@ -300,6 +300,8 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 		out.Warnings = append(out.Warnings, rights.warnings...)
 		out.Locked, out.Admins = rights.Locked, rights.Admins
 		out.Set.Locked = rights.Locked
+		// The accounts of persons with a login and none yet, made first in the import (T-189).
+		out.Set.NewAccounts = rights.newAccounts()
 	}
 	return out, nil
 }

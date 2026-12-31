@@ -256,6 +256,37 @@ func isDeadlock(err error) bool {
 	return errors.As(err, &pg) && pg.Code == "40P01"
 }
 
+// newGateAccount makes the account of a person of the gate that has none yet, in tx: as their first request makes it, and
+// as an import makes it before their first sign-in (T-189). It returns the key of the account.
+func newGateAccount(ctx context.Context, tx pgx.Tx, user account.User) (string, error) {
+	if err := roomForUser(ctx, tx); err != nil {
+		return "", err
+	}
+	// The key is the ID of the gate, as it was for accounts of the gate before; where an account has that key already (an
+	// account under its login, made before), the new one gets a key of its own.
+	accountID := user.RemoteID
+	var taken bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1)", accountID).Scan(&taken); err != nil {
+		return "", err
+	}
+	if taken {
+		accountID = id.New()
+	}
+	auditor := user.AuthKind == account.AuthSession && gateAuditor(user)
+	if _, err := tx.Exec(ctx, `INSERT INTO accounts (id, remote_id, login, name, email, groups, source, gate_kind, service, gate_privileged, auditor)
+		VALUES ($1, $2, $3, $4, $5, $6, 'gate', $7, $8, $9, $10)`, accountID, user.RemoteID, user.Login, user.Name, user.Email,
+		nonNil(user.Groups), user.GateKind, user.Kind == account.KindService, gatePrivileged(user), auditor); err != nil {
+		return "", err
+	}
+	if err := logAuditRole(ctx, tx, accountID, false, auditor); err != nil {
+		return "", err
+	}
+	if _, err := insertObject(ctx, tx, Object{Kind: KindCollection, Title: MyNotes, Owner: accountID, Private: true}); err != nil {
+		return "", err
+	}
+	return accountID, nil
+}
+
 func (db *DB) bindGate(ctx context.Context, user account.User) (Account, error) {
 	var a Account
 	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
@@ -267,29 +298,7 @@ func (db *DB) bindGate(ctx context.Context, user account.User) (Account, error) 
 		var update func() error
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
-			if err := roomForUser(ctx, tx); err != nil {
-				return err
-			}
-			// The key is the ID of the gate, as it was for accounts of the gate before; where an account has that key
-			// already (an account under its login, made before), the new one gets a key of its own.
-			accountID = user.RemoteID
-			var taken bool
-			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1)", accountID).Scan(&taken); err != nil {
-				return err
-			}
-			if taken {
-				accountID = id.New()
-			}
-			auditor := user.AuthKind == account.AuthSession && gateAuditor(user)
-			if _, err := tx.Exec(ctx, `INSERT INTO accounts (id, remote_id, login, name, email, groups, source, gate_kind, service, gate_privileged, auditor)
-				VALUES ($1, $2, $3, $4, $5, $6, 'gate', $7, $8, $9, $10)`, accountID, user.RemoteID, user.Login, user.Name, user.Email,
-				nonNil(user.Groups), user.GateKind, user.Kind == account.KindService, gatePrivileged(user), auditor); err != nil {
-				return err
-			}
-			if err := logAuditRole(ctx, tx, accountID, false, auditor); err != nil {
-				return err
-			}
-			if _, err := insertObject(ctx, tx, Object{Kind: KindCollection, Title: MyNotes, Owner: accountID, Private: true}); err != nil {
+			if accountID, err = newGateAccount(ctx, tx, user); err != nil {
 				return err
 			}
 			after, fresh = user.Groups, true

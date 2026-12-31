@@ -8,9 +8,6 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -163,20 +160,9 @@ var ErrLogin = errors.New("a login and a name have 1 to 200 characters and no co
 // for them. Accounts are only ever bound by that ID: an account under the same login or name stays another one. An ID
 // that is bound already keeps its account as it is; created says whether one was made.
 func (db *DB) AddAccount(ctx context.Context, remoteID, login, name, email string) (Account, bool, error) {
-	if !remoteIDPattern.MatchString(remoteID) {
-		return Account{}, false, ErrRemoteID
-	}
-	login, name, email = strings.TrimSpace(login), strings.TrimSpace(name), strings.TrimSpace(email)
-	if name == "" {
-		name = login
-	}
-	for _, s := range []string{login, name} {
-		if n := utf8.RuneCountInString(s); n < 1 || n > 200 || strings.ContainsFunc(s, unicode.IsControl) {
-			return Account{}, false, ErrLogin
-		}
-	}
-	if utf8.RuneCountInString(email) > 320 || strings.ContainsFunc(email, unicode.IsControl) {
-		return Account{}, false, ErrLogin
+	login, name, email, err := checkNewAccount(remoteID, login, name, email)
+	if err != nil {
+		return Account{}, false, err
 	}
 	if a, err := db.AccountByRemoteID(ctx, remoteID); err == nil {
 		return a, false, nil

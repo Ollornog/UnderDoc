@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Ollornog/UnderDoc/internal/account"
 	"github.com/Ollornog/UnderDoc/internal/db"
+	"github.com/Ollornog/UnderDoc/internal/transfer"
 )
 
 // moveWiki is a made-up team wiki of several spaces as the move brings it: a company space, a department, an archived
@@ -153,5 +155,78 @@ func TestWikiMove(t *testing.T) {
 	code, again, errOut := runCommand(t, "import", "--wiki", "--compare", wiki)
 	if code != 0 || tookLine.ReplaceAllString(again, "") != tookLine.ReplaceAllString(compared, "") {
 		t.Errorf("the second rehearsal: exit %d, %q %q, the first gave %q", code, again, errOut, compared)
+	}
+}
+
+// TestWikiMoveAccounts: persons of the wiki with a login and no account get one in the import itself (T-189), bound to
+// their ids; the dry run names them and makes none; their first sign-in keeps the account, with the login and the name
+// of the gate, and the rights the wiki gave them; a login another account has here stops the import.
+func TestWikiMoveAccounts(t *testing.T) {
+	files := moveWiki()
+	files["underdoc-rights.yaml"] = strings.Replace(files["underdoc-rights.yaml"],
+		`    CD: {id: "302"}`+"\n"+`    EF: {id: "303"}`, `    CD: {id: "302", login: cd, name: CD}`+"\n"+`    EF: {id: "303", login: ef}`, 1)
+	wiki := t.TempDir()
+	writeFiles(t, wiki, files)
+	here, url := database(t)
+	if _, _, err := here.AddAccount(inMain(), "301", "ab", "AB", ""); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("UNDERDOC_DATABASE_URL", url)
+	t.Setenv("UNDERDOC_STORE_DIR", t.TempDir())
+	code, stdout, errOut := runCommand(t, "import", "--wiki", "--dry-run", "--owner", "anna", wiki)
+	if code != 0 || !strings.Contains(stdout, "accounts it would make, bound to their ids until the first sign-in (2):\n  cd\n  ef\n") ||
+		strings.Contains(errOut+stdout, "no account is bound") {
+		t.Fatalf("dry run: exit %d, %q %q", code, stdout, errOut)
+	}
+	if _, err := here.AccountByRemoteID(inMain(), "302"); err == nil {
+		t.Fatal("the dry run made an account")
+	}
+	code, stdout, errOut = runCommand(t, "import", "--wiki", "--owner", "anna", wiki)
+	if code != 0 || !strings.Contains(stdout, "made the accounts cd, ef, bound to their ids until the first sign-in\n") ||
+		!strings.Contains(stdout, "imported 18 objects in 4 spaces and 2 groups") {
+		t.Fatalf("import: exit %d, %q %q", code, stdout, errOut)
+	}
+	cd, err := here.AccountByRemoteID(inMain(), "302")
+	if err != nil || cd.Login != "cd" || cd.Name != "CD" {
+		t.Fatalf("the account made for CD: %+v, %v", cd, err)
+	}
+	if code, stdout, errOut := runCommand(t, "import", "--wiki", "--compare", wiki); code != 0 || !strings.Contains(stdout, "no differences") {
+		t.Fatalf("compare: exit %d, %q %q", code, stdout, errOut)
+	}
+	// The first sign-in of CD: the same account, with the login and the name of the gate, and still the owner of its
+	// department.
+	signed, err := here.BindGate(inMain(), account.User{RemoteID: "302", Login: "carla.d", Name: "Carla D.", Kind: account.KindPerson, AuthKind: account.AuthSession})
+	if err != nil || signed.ID != cd.ID || signed.Login != "carla.d" || signed.Name != "Carla D." {
+		t.Fatalf("the first sign-in: %+v, %v; the import made %s", signed, err, cd.ID)
+	}
+	sources, err := here.TopSources(inMain())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops, ok := transfer.WikiHere(sources)["dept:OPS"]
+	if !ok {
+		t.Fatalf("no space dept:OPS in %v", sources)
+	}
+	if o, err := here.Object(inMain(), ops, signed.ID); err != nil || o.Owner != cd.ID {
+		t.Fatalf("the department after the sign-in: %+v, %v", o, err)
+	}
+	if code, stdout, errOut := runCommand(t, "import", "--wiki", "--compare", wiki); code != 0 || !strings.Contains(stdout, "no differences") {
+		t.Errorf("compare after the sign-in: exit %d, %q %q", code, stdout, errOut)
+	}
+	// A login another account has here would name neither: the import stops, and makes nothing.
+	other, otherURL := database(t)
+	if _, _, err := other.AddAccount(inMain(), "301", "ab", "AB", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := other.AddAccount(inMain(), "399", "ef", "Someone else", ""); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("UNDERDOC_DATABASE_URL", otherURL)
+	code, stdout, errOut = runCommand(t, "import", "--wiki", "--owner", "anna", wiki)
+	if code != 1 || !strings.Contains(errOut, `the account for 303: another account has the login "ef" here`) {
+		t.Errorf("import with a login taken: exit %d, %q %q", code, stdout, errOut)
+	}
+	if _, err := other.AccountByRemoteID(inMain(), "302"); err == nil {
+		t.Error("the failed import made an account")
 	}
 }

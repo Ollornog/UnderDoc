@@ -472,6 +472,10 @@ func importWiki(ctx context.Context, owner, dir, title, ref string, archived, dr
 		}
 		fmt.Fprintf(stdout, "imported the space %q (%s%s)\n", top.Title, top.ID, state)
 	}
+	if len(done.Accounts) > 0 {
+		// Bound to their ids like `underdoc account add`: the first sign-in brings the login and the name of the gate.
+		fmt.Fprintf(stdout, "made the accounts %s, bound to their ids until the first sign-in\n", strings.Join(done.Accounts, ", "))
+	}
 	fmt.Fprintf(stdout, "imported %d objects in %d spaces and %d groups, locked %d accounts; nothing is wider to read than in the wiki\n",
 		done.Objects, len(done.Tops), len(read.Set.Groups), len(read.Locked))
 	if done.Versions > 0 {
@@ -516,6 +520,7 @@ func dryRunWiki(ctx context.Context, database *db.DB, owner string, read transfe
 			fmt.Fprintln(stdout, "  "+l)
 		}
 	}
+	section("accounts it would make, bound to their ids until the first sign-in", done.Accounts)
 	section("links that would break", links)
 	section("entries of rights it would leave out", done.Skipped)
 	section("other warnings", other)

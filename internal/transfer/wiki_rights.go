@@ -33,8 +33,11 @@ type wikiRights struct {
 }
 
 type wikiPerson struct {
-	ID      string `yaml:"id"`
-	Name    string `yaml:"name,omitempty"`
+	ID   string `yaml:"id"`
+	Name string `yaml:"name,omitempty"`
+	// Login makes the account of a person who has none yet, in the import, bound to its id before the first sign-in
+	// (T-189); the gate brings the login and the name of the person at that sign-in.
+	Login   string `yaml:"login,omitempty"`
 	Locked  bool   `yaml:"locked,omitempty"`
 	Invited string `yaml:"invited,omitempty"`
 	Admin   bool   `yaml:"admin,omitempty"`
@@ -106,6 +109,8 @@ type rightsReader struct {
 	// authorNames is the name of each author of Git by mail address, lower case, and authorRemote the lasting ID of the
 	// person it names (readAuthors).
 	authorNames, authorRemote map[string]string
+	// planned are the accounts the import makes, by lasting ID: persons with a login and no account yet (T-189).
+	planned map[string]db.NewAccount
 }
 
 func (r *rightsReader) warn(message string) {
@@ -130,7 +135,7 @@ func readRights(data []byte, person Person) (*rightsReader, error) {
 // newRightsReader reads rights already parsed: the names of the groups here, the locked accounts and the
 // administrators. The export of the rights reads what it writes with it, to see that it comes back (T-58).
 func newRightsReader(rights wikiRights, person Person) *rightsReader {
-	r := &rightsReader{rights: rights, person: person, groupOf: map[string]string{}, warned: map[string]bool{}}
+	r := &rightsReader{rights: rights, person: person, groupOf: map[string]string{}, warned: map[string]bool{}, planned: map[string]db.NewAccount{}}
 	names := map[string]bool{}
 	for _, g := range r.rights.Groups {
 		name := strings.TrimSpace(g.Name)
@@ -261,13 +266,40 @@ func (r *rightsReader) account(code string) (string, string, bool) {
 		r.warn(fmt.Sprintf("%q has no id in people, it gets nothing", code))
 		return "", "", false
 	}
+	if login, accountID, ok := r.bound(code, remote); ok {
+		return login, accountID, true
+	}
+	r.warn(fmt.Sprintf("%q: no account is bound to its id and it has no login to make one, it gets nothing (underdoc account add)", code))
+	return "", "", false
+}
+
+// bound finds the account of a lasting ID, or plans the one the import makes for a person with a login (T-189): it stands
+// for its ID until the import made it (db.NewAccountRef).
+func (r *rightsReader) bound(code, remote string) (string, string, bool) {
 	if r.person != nil {
 		if login, accountID, ok := r.person(remote); ok {
 			return login, accountID, true
 		}
 	}
-	r.warn(fmt.Sprintf("%q: no account is bound to its id, it gets nothing (underdoc account add)", code))
-	return "", "", false
+	if n, ok := r.planned[remote]; ok {
+		return n.Login, db.NewAccountRef(remote), true
+	}
+	p := r.rights.People[code]
+	login := strings.TrimSpace(p.Login)
+	if login == "" || r.person == nil {
+		return "", "", false
+	}
+	r.planned[remote] = db.NewAccount{RemoteID: remote, Login: login, Name: strings.TrimSpace(p.Name)}
+	return login, db.NewAccountRef(remote), true
+}
+
+// newAccounts are the accounts the import makes, by lasting ID.
+func (r *rightsReader) newAccounts() []db.NewAccount {
+	var out []db.NewAccount
+	for _, remote := range slices.Sorted(mapKeys(r.planned)) {
+		out = append(out, r.planned[remote])
+	}
+	return out
 }
 
 // groups are the local groups the file names, in an order that puts each parent before its children.
@@ -491,10 +523,10 @@ func (r *rightsReader) base(roles spaceRoles) func() (map[string]*grant, map[str
 // quietAccount is account without naming what finds nothing: for the authors of files, who need no account.
 func (r *rightsReader) quietAccount(code string) (string, string, bool) {
 	remote := strings.TrimSpace(r.rights.People[code].ID)
-	if remote == "" || r.person == nil {
+	if remote == "" {
 		return "", "", false
 	}
-	return r.person(remote)
+	return r.bound(code, remote)
 }
 
 // rule works out the rights of one rule on a path, from the roles of the space alone: first only, then readonly, and

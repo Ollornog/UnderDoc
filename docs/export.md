@@ -585,9 +585,13 @@ authors:                                    # the authors of the Git history, by
 ```
 
 - **People** are named by their code and bound by `id`, the lasting ID of the gate (Remote-Id), alone; a name never
-  stands in for one. Their accounts are made before, with `underdoc account add <id> <login> <name>` (T-33), and the
-  binding holds only for the same gate: another gate needs a list that maps the IDs, a decision for the move itself. A
-  code without an account gets nothing and is named. `locked` locks the account. `admin` makes nobody an
+  stands in for one. Their accounts are made before, with `underdoc account add <id> <login> <name>` (T-33), or by
+  the import itself where the person has a `login` (T-189): `EF: {id: "1003", login: ef, name: E F}` makes the
+  account in the same transaction, bound to the `id` as `account add` binds it, and the dry run names the accounts it
+  would make. The login and the name stand in until the first sign-in, which keeps the account and brings the login
+  and the name of the gate. A login another account has here stops the import. The binding holds only for the same
+  gate: another gate needs a list that maps the IDs, a decision for the move itself. A code without an account and
+  without a login gets nothing and is named. `locked` locks the account. `admin` makes nobody an
   administrator: the import names the line `underdoc admin grant <id>` for a person to run, since an administrator
   passes every rule. `invited` is read only.
 - **Authors** (T-109) map the mail address of an author in Git, in any case, to the code of a person, so the versions of

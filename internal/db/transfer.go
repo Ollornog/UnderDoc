@@ -446,6 +446,8 @@ type Imported struct {
 	// Warnings is what an import that holds says beside, as a sentence each: statistics of the database not brought up
 	// to date after it (T-80).
 	Warnings []string
+	// Accounts are the logins of the accounts it made (ImportSet.NewAccounts, T-189).
+	Accounts []string
 }
 
 var blockID = regexp.MustCompile(`^b[1-9][0-9]{0,8}$`)
@@ -691,6 +693,9 @@ type ImportSet struct {
 	// Feeds are the subscriptions of the module News a backup brings (T-120), each with the account here it belongs to;
 	// one without an account is left out.
 	Feeds []FeedOut
+	// NewAccounts are made first in the transaction, bound to the lasting IDs of persons before their first sign-in
+	// (T-189); Locked and the groups name them by NewAccountRef until then, the tops and entries by their logins.
+	NewAccounts []NewAccount
 }
 
 // ImportedGroup is a local group an import makes: its parent a group made before it in the same import or a local group
@@ -754,16 +759,22 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 			return Imported{}, err
 		}
 	}
+	// The owner of each top, in the transaction, after the accounts the import makes (T-189), so one of them owns too.
 	owners := make([]string, len(tops))
-	for i, t := range tops {
-		owners[i] = owner
-		if id, ok := set.Accounts[t.Owner]; ok && set.Owners {
-			owners[i] = id
-		} else if t.Owner != "" {
-			if owners[i], err = accountOf(ctx, db.pool, t.Owner); err != nil {
-				return Imported{}, fmt.Errorf("the owner %q of %q: %w", t.Owner, t.Title, err)
+	ownersOf := func(q execer) error {
+		for i, t := range tops {
+			owners[i] = owner
+			if id, ok := set.Accounts[t.Owner]; ok && set.Owners {
+				owners[i] = id
+			} else if t.Owner != "" {
+				id, err := accountOf(ctx, q, t.Owner)
+				if err != nil {
+					return fmt.Errorf("the owner %q of %q: %w", t.Owner, t.Title, err)
+				}
+				owners[i] = id
 			}
 		}
+		return nil
 	}
 	result := Imported{Renamed: map[string]string{}}
 	// logins are the accounts by login: those of a backup as its restore found them, else every login one account has.
@@ -784,6 +795,14 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1)", lockBlobs); err != nil {
 				return err
 			}
+		}
+		accounts, err := makeAccounts(ctx, tx, &set)
+		if err != nil {
+			return err
+		}
+		result.Accounts = accounts
+		if err := ownersOf(tx); err != nil {
+			return err
 		}
 		archive, err := importGroups(ctx, tx, set.Groups, &result)
 		if err != nil {
