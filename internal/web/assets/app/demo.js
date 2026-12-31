@@ -729,6 +729,83 @@ const TX=UDI18n.table('shell', {
     tableLink: (addr) => `Link copied: /o/${addr}. Pasted into another page, the table shows there and stays in one place.`,
     pathCopied: (path) => `Path copied: ${path}`,
   },
+  arch: {
+    show: 'Show the archive',
+    hide: 'Hide the archive',
+    none: 'Nothing archived that you may read.',
+    readOnly: 'Archived, read only',
+    archived: 'Archived',
+    note: 'Read only until its owner or an administrator restores it.',
+    archive: 'Archive this space',
+    restore: 'Restore from the archive',
+    ask: (n) => `Archive ${n}? It stays with everything in it, without a limit, hidden from the tree and the search, and read only for everyone until it is restored. Share links lend nothing meanwhile.`,
+    done: 'Archived. Show the archive to find it again.',
+    back: 'Restored from the archive.',
+    refused: 'Only its owner or an administrator archives or restores a space, in the browser.',
+    failed: 'The archive could not be changed.',
+    search: 'Also in the archive',
+    notCollection: 'The collection could not be made.',
+    notRenamed: 'The new name could not be saved.',
+  },
+  ed: {
+    kinds: {p: 'Text', h1: 'Heading 1', h2: 'Heading 2', h3: 'Heading 3', ul: 'Bulleted list', ol: 'Numbered list', todo: 'To-do list', quote: 'Quote', code: 'Code'},
+    divider: 'Divider',
+    table: 'Table',
+    embed: 'Embed a block or page',
+    embedHint: 'Paste the address from Copy address',
+    password: 'Password',
+    passwordHint: 'Kept sealed on the server; the text holds only a reference (ADR-7)',
+    image: 'Image',
+    file: 'File',
+    filesLater: 'Comes with the store for files',
+    tables: {rowAbove: 'Row above', rowBelow: 'Row below', colLeft: 'Column left', colRight: 'Column right', rowDelete: 'Delete row', colDelete: 'Delete column', alignLeft: 'Align column left', alignCenter: 'Center column', alignRight: 'Align column right'},
+    formats: {bold: 'Bold (Ctrl+B)', italic: 'Italic (Ctrl+I)', strike: 'Strikethrough', code: 'Inline code', link: 'Link (Ctrl+K)'},
+    moveUp: 'Move up',
+    moveDown: 'Move down',
+    remove: 'Delete',
+    editBlock: 'Edit this block',
+    block: (id) => `Block ${id}`,
+    copyAddress: 'Copy address',
+    onlyRead: 'Only read here',
+    comment: 'Comment',
+    alignBlock: 'Align the block',
+    alignLeft: 'Align left',
+    center: 'Center',
+    alignRight: 'Align right',
+    usedIn: (list) => `Used in ${list}`,
+    unused: 'Not used elsewhere',
+    handle: (id, editing) => `Block #${id}: address, ${editing ? 'moving' : 'editing'}, comments`,
+    moveToPage: 'Move to page',
+    moveBlockTo: (id) => `Move #${id} to`,
+    pageToMove: 'Page to move the block to',
+    choosePage: 'Choose a page',
+    move: 'Move',
+    empty: 'Empty.',
+    clickToWrite: 'Click Reading to write.',
+    takeNote: 'Take a note, then Enter',
+    takeNoteAria: 'Take a note',
+    noNotes: 'No notes yet.',
+    changedElsewhere: 'This page was changed elsewhere meanwhile, so it was loaded again; what you wrote since it was last saved is not in it.',
+    copyMine: 'Copy what I wrote',
+    close: 'Close',
+    write: 'Write',
+    turnInto: 'Turn into',
+    format: 'Format',
+    secretTitle: 'Password: kept sealed, the text holds a reference',
+    markedText: 'Marked text',
+    copyTitle: 'Copy as text, with no tie',
+    copyAria: 'Copy as text',
+    embedTitle: 'Embed elsewhere: copies the address of the marked text',
+    embedAria: 'Embed elsewhere',
+    valuePlaceholder: 'Name it as a value',
+    valueName: 'Name of the value',
+    valueTitle: 'Make the marked text a value with this name, and copy its address',
+    valueAria: 'Make a value',
+    markdown: (name) => `Page ${name}, Markdown`,
+    page: (sid) => `Page ${sid}`,
+    loading: 'Loading…',
+    loadFailed: 'This page could not be loaded.',
+  },
 });
 const TYPE = new Proxy({folder:['folder',TX.types.folder],page:['page',TX.types.page],table:['table',TX.types.table],excel:['excel',TX.types.excel],images:['images',TX.types.images],view:['view',TX.types.view],db:['db',TX.types.db]},
   {get:(o,k)=>k in o||typeof k!=='string'?o[k]:['page',esc(k)]});
@@ -2497,7 +2574,7 @@ C.forEach(c=>{D[c.id].n=D[c.id].n+' (demo)';S.fav[c.id]=false;});
 S.open={};S.pin={};
 
 async function loadDoc(id){
-  const d=D[id];if(!d||d.loading||(d.t!=='page'&&!(d.t==='notes'&&d.real)))return;d.loading=true;d.html='<p class="text-muted-foreground text-sm">Loading…</p>';
+  const d=D[id];if(!d||d.loading||(d.t!=='page'&&!(d.t==='notes'&&d.real)))return;d.loading=true;d.html=`<p class="text-muted-foreground text-sm">${TX.ed.loading}</p>`;
   try{
     const r=await fetch('/api/doc/'+pathOf(d.sid||id),{credentials:'same-origin',headers:{Accept:'application/json'}});
     if(!r.ok)throw new Error(String(r.status));
@@ -2514,7 +2591,7 @@ async function loadDoc(id){
     /* Changes by agents nobody checked, the last check, and whether AI maintains the page (ADR-33, kinds.js). */
     d.removed=a.removed||[];d.checked=a.checked||null;d.maintainedByAI=!!a.maintainedByAI;
     if(a.blocks){d.blocks=a.blocks.map(blockOf);d.canEdit=!!a.canEdit;d.by=esc(a.owner||'—');d.created=when(a.created||'',false);d.place=esc(a.place||'');d.canComment=!!a.canComment;d.ncmt=a.comments||0;delete d.cmts;syncBlocks(d);if(S.files)loadAttachments(id);}
-  }catch(e){d.html='<p class="text-muted-foreground text-sm">This page could not be loaded.</p>';}
+  }catch(e){d.html=`<p class="text-muted-foreground text-sm">${TX.ed.loadFailed}</p>`;}
   d.loading=false;render();
 }
 
@@ -2621,11 +2698,7 @@ async function setAccess(id,level){
 /* The archive of spaces (T-34, docs/rights.md#archived-spaces). Every word stands in TA, so the translation (T-32) finds
    them in one place. ARCH holds the archived spaces the viewer may read, loaded when the archive is shown; they sit in C
    marked arch, so they open like any collection, but nav2 lists them apart and the settings never keep them. */
-const TA={show:'Show the archive',hide:'Hide the archive',none:'Nothing archived that you may read.',readOnly:'Archived, read only',
-  archived:'Archived',note:'Read only until its owner or an administrator restores it.',archive:'Archive this space',restore:'Restore from the archive',
-  ask:n=>`Archive ${n}? It stays with everything in it, without a limit, hidden from the tree and the search, and read only for everyone until it is restored. Share links lend nothing meanwhile.`,
-  done:'Archived. Show the archive to find it again.',back:'Restored from the archive.',refused:'Only its owner or an administrator archives or restores a space, in the browser.',
-  failed:'The archive could not be changed.',search:'Also in the archive'};
+const TA=TX.arch;
 let ARCH=[];
 async function loadArchive(quiet){
   let st;try{const r=await fetch('/api/state?archive=1',{credentials:'same-origin',headers:{Accept:'application/json'}});if(!r.ok)return;st=await r.json();}catch(e){return;}
@@ -2654,7 +2727,7 @@ async function convertKind(id,kind){
 async function createCollection(parent,title){
   try{const r=await fetch('/api/collections',{...same,method:'POST',body:JSON.stringify({title,parent})});if(!r.ok)throw new Error(String(r.status));
     placeCollection(await r.json(),parent,true);
-  }catch(e){S.toast='The collection could not be made.';render();setTimeout(()=>{S.toast='';render();},2400);}
+  }catch(e){S.toast=TA.notCollection;render();setTimeout(()=>{S.toast='';render();},2400);}
 }
 /* placeCollection puts a collection the server made where it belongs; rename writes its name in place, which the dialog
    of a new collection at the top has asked already. */
@@ -2675,7 +2748,7 @@ function renameDone(x){const id=x.dataset.ren,v=x.value.trim();if(S.ren!==id)ret
   if(v&&v!==plain(D[id].n)){D[id].n=esc(v);if(D[id].real)renameObject(id,v);}render();}
 async function renameObject(id,title){
   try{const r=await fetch('/api/objects/'+encodeURIComponent(id),{...same,method:'PATCH',body:JSON.stringify({title})});if(!r.ok)throw new Error(String(r.status));}
-  catch(e){S.toast='The new name could not be saved.';render();setTimeout(()=>{S.toast='';render();},2400);}
+  catch(e){S.toast=TA.notRenamed;render();setTimeout(()=>{S.toast='';render();},2400);}
 }
 
 /* Pages of the database are blocks of Markdown (ADR-19). The view shows each block rendered by the server. Editing writes
@@ -2689,49 +2762,49 @@ function syncBlocks(d){d.doc={intro:d.blocks.map(b=>b.html).join(''),secs:[]};d.
 /* The bar sits once above the page (2026-11-09, ADR-21): a bar that follows the cursor jumps with every line and covers
    the text above it, and M-8 asks for a bar above the page. It acts on the selection of the editor; "/" at the start of an
    empty line opens the same kinds as a menu. */
-const KINDS=[['p','Text','text'],['h1','Heading 1','heading'],['h2','Heading 2','heading'],['h3','Heading 3','heading'],['ul','Bulleted list','list'],
-  ['ol','Numbered list','olist'],['todo','To-do list','check'],['quote','Quote','quote'],['code','Code','code']];
-const SLASH=[...KINDS.map(k=>({k:k[0],n:k[1],i:k[2]})),{k:'hr',n:'Divider',i:'hr'},{k:'table',n:'Table',i:'table'},
-  {k:'embed',n:'Embed a block or page',i:'link',hint:'Paste the address from Copy address'},{k:'secret',n:'Password',i:'lock',hint:'Kept sealed on the server; the text holds only a reference (ADR-7)'},{k:'image',n:'Image',i:'images',later:'Comes with the store for files'},{k:'file',n:'File',i:'page',later:'Comes with the store for files'}];
+const E_=TX.ed,KINDS=[['p','text'],['h1','heading'],['h2','heading'],['h3','heading'],['ul','list'],
+  ['ol','olist'],['todo','check'],['quote','quote'],['code','code']].map(([k,i])=>[k,E_.kinds[k],i]);
+const SLASH=[...KINDS.map(k=>({k:k[0],n:k[1],i:k[2]})),{k:'hr',n:E_.divider,i:'hr'},{k:'table',n:E_.table,i:'table'},
+  {k:'embed',n:E_.embed,i:'link',hint:E_.embedHint},{k:'secret',n:E_.password,i:'lock',hint:E_.passwordHint},{k:'image',n:E_.image,i:'images',later:E_.filesLater},{k:'file',n:E_.file,i:'page',later:E_.filesLater}];
 /* The table tools of the bar (M-8): shown while the cursor stands in a table; each writes the table again as Markdown. */
 Object.assign(I,{rowup:'<rect x="3" y="11" width="18" height="9" rx="1"/><path d="M12 3v6M9 6h6"/>',rowdown:'<rect x="3" y="4" width="18" height="9" rx="1"/><path d="M12 15v6M9 18h6"/>',
   colleft:'<rect x="11" y="3" width="9" height="18" rx="1"/><path d="M3 12h6M6 9v6"/>',colright:'<rect x="4" y="3" width="9" height="18" rx="1"/><path d="M15 12h6M18 9v6"/>',
   rowdel:'<rect x="3" y="7" width="18" height="10" rx="1"/><path d="m9 10 6 4M15 10l-6 4"/>',coldel:'<rect x="7" y="3" width="10" height="18" rx="1"/><path d="m10 9 4 6M14 9l-4 6"/>',
   alleft:'<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',alcenter:'<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',alright:'<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>'});
-const TABLE=[['rowAbove','Row above','rowup'],['rowBelow','Row below','rowdown'],['colLeft','Column left','colleft'],['colRight','Column right','colright'],
-  ['rowDelete','Delete row','rowdel'],['colDelete','Delete column','coldel'],['alignLeft','Align column left','alleft'],['alignCenter','Center column','alcenter'],['alignRight','Align column right','alright']];
-const FMT=[['bold','Bold (Ctrl+B)','bold'],['italic','Italic (Ctrl+I)','italic'],['strike','Strikethrough','strike'],['code','Inline code','code'],['link','Link (Ctrl+K)','link']];
+const TABLE=[['rowAbove','rowup'],['rowBelow','rowdown'],['colLeft','colleft'],['colRight','colright'],
+  ['rowDelete','rowdel'],['colDelete','coldel'],['alignLeft','alleft'],['alignCenter','alcenter'],['alignRight','alright']].map(([k,i])=>[k,E_.tables[k],i]);
+const FMT=['bold','italic','strike','code','link'].map(k=>[k,E_.formats[k],k]);
 /* Every block has a handle at its left, shown on hover, as Docmost has one (the idea only): its menu copies the address
    to embed the block, comments on it and says where it is used. In reading it opens the block for editing; in the editor
    it moves the block and deletes it (2026-11-09). */
 function handleHtml(d,w,i,b,inEditor,end){
   const open=S.bmenu&&S.bmenu.w===i&&S.bmenu.id===b.id,may=d.canEdit,cmt=!!d.canComment,used=b.usedIn||[],k=d.blocks.findIndex(x=>x.id===b.id);
   const item=(attrs,ico,label,more='')=>`<button type="button" role="menuitem" ${attrs}>${icon(ico)}<span>${label}</span>${more}</button>`;
-  const edit=inEditor?item(`data-act="edmove" data-w="${i}" data-id="${b.id}" data-k="up"${k>0?'':' disabled'}`,'up','Move up')
-    +item(`data-act="edmove" data-w="${i}" data-id="${b.id}" data-k="down"${k>=0&&k<d.blocks.length-1?'':' disabled'}`,'down','Move down')
-    +item(`data-act="eddel" data-w="${i}" data-id="${b.id}"`,'trash','Delete')
-    :item(`data-act="blkedit" data-w="${i}" data-id="${b.id}"${may?'':` disabled title="${noEdit(w.d)}"`}`,'pencil','Edit this block');
+  const E=TX.ed,edit=inEditor?item(`data-act="edmove" data-w="${i}" data-id="${b.id}" data-k="up"${k>0?'':' disabled'}`,'up',E.moveUp)
+    +item(`data-act="edmove" data-w="${i}" data-id="${b.id}" data-k="down"${k>=0&&k<d.blocks.length-1?'':' disabled'}`,'down',E.moveDown)
+    +item(`data-act="eddel" data-w="${i}" data-id="${b.id}"`,'trash',E.remove)
+    :item(`data-act="blkedit" data-w="${i}" data-id="${b.id}"${may?'':` disabled title="${noEdit(w.d)}"`}`,'pencil',E.editBlock);
   /* The menu is drawn open by this script (c22.js is not loaded): the popover of C22's .dropdown-menu, aria-hidden false. */
-  const menu=open?`<div data-popover aria-hidden="false"${end?' data-align="end"':''}><div role="menu" aria-label="Block ${b.id}">
-    ${item(`data-act="blkaddr" data-w="${i}" data-id="${b.id}"`,'link','Copy address',`<span class="ms-auto font-mono text-xs text-muted-foreground">#${b.id}</span>`)}
+  const menu=open?`<div data-popover aria-hidden="false"${end?' data-align="end"':''}><div role="menu" aria-label="${E.block(b.id)}">
+    ${item(`data-act="blkaddr" data-w="${i}" data-id="${b.id}"`,'link',E.copyAddress,`<span class="ms-auto font-mono text-xs text-muted-foreground">#${b.id}</span>`)}
     ${edit}
     ${may?moveToHtml(d,i,b):''}
-    ${item(`data-act="bcmt" data-w="${i}" data-id="${b.id}"${cmt?'':' disabled title="Only read here"'}`,'chat','Comment',b.cmts?`<span class="ms-auto text-xs text-muted-foreground">${b.cmts}</span>`:'')}
-    ${may?`<div class="button-group w-full" role="group" aria-label="Align the block">${[['left','alleft','Align left'],['center','alcenter','Center'],['right','alright','Align right']].map(x=>`<button type="button" class="btn flex-1" data-variant="outline" data-size="sm" data-act="balign" data-w="${i}" data-id="${b.id}" data-k="${x[0]}" aria-pressed="${(b.align||'left')===x[0]}" aria-label="${x[2]}" title="${x[2]}">${icon(x[1])}</button>`).join('')}</div>`:''}
-    <hr role="separator"><div role="heading">${used.length?'Used in '+used.join(', '):'Not used elsewhere'}</div></div></div>`:'';
+    ${item(`data-act="bcmt" data-w="${i}" data-id="${b.id}"${cmt?'':` disabled title="${E.onlyRead}"`}`,'chat',E.comment,b.cmts?`<span class="ms-auto text-xs text-muted-foreground">${b.cmts}</span>`:'')}
+    ${may?`<div class="button-group w-full" role="group" aria-label="${E.alignBlock}">${[['left','alleft',E.alignLeft],['center','alcenter',E.center],['right','alright',E.alignRight]].map(x=>`<button type="button" class="btn flex-1" data-variant="outline" data-size="sm" data-act="balign" data-w="${i}" data-id="${b.id}" data-k="${x[0]}" aria-pressed="${(b.align||'left')===x[0]}" aria-label="${x[2]}" title="${x[2]}">${icon(x[1])}</button>`).join('')}</div>`:''}
+    <hr role="separator"><div role="heading">${used.length?E.usedIn(used.join(', ')):E.unused}</div></div></div>`:'';
   /* C22's handle: a .dropdown-menu at the start of the block (in a card at its end), its trigger the grip. */
   /* No white space between its tags: in the editor it stands inside CodeMirror's text, which keeps white space. */
-  return `<div class="dropdown-menu editor-handle"${end?' data-align="end"':''}><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-act="bmenu" data-w="${i}" data-id="${b.id}"${may?' data-drag':''} aria-haspopup="menu" aria-expanded="${open}" aria-label="Block ${b.id}" title="Block #${b.id}: address, ${inEditor?'moving':'editing'}, comments">${icon('grip')}</button>${menu}</div>`.replace(/>\s+</g,'><');
+  return `<div class="dropdown-menu editor-handle"${end?' data-align="end"':''}><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-act="bmenu" data-w="${i}" data-id="${b.id}"${may?' data-drag':''} aria-haspopup="menu" aria-expanded="${open}" aria-label="${E.block(b.id)}" title="${E.handle(b.id,inEditor)}">${icon('grip')}</button>${menu}</div>`.replace(/>\s+</g,'><');
 }
 /* Moving a block into another page of the database (M-3, ADR-22): its parts and section go along, every reference
    follows and the old address redirects. The pages offered are those of the database the workspace knows; the server
    refuses one the viewer may not change. It goes to the end of the other page. */
 function moveToHtml(d,i,b){
-  if(!(S.bmove&&S.bmove.w===i&&S.bmove.id===b.id))return `<button type="button" role="menuitem" data-act="bmoveto" data-w="${i}" data-id="${b.id}">${icon('send')}<span>Move to page</span></button>`;
+  if(!(S.bmove&&S.bmove.w===i&&S.bmove.id===b.id))return `<button type="button" role="menuitem" data-act="bmoveto" data-w="${i}" data-id="${b.id}">${icon('send')}<span>${TX.ed.moveToPage}</span></button>`;
   const here=Object.keys(D).find(k=>D[k]===d),pages=Object.keys(D).filter(k=>k!==here&&D[k].t==='page'&&D[k].db&&D[k].real&&D[k].sid)
     .sort((x,y)=>String(D[x].n).localeCompare(String(D[y].n)));
-  return `<div class="flex flex-wrap items-center gap-1.5 p-1"><span class="text-sm">Move #${b.id} to</span><select class="select" data-size="sm" id="bmovesel" data-keep="bmovesel" aria-label="Page to move the block to"><option value="">Choose a page</option>${pages.map(k=>`<option value="${k}">${D[k].n}</option>`).join('')}</select>
-    <button type="button" class="btn" data-variant="outline" data-size="xs" data-act="bmovego" data-w="${i}" data-id="${b.id}">Move</button></div>`;
+  return `<div class="flex flex-wrap items-center gap-1.5 p-1"><span class="text-sm">${TX.ed.moveBlockTo(b.id)}</span><select class="select" data-size="sm" id="bmovesel" data-keep="bmovesel" aria-label="${TX.ed.pageToMove}"><option value="">${TX.ed.choosePage}</option>${pages.map(k=>`<option value="${k}">${D[k].n}</option>`).join('')}</select>
+    <button type="button" class="btn" data-variant="outline" data-size="xs" data-act="bmovego" data-w="${i}" data-id="${b.id}">${TX.ed.move}</button></div>`;
 }
 async function moveToPage(i,key,block,target){
   const d=D[key],to=D[target];if(!d||!to||!d.sid||!to.sid)return;
@@ -2753,7 +2826,7 @@ function blocksHtml(d,w,i){
   const key=Object.keys(D).find(k=>D[k]===d);
   if(d.t==='notes'&&!(editing(w)&&d.canEdit))return notesHtml(d,w,i);
   /* Each block is C22's wrapper in the typeset flow: div[data-block] with its handle, then what the block renders. */
-  if(!(editing(w)&&d.canEdit))return d.blocks.length?d.blocks.map(b=>`<div id="w${i}${b.id}" data-block="${b.id}"${d.db&&d.sid?` data-page="${esc(d.sid)}"`:''}${b.align?` class="text-${b.align}"`:''}${b.parts&&b.parts.length?` data-parts="${esc(JSON.stringify(b.parts))}"`:''}>${handleHtml(d,w,i,b)}${d.db&&d.sid&&window.UDExchange?UDExchange.blockHtml(d.sid,b):b.html}${window.UDKinds?UDKinds.blockHint(d,b,key):''}</div>`).join('')+(window.UDKinds?UDKinds.removedHtml(d,key):''):`<p class="text-muted-foreground">Empty.${d.canEdit?' Click Reading to write.':''}</p>${window.UDKinds?UDKinds.removedHtml(d,key):''}`;
+  if(!(editing(w)&&d.canEdit))return d.blocks.length?d.blocks.map(b=>`<div id="w${i}${b.id}" data-block="${b.id}"${d.db&&d.sid?` data-page="${esc(d.sid)}"`:''}${b.align?` class="text-${b.align}"`:''}${b.parts&&b.parts.length?` data-parts="${esc(JSON.stringify(b.parts))}"`:''}>${handleHtml(d,w,i,b)}${d.db&&d.sid&&window.UDExchange?UDExchange.blockHtml(d.sid,b):b.html}${window.UDKinds?UDKinds.blockHint(d,b,key):''}</div>`).join('')+(window.UDKinds?UDKinds.removedHtml(d,key):''):`<p class="text-muted-foreground">${TX.ed.empty}${d.canEdit?' '+TX.ed.clickToWrite:''}</p>${window.UDKinds?UDKinds.removedHtml(d,key):''}`;
   return edHtml(d,i,key);
 }
 
@@ -2761,9 +2834,9 @@ function blocksHtml(d,w,i){
    block of the board, so it has its handle, comments and versions; editing the board writes its cards as a page. */
 function notesHtml(d,w,i){
   /* C22's quick notes: a field to add, a grid of small cards, each a block with its handle in its top corner. */
-  const add=d.canEdit?`<input class="input mx-auto max-w-lg" type="text" data-addnote data-keep="addnote:${d.sid||d.n}" placeholder="Take a note, then Enter" aria-label="Take a note">`:'';
+  const add=d.canEdit?`<input class="input mx-auto max-w-lg" type="text" data-addnote data-keep="addnote:${d.sid||d.n}" placeholder="${TX.ed.takeNote}" aria-label="${TX.ed.takeNoteAria}">`:'';
   const cards=d.blocks.map(b=>`<article class="card${b.align?' text-'+b.align:''}" data-size="sm" id="w${i}${b.id}" data-block="${b.id}">${handleHtml(d,w,i,b,false,true)}<section>${b.html}</section></article>`).join('');
-  return `<div class="flex flex-col gap-4">${add}${cards?`<div class="grid grid-cols-2 gap-2 md:grid-cols-3" data-notes>${cards}</div>`:'<p class="text-muted-foreground">No notes yet.</p>'}</div>`;
+  return `<div class="flex flex-col gap-4">${add}${cards?`<div class="grid grid-cols-2 gap-2 md:grid-cols-3" data-notes>${cards}</div>`:`<p class="text-muted-foreground">${TX.ed.noNotes}</p>`}</div>`;
 }
 async function addCard(key,md){
   const d=D[key];
@@ -2785,19 +2858,19 @@ const EDS={};
 function edHtml(d,i,key){
   const note=S.edNote&&S.edNote[key];
   /* The editor of C22 (.editor) is CodeMirror's root inside the place; a note above it is a question in place (.item). */
-  return `<div class="flex flex-col gap-2" data-edpage="${key}">${note?`<article class="item" data-variant="muted" data-size="sm" role="status" data-ednote="${key}"><section><p class="text-sm">This page was changed elsewhere meanwhile, so it was loaded again; what you wrote since it was last saved is not in it.</p></section><aside><button type="button" class="btn" data-variant="outline" data-size="xs" data-act="edcopy" data-w="${i}">Copy what I wrote</button><button type="button" class="btn" data-variant="outline" data-size="xs" data-act="ednote" data-w="${i}">Close</button></aside></article>`:''}
+  return `<div class="flex flex-col gap-2" data-edpage="${key}">${note?`<article class="item" data-variant="muted" data-size="sm" role="status" data-ednote="${key}"><section><p class="text-sm">${TX.ed.changedElsewhere}</p></section><aside><button type="button" class="btn" data-variant="outline" data-size="xs" data-act="edcopy" data-w="${i}">${TX.ed.copyMine}</button><button type="button" class="btn" data-variant="outline" data-size="xs" data-act="ednote" data-w="${i}">${TX.ed.close}</button></aside></article>`:''}
     <div data-cmhost="${key}" data-w="${i}"></div></div>`;
 }
 /* The bar is a row of the window while its page is written, between the head and the content, outside what scrolls, so
    it stays in place (2026-11-10). It drives the editor of the page; its buttons keep the selection in the editor. It is
    C22's .editor-bar as a row of .workspace-main: the kind first, then its groups (T-12). */
 function edBarHtml(key,i){
-  const e=EDS[key],b=(act,k,title,ico)=>`<button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-act="${act}" data-w="${i}"${k?` data-k="${k}"`:''} title="${title}" aria-label="${title}">${icon(ico)}</button>`;
-  return `<div class="editor-bar" role="toolbar" aria-label="Write" data-edbar="${key}">
-      <select class="select" data-size="sm" data-edtype="${key}" aria-label="Turn into" title="Turn into">${KINDS.map(k=>`<option value="${k[0]}"${k[0]===((e&&e.kind)||'p')?' selected':''}>${k[1]}</option>`).join('')}</select>
-      <div role="group" aria-label="Format">${FMT.map(f=>b('edfmt',f[0],f[1],f[2])).join('')}${b('edsecret','','Password: kept sealed, the text holds a reference','lock').replace(' aria-label="Password: kept sealed, the text holds a reference"',' aria-label="Password"')}</div>
-      <div role="group" aria-label="Table" data-edtable="${key}"${e&&e.table?'':' hidden'}>${TABLE.map(f=>b('edtable',f[0],f[1],f[2])).join('')}</div>
-      <div role="group" aria-label="Marked text" data-edsel="${key}"${e&&e.marked?'':' hidden'}>${b('edselcopy','','Copy as text, with no tie','copy').replace('aria-label="Copy as text, with no tie"','aria-label="Copy as text"')}${b('edselembed','','Embed elsewhere: copies the address of the marked text','link').replace('aria-label="Embed elsewhere: copies the address of the marked text"','aria-label="Embed elsewhere"')}<input class="input" data-size="sm" data-edvalname="${key}" data-keep="edval:${key}" placeholder="Name it as a value" aria-label="Name of the value" maxlength="80">${b('edselvalue','','Make the marked text a value with this name, and copy its address','list').replace('aria-label="Make the marked text a value with this name, and copy its address"','aria-label="Make a value"')}</div>
+  const E=TX.ed,e=EDS[key],b=(act,k,title,ico,aria=title)=>`<button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-act="${act}" data-w="${i}"${k?` data-k="${k}"`:''} title="${title}" aria-label="${aria}">${icon(ico)}</button>`;
+  return `<div class="editor-bar" role="toolbar" aria-label="${E.write}" data-edbar="${key}">
+      <select class="select" data-size="sm" data-edtype="${key}" aria-label="${E.turnInto}" title="${E.turnInto}">${KINDS.map(k=>`<option value="${k[0]}"${k[0]===((e&&e.kind)||'p')?' selected':''}>${k[1]}</option>`).join('')}</select>
+      <div role="group" aria-label="${E.format}">${FMT.map(f=>b('edfmt',f[0],f[1],f[2])).join('')}${b('edsecret','',E.secretTitle,'lock',E.password)}</div>
+      <div role="group" aria-label="${E.table}" data-edtable="${key}"${e&&e.table?'':' hidden'}>${TABLE.map(f=>b('edtable',f[0],f[1],f[2])).join('')}</div>
+      <div role="group" aria-label="${E.markedText}" data-edsel="${key}"${e&&e.marked?'':' hidden'}>${b('edselcopy','',E.copyTitle,'copy',E.copyAria)}${b('edselembed','',E.embedTitle,'link',E.embedAria)}<input class="input" data-size="sm" data-edvalname="${key}" data-keep="edval:${key}" placeholder="${E.valuePlaceholder}" aria-label="${E.valueName}" maxlength="80">${b('edselvalue','',E.valueTitle,'list',E.valueAria)}</div>
       <small data-edstatus="${key}">${esc((e&&e.status)||'')}</small></div>`;
 }
 const edAPI=key=>{
@@ -2831,13 +2904,13 @@ function makeEditor(key){
   const show=(sel,v,attr)=>{const n=document.querySelector(`[${sel}="${key}"]`);if(n)n[attr]=v;};
   e.ed=window.UnderDocEditor.create({
     blocks:d.blocks.map(b=>({id:b.id,md:b.raw,usedIn:(b.usedIn||[]).map(plain),align:b.align,parts:b.parts||[]})),
-    label:'Page '+plain(d.n)+', Markdown',
+    label:TX.ed.markdown(plain(d.n)),
     /* Where a copy from this page comes from (T-41). */
     page:d.sid,
     api:edAPI(key),
     handle:id=>{const b=d.blocks.find(x=>x.id===id)||{id,usedIn:[]};return handleHtml(d,at(e.w),e.w,b,true);},
     slash:SLASH.map(x=>({...x,icon:icon(x.i)})),
-    embed:ref=>{const [sid,blk]=ref.split('#'),k=Object.keys(D).find(x=>D[x].sid===sid);return {label:(k?plain(D[k].n):'Page '+sid)+(blk?' · #'+blk:''),href:'/o/'+sid+(blk?'#'+blk:'')};},
+    embed:ref=>{const [sid,blk]=ref.split('#'),k=Object.keys(D).find(x=>D[x].sid===sid);return {label:(k?plain(D[k].n):TX.ed.page(sid))+(blk?' · #'+blk:''),href:'/o/'+sid+(blk?'#'+blk:'')};},
     /* Passwords in the text (ADR-7): the masks of the editor reveal, copy and change through secrets.js. */
     secret:window.UDSecrets?UDSecrets.forEditor():null,
     on:{
