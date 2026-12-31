@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Settling uses in other pages keeps the lock order
-status: offen
+status: erledigt
 id: T-198
 milestone: M-30
 points: 3

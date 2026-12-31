@@ -205,7 +205,9 @@ func embedsOf(ref string) (line, inline *regexp.Regexp) {
 }
 
 // settle takes the chosen way for each thing in use that a change of page takes away, inside the change's transaction.
-func (db *DB) settle(ctx context.Context, tx pgx.Tx, page, viewer string, gone []lost, ways map[string]Way) error {
+// locked says the pages of the uses were locked already (lockUses, by the trash of several pages): another page settled
+// before may hold the counter of the storage, and locking them here would wait after it.
+func (db *DB) settle(ctx context.Context, tx pgx.Tx, page, viewer string, gone []lost, ways map[string]Way, locked bool) error {
 	var missing []string
 	for _, l := range gone {
 		w, ok := ways[l.target]
@@ -218,6 +220,15 @@ func (db *DB) settle(ctx context.Context, tx pgx.Tx, page, viewer string, gone [
 	}
 	if len(missing) > 0 {
 		return &InUse{Refs: missing}
+	}
+	var writes [][2]string
+	for _, l := range gone {
+		if w, ok := ways[l.target]; !locked && ((ok && w.Way != WayEverywhere) || (!ok && ways["*"].Way != WayEverywhere)) {
+			writes = append(writes, [2]string{page, l.target})
+		}
+	}
+	if err := lockUses(ctx, tx, writes); err != nil {
+		return err
 	}
 	moved := map[string]Address{}
 	mastered := false
@@ -270,6 +281,38 @@ func keepRemoved(ctx context.Context, tx pgx.Tx, page, viewer string, l lost) er
 	// The open hints of the blocks go along (T-170), read before the change that takes them ends or extends them.
 	_, err = tx.Exec(ctx, "INSERT INTO removed (hints, page, target, blocks, after, removed_by) VALUES ("+openHints+", $1, $3, $4, $5, $6)",
 		page, blockIDs(l.blocks), l.target, blocks, l.after, viewer)
+	return err
+}
+
+// lockUses locks the pages that embed the given things (a page and a target in it) and get a copy or a new master, in
+// the order of their IDs, before anything of a change is written (T-198). A copy and a new master write into those pages
+// in the transaction of the change; the first of them took the counter of the tenant's storage (migration 021), so a
+// page locked after it met a person who held it and waited for the counter in a deadlock, as a move did before T-183.
+// FOR UPDATE, as a new master locks its page.
+func lockUses(ctx context.Context, tx pgx.Tx, things [][2]string) error {
+	if len(things) == 0 {
+		return nil
+	}
+	pages, targets := make([]string, len(things)), make([]string, len(things))
+	for i, t := range things {
+		pages[i], targets[i] = t[0], t[1]
+	}
+	_, err := tx.Exec(ctx, `SELECT 1 FROM objects WHERE id IN (
+			SELECT r.page FROM refs r JOIN unnest($1::text[], $2::text[]) AS t (page, target) ON r.target = t.page AND r.target_block = t.target
+			WHERE r.page <> t.page)
+		AND deleted_at IS NULL ORDER BY id FOR UPDATE`, pages, targets)
+	return err
+}
+
+// takeUse locks the page of a use about to get a copy or the new master. lockUses locked it before anything changed,
+// unless it came to embed the thing meanwhile; someone may hold such a page and wait for the counter of the storage
+// that this change may hold by now. So it does not wait (SKIP LOCKED): the change answers ErrTryAgain and keeps nothing.
+func takeUse(ctx context.Context, tx pgx.Tx, page string) error {
+	var one int
+	err := tx.QueryRow(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE SKIP LOCKED", page).Scan(&one)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrTryAgain
+	}
 	return err
 }
 
@@ -390,6 +433,9 @@ func (db *DB) copyEverywhere(ctx context.Context, tx pgx.Tx, page, viewer string
 			}
 			continue
 		}
+		if err := takeUse(ctx, tx, u.page); err != nil {
+			return err
+		}
 		if err := copyInto(ctx, tx, u.page, u.block, viewer, ref, page, blockIDs(l.blocks), func(body string) string {
 			body = line.ReplaceAllLiteralString(body, text)
 			return inline.ReplaceAllString(body, "${1}"+strings.ReplaceAll(strings.ReplaceAll(text, "$", "$$"), "\n", " "))
@@ -430,7 +476,7 @@ func (db *DB) newMaster(ctx context.Context, tx pgx.Tx, page, viewer string, l l
 	if err != nil || !db.MayEdit(ctx, o, viewer) {
 		return nil, ErrWay
 	}
-	if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", at.Object); err != nil {
+	if err := takeUse(ctx, tx, at.Object); err != nil {
 		return nil, err
 	}
 	old := Address{Object: page, Block: BlockOf(l.target), Sub: subOf(l.target)}
@@ -968,6 +1014,21 @@ func (db *DB) DeleteWays(ctx context.Context, objectID, viewer string, ways map[
 			}
 			byPage[u[0]] = append(byPage[u[0]], u[1])
 		}
+		// The pages of all the uses that get a copy or a new master are locked first, in the order of their IDs (T-198):
+		// settling the things of one page writes, and takes the counter of the storage, before the next page is settled.
+		var writes [][2]string
+		for _, u := range used {
+			w, ok := ways[Address{Object: u[0], Block: BlockOf(u[1]), Sub: subOf(u[1])}.String()]
+			if !ok {
+				w = ways["*"]
+			}
+			if w.Way != WayEverywhere {
+				writes = append(writes, u)
+			}
+		}
+		if err := lockUses(ctx, tx, writes); err != nil {
+			return err
+		}
 		for _, page := range pages {
 			if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", page); err != nil {
 				return err
@@ -1014,7 +1075,7 @@ func (db *DB) DeleteWays(ctx context.Context, objectID, viewer string, ways map[
 					}
 				}
 			}
-			if err := db.settle(ctx, tx, page, viewer, gone, local); err != nil {
+			if err := db.settle(ctx, tx, page, viewer, gone, local, true); err != nil {
 				return err
 			}
 			// What moved to a new master leaves the page in the trash, so restoring it does not bring it twice: a block

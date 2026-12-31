@@ -347,7 +347,7 @@ func (db *DB) editBlock(ctx context.Context, tx pgx.Tx, pageID, blockID, viewer,
 	if err != nil {
 		return err
 	}
-	if err := db.settle(ctx, tx, pageID, viewer, gone, ways); err != nil {
+	if err := db.settle(ctx, tx, pageID, viewer, gone, ways, false); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, "UPDATE blocks SET body = $3 WHERE page = $1 AND id = $2", pageID, blockID, body); err != nil {
@@ -394,7 +394,7 @@ func (db *DB) deleteBlock(ctx context.Context, tx pgx.Tx, pageID, blockID, viewe
 	if err != nil {
 		return err
 	}
-	if err := db.settle(ctx, tx, pageID, viewer, gone, ways); err != nil {
+	if err := db.settle(ctx, tx, pageID, viewer, gone, ways, false); err != nil {
 		return err
 	}
 	near, err := neighbours(ctx, tx, pageID, blockID)

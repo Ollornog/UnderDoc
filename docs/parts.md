@@ -96,6 +96,10 @@ comes back:
 
 A block that goes takes its parts and its section with it, one way for all. A whole page has no place inside another, so
 its own embeddings get everywhere or copies. Of a page the viewer may not see nothing is told, not even that it went.
+The pages that get a copy or the new master are locked before anything changes, in the order of their IDs, also all of
+them at once when a page or a space goes to the trash (T-198): someone writing one of them at that moment waits, or is
+waited for, instead of a deadlock. A page that came to embed it meanwhile and is held by someone else is not waited
+for: the change answers 409 *try again* and keeps nothing.
 
 - API: `PUT …/blocks/{block} {"md", "ways"}`, `DELETE …/blocks/{block} {"ways"}`, `DELETE /api/objects/{id} {"ways"}`,
   with `ways` keyed by the target (`b3.t2`), the address, or `*` for all: `{"way": "everywhere" | "copies" | "master",
