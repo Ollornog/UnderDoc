@@ -1,0 +1,40 @@
+# The search service next to UnderDoc under systemd (docs/systemd.md). Copy to /etc/systemd/system/meilisearch.service.
+# It follows the unit of Meilisearch's own guide, hardened like UnderDoc's, and listens on loopback only.
+[Unit]
+Description=Meilisearch, the search of UnderDoc
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=meilisearch
+Group=meilisearch
+# MEILI_MASTER_KEY, root's alone (mode 0600).
+EnvironmentFile=/etc/underdoc/meilisearch.env
+Environment=MEILI_ENV=production MEILI_NO_ANALYTICS=true MEILI_UPGRADE_DB=true
+Environment=MEILI_HTTP_ADDR=127.0.0.1:7700
+Environment=MEILI_DB_PATH=/var/lib/meilisearch/data MEILI_DUMP_DIR=/var/lib/meilisearch/dumps MEILI_SNAPSHOT_DIR=/var/lib/meilisearch/snapshots
+WorkingDirectory=/var/lib/meilisearch
+ExecStart=/usr/local/bin/meilisearch
+Restart=on-failure
+
+StateDirectory=meilisearch
+StateDirectoryMode=0750
+UMask=0077
+
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

@@ -36,7 +36,7 @@ Everything starts read-only: you edit at the source, and the web editor comes la
 
 There are no releases yet. Every state on `main` is published as a container image for amd64 and arm64,
 `ghcr.io/ollornog/underdoc:main-<first 12 hex of the commit>`; pin it by tag and digest. Or build it from source with Go
-or Docker, as shown below.
+or Docker, as shown below. A host without containers runs it under systemd ([docs/systemd.md](docs/systemd.md)).
 
 ## Try it
 

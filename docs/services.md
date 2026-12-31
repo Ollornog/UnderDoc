@@ -3,7 +3,8 @@
 UnderDoc is one binary with PostgreSQL. A few things it does better with a service next to it, each optional:
 [`deploy/compose.yml`](../deploy/compose.yml) starts them with Docker Compose, pinned by tag and digest. UnderDoc itself
 and PostgreSQL are not in that file: they run however an installation runs them (see the README), or with UnderDoc's own
-gate from [`deploy/gate/compose.yml`](../deploy/gate/compose.yml) ([sign-in.md](sign-in.md#the-built-in-gate)).
+gate from [`deploy/gate/compose.yml`](../deploy/gate/compose.yml) ([sign-in.md](sign-in.md#the-built-in-gate)). A host
+without containers runs them all as services ([systemd.md](systemd.md)).
 
 | Service | For | Profile | Port (loopback only) | UnderDoc settings |
 |---|---|---|---|---|

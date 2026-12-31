@@ -217,7 +217,8 @@ check("translations keep the shape of the original", hygiene.pruefe_uebersetzung
     ("docs/bookmarks.md", "i18n/docs/bookmarks.de.md"),
     ("docs/news.md", "i18n/docs/news.de.md"),
     ("docs/tenants.md", "i18n/docs/tenants.de.md"),
-    ("docs/sign-in.md", "i18n/docs/sign-in.de.md")]))
+    ("docs/sign-in.md", "i18n/docs/sign-in.de.md"),
+    ("docs/systemd.md", "i18n/docs/systemd.de.md")]))
 
 # GitHub's community detector compares the file with the template and tolerates no foreign content.
 coc = (ROOT / "CODE_OF_CONDUCT.md").read_text(encoding="utf-8")

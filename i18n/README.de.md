@@ -36,7 +36,8 @@ Alles beginnt lesend: Bearbeitet wird an der Quelle, der Web-Editor kommt späte
 
 Releases gibt es noch nicht. Jeder Stand auf `main` erscheint als Container-Abbild für amd64 und arm64,
 `ghcr.io/ollornog/underdoc:main-<erste 12 Hex-Zeichen des Commits>`; festhalten mit Tag und Digest. Oder aus dem
-Quelltext mit Go oder Docker bauen, wie unten gezeigt.
+Quelltext mit Go oder Docker bauen, wie unten gezeigt. Ein Host ohne Container betreibt es unter systemd
+([systemd.de.md](docs/systemd.de.md)).
 
 ## Ausprobieren
 
