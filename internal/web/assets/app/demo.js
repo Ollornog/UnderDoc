@@ -666,6 +666,69 @@ const TX=UDI18n.table('shell', {
     restoredVersion: 'Restored as a new version.',
     toTrash: 'Moved to the trash.',
   },
+  top: {
+    searchPlaceholder: 'Search · Ctrl+K',
+    search: 'Search',
+    searchHint: 'Search: / here, Ctrl+K anywhere',
+    newLabel: 'New',
+    newHint: 'New: type a note or pick a type',
+    private: 'Private',
+    onlyYouSee: 'Only you see this',
+    workspace: 'Workspace',
+    files: 'Files',
+    resources: 'Resources',
+    rights: 'Rights',
+    news: 'News',
+    mail: 'Mail',
+    profile: 'Profile',
+    profileHint: 'Profile, settings and administration',
+    width1: 'Width of nav1',
+    width2: 'Width of nav2',
+    width3: 'Width of nav3',
+    snaps: 'Drag: snaps to the next view',
+    drag: 'Drag to change the width',
+  },
+  page: {
+    table: (head) => `Table: ${head}`,
+    commentsOn: (n) => `${n} comments on this`,
+    comment: 'Comment on this',
+    copyTable: 'Copy the address of this table',
+    noHit: 'no hit',
+  },
+  ai: {
+    aboutDoc: (name) => `Made up for this mockup. A real answer about “${name}” would stand here, with links to its sources.`,
+    openFirst: 'Made up for this mockup. Open a document, and the answer can refer to it.',
+    nothingOpen: 'nothing open',
+    assistant: 'AI assistant',
+    about: 'About:',
+    conversation: 'Conversation',
+    ask: 'Ask about the open document, or let it draft something.',
+    prompts: ['Summarize this', 'Find related documents', 'Draft a note from this'],
+    field: 'Ask, then Enter',
+    fieldAria: 'Ask the AI',
+    settled: 'Which model, and where it runs, is settled in M-13. It is off until an administrator sets it up.',
+  },
+  make: {
+    newList: 'New list',
+    newBoard: 'New board',
+    newTodo: 'New to-do',
+    newPage: 'New page',
+    newFolder: 'New folder',
+    newCollection: 'New collection',
+    asParent: 'As its parent',
+    empty: 'Empty.',
+    line: 'Line at the end',
+    space: 'Space at the end',
+    problems: 'Problems',
+    trash: 'Trash',
+    newIn: (name) => `New in ${name}`,
+    newColumn: 'New column',
+    moveHere: 'Move here',
+    openHere: 'Open here',
+    linkCopied: (name) => `Link copied: ${name}`,
+    tableLink: (addr) => `Link copied: /o/${addr}. Pasted into another page, the table shows there and stays in one place.`,
+    pathCopied: (path) => `Path copied: ${path}`,
+  },
 });
 const TYPE = new Proxy({folder:['folder',TX.types.folder],page:['page',TX.types.page],table:['table',TX.types.table],excel:['excel',TX.types.excel],images:['images',TX.types.images],view:['view',TX.types.view],db:['db',TX.types.db]},
   {get:(o,k)=>k in o||typeof k!=='string'?o[k]:['page',esc(k)]});
@@ -1739,16 +1802,16 @@ function render(){
      The frame is C22's .workspace (T-12); data-behaviour="app" leaves its columns, grips and drawer to this script. */
   const wide=S.rail&&!ph;
   const bar0=`<header class="workspace-top">${wide?`<a class="brand" title="UnderDoc"><span class="brand-mark"><img class="size-full" src="${LOGO}" alt=""></span><span>UnderDoc</span></a>
-    <form role="search"><input class="input" type="search" id="search" value="${esc(S.sq)}" placeholder="Search · Ctrl+K" aria-label="Search" title="Search: / here, Ctrl+K anywhere"></form>`:''}
-    <div class="popover"><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-act="newmenu" aria-haspopup="dialog" aria-expanded="${S.newAt==='bar'}" aria-label="New" title="New: type a note or pick a type">${icon('plus')}</button>${S.newAt==='bar'?newMenuHtml('bar'):''}</div>${solo()&&!ph?winBtn('outline'):''}</header>`;
+    <form role="search"><input class="input" type="search" id="search" value="${esc(S.sq)}" placeholder="${TX.top.searchPlaceholder}" aria-label="${TX.top.search}" title="${TX.top.searchHint}"></form>`:''}
+    <div class="popover"><button type="button" class="btn" data-variant="outline" data-size="icon-sm" data-act="newmenu" aria-haspopup="dialog" aria-expanded="${S.newAt==='bar'}" aria-label="${TX.top.newLabel}" title="${TX.top.newHint}">${icon('plus')}</button>${S.newAt==='bar'?newMenuHtml('bar'):''}</div>${solo()&&!ph?winBtn('outline'):''}</header>`;
   const n1=(v,n,i)=>navItem('view',v,n,i,S.view===v);
   const grip=(n,label,title)=>`<span data-grip="${n}" role="separator" aria-orientation="vertical" aria-label="${label}" tabindex="0" title="${title}"></span>`;
-  const privs=S.mods.private||S.real?`<hr>${navLabel('lock','Private','Only you see this')}${PRIVV.filter(x=>!S.real||S.timeOn||!['time','vac'].includes(x[0])).map(x=>n1(x[0],x[1],x[2])).join('')}`:'';
-  const strip=`<nav class="workspace-nav" data-level="1" data-step="${ph?1:S.s1}" aria-label="Nav1"><div>${n1('workspace','Workspace','panel')}${!S.real||S.files?n1('files','Files','hd'):''}${n1('resources','Resources','db')}${S.real&&window.UDRights?n1('rights','Rights','shield'):''}${modViews().map(x=>{const b=UDModules.badge(x.id);return navItem('view',x.id,esc(x.name)+(b?` <span class="badge" data-variant="secondary" data-count>${b}</span>`:''),x.icon,S.view===x.id,'',false,esc(x.name)+(b?`, ${b}`:''));}).join('')}${S.mods.news&&!S.real?n1('news','News','globe'):''}${S.mods.mail||S.real?n1('mail','Mail','mail'):''}<hr>${n1('search','Search','search')}<span data-fill></span>${privs}</div><footer><hr>
-    <button type="button" class="workspace-item" data-act="view" data-id="profile"${S.view==='profile'?' aria-current="page"':''} title="Profile, settings and administration"><span class="avatar" data-size="sm"><span>${esc(S.user.initials)}</span></span><span>Profile</span></button></footer>${grip(1,'Width of nav1','Drag: snaps to the next view')}</nav>`;
+  const W1=TX.top,privs=S.mods.private||S.real?`<hr>${navLabel('lock',W1.private,W1.onlyYouSee)}${PRIVV.filter(x=>!S.real||S.timeOn||!['time','vac'].includes(x[0])).map(x=>n1(x[0],x[1],x[2])).join('')}`:'';
+  const strip=`<nav class="workspace-nav" data-level="1" data-step="${ph?1:S.s1}" aria-label="Nav1"><div>${n1('workspace',W1.workspace,'panel')}${!S.real||S.files?n1('files',W1.files,'hd'):''}${n1('resources',W1.resources,'db')}${S.real&&window.UDRights?n1('rights',W1.rights,'shield'):''}${modViews().map(x=>{const b=UDModules.badge(x.id);return navItem('view',x.id,esc(x.name)+(b?` <span class="badge" data-variant="secondary" data-count>${b}</span>`:''),x.icon,S.view===x.id,'',false,esc(x.name)+(b?`, ${b}`:''));}).join('')}${S.mods.news&&!S.real?n1('news',W1.news,'globe'):''}${S.mods.mail||S.real?n1('mail',W1.mail,'mail'):''}<hr>${n1('search',W1.search,'search')}<span data-fill></span>${privs}</div><footer><hr>
+    <button type="button" class="workspace-item" data-act="view" data-id="profile"${S.view==='profile'?' aria-current="page"':''} title="${W1.profileHint}"><span class="avatar" data-size="sm"><span>${esc(S.user.initials)}</span></span><span>${W1.profile}</span></button></footer>${grip(1,W1.width1,W1.snaps)}</nav>`;
   /* On a phone the views of nav1 are the bar at the bottom, and the top row is the head of the screen (phone.js, T-105). */
   const vs=ph?UDPhone.views(strip):null,bar=ph?UDPhone.head(vs):bar0;
-  const rail=S.rail?`<nav class="workspace-nav" data-level="2" data-step="${ph?1:S.s2}" aria-label="Nav2">${nav2Html()}${grip(2,'Width of nav2','Drag: snaps to the next view')}</nav><nav class="workspace-nav" data-level="3" aria-label="Nav3">${nav3Html()}${grip(3,'Width of nav3','Drag to change the width')}</nav>`:'';
+  const rail=S.rail?`<nav class="workspace-nav" data-level="2" data-step="${ph?1:S.s2}" aria-label="Nav2">${nav2Html()}${grip(2,W1.width2,W1.snaps)}</nav><nav class="workspace-nav" data-level="3" aria-label="Nav3">${nav3Html()}${grip(3,W1.width3,W1.drag)}</nav>`:'';
   /* A short message is C22's toast in its toaster; it hangs in the workspace like the menus. */
   const pops=`${S.toast?`<div class="toaster" data-align="center"><div class="toast" role="status" aria-atomic="true"><div class="toast-content"><section><h2>${esc(S.toast)}</h2></section></div></div></div>`:''}${ctxHtml()}${addPop()}${waysHtml()}${udSearch.palHtml()}`;
   const toast0=document.querySelector('.workspace > .toaster');
@@ -1791,8 +1854,8 @@ function render(){
     const cs=D[t.d].comments||[],n={p:0,h:0,t:0,l:0,c:0};
     doc.querySelectorAll('p,h2,h3,ul,ol,pre,.table-container').forEach(el=>{if(el.parentElement.closest('.editor-embed,[role=list],.table-container,ul,ol,[data-notes],[data-tools],.board,[data-facts],.alert,.empty,figure,dl')||el.matches('.text-muted-foreground')||el.closest('.editor-embed, [data-mod-body]'))return;
       const k=el.matches('.table-container')?'t':el.matches('h2,h3')?'h':el.matches('ul,ol')?'l':el.matches('pre')?'c':'p',id=k+(++n[k]),cnt=cs.filter(c=>c.b===id).length;
-      const lab=k==='t'?'Table: '+[...el.querySelectorAll('th')].map(x=>x.textContent).join(', '):el.textContent.trim().slice(0,60);
-      const b=bubble(i,id,lab,cnt,cnt?cnt+' comments on this':'Comment on this');
+      const lab=k==='t'?TX.page.table([...el.querySelectorAll('th')].map(x=>x.textContent).join(', ')):el.textContent.trim().slice(0,60);
+      const b=bubble(i,id,lab,cnt,cnt?TX.page.commentsOn(cnt):TX.page.comment);
       /* A table scrolls sideways in its container, which would cut the bubble off: its anchor is a wrapper. The anchor
          carries the focus of the open comments. */
       let anchor=el;
@@ -1803,19 +1866,19 @@ function render(){
   /* A table made in a page gets its ID right away. Its address can be pasted into another page, where it shows live. */
   document.querySelectorAll('[data-art]').forEach(art=>{const t=at(+art.dataset.art);if(!t||!t.d||t.src||D[t.d].tool)return;
     if(D[t.d].blocks)return;
-    (art.matches('article.typeset')?art:document.createElement('div')).querySelectorAll('table').forEach((tb,k)=>{if(tb.closest('.editor-embed, [data-mod-body]'))return;const own=tb.closest('[data-block]'),part=own?own.dataset.block:'t'+(k+1),b=document.createElement('button');b.type='button';b.className='btn';b.dataset.variant='ghost';b.dataset.size='xs';b.dataset.act='blocklink';b.dataset.id=t.d+'#'+part;b.title='Copy the address of this table';b.innerHTML=icon('opennew')+'<span>#'+part+'</span>';(tb.closest('.table-container')||tb).before(b);});});
+    (art.matches('article.typeset')?art:document.createElement('div')).querySelectorAll('table').forEach((tb,k)=>{if(tb.closest('.editor-embed, [data-mod-body]'))return;const own=tb.closest('[data-block]'),part=own?own.dataset.block:'t'+(k+1),b=document.createElement('button');b.type='button';b.className='btn';b.dataset.variant='ghost';b.dataset.size='xs';b.dataset.act='blocklink';b.dataset.id=t.d+'#'+part;b.title=TX.page.copyTable;b.innerHTML=icon('opennew')+'<span>#'+part+'</span>';(tb.closest('.table-container')||tb).before(b);});});
 }
 /* AI drawer on the right: it knows the document in the active window. */
-const aiAnswer=()=>{const t=at(S.focus);return t&&t.d?`Made up for this mockup. A real answer about “${D[t.d].n}” would stand here, with links to its sources.`:'Made up for this mockup. Open a document, and the answer can refer to it.';};
+const aiAnswer=()=>{const t=at(S.focus);return t&&t.d?TX.ai.aboutDoc(D[t.d].n):TX.ai.openFirst;};
 /* The assistant is the window's drawer as in C22's views: what it is about, question and answer as bubbles in a log,
    prompts as small buttons, the field in an input group. */
 function aiHtml(){
-  const t=at(S.focus),about=t&&t.d?D[t.d].n:'nothing open';
-  return drawer('AI assistant',`${icon('ai')}AI assistant`,`<p class="text-muted-foreground text-sm">About: <b>${esc(about)}</b></p>
-    <div role="log" aria-label="Conversation">${S.chat.map(m=>`<div class="bubble" data-align="end">${esc(m.q)}</div><div class="bubble" data-variant="outline">${m.a}</div>`).join('')||hint('Ask about the open document, or let it draft something.')}</div>
-    <div class="flex flex-wrap gap-1.5">${['Summarize this','Find related documents','Draft a note from this'].map(x=>pbtn(`data-act="aiask" data-id="${x}"`,x)).join('')}</div>
-    <div class="input-group"><input class="input" data-aiq data-keep="aiq" placeholder="Ask, then Enter" aria-label="Ask the AI"></div>
-    ${hint('Which model, and where it runs, is settled in M-13. It is off until an administrator sets it up.')}`,'aid','');
+  const A=TX.ai,t=at(S.focus),about=t&&t.d?D[t.d].n:A.nothingOpen;
+  return drawer(A.assistant,`${icon('ai')}${A.assistant}`,`<p class="text-muted-foreground text-sm">${A.about} <b>${esc(about)}</b></p>
+    <div role="log" aria-label="${A.conversation}">${S.chat.map(m=>`<div class="bubble" data-align="end">${esc(m.q)}</div><div class="bubble" data-variant="outline">${m.a}</div>`).join('')||hint(A.ask)}</div>
+    <div class="flex flex-wrap gap-1.5">${A.prompts.map(x=>pbtn(`data-act="aiask" data-id="${x}"`,x)).join('')}</div>
+    <div class="input-group"><input class="input" data-aiq data-keep="aiq" placeholder="${A.field}" aria-label="${A.fieldAria}"></div>
+    ${hint(A.settled)}`,'aid','');
 }
 function applyFind(i,scroll){
   const t=at(i);if(!t||!t.find)return;
@@ -1828,7 +1891,7 @@ function applyFind(i,scroll){
     while((m=re.exec(s))){f.append(s.slice(last,m.index));const k=document.createElement('mark');k.textContent=m[0];f.append(k);last=m.index+m[0].length;}
     f.append(s.slice(last));n.replaceWith(f);});
   const ms=[...root.querySelectorAll('mark')];
-  if(!ms.length){out.textContent='no hit';return;}
+  if(!ms.length){out.textContent=TX.page.noHit;return;}
   t.cur=((t.cur%ms.length)+ms.length)%ms.length;
   /* The current hit is C22's mark[aria-current] (framed and bold). */
   ms[t.cur].setAttribute('aria-current','true');out.textContent=`${t.cur+1} of ${ms.length}`;
@@ -1933,14 +1996,14 @@ document.addEventListener('click',e=>{
       const ad={cal:{import:'cal:import'},time:{export:'time:export'},vac:{plan:'vac:new'},bookmarks:{import:'bm:import'},news:{sub:'news:sub'}}[v];if(ad&&ad[a.id]){openDoc(ad[a.id]);break;}
       /* The archive of Files (T-34): shown or hidden below the roots, the roots load again. */
       if(v==='files'&&a.id==='farch'){S.showArch=!S.showArch;loadRoots();break;}
-      if(v==='todo'&&a.id==='newlist'){const id='l'+(++S.newN);TL.push({id,n:'New list',i:'list',items:[]});todoDocs();S.sec.todo=id;S.so.todo[id]=true;break;}
-      if(v==='notes'&&a.id==='newboard'){const id='b'+(++S.newN);D['nb:'+id]=boardDoc('New board',[]);BOARDS.push({id,n:'New board',i:'note',doc:'nb:'+id});S.sec.notes=id;S.so.notes[id]=true;break;}
+      if(v==='todo'&&a.id==='newlist'){const id='l'+(++S.newN);TL.push({id,n:TX.make.newList,i:'list',items:[]});todoDocs();S.sec.todo=id;S.so.todo[id]=true;break;}
+      if(v==='notes'&&a.id==='newboard'){const id='b'+(++S.newN);D['nb:'+id]=boardDoc(TX.make.newBoard,[]);BOARDS.push({id,n:TX.make.newBoard,i:'note',doc:'nb:'+id});S.sec.notes=id;S.so.notes[id]=true;break;}
       /* Private lists open like collections: a click opens one and closes what is not kept open, a double click keeps it open or stops. */
       if(S.so[v]){const k=a.id,sp=S.spin[v]=S.spin[v]||{};
         if(e.detail===2){if(sp[k]){sp[k]=false;S.so[v][k]=false;}else{sp[k]=true;S.so[v][k]=true;}}
         else if(e.detail<2){const o={};for(const x in sp)if(sp[x])o[x]=true;o[k]=true;S.so[v]=o;}}
       S.sec[v]=a.id;break;}
-    case 'tadd':{const l=TL.find(x=>x.id===a.id);l.items.push({t:'New to-do',done:false});todoDocs();openDoc(`ti:${l.id}/${l.items.length-1}`);break;}
+    case 'tadd':{const l=TL.find(x=>x.id===a.id);l.items.push({t:TX.make.newTodo,done:false});todoDocs();openDoc(`ti:${l.id}/${l.items.length-1}`);break;}
     case 'priv':openDoc(a.id);break;
     case 'newmenu':{if(hadNew===(a.w!==undefined?i:'bar'))break;S.newAt=a.w!==undefined?i:'bar';if(a.w!==undefined)S.focus=i;render();const f=document.querySelector('[data-quick]');if(f)f.focus();return;}
     case 'newtpl':{const f=document.querySelector('[data-quick]'),v=f&&f.value.trim().split('\n')[0].slice(0,200),x=S.tpls.find(y=>y.id===a.id);
@@ -1952,8 +2015,8 @@ document.addEventListener('click',e=>{
     case 'addmenu2':{S.view='workspace';S.rail=true;S.open[a.id]=true;render();openNew(a.id,document.querySelector(`${N3} header[data-cdrop="${a.id}"]`));break;}
     case 'opentab':openTab(a.id);break;
     case 'opencol':S.wins.splice(S.focus+1,0,{tabs:[newTab(null,true),newTab(a.id)],a:1,hist:[]});S.focus++;break;
-    case 'addchild':if(D[a.id].db){createPage(a.id,'New page');break;}{const id='new'+(++S.newN);D[id]={t:'page',n:'New page',w:'slim',toc:'marker',tags:[],kids:[],path:'not saved, this is a mockup',by:'you',ch:'now',vis:'As its parent',...none,stat:'new',html:'<p class="text-muted-foreground text-sm">Empty.</p>'};D[a.id].kids.unshift(id);S.tog[a.id]=true;rebuildPlaces();openDoc(id);S.just=id;break;}
-    case 'copylink':S.toast='Link copied: '+D[a.id].n;setTimeout(()=>{S.toast='';render();},1600);break;
+    case 'addchild':if(D[a.id].db){createPage(a.id,TX.make.newPage);break;}{const id='new'+(++S.newN),Q=TX.quick;D[id]={t:'page',n:TX.make.newPage,w:'slim',toc:'marker',tags:[],kids:[],path:Q.notSaved,by:Q.you,ch:Q.now,vis:TX.make.asParent,...none,stat:Q.stat,html:`<p class="text-muted-foreground text-sm">${TX.make.empty}</p>`};D[a.id].kids.unshift(id);S.tog[a.id]=true;rebuildPlaces();openDoc(id);S.just=id;break;}
+    case 'copylink':S.toast=TX.make.linkCopied(D[a.id].n);setTimeout(()=>{S.toast='';render();},1600);break;
     case 'opengear':openDoc(a.id);at(S.focus).gear=true;break;
     case 'secup':case 'secdown':{const L=SORT[S.view],k=L.findIndex(x=>x.id===a.id),j=k+(act==='secup'?-1:1);if(k>=0&&j>=0&&j<L.length)[L[k],L[j]]=[L[j],L[k]];break;}
     case 'copen':onlyThis(a.id);break;
@@ -1961,8 +2024,8 @@ document.addEventListener('click',e=>{
     case 'newcoll':{if(S.canCreate&&!a.id&&!S.canSpaces){toast(TX.msg.topOnly);break;}
       if(S.canCreate&&(!a.id||(D[a.id]&&D[a.id].real&&D[a.id].t==='coll'))){const par=a.id&&D[a.id]?a.id:'';
       /* At the top it is its maker's alone until shared: the dialog asks with whom (ADR-29, 2026-11-19). */
-      if(!par&&window.UDRights){UDRights.create({title:freeName('New collection'),url:'/api/collections',onMade:node=>placeCollection(node,'',false)});return;}
-      createCollection(par,freeName('New collection'));return;}const id='c'+(++S.newN),par=a.id&&D[a.id]?a.id:null;collDoc(id,freeName('New collection'),[],'grid');
+      if(!par&&window.UDRights){UDRights.create({title:freeName(TX.make.newCollection),url:'/api/collections',onMade:node=>placeCollection(node,'',false)});return;}
+      createCollection(par,freeName(TX.make.newCollection));return;}const id='c'+(++S.newN),par=a.id&&D[a.id]?a.id:null;collDoc(id,freeName(TX.make.newCollection),[],'grid');
       if(par){D[par].kids.push(id);S.tog[par]=true;rebuildPlaces();onlyThis(COLL[id].id);}else{C.push(asTop({id,i:'grid'}));onlyThis(id);}
       rebuildPlaces();S.view='workspace';S.rail=true;S.just=id;renameHere(id);return;}
     /* At the top, nothing set means nobody else in the database (ADR-29, 2026-11-19) and edit in the made-up content;
@@ -1972,7 +2035,7 @@ document.addEventListener('click',e=>{
     case 'cmt':t.cmt=!t.cmt;t.cb=null;if(t.cmt){t.gear=false;if(D[t.d].blocks)loadComments(t.d);}break;
     case 'cmtreply':case 'cmtedit':case 'cmtres':case 'cmtdel':cmtAct(act,t,i,a.id);return;
     case 'cblk':t.cmt=true;t.gear=false;t.cb=a.id;t.cbl=a.l||a.id;render();{const f=document.querySelector(`[data-addcmt="${i}"]`);if(f)f.focus();}return;
-    case 'blocklink':S.toast='Link copied: /o/'+a.id+'. Pasted into another page, the table shows there and stays in one place.';setTimeout(()=>{S.toast='';render();},2600);break;
+    case 'blocklink':S.toast=TX.make.tableLink(a.id);setTimeout(()=>{S.toast='';render();},2600);break;
     case 'secclose':S.so[S.view][a.id]=false;if(S.spin[S.view])S.spin[S.view][a.id]=false;break;
     case 'aid':S.aid=!S.aid;break;
     case 'aiask':S.chat.push({q:a.id,a:aiAnswer()});break;
@@ -2024,8 +2087,8 @@ document.addEventListener('click',e=>{
     case 'cgear':{openDoc(a.id);render();const f=document.getElementById('cname');if(f){f.focus();f.select();}return;}
     case 'addmenu':if(hadAdd!==a.id)openNew(a.id,b.closest('header')||b);break;
     case 'lineend':case 'spaceend':{const k=D[a.id].kids;addDivider(act==='lineend'?'line':'space',a.id,k[k.length-1]||'');break;}
-    case 'add':if(a.id==='page'&&D[a.c]&&D[a.c].db){S.addIn=null;createPage(a.c,'New page');break;}
-      if(a.id==='folder'&&D[a.c]&&D[a.c].db){S.addIn=null;createFolder(a.c,freeName('New folder'));break;}{const id='new'+(++S.newN),k=a.id;D[id]={t:k,n:'New '+TYPE[k][1].toLowerCase(),w:'slim',toc:'marker',tags:[],kids:[],path:'not saved, this is a mockup',by:'you',ch:'now',vis:'As its collection',...none,stat:'empty',html:'<p class="text-muted-foreground text-sm">Empty. Drag it in the list to where it belongs.</p>'};C.find(c=>c.id===a.c).top.push(id);rebuildPlaces();openDoc(id);S.just=id;break;}
+    case 'add':if(a.id==='page'&&D[a.c]&&D[a.c].db){S.addIn=null;createPage(a.c,TX.make.newPage);break;}
+      if(a.id==='folder'&&D[a.c]&&D[a.c].db){S.addIn=null;createFolder(a.c,freeName(TX.make.newFolder));break;}{const id='new'+(++S.newN),k=a.id,Q=TX.quick;D[id]={t:k,n:Q.newThing(TYPE[k][1]),w:'slim',toc:'marker',tags:[],kids:[],path:Q.notSaved,by:Q.you,ch:Q.now,vis:Q.asColl,...none,stat:'empty',html:`<p class="text-muted-foreground text-sm">${Q.empty}</p>`};C.find(c=>c.id===a.c).top.push(id);rebuildPlaces();openDoc(id);S.just=id;break;}
     case 's1':S.s1=+a.id;break;
     case 's2':S.s2=+a.id;break;
     case 'w3reset':S.w3=W3;break;
@@ -2053,7 +2116,7 @@ document.addEventListener('click',e=>{
     case 'closeleft':closeWhere(i,j=>j>=tk);break;
     case 'closeall':closeWhere(i,()=>false);break;
     case 'closewin':S.wins.splice(i,1);if(!S.wins.length)S.wins=[{tabs:[newTab(null,true)],a:0,hist:[]}];S.focus=Math.min(Math.max(0,i-1),S.wins.length-1);break;
-    case 'copypath':S.toast='Path copied: '+D[w.tabs[tk].d].path;setTimeout(()=>{S.toast='';render();},1600);break;
+    case 'copypath':S.toast=TX.make.pathCopied(D[w.tabs[tk].d].path);setTimeout(()=>{S.toast='';render();},1600);break;
     case 'hist':case 'tablist':{const z=S.scale/100,r=b.getBoundingClientRect();S.menuAt={x:Math.round(r.left/z),y:Math.round(r.bottom/z)+2};
       if(act==='hist')S.hist=hadHist===i?null:i;else S.tlist=hadTl===i?null:i;break;}
     case 'split':S.wins.splice(i+1,0,{tabs:[newTab(null,true),{...t,general:false,gear:false,fly:false}],a:1,hist:[]});S.focus=i+1;break;
@@ -2135,8 +2198,8 @@ document.addEventListener('contextmenu',e=>{const tb=e.target.closest&&e.target.
   const sc=el.closest(`${N2} [data-act="sec"]`);if(sc)return at0('sec',sc.dataset.id,{label:sc.textContent.trim(),sort:!!sc.dataset.secid});
   const vw=el.closest(`${N1} [data-act="view"]`);if(vw)return at0('view',vw.dataset.id,{label:vw.textContent.trim()});
   /* A right click on the free part of nav2 or nav3 offers what can be made there. */
-  if(el.closest(N2)){const acts=S.view==='workspace'?[['newcoll','New collection'],['n2line','Line at the end'],['n2space','Space at the end'],...(S.canCreate?[['-'],['problems','Problems'],['trash','Trash']]:[['-'],['problems','Problems']])]:SECTIONS[S.view]?SECTIONS[S.view]().filter(x=>x[3]).map(x=>['sec:'+x[0],x[1]]):[];if(acts.length)return at0('free',null,{acts});}
-  if(el.closest(N3)&&S.view==='workspace'){const acts=[...C.filter(c=>S.open[c.id]&&accOf(c.id)==='edit').map(c=>['addmenu2:'+c.id,'New in '+c.n]),['newcoll','New collection']];return at0('free',null,{acts});}
+  const MK=TX.make;if(el.closest(N2)){const acts=S.view==='workspace'?[['newcoll',MK.newCollection],['n2line',MK.line],['n2space',MK.space],...(S.canCreate?[['-'],['problems',MK.problems],['trash',MK.trash]]:[['-'],['problems',MK.problems]])]:SECTIONS[S.view]?SECTIONS[S.view]().filter(x=>x[3]).map(x=>['sec:'+x[0],x[1]]):[];if(acts.length)return at0('free',null,{acts});}
+  if(el.closest(N3)&&S.view==='workspace'){const acts=[...C.filter(c=>S.open[c.id]&&accOf(c.id)==='edit').map(c=>['addmenu2:'+c.id,MK.newIn(c.n)]),['newcoll',MK.newCollection]];return at0('free',null,{acts});}
 });
 /* A middle click closes a tab, a double click on the empty part of the tab row opens New, as in code editors. */
 document.addEventListener('auxclick',e=>{const op=e.button===1&&e.target.closest&&e.target.closest(`${N3} [data-act="open"]`);if(op&&D[op.dataset.id]){e.preventDefault();openAsTab(op.dataset.id);render();return;}
@@ -2214,8 +2277,8 @@ function tabTarget(e){
     return {type:'row',i,seq,idx:seq+1,row,before:tabs[seq]||null};
   }
   const r=w.getBoundingClientRect(),band=r.width*.3;
-  if(S.wins.length<4){if(e.clientX<r.left+band)return {type:'new',pos:i,node:w,zone:'start',word:'New column'};if(e.clientX>r.right-band)return {type:'new',pos:i+1,node:w,zone:'end',word:'New column'};}
-  return i===drag.w?null:{type:'win',i,node:w,zone:'here',word:'Move here'};
+  if(S.wins.length<4){if(e.clientX<r.left+band)return {type:'new',pos:i,node:w,zone:'start',word:TX.make.newColumn};if(e.clientX>r.right-band)return {type:'new',pos:i+1,node:w,zone:'end',word:TX.make.newColumn};}
+  return i===drag.w?null:{type:'win',i,node:w,zone:'here',word:TX.make.moveHere};
 }
 function showSlot(t){
   let s=document.getElementById('slot');
@@ -2287,7 +2350,7 @@ const DRAG={
     if(z.key==='n2')return d.ids.every(x=>d.kind==='fav'||fits(x,{type:'nav2'}))?{root:true,after}:null;
     return mayInto(d,at.parent.id,at.parent.head)?{p:at.parent.id,after}:null;
   },
-  outside(d,e){const win=d.kind==='sec'||d.ids.some(isDeco)?null:winAt(e);markZone(win,'here','Open here');return win?{win:+win.dataset.win,node:win}:null;},
+  outside(d,e){const win=d.kind==='sec'||d.ids.some(isDeco)?null:winAt(e);markZone(win,'here',TX.make.openHere);return win?{win:+win.dataset.win,node:win}:null;},
   drop(d,t,e){d.copy=!!(e&&(e.ctrlKey||e.metaKey));applyDrop(d,t);},
   end(){render();}
 };
