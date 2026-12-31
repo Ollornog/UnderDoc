@@ -2,7 +2,7 @@
 id: T-8
 type: Task
 title: Settle what the site builder covers
-status: offen
+status: erledigt
 sprint: später
 points: 1
 milestone: M-21
