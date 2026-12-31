@@ -252,6 +252,10 @@ func TestTheSelfDisclosureKeepsAnOwnNameOfSeveralWords(t *testing.T) {
 		{"read: allow for person Anna Berg (u-gone) on g-4", "read: allow for person Anna Berg (someone) on g-4"},
 		// The person under a name they bore before.
 		{"read: allow for person Anna Young (u-anna) on g-5", "read: allow for person Anna Young (u-anna) on g-5"},
+		// A name that holds the word of a place is taken whole, once.
+		{"read: deny for person Contact person Stone (u-gone) on g-6", "read: deny for person someone (someone) on g-6"},
+		// The own ID further on does not make another's ID the person's.
+		{"a right of person u-gone; kept for Anna Berg (u-anna)", "a right of person someone; kept for Anna Berg (u-anna)"},
 	}
 	for _, c := range cases {
 		if err := db.Log(ctx, anna.ID, LogGrant, "", c[0]); err != nil {

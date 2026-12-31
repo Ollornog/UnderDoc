@@ -129,8 +129,8 @@ var idPlaces = []*regexp.Regexp{
 }
 
 // namedPerson is "Name (ID)" behind "person " as DescribeDecision writes it; the name may be of several words and hold
-// brackets.
-var namedPerson = regexp.MustCompile(`^(.*?) \(([^\s()]+)\)( on |;|$)`)
+// brackets. It never reaches past a ";", which ends what the line says of one.
+var namedPerson = regexp.MustCompile(`^([^;]*?) \(([^\s()]+)\)( on |;|$)`)
 
 // maskOthers returns what masks the identifiers of every other account of the tenant in a detail of the person's own
 // entries: the ID, the login, the name, the e-mail address, the account in the gate and the Samba users, each where it
@@ -198,6 +198,10 @@ func (db *DB) maskOthers(ctx context.Context, accountID string) (func(string) st
 			var b strings.Builder
 			last := 0
 			for _, at := range place.FindAllStringSubmatchIndex(detail, -1) {
+				// A place inside a name that was just taken whole.
+				if at[4] < last {
+					continue
+				}
 				if detail[at[2]:at[3]] == "person " {
 					if m := namedPerson.FindStringSubmatch(detail[at[4]:]); m != nil {
 						// The ID tells whose the whole is. Of an account that is gone nobody knows the name any more,
