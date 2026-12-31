@@ -11,6 +11,40 @@
   'use strict';
   const VIEWS = {};
   const pending = {};
+  const TX = UDI18n.table('sheets', {
+    loading: 'Loading the tables…',
+    states: { ok: 'shows as chosen', moved: 'followed to its new place', changed: 'its first row changed: check it', lost: 'no longer to be found' },
+    failed: (why) => `This file shows no tables: ${why}`,
+    noSheet: 'This workbook has no visible sheet.',
+    sheets: 'Sheets',
+    rows: (from, to) => `Rows ${from}–${to}`,
+    moreRows: (n) => `, ${n} more`,
+    moreCols: (shown, n) => `; the first ${shown} columns, ${n} more: download it for all`,
+    empty: 'An empty sheet',
+    prev: 'Previous rows',
+    next: 'Next rows',
+    embed: 'Embed',
+    embedRange: (range) => `Embed ${range}`,
+    embedSheet: 'Embed this sheet',
+    headRow: 'First row is the head',
+    download: (format) => `Download ${format}`,
+    named: 'Names and tables',
+    excelTable: (where) => `Excel table, ${where}`,
+    value: (where) => `value, ${where}`,
+    name: (where) => `name, ${where}`,
+    used: 'Used in pages',
+    unused: 'No table of this file has been embedded yet.',
+    keep: 'Keep it as it is now',
+    copyLine: 'Copy the line',
+    line: (id, state, from, uses) => `#${id}, ${state}${from ? ` (from ${from})` : ''}, used in ${uses} ${uses === 1 ? 'place' : 'places'}`,
+    grid: (sheet) => `Sheet ${sheet}, mark a range with the mouse or with Shift and the arrows`,
+    row: 'Row',
+    never: 'This formula was never calculated: open and save the file in Excel or LibreOffice',
+    copiedLine: (line, value) => `Copied ${line}: paste it into a page on a line of its own${value ? ', or inside a sentence with one colon' : ''}.`,
+    copied: (line) => `Copied ${line}`,
+    kept: 'Kept: the range shows as it is now, in every page.',
+    notKept: (why) => `Not kept: ${why}. Only who may edit the file keeps a range.`,
+  });
   const json = async (url, opts) => {
     const r = await fetch(url, Object.assign({ credentials: 'same-origin', headers: { Accept: 'application/json' } }, opts || {}));
     const a = await r.json().catch(() => ({}));
@@ -35,7 +69,7 @@
     if (VIEWS[id]) return VIEWS[id];
     const v = VIEWS[id] = { id, meta: null, sheet: '', from: 0, grid: null, sel: null, anchor: null, tables: [], root: el('div', 'grid gap-3'), failed: '' };
     v.root.dataset.sheetview = id;
-    v.root.append(quiet('Loading the tables…'));
+    v.root.append(quiet(TX.loading));
     load(v);
     return v;
   }
@@ -70,20 +104,18 @@
   const quiet = text => el('p', 'text-muted-foreground text-sm', text);
   const notice = text => { const n = el('div', 'alert'); n.append(el('section', '', text)); return n; };
 
-  const STATE = { ok: 'shows as chosen', moved: 'followed to its new place', changed: 'its first row changed: check it', lost: 'no longer to be found' };
-
   function draw(v) {
     const root = v.root;
     root.replaceChildren();
-    if (v.failed) { root.append(notice('This file shows no tables: ' + v.failed)); return; }
-    if (!v.meta) { root.append(quiet('Loading the tables…')); return; }
-    if (!v.meta.sheets.length) { root.append(notice('This workbook has no visible sheet.')); return; }
+    if (v.failed) { root.append(notice(TX.failed(v.failed))); return; }
+    if (!v.meta) { root.append(quiet(TX.loading)); return; }
+    if (!v.meta.sheets.length) { root.append(notice(TX.noSheet)); return; }
     /* The sheets as C22's tabs; the shown sheet is the one panel. The script switches them itself (no Basecoat): a click
        loads the sheet. Every tab stays in the order of the Tab key, as the buttons of before were. */
     const tabs = el('div', 'tabs');
     const list = el('nav');
     list.setAttribute('role', 'tablist');
-    list.setAttribute('aria-label', 'Sheets');
+    list.setAttribute('aria-label', TX.sheets);
     v.meta.sheets.forEach((s, i) => {
       const b = el('button', '', s.name);
       b.type = 'button';
@@ -103,32 +135,32 @@
     root.append(tabs);
     const g = v.grid || { rows: [], cols: [], more: 0, from: 0 };
     const bar = el('div', 'flex flex-wrap items-center gap-2');
-    const shown = g.rows.length ? `Rows ${g.rows[0].n}–${g.rows[g.rows.length - 1].n}${g.more ? `, ${g.more} more` : ''}${g.moreCols ? `; the first ${g.cols.length} columns, ${g.moreCols} more: download it for all` : ''}` : 'An empty sheet';
+    const shown = g.rows.length ? TX.rows(g.rows[0].n, g.rows[g.rows.length - 1].n) + (g.more ? TX.moreRows(g.more) : '') + (g.moreCols ? TX.moreCols(g.cols.length, g.moreCols) : '') : TX.empty;
     bar.append(el('span', 'text-sm text-muted-foreground', shown));
-    if (v.from > 0) bar.append(button('Previous rows', 'prev'));
-    if (g.more) bar.append(button('Next rows', 'next'));
+    if (v.from > 0) bar.append(button(TX.prev, 'prev'));
+    if (g.more) bar.append(button(TX.next, 'next'));
     const sel = v.sel ? rangeOf(v.sel) : '';
-    const embed = button(sel ? 'Embed ' + sel : 'Embed this sheet', 'embed');
+    const embed = button(sel ? TX.embedRange(sel) : TX.embedSheet, 'embed');
     bar.append(embed);
     const head = el('label', 'label');
     const box = el('input', 'input');
     box.type = 'checkbox';
     box.dataset.sheetHead = '1';
     box.checked = !!v.head;
-    head.append(box, document.createTextNode('First row is the head'));
+    head.append(box, document.createTextNode(TX.headRow));
     bar.append(head);
     // The downloads of the range (or the sheet) in a row of their own: their words never change while a range is
     // marked, so the grid below does not move under the mouse. XLSX and ODS keep the number formats (ADR-37).
     const files = el('div', 'flex flex-wrap items-center gap-1.5');
     files.dataset.sheetDownloads = '1';
-    const csv = el('a', 'btn', 'Download CSV');
+    const csv = el('a', 'btn', TX.download('CSV'));
     csv.dataset.variant = 'outline';
     csv.dataset.size = 'xs';
     csv.href = api(v.id) + '/sheets/csv?' + new URLSearchParams(Object.assign({ sheet: v.sheet }, sel ? { range: sel } : {}));
     csv.dataset.sheetCsv = '1';
     files.append(csv);
     ['xlsx', 'ods'].forEach(format => {
-      const a = el('a', 'btn', 'Download ' + format.toUpperCase());
+      const a = el('a', 'btn', TX.download(format.toUpperCase()));
       a.dataset.variant = 'outline';
       a.dataset.size = 'xs';
       a.dataset.sheetDownload = format;
@@ -145,31 +177,31 @@
     /* The names and tables of the file, and the tables pages use: C22's entries, the name over a quiet line, the buttons
        at the end. */
     if (named.length) {
-      root.append(el('h3', '', 'Names and tables'));
+      root.append(el('h3', '', TX.named));
       const list = entries();
       named.forEach(x => {
-        const b = button('Embed', 'embed-named');
+        const b = button(TX.embed, 'embed-named');
         b.dataset.kind = x.kind;
         b.dataset.name = x.name;
-        list.append(entry(x.label, (x.kind === 'table' ? 'Excel table, ' : x.value ? 'value, ' : 'name, ') + x.where, '', [b]));
+        list.append(entry(x.label, (x.kind === 'table' ? TX.excelTable : x.value ? TX.value : TX.name)(x.where), '', [b]));
       });
       root.append(list);
     }
-    root.append(el('h3', '', 'Used in pages'));
-    if (!v.tables.length) root.append(quiet('No table of this file has been embedded yet.'));
+    root.append(el('h3', '', TX.used));
+    if (!v.tables.length) root.append(quiet(TX.unused));
     else {
       const list = entries();
       v.tables.forEach(t => {
         const acts = [];
         if (t.state === 'changed') {
-          const keep = button('Keep it as it is now', 'keep');
+          const keep = button(TX.keep, 'keep');
           keep.dataset.table = t.id;
           acts.push(keep);
         }
-        const b = button('Copy the line', 'copy');
+        const b = button(TX.copyLine, 'copy');
         b.dataset.embed = t.embed;
         acts.push(b);
-        const item = entry(t.label, `#${t.id}, ${STATE[t.state] || t.state}${t.moved ? ' (from ' + t.moved + ')' : ''}, used in ${t.uses} place${t.uses === 1 ? '' : 's'}`, t.problem || '', acts);
+        const item = entry(t.label, TX.line(t.id, TX.states[t.state] || t.state, t.moved, t.uses), t.problem || '', acts);
         item.dataset.sheetTable = t.id;
         item.dataset.state = t.state;
         list.append(item);
@@ -220,12 +252,12 @@
     table.setAttribute('aria-multiselectable', 'true');
     table.dataset.sheetGrid = v.id;
     table.tabIndex = 0;
-    table.setAttribute('aria-label', 'Sheet ' + v.sheet + ', mark a range with the mouse or with Shift and the arrows');
+    table.setAttribute('aria-label', TX.grid(v.sheet));
     const thead = el('thead');
     const hr = el('tr');
     const corner = el('th');
     corner.scope = 'col';
-    corner.append(el('span', 'sr-only', 'Row'));
+    corner.append(el('span', 'sr-only', TX.row));
     hr.append(corner);
     g.cols.forEach(c => { const th = el('th', '', colName(c)); th.scope = 'col'; th.dataset.col = c; hr.append(th); });
     thead.append(hr);
@@ -249,7 +281,7 @@
         td.dataset.c = c.c;
         if (c.rs) td.rowSpan = c.rs;
         if (c.cs) td.colSpan = c.cs;
-        if (kind === 'f') td.title = 'This formula was never calculated: open and save the file in Excel or LibreOffice';
+        if (kind === 'f') td.title = TX.never;
         tr.append(td);
       });
       tbody.append(tr);
@@ -284,7 +316,7 @@
     if (table) paint(v, table);
     const sel = v.sel ? rangeOf(v.sel) : '';
     const embed = v.root.querySelector('[data-sheet-act="embed"]');
-    if (embed) embed.textContent = sel ? 'Embed ' + sel : 'Embed this sheet';
+    if (embed) embed.textContent = sel ? TX.embedRange(sel) : TX.embedSheet;
     const csv = v.root.querySelector('[data-sheet-csv]');
     if (csv) csv.href = api(v.id) + '/sheets/csv?' + new URLSearchParams(Object.assign({ sheet: v.sheet }, sel ? { range: sel } : {}));
     v.root.querySelectorAll('[data-sheet-download]').forEach(a => { a.href = exportURL(v, sel, a.dataset.sheetDownload); });
@@ -296,7 +328,7 @@
       await copy(t.embed);
       await tables(v);
       draw(v);
-      say(`Copied ${t.embed}: paste it into a page on a line of its own${value ? ', or inside a sentence with one colon' : ''}.`);
+      say(TX.copiedLine(t.embed, value));
     } catch (e) { say(e.message); }
   }
 
@@ -326,14 +358,14 @@
       case 'next': await page(v, { from: v.from + ((v.grid && v.grid.rows.length) || 500) }).catch(err => say(err.message)); v.mark = 0; draw(v); break;
       case 'embed': choose(v, v.sel ? { kind: 'range', sheet: v.sheet, range: rangeOf(v.sel), head: !!v.head } : { kind: 'sheet', sheet: v.sheet, head: !!v.head }); break;
       case 'embed-named': choose(v, { kind: b.dataset.kind, name: b.dataset.name, head: !!v.head }, b.dataset.kind === 'name'); break;
-      case 'copy': await copy(b.dataset.embed); say('Copied ' + b.dataset.embed); break;
+      case 'copy': await copy(b.dataset.embed); say(TX.copied(b.dataset.embed)); break;
       case 'keep':
         try {
           await json(api(v.id) + '/tables/' + encodeURIComponent(b.dataset.table) + '/keep', { method: 'POST', headers: { Accept: 'application/json' } });
           await tables(v);
           draw(v);
-          say('Kept: the range shows as it is now, in every page.');
-        } catch (e) { say('Not kept: ' + e.message + '. Only who may edit the file keeps a range.'); }
+          say(TX.kept);
+        } catch (e) { say(TX.notKept(e.message)); }
         break;
     }
   });

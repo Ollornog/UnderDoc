@@ -11,6 +11,51 @@
   const SHOWN_MS = 30000;
   const MASK = '••••••••';
 
+  const TX = UDI18n.table('secrets', {
+    notAvailable: 'This password is not available to you.',
+    others: 'Others may not do this.',
+    fetchFailed: 'The password could not be fetched.',
+    noClipboard: 'The browser does not let this page copy.',
+    hide: 'Hide',
+    reveal: 'Reveal',
+    copied: 'Copied',
+    askNote: 'Kept sealed on the server. The page holds only a reference; the value comes on a click, and every time is logged.',
+    password: 'Password',
+    cancel: 'Cancel',
+    keep: 'Keep',
+    newPassword: 'New password',
+    onlyAdders: 'Only who may change this page adds passwords.',
+    change: 'Change the password',
+    changed: 'The password was changed; the old one is a version.',
+    group: (n) => `Group ${n}`,
+    onlyThese: 'Only these people and groups, as far as they read the page',
+    who: 'Who may reveal it',
+    keepWho: 'Keep who may see it',
+    copy: 'Copy',
+    restore: 'Restore',
+    only: (list) => `Only: ${list}`,
+    nobody: 'nobody',
+    whoever: 'Whoever reads the page may reveal it.',
+    versions: 'Versions',
+    loading: 'Loading…',
+    one: 'Password',
+    notInText: 'not in the text',
+    states: { restricted: 'restricted', hidden: 'hidden' },
+    changedAt: (at) => `Changed ${at}`,
+    changeOne: 'Change',
+    less: 'Less',
+    more: 'Versions and readers',
+    remove: 'Delete',
+    readers: 'Readers',
+    none: 'No passwords on this page. Add one with Password in the bar or the slash menu of the editor.',
+    noVault: 'Passwords need a key on the server; none is set, so none can be made or revealed.',
+    title: (page) => `Passwords: ${page}`,
+    intro: 'Kept sealed on the server, revealed on a click and logged. Operations documentation, not a vault.',
+    close: 'Close',
+    askRestore: (n) => `Make version ${n} the password again? It becomes a new version.`,
+    askDelete: 'Delete this password with every version? A reference left in the text shows that it is not available.',
+  });
+
   async function api(method, url, body) {
     const init = { method, credentials: 'same-origin', headers: { Accept: 'application/json' } };
     if (body !== undefined) {
@@ -43,10 +88,10 @@
   }
 
   function why(err) {
-    if (err.status === 404) return 'This password is not available to you.';
+    if (err.status === 404) return TX.notAvailable;
     if (err.status === 429 || err.status === 503) return err.message;
-    if (err.status === 403) return err.message || 'Others may not do this.';
-    return 'The password could not be fetched.';
+    if (err.status === 403) return err.message || TX.others;
+    return TX.fetchFailed;
   }
 
   /** reveal fetches the value of a secret: purpose "show" or "copy", version 0 for the newest. */
@@ -55,7 +100,7 @@
   /** copy puts the value on the clipboard without showing it. */
   async function copy(id, version) {
     const value = await reveal(id, 'copy', version);
-    if (!navigator.clipboard) throw Object.assign(new Error('The browser does not let this page copy.'), { status: 403 });
+    if (!navigator.clipboard) throw Object.assign(new Error(TX.noClipboard), { status: 403 });
     await navigator.clipboard.writeText(value);
   }
 
@@ -63,7 +108,7 @@
   function showIn(mask, button, value) {
     mask.textContent = value;
     mask.dataset.shown = '1';
-    if (button) button.textContent = 'Hide';
+    if (button) button.textContent = TX.hide;
     clearTimeout(mask._hide);
     mask._hide = setTimeout(() => hideIn(mask, button), SHOWN_MS);
   }
@@ -72,7 +117,7 @@
     clearTimeout(mask._hide);
     mask.textContent = MASK;
     delete mask.dataset.shown;
-    if (button) button.textContent = 'Reveal';
+    if (button) button.textContent = TX.reveal;
   }
 
   function flash(button, text) {
@@ -99,7 +144,7 @@
   async function copyFrom(id, button) {
     try {
       await copy(id);
-      if (button) flash(button, 'Copied');
+      if (button) flash(button, TX.copied);
     } catch (err) {
       say(why(err));
     }
@@ -122,7 +167,7 @@
   /** ask asks for a value without showing it, and resolves to it, or to null when cancelled. */
   function ask(title) {
     const d = askEl();
-    d.innerHTML = `<form data-secret-ask><header><h2 id="udsecret-ask-title">${esc(title)}</h2><p>Kept sealed on the server. The page holds only a reference; the value comes on a click, and every time is logged.</p></header><section><div class="field"><label class="label" for="udsecret-value">Password</label><input class="input" id="udsecret-value" type="password" autocomplete="off" maxlength="16384" required data-secret-input></div></section><footer><button class="btn" data-variant="outline" type="button" data-secret-cancel>Cancel</button><button class="btn" type="submit">Keep</button></footer></form>`;
+    d.innerHTML = `<form data-secret-ask><header><h2 id="udsecret-ask-title">${esc(title)}</h2><p>${TX.askNote}</p></header><section><div class="field"><label class="label" for="udsecret-value">${TX.password}</label><input class="input" id="udsecret-value" type="password" autocomplete="off" maxlength="16384" required data-secret-input></div></section><footer><button class="btn" data-variant="outline" type="button" data-secret-cancel>${TX.cancel}</button><button class="btn" type="submit">${TX.keep}</button></footer></form>`;
     return new Promise((resolve) => {
       const form = d.querySelector('form');
       const done = (value) => {
@@ -144,12 +189,12 @@
 
   /** make asks for a value, makes a secret of the page and resolves to its reference for the text, or to null. */
   async function make(page) {
-    const value = await ask('New password');
+    const value = await ask(TX.newPassword);
     if (value === null) return null;
     try {
       return (await api('POST', `/api/pages/${sid(page)}/secrets`, { value })).ref;
     } catch (err) {
-      say(err.status === 403 ? 'Only who may change this page adds passwords.' : err.message);
+      say(err.status === 403 ? TX.onlyAdders : err.message);
       return null;
     }
   }
@@ -162,18 +207,18 @@
     try {
       return (await api('POST', `/api/pages/${sid(page)}/secrets`, { value })).ref;
     } catch (err) {
-      say(err.status === 403 ? 'Only who may change this page adds passwords.' : err.message);
+      say(err.status === 403 ? TX.onlyAdders : err.message);
       return null;
     }
   }
 
   /** change asks for a new value of a secret and keeps it as a new version. */
   async function change(id) {
-    const value = await ask('Change the password');
+    const value = await ask(TX.change);
     if (value === null) return false;
     try {
       await api('PUT', `/api/secrets/${sid(id)}`, { value });
-      say('The password was changed; the old one is a version.');
+      say(TX.changed);
       return true;
     } catch (err) {
       say(why(err));
@@ -258,8 +303,8 @@
   function readersForm(s) {
     const people = dlg.people || { people: [], groups: [] };
     const named = new Set((s.readers || []).map((r) => `${r.kind}:${r.who}`));
-    const box = (kind, x) => `<label class="label"><input class="input" type="checkbox" data-secret-who value="${esc(kind)}:${esc(x.id)}"${named.has(`${kind}:${x.id}`) ? ' checked' : ''}> ${esc(kind === 'group' ? `Group ${x.name}` : x.name || x.login)}</label>`;
-    return `<form class="grid gap-2" data-secret-readers="${esc(s.id)}"><label class="label"><input class="input" type="checkbox" data-secret-restricted${s.restricted ? ' checked' : ''}> Only these people and groups, as far as they read the page</label><div class="grid gap-1" role="group" aria-label="Who may reveal it">${people.people.map((p) => box('person', p)).join('')}${people.groups.map((g) => box('group', g)).join('')}</div><div>${btn('data-pwact="readers" data-secret="' + esc(s.id) + '"', 'Keep who may see it')}</div></form>`;
+    const box = (kind, x) => `<label class="label"><input class="input" type="checkbox" data-secret-who value="${esc(kind)}:${esc(x.id)}"${named.has(`${kind}:${x.id}`) ? ' checked' : ''}> ${esc(kind === 'group' ? TX.group(x.name) : x.name || x.login)}</label>`;
+    return `<form class="grid gap-2" data-secret-readers="${esc(s.id)}"><label class="label"><input class="input" type="checkbox" data-secret-restricted${s.restricted ? ' checked' : ''}> ${TX.onlyThese}</label><div class="grid gap-1" role="group" aria-label="${TX.who}">${people.people.map((p) => box('person', p)).join('')}${people.groups.map((g) => box('group', g)).join('')}</div><div>${btn('data-pwact="readers" data-secret="' + esc(s.id) + '"', TX.keepWho)}</div></form>`;
   }
 
   function detail(s) {
@@ -268,38 +313,38 @@
     const versions = (info.versions || [])
       .map(
         (v) =>
-          `<tr data-secret-version="${v.number}"><td>${v.number}</td><td>${esc(when(v.at))}</td><td>${esc(v.who)}${v.origin ? ` <small class="text-muted-foreground">${esc(v.origin)}</small>` : ''}</td><td>${btn(`data-pwact="vcopy" data-secret="${esc(s.id)}" data-n="${v.number}"`, 'Copy')}${v.number === info.versions[0].number ? '' : btn(`data-pwact="restore" data-secret="${esc(s.id)}" data-n="${v.number}"`, 'Restore')}</td></tr>`,
+          `<tr data-secret-version="${v.number}"><td>${v.number}</td><td>${esc(when(v.at))}</td><td>${esc(v.who)}${v.origin ? ` <small class="text-muted-foreground">${esc(v.origin)}</small>` : ''}</td><td>${btn(`data-pwact="vcopy" data-secret="${esc(s.id)}" data-n="${v.number}"`, TX.copy)}${v.number === info.versions[0].number ? '' : btn(`data-pwact="restore" data-secret="${esc(s.id)}" data-n="${v.number}"`, TX.restore)}</td></tr>`,
       )
       .join('');
-    const readers = info.restricted ? `<p class="text-sm">Only: ${(info.readers || []).map((r) => esc(r.name || r.who)).join(', ') || 'nobody'}</p>` : '<p class="text-sm text-muted-foreground">Whoever reads the page may reveal it.</p>';
-    return `<div class="grid gap-2 ps-4" data-secret-detail="${esc(s.id)}">${readers}${info.mayRestrict ? readersForm(info) : ''}${versions ? `<h3 class="text-sm font-medium">Versions</h3><div class="table-container"><table class="table"><tbody>${versions}</tbody></table></div>` : ''}</div>`;
+    const readers = info.restricted ? `<p class="text-sm">${TX.only((info.readers || []).map((r) => esc(r.name || r.who)).join(', ') || TX.nobody)}</p>` : `<p class="text-sm text-muted-foreground">${TX.whoever}</p>`;
+    return `<div class="grid gap-2 ps-4" data-secret-detail="${esc(s.id)}">${readers}${info.mayRestrict ? readersForm(info) : ''}${versions ? `<h3 class="text-sm font-medium">${TX.versions}</h3><div class="table-container"><table class="table"><tbody>${versions}</tbody></table></div>` : ''}</div>`;
   }
 
   function draw() {
     const d = dialogEl();
-    let body = '<p class="text-sm text-muted-foreground">Loading…</p>';
+    let body = `<p class="text-sm text-muted-foreground">${TX.loading}</p>`;
     if (dlg.list) {
       body = dlg.list.length
         ? dlg.list
             .map((s) => {
               const state = s.may ? (s.restricted ? 'restricted' : '') : 'hidden';
-              const head = `<section><h4 class="font-medium">Password <code>${esc(s.id)}</code>${s.referenced ? '' : ' <span class="badge" data-variant="muted">not in the text</span>'}${state ? ` <span class="badge" data-variant="outline">${state}</span>` : ''}</h4>${s.changed ? `<p class="text-muted-foreground text-sm">Changed ${esc(when(s.changed))}</p>` : ''}</section>`;
+              const head = `<section><h4 class="font-medium">${TX.one} <code>${esc(s.id)}</code>${s.referenced ? '' : ` <span class="badge" data-variant="muted">${TX.notInText}</span>`}${state ? ` <span class="badge" data-variant="outline">${TX.states[state]}</span>` : ''}</h4>${s.changed ? `<p class="text-muted-foreground text-sm">${TX.changedAt(esc(when(s.changed)))}</p>` : ''}</section>`;
               const acts = s.may
-                ? `${btn(`data-pwact="dcopy" data-secret="${esc(s.id)}"`, 'Copy')}${s.mayChange ? btn(`data-pwact="change" data-secret="${esc(s.id)}"`, 'Change') : ''}${s.mayChange || s.mayRestrict ? btn(`data-pwact="more" data-secret="${esc(s.id)}"`, dlg.open[s.id] ? 'Less' : 'Versions and readers') : ''}${s.mayChange ? btn(`data-pwact="delete" data-secret="${esc(s.id)}"`, 'Delete') : ''}`
+                ? `${btn(`data-pwact="dcopy" data-secret="${esc(s.id)}"`, TX.copy)}${s.mayChange ? btn(`data-pwact="change" data-secret="${esc(s.id)}"`, TX.changeOne) : ''}${s.mayChange || s.mayRestrict ? btn(`data-pwact="more" data-secret="${esc(s.id)}"`, dlg.open[s.id] ? TX.less : TX.more) : ''}${s.mayChange ? btn(`data-pwact="delete" data-secret="${esc(s.id)}"`, TX.remove) : ''}`
                 : s.mayRestrict
-                  ? btn(`data-pwact="more" data-secret="${esc(s.id)}"`, dlg.open[s.id] ? 'Less' : 'Readers')
+                  ? btn(`data-pwact="more" data-secret="${esc(s.id)}"`, dlg.open[s.id] ? TX.less : TX.readers)
                   : '';
               return `<div class="grid gap-2" role="listitem" data-secret-row="${esc(s.id)}"><article class="item" data-variant="outline" data-size="sm">${head}${acts ? `<aside class="flex flex-wrap items-center gap-2">${acts}</aside>` : ''}</article>${detail(s)}</div>`;
             })
             .join('')
-        : '<p class="text-sm text-muted-foreground">No passwords on this page. Add one with Password in the bar or the slash menu of the editor.</p>';
+        : `<p class="text-sm text-muted-foreground">${TX.none}</p>`;
     }
-    const vault = dlg.vault ? '' : '<p class="text-sm" data-secret-novault>Passwords need a key on the server; none is set, so none can be made or revealed.</p>';
+    const vault = dlg.vault ? '' : `<p class="text-sm" data-secret-novault>${TX.noVault}</p>`;
     const problem = dlg.error ? `<p class="text-sm" role="alert">${esc(dlg.error)}</p>` : '';
     // From C22's parts, as the rights dialog: each password an .item with its actions, what opens below it indented; the
     // section scrolls within the height C22 gives a dialog.
     if (dlg.list && dlg.list.length) body = `<div class="item-group" role="list">${body}</div>`;
-    d.innerHTML = `<div><header><h2 id="udsecrets-title">Passwords: ${esc(dlg.title)}</h2><p>Kept sealed on the server, revealed on a click and logged. Operations documentation, not a vault.</p></header><section class="scrollbar -mx-4 grid min-h-0 gap-4 overflow-y-auto px-4">${problem}${vault}${body}</section><footer><button class="btn" data-variant="outline" type="button" data-pwact="close">Close</button></footer></div>`;
+    d.innerHTML = `<div><header><h2 id="udsecrets-title">${TX.title(esc(dlg.title))}</h2><p>${TX.intro}</p></header><section class="scrollbar -mx-4 grid min-h-0 gap-4 overflow-y-auto px-4">${problem}${vault}${body}</section><footer><button class="btn" data-variant="outline" type="button" data-pwact="close">${TX.close}</button></footer></div>`;
   }
 
   async function dialogAct(b) {
@@ -313,7 +358,7 @@
         case 'dcopy':
         case 'vcopy':
           await copy(id, n);
-          flash(b, 'Copied');
+          flash(b, TX.copied);
           return;
         case 'change':
           if (await change(id)) await refresh();
@@ -327,12 +372,12 @@
           draw();
           return;
         case 'restore':
-          if (!window.confirm(`Make version ${n} the password again? It becomes a new version.`)) return;
+          if (!window.confirm(TX.askRestore(n))) return;
           await api('POST', `/api/secrets/${sid(id)}/versions/${n}/restore`);
           await refresh();
           return;
         case 'delete':
-          if (!window.confirm('Delete this password with every version? A reference left in the text shows that it is not available.')) return;
+          if (!window.confirm(TX.askDelete)) return;
           await api('DELETE', `/api/secrets/${sid(id)}`);
           delete dlg.open[id];
           await refresh();
