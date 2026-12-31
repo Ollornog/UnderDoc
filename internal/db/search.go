@@ -377,6 +377,11 @@ type TitleFilter struct {
 	NotTops []string
 	// Only limits the search to these objects; nil does not limit, an empty list finds nothing.
 	Only []string
+	// Kinds and Tops limit the search to these kinds and to what lies in one of these trees, Authors to what these
+	// accounts own; empty does not limit. From and To bound the time of the last change, to the second as the index
+	// keeps it; zero is open. These are the filters of the results page (T-167).
+	Kinds, Tops, Authors []string
+	From, To             time.Time
 }
 
 // SearchTitles finds the collections, folders, pages, files and objects of the kinds of modules the viewer may see whose
@@ -401,9 +406,18 @@ func (db *DB) SearchTitles(ctx context.Context, text, viewer string, tags []stri
 					SELECT o.id, o.parent
 					UNION ALL SELECT p.id, p.parent FROM objects p JOIN up ON p.id = up.parent)
 				SELECT 1 FROM up WHERE parent IS NULL AND id = ANY($8)))
+			AND (cardinality($10::text[]) = 0 OR o.kind = ANY($10))
+			AND (cardinality($11::text[]) = 0 OR EXISTS (WITH RECURSIVE up(id, parent) AS (
+					SELECT o.id, o.parent
+					UNION ALL SELECT p.id, p.parent FROM objects p JOIN up ON p.id = up.parent)
+				SELECT 1 FROM up WHERE parent IS NULL AND id = ANY($11)))
+			AND (cardinality($12::text[]) = 0 OR o.owner = ANY($12))
+			AND ($13::timestamptz IS NULL OR date_trunc('second', o.changed) >= $13)
+			AND ($14::timestamptz IS NULL OR date_trunc('second', o.changed) <= $14)
 			AND `+alive+` AND `+visible+`
 		ORDER BY lower(o.title) = lower($3) DESC, o.title ILIKE $4 DESC, o.changed DESC, o.id LIMIT $5`,
-		viewer, "%"+escaped+"%", text, escaped+"%", limit, nonNil(tags), nonNil(leave.NotKinds), nonNil(leave.NotTops), leave.Only)
+		viewer, "%"+escaped+"%", text, escaped+"%", limit, nonNil(tags), nonNil(leave.NotKinds), nonNil(leave.NotTops), leave.Only,
+		nonNil(leave.Kinds), nonNil(leave.Tops), nonNil(leave.Authors), bound(leave.From), bound(leave.To))
 	if err != nil {
 		return nil, err
 	}
@@ -423,6 +437,14 @@ func (db *DB) SearchTitles(ctx context.Context, text, viewer string, tags []stri
 		hits = append(hits, hit)
 	}
 	return hits, nil
+}
+
+// bound is a bound of the time of the last change for a query, nil for the zero time, which is open.
+func bound(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
 }
 
 // hiddenLevel stands in a path for levels above a record that not everyone who finds it may see.

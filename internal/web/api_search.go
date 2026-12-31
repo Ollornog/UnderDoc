@@ -353,7 +353,8 @@ type titleFallback struct {
 func (f titleFallback) Titles(ctx context.Context, text, viewer string, filters search.Filters, limit int) ([]search.Hit, error) {
 	tags := filters.Tags
 	found, err := f.db.SearchTitles(ctx, text, viewer, tags, limit,
-		db.TitleFilter{NotKinds: filters.NotTypes, NotTops: filters.NotCollections, Only: filters.Objects})
+		db.TitleFilter{NotKinds: filters.NotTypes, NotTops: filters.NotCollections, Only: filters.Objects,
+			Kinds: filters.Types, Tops: filters.Collections, Authors: filters.Authors, From: filters.From, To: filters.To})
 	if err != nil {
 		return nil, err
 	}
@@ -372,11 +373,17 @@ func (f titleFallback) Titles(ctx context.Context, text, viewer string, filters 
 		slices.Contains(filters.NotTypes, search.TypePage) || slices.Contains(filters.NotCollections, library.FolderCollection) {
 		return hits, nil
 	}
+	// A page of the folder is a page, in the tree of the folder, and has no author.
+	if len(filters.Types) > 0 && !slices.Contains(filters.Types, search.TypePage) ||
+		len(filters.Collections) > 0 && !slices.Contains(filters.Collections, library.FolderCollection) || len(filters.Authors) > 0 {
+		return hits, nil
+	}
 	folded := strings.ToLower(text)
 	var docs []*document.Document
 	for _, doc := range lib.Documents() {
 		if (filters.Objects == nil || slices.Contains(filters.Objects, string(doc.ID))) &&
-			strings.Contains(strings.ToLower(doc.Title), folded) && !slices.ContainsFunc(tags, func(t string) bool { return !slices.Contains(doc.Tags, t) }) {
+			strings.Contains(strings.ToLower(doc.Title), folded) && changedWithin(doc.Modified, filters.From, filters.To) &&
+			!slices.ContainsFunc(tags, func(t string) bool { return !slices.Contains(doc.Tags, t) }) {
 			docs = append(docs, doc)
 		}
 	}
@@ -392,6 +399,13 @@ func (f titleFallback) Titles(ctx context.Context, text, viewer string, filters 
 			Collection: library.FolderCollection, CollectionName: library.FolderLabel, Tags: doc.Tags, Changed: doc.Modified})
 	}
 	return hits, nil
+}
+
+// changedWithin tells whether a time of the last change, to the second as the index keeps it, is within the bounds of a
+// filter; a zero bound is open.
+func changedWithin(changed, from, to time.Time) bool {
+	changed = changed.Truncate(time.Second)
+	return (from.IsZero() || !changed.Before(from)) && (to.IsZero() || !changed.After(to))
 }
 
 func boolInt(b bool) int {

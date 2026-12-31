@@ -49,6 +49,10 @@ fills that.
 The search service is not part of the health of UnderDoc (`/healthz`): when it is down, the search falls back to titles,
 the results page says so, and the queue keeps every change until the service answers again.
 
+The title search honours the filters of the results page: type, collection, author, the time of the last change (to the
+second) and tags, before it cuts to its limit, as the archive and modules that are off do (T-167). The pages of the
+folder are pages in a tree of their own and have no author.
+
 ## What is found
 
 Everything a reader may read, and nothing else:

@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The title search without a search service honours type, collection, author and date
-status: offen
+status: erledigt
 id: T-167
 milestone: M-14
 points: 2
