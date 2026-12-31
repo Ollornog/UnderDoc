@@ -531,7 +531,13 @@ func (db *DB) ShareNewFile(ctx context.Context, viewer, parentID, name, sha stri
 		if err := db.shareBlob(ctx, tx, p.ID, sha, size); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", p.ID); err != nil {
+		// The folder is locked while the name is checked and the file made, FOR NO KEY UPDATE as an upload locks it (B-7,
+		// B-39): it comes before the counter here, and whatever counts first and then holds the folder or its space for key
+		// share (an upload or an accepted file below it, which holds the space; a proposal of an agent, whose row refers to
+		// the folder) would wait for FOR UPDATE while this waits for the counter. An upload of the same name ending there, a
+		// new place in the folder, a rename or a move of it still waits, as each locks the folder FOR SHARE or FOR NO KEY
+		// UPDATE itself (TestASambaFileAndAnUploadOfTheSameNameMakeOneFile).
+		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR NO KEY UPDATE", p.ID); err != nil {
 			return err
 		}
 		var taken bool

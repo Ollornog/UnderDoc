@@ -145,7 +145,10 @@ first. The folder of the workspace and the folders of users among Files, and pri
   upload starting into the same folder over the storage counter (B-7), and an upload ending as an attachment locks its
   page before it counts, as every writer of the page does (B-25); an upload ending as a new file and an accepted
   attachment or new file lock their folder or page before they count too, as a file over Samba does, while a new version
-  counts before it locks its file, as every writer of versions does (B-32). Read stays as
+  counts before it locks its file, as every writer of versions does (B-32). A file over Samba locks its folder
+  `FOR NO KEY UPDATE` too, before it counts: an upload or an accepted file below it, which holds the space for key share
+  after it counted, and a proposal of an agent, whose row refers to the folder, get through, while an upload of the same
+  name, a rename or a move of the folder still waits for it (B-39). Read stays as
   the entries say, and so does **manage**: who may
   read the archive can still be set, opening up only read and manage (above). Copying out needs read here and create
   there. The owner and administrators still transfer it.
