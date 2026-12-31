@@ -258,16 +258,43 @@ func TestWritesDoNotLandInAnArchive(t *testing.T) {
 	page, _ := db.CreatePage(ctx, anna, "Plan", space.ID)
 	files, _ := db.createSharedFiles(ctx, anna, "Library")
 	file := upload(t, db, anna.ID, UploadTarget{Parent: files.ID}, "plan.pdf", 4, "a"+strings.Repeat("0", 63))
-	archive := func(id string) func() error {
-		return func() error { return db.SetArchived(asPerson(anna), id, Actor{ID: anna.ID}, true) }
+	sub, err := db.CreateFolder(ctx, anna, "Sub", files.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The space is archived while the upload is finished, after its rights were checked. The archiving runs beside the
+	// upload: it ends before the upload goes on, and the upload finds the space archived; or it waits for the upload,
+	// which holds its place (the folder of a new file is locked before the upload counts, B-32), and the space is
+	// archived after the upload came in. Never does the upload land in a space archived before it.
+	type archiving struct {
+		done   chan error
+		waited bool
+	}
+	archive := func(id string, a *archiving) func() error {
+		return func() error {
+			a.done = make(chan error, 1)
+			go func() { a.done <- db.SetArchived(asPerson(anna), id, Actor{ID: anna.ID}, true) }()
+			for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+				select {
+				case err := <-a.done:
+					a.done <- err
+					return err
+				default:
+				}
+				if waiters(t, db) > 0 {
+					a.waited = true
+					return nil
+				}
+			}
+			return errors.New("the archiving neither ended nor waited")
+		}
 	}
 	restore := func(id string) {
 		if err := db.SetArchived(asPerson(anna), id, Actor{ID: anna.ID}, false); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// The space is archived while the upload is finished, after its rights were checked.
-	finish := func(target UploadTarget, name string, n int) error {
+	finish := func(target UploadTarget, name string, n int, a *archiving) error {
 		u, err := db.StartUpload(ctx, anna.ID, target, name, 4)
 		if err != nil {
 			t.Fatal(err)
@@ -279,15 +306,33 @@ func TestWritesDoNotLandInAnArchive(t *testing.T) {
 		if target.Page != "" {
 			root = space.ID
 		}
-		_, err = db.FinishUpload(ctx, u.ID, anna.ID, strconv.Itoa(n)+strings.Repeat("b", 63), 4, "application/pdf", archive(root))
+		_, err = db.FinishUpload(ctx, u.ID, anna.ID, strconv.Itoa(n)+strings.Repeat("b", 63), 4, "application/pdf", archive(root, a))
 		return err
 	}
-	for name, try := range map[string]func() error{
-		"a new file":    func() error { return finish(UploadTarget{Parent: files.ID}, "new.pdf", 1) },
-		"a new version": func() error { return finish(UploadTarget{File: file.File.ID}, "plan.pdf", 2) },
-		"an attachment": func() error { return finish(UploadTarget{Page: page.ID}, "scan.pdf", 3) },
+	for name, try := range map[string]func(*archiving) error{
+		"a new file": func(a *archiving) error { return finish(UploadTarget{Parent: files.ID}, "new.pdf", 1, a) },
+		"a new file in a folder": func(a *archiving) error {
+			return finish(UploadTarget{Parent: sub.ID}, "deeper.pdf", 4, a)
+		},
+		"a new version": func(a *archiving) error { return finish(UploadTarget{File: file.File.ID}, "plan.pdf", 2, a) },
+		"an attachment": func(a *archiving) error { return finish(UploadTarget{Page: page.ID}, "scan.pdf", 3, a) },
 	} {
-		if err := try(); !errors.Is(err, ErrArchived) {
+		var a archiving
+		err := try(&a)
+		switch {
+		case a.waited:
+			if err != nil {
+				t.Errorf("%s, waited for by the archiving: %v", name, err)
+			}
+			select {
+			case err := <-a.done:
+				if err != nil {
+					t.Errorf("the archiving after %s: %v", name, err)
+				}
+			case <-time.After(30 * time.Second):
+				t.Fatalf("the archiving after %s does not end", name)
+			}
+		case !errors.Is(err, ErrArchived):
 			t.Errorf("%s lands in a space archived meanwhile: %v", name, err)
 		}
 		restore(files.ID)
