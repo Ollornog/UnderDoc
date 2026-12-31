@@ -323,7 +323,7 @@ func (t *mcpTools) computed(o db.Object, blocks []db.Block, automatic bool) (str
 			tables = append(tables, x)
 		}
 	}
-	sections := t.h.autoSections(t.r, o)
+	sections := t.h.autoSections(t.r, o, "en")
 	if len(tables) == 0 && len(sections) == 0 {
 		return "", ""
 	}

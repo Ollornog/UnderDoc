@@ -281,6 +281,23 @@ test('a message of the server is said in the chosen language, what changes in it
   assert.equal(run('en')('no such page'), 'no such page');
 });
 
+test('why a table of a spreadsheet does not show is said in German, the values kept', () => {
+  const window = { UD_DE: german() };
+  vm.runInNewContext(readFileSync(join(app, 'i18n.js'), 'utf8'), { window, document: { documentElement: { dataset: { language: 'de' } } }, localStorage: { getItem: () => null }, navigator: { language: 'de-DE' } });
+  const { said, why } = window.UDI18n;
+  // why(): the file's name in front, the date as German writes it, the word of a limit, and the list of problems.
+  assert.equal(why('List.xlsx: this file is too large to show as tables: more than 256 sheets'), 'List.xlsx: diese Datei ist zu groß, um als Tabellen gezeigt zu werden: mehr als 256 Blätter');
+  assert.equal(why('Sheet Plan is no longer in List.xlsx (version 2 of 3 Jan 2027)'), 'Blatt Plan ist nicht mehr in List.xlsx (Version 2 vom 03.01.2027)');
+  assert.equal(why('embeds a table that does not show: List.xlsx is no longer a spreadsheet'), 'bettet eine Tabelle ein, die nicht angezeigt wird: List.xlsx ist keine Tabellendatei mehr');
+  assert.equal(why('embeds block #ab, which is no longer in Home'), 'bettet den Block #ab ein, der nicht mehr in Home ist');
+  assert.equal(said('Sheet Plan is no longer in List.xlsx (version 2 of 3 Jan 2027)'), 'Blatt Plan ist nicht mehr in List.xlsx (Version 2 vom 3 Jan 2027)');
+  assert.equal(said('Sheet Plan is no longer in List.xlsx'), 'Blatt Plan ist nicht mehr in List.xlsx');
+  assert.equal(said('Range A!B2:C3 is hidden in List.xlsx (version 4 of 3 Jan 2027)'), 'Bereich A!B2:C3 ist in List.xlsx ausgeblendet (Version 4 vom 3 Jan 2027)');
+  assert.equal(said('this file is too large to show as tables: more than 256 sheets'), 'diese Datei ist zu groß, um als Tabellen gezeigt zu werden: mehr als 256 sheets');
+  // The panel puts the word in by itself (sheets.js).
+  assert.equal(said('sheets'), 'Blätter');
+});
+
 test('text outside the tables only gets less', () => {
   const actual = Object.fromEntries(scripts.map((f) => [relative(root, f), textsOf(relative(root, f)).length]).filter(([, n]) => n > 0));
   const listed = existsSync(pendingFile) ? JSON.parse(readFileSync(pendingFile, 'utf8')) : null;

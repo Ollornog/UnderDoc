@@ -14,7 +14,10 @@ const MaxNodes = 300
 // subgraph with its boxes and networks, a network joined to its router or firewall, the cables between boxes, and the
 // tunnels between sites. What the target adds is marked "(new)" and joined by a thick line, what it removes "(removed)"
 // and joined by a dotted line, so the difference shows without colour. ok is false when the plan is too large to draw.
-func Diagram(tables []Table) (source string, ok bool) {
+func Diagram(tables []Table) (source string, ok bool) { return DiagramMarked(tables, "new", "removed") }
+
+// DiagramMarked is Diagram with the words for what the target adds and removes in the language of its reader.
+func DiagramMarked(tables []Table, added, removed string) (source string, ok bool) {
 	byKey := map[string]Table{}
 	for _, t := range tables {
 		byKey[t.Key] = t
@@ -41,9 +44,9 @@ func Diagram(tables []Table) (source string, ok bool) {
 	mark := func(label, change string) string {
 		switch change {
 		case Added:
-			return label + " (new)"
+			return label + " (" + added + ")"
 		case Removed:
-			return label + " (removed)"
+			return label + " (" + removed + ")"
 		}
 		return label
 	}

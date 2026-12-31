@@ -201,8 +201,8 @@ VAT is :embed{ref="7k2m9q4x1c#x4"} this year.
   - **geändert:** Die erste Zeile eines Bereichs hält andere Werte und ist nirgends sonst oder mehrfach zu finden: Sie
     erscheint mit dem Hinweis, dass ihre erste Zeile sich geändert hat, und steht in den Problemen, bis jemand, der die
     Datei bearbeiten darf, sie so behält (`POST /api/files/{id}/tables/{x}/keep`) oder die Seite neu wählt;
-  - **verloren:** Blatt, Name oder Tabelle sind weg oder ihr Blatt ist jetzt verborgen: An ihrer Stelle steht „Table
-    Costs is no longer in data.xlsx (version 4 of 20 Nov 2026)“, nie eine leere Lücke und nie der Inhalt einer älteren
+  - **verloren:** Blatt, Name oder Tabelle sind weg oder ihr Blatt ist jetzt verborgen: An ihrer Stelle steht „Tabelle
+    Costs ist nicht mehr in data.xlsx (Version 4 vom 20.11.2026)“, nie eine leere Lücke und nie der Inhalt einer älteren
     Version. Ein in LibreOffice umbenanntes Blatt ist verloren, weil LibreOffice Blätter nach ihrem Platz nummeriert.
 - Eine nicht lesbare Datei zeigt ihren Grund in jeder Einbettung.
 

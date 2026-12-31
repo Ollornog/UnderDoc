@@ -36,16 +36,16 @@ const pageColumns = "title, owner, progress, next_step, status"
 
 // pageRows reads the pages of a place (an object ID, or db.AllSpaces) for the reader of the request. A link being
 // frozen shows none: it would show the maker's pages to whoever has the link.
-func (h *handler) pageRows(r *http.Request, place string) (datapage.Rows, error) {
+func (h *handler) pageRows(r *http.Request, place, lang string) (datapage.Rows, error) {
 	if _, frozen := r.Context().Value(releaseKey{}).([]string); frozen {
-		return datapage.Rows{}, sentence(pageQueryText.Shared)
+		return datapage.Rows{}, sentence(translate(lang, pageQueryText.Shared))
 	}
 	user, _ := account.From(r.Context())
 	pages, more, err := h.options.DB.QueryPages(r.Context(), place, user.ID)
 	if err != nil {
-		return datapage.Rows{}, errSource
+		return datapage.Rows{}, sentence(translate(lang, errSource.Error()))
 	}
-	out := datapage.Rows{Name: pageQueryText.Name, Head: slices.Clone(db.PageColumns), Link: "title"}
+	out := datapage.Rows{Name: translate(lang, pageQueryText.Name), Head: slices.Clone(db.PageColumns), Link: "title"}
 	for _, p := range pages {
 		row := make([]string, len(db.PageColumns))
 		for i, c := range db.PageColumns {
@@ -55,7 +55,7 @@ func (h *handler) pageRows(r *http.Request, place string) (datapage.Rows, error)
 		out.Refs = append(out.Refs, p.ID)
 	}
 	if more {
-		out.Notes = append(out.Notes, fmt.Sprintf(pageQueryText.More, db.MaxPageQuery, db.MaxPageQuery))
+		out.Notes = append(out.Notes, translate(lang, pageQueryText.More, db.MaxPageQuery, db.MaxPageQuery))
 	}
 	return out, nil
 }
@@ -134,7 +134,7 @@ func (t *mcpTools) queryPages(_ context.Context, _ *mcp.CallToolRequest, in quer
 
 // pageOnlyReader reads only the pages of places, never a file: query_pages lists pages.
 func (h *handler) pageOnlyReader(r *http.Request) datapage.Reader {
-	read := h.dataReader(r)
+	read := h.dataReader(r, "en")
 	return func(source string) (datapage.Rows, error) {
 		if source != db.AllSpaces {
 			if ref, err := parseRef(source); err == nil && ref.Address.Object != "" {

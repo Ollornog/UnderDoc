@@ -93,7 +93,7 @@ func (x *readableExport) page(n *db.Node, up string) ([]byte, error) {
 		}
 	}
 	if n.Kind == db.KindPage {
-		for _, a := range x.h.autoSections(x.r, n.Object) {
+		for _, a := range x.h.autoSections(x.r, n.Object, "en") {
 			if a.Markdown != "" {
 				x.named = append(x.named, escapeMarks(a.Name)+" (frozen data)")
 				b.WriteString("\n## " + escapeMarks(a.Name) + "\n\n> **Frozen data** as of " + x.day + ".\n\n" + a.Markdown + "\n")
@@ -288,8 +288,8 @@ func (x *readableExport) fileTable(o db.Object, a db.Address) (content, source, 
 	if err != nil {
 		return "", "", "Not to be found: " + a.String()
 	}
-	if view.problem != "" {
-		return "", "", view.problem
+	if view.problem != nil {
+		return "", "", view.problem("en")
 	}
 	grid := view.wb.Grid(view.sheet, view.rect, gridport.LangOf(x.h.language(x.r)), 0, exportRows)
 	content = mdTable(grid, func(_, _ int, text string) string { return mdEscape(text) })
@@ -311,7 +311,7 @@ func (x *readableExport) dataTable(body string) string {
 	if err != nil {
 		return "> **Data table not included:** " + escapeMarks(err.Error())
 	}
-	t := datapage.BuildWith(spec, x.h.dataReader(x.r), x.h.sourceFields(x.r), exportRows)
+	t := datapage.BuildWith(spec, x.h.dataReader(x.r, "en"), x.h.sourceFields(x.r, "en"), exportRows)
 	title := escapeMarks(fold(t.Title))
 	if title == "" {
 		title = "Data table"
@@ -337,7 +337,7 @@ func (x *readableExport) dataTable(body string) string {
 			row(cells)
 		}
 	}
-	b.WriteString("\n" + rowsText(t))
+	b.WriteString("\n" + rowsText("en", t))
 	if x.grows(b.String()) {
 		return ""
 	}

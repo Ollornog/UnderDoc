@@ -4,7 +4,6 @@ package web
 
 import (
 	"errors"
-	"fmt"
 	"html"
 	"log/slog"
 	"net/http"
@@ -37,8 +36,9 @@ type tableView struct {
 	sheet   *gridport.Sheet
 	rect    gridport.Rect
 	head    bool
-	// problem is why it cannot be shown: the file cannot be read, or the table is lost. Nothing of it shows then.
-	problem string
+	// problem is why it cannot be shown, in a language: the file cannot be read, or the table is lost. Nothing of it
+	// shows then; nil when it shows.
+	problem func(lang string) string
 }
 
 // lostReasons are what Lost keeps; the sentence is made when it shows, with the current name of the file.
@@ -46,6 +46,14 @@ const (
 	lostGone   = "gone"
 	lostHidden = "hidden"
 )
+
+// lostSentences say that a table of a kind is gone, and that it is hidden: each whole, so it can be translated.
+var lostSentences = map[string][2]string{
+	db.TableSheet: {"Sheet %s is no longer in %s (version %d of %s)", "Sheet %s is hidden in %s (version %d of %s)"},
+	db.TableRange: {"Range %s is no longer in %s (version %d of %s)", "Range %s is hidden in %s (version %d of %s)"},
+	db.TableName:  {"Name %s is no longer in %s (version %d of %s)", "Name %s is hidden in %s (version %d of %s)"},
+	db.TableTable: {"Table %s is no longer in %s (version %d of %s)", "Table %s is hidden in %s (version %d of %s)"},
+}
 
 // tableOf finds a table of a file in the file's current version, for the viewer of the request: db.ErrNotFound when the
 // viewer may not read the file or the file has no such table.
@@ -66,14 +74,14 @@ func (h *handler) tableOf(r *http.Request, fileID, id string) (tableView, error)
 	}
 	view := tableView{rec: rec, title: f.Title, version: v}
 	if !gridport.Readable(v.ContentType) {
-		view.problem = f.Title + " is no longer a spreadsheet"
+		view.problem = func(lang string) string { return translate(lang, "%s is no longer a spreadsheet", f.Title) }
 		return view, nil
 	}
 	wb, err := h.options.Sheets.Workbook(ctx, h.tenant(r), v.Blob, v.ContentType, v.Name)
 	var reason *sheet.Reason
 	switch {
 	case errors.As(err, &reason):
-		view.problem = f.Title + ": " + reason.Text
+		view.problem = func(lang string) string { return f.Title + ": " + reasonIn(lang, reason.Text) }
 		return view, nil
 	case err != nil:
 		return tableView{}, err
@@ -93,18 +101,25 @@ func (h *handler) tableOf(r *http.Request, fileID, id string) (tableView, error)
 func (v tableView) place() tableView {
 	rec := v.rec
 	if rec.Lost != "" {
-		what := map[string]string{db.TableSheet: "Sheet", db.TableRange: "Range", db.TableName: "Name", db.TableTable: "Table"}[rec.Kind]
-		where := "is no longer in"
+		sentences := lostSentences[rec.Kind]
+		sentence := sentences[0]
 		if rec.Lost == lostHidden {
-			where = "is hidden in"
+			sentence = sentences[1]
 		}
-		v.problem = fmt.Sprintf("%s %s %s %s (version %d of %s)", what, rec.Label(), where, v.title, v.version.Number,
-			v.version.At.UTC().Format("2 Jan 2006"))
+		title, number, at := v.title, v.version.Number, v.version.At.UTC()
+		v.problem = func(lang string) string {
+			day := at.Format("2 Jan 2006")
+			if lang == "de" {
+				day = at.Format("02.01.2006")
+			}
+			return translate(lang, sentence, rec.Label(), title, number, day)
+		}
 		return v
 	}
 	s, visible := v.wb.Sheet(rec.Sheet)
 	if !visible {
-		v.problem = "Sheet " + rec.Sheet + " is no longer in " + v.title
+		title := v.title
+		v.problem = func(lang string) string { return translate(lang, "Sheet %s is no longer in %s", rec.Sheet, title) }
 		return v
 	}
 	v.sheet = s
@@ -236,8 +251,8 @@ func (h *handler) embeddedTable(r *http.Request, o db.Object, a db.Address) (inn
 	if err != nil {
 		return "", "", h.said(r, "Not to be found: %s", a.String())
 	}
-	if view.problem != "" {
-		return "", "", view.problem
+	if view.problem != nil {
+		return "", "", view.problem(h.language(r))
 	}
 	label = view.title + " · " + view.rec.Label()
 	lang := h.language(r)
@@ -267,8 +282,8 @@ func (h *handler) inlineTable(r *http.Request, a db.Address) (inner, label, why 
 	if err != nil {
 		return "", "", h.said(r, "Not to be found: %s", a.String())
 	}
-	if view.problem != "" {
-		return "", "", view.problem
+	if view.problem != nil {
+		return "", "", view.problem(h.language(r))
 	}
 	if view.rect.Cells() != 1 {
 		return "", "", h.said(r, "%s in %s is not a single value", view.rec.Label(), view.title)
@@ -307,8 +322,9 @@ func tableOut(v tableView, uses int) apiTable {
 		out.Range = v.rect.String()
 	}
 	switch {
-	case v.problem != "":
-		out.State, out.Problem = "lost", v.problem
+	case v.problem != nil:
+		// English as every answer of the API; the workspace says it in its language (UDI18n.said).
+		out.State, out.Problem = "lost", v.problem("en")
 	case rec.Changed:
 		out.State = "changed"
 	case rec.MovedFrom != "":
@@ -437,8 +453,8 @@ func (h *handler) apiTableExport(w http.ResponseWriter, r *http.Request) {
 	if h.failed(w, err, "export table") {
 		return
 	}
-	if view.problem != "" {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": view.problem})
+	if view.problem != nil {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": view.problem("en")})
 		return
 	}
 	part, err := view.wb.Extract(view.sheet, view.rect)
@@ -471,7 +487,7 @@ func (h *handler) apiKeepTable(w http.ResponseWriter, r *http.Request) {
 	if h.failed(w, err, "keep table") {
 		return
 	}
-	if view.problem != "" || view.rec.Kind != db.TableRange {
+	if view.problem != nil || view.rec.Kind != db.TableRange {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "only a range that shows can be kept as it is"})
 		return
 	}
@@ -492,8 +508,8 @@ func (h *handler) tableProblem(r *http.Request, a db.Address) string {
 	switch {
 	case err != nil:
 		return "embeds a table that is not to be found"
-	case view.problem != "":
-		return "embeds a table that does not show: " + view.problem
+	case view.problem != nil:
+		return "embeds a table that does not show: " + view.problem("en")
 	case view.rec.Changed:
 		return "embeds a range whose first row changed: " + view.rec.Label() + " in " + view.title
 	}

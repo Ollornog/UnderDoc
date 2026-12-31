@@ -36,6 +36,16 @@ const errNoVault = "Passwords need a key on the server: " + vault.KeyEnv + " is 
 
 // --- Rendering
 
+// noPasswords says the mark of a password reference in a page of the folder source in the language of the reader. Such a
+// page holds no password of its own, so every reference in it is not available there.
+func (h *handler) noPasswords(r *http.Request, rendered string) string {
+	if !strings.Contains(rendered, "data-secret=") {
+		return rendered
+	}
+	return markdown.SecretSentinels.ReplaceAllLiteralString(rendered,
+		`<span class="badge" data-variant="muted" data-secret-state="none">`+html.EscapeString(h.said(r, "Password not available here"))+`</span>`)
+}
+
 // passwords puts each secret of a rendered block in place of its sentinel, as the viewer may see it: a mask with Reveal and
 // Copy for whoever may reveal it, "hidden" for a reader of the page who may not, and "not available here" for a reference
 // outside the page of its secret or one that names nothing, which look alike on purpose. A page frozen for a link shows

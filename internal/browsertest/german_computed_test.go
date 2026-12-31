@@ -1,0 +1,47 @@
+//go:build browser
+
+// SPDX-License-Identifier: MIT
+
+package browsertest
+
+import "testing"
+
+// What the server computes for a page is German in a German browser (B-36): the note and the count of a data table, the
+// columns of a table of fields and the headings of the automatic sections, which the script says.
+func TestTheComputedPartsInGerman(t *testing.T) {
+	b, base, _, _ := setupWithFiles(t)
+	clean(t, "the workspace", b.open(base+"/"))
+	b.ready("")
+	b.eval(`window.made = null; (async () => {
+		const json = {'Content-Type': 'application/json'}, post = async (u, v) => (await fetch(u, {method: 'POST', headers: json, body: JSON.stringify(v)})).json();
+		const notes = (await (await fetch('/api/state')).json()).collections[0].id;
+		const folder = await post('/api/folders', {title: 'Ideen', parent: notes});
+		const start = await post('/api/pages', {title: 'Sammlung', parent: folder.id, kind: 'overview'});
+		const idea = await post('/api/pages', {title: 'Turm', parent: folder.id});
+		const fence = String.fromCharCode(96).repeat(3);
+		await post('/api/pages/' + start.id + '/blocks', {after: '', md: fence + 'data\nsource: file:alt.csv\n' + fence});
+		await post('/api/pages/' + idea.id + '/blocks', {after: '', md: 'Siehe [die Sammlung](/o/' + start.id + ').'});
+		const put = async (id, v) => (await fetch('/api/pages/' + id + '/fields', {method: 'PUT', headers: json, body: JSON.stringify(v)})).ok;
+		if (await put(start.id, {lists: 'here'}) && await put(idea.id, {status: 'open'})) window.made = start.id;
+	})()`)
+	if !b.waitFor(`!!window.made`) {
+		t.Fatal("the pages for the test were not made")
+	}
+	page := b.eval(`window.made`)
+	speakGerman(b)
+	clean(t, "a page in German", b.open(base+"/o/"+page))
+	b.ready("Sammlung")
+	text := `(document.querySelector('article.typeset')?.textContent || '')`
+	heading := func(key string) string {
+		return `(document.querySelector('article.typeset [data-auto="` + key + `"] h2')?.textContent || '')`
+	}
+	if !b.waitFor(heading("links") + ` === 'Verweise hierher (automatisch)' && ` + heading("fields") + ` === 'Ideen (automatisch)' && ` +
+		text + `.includes('wurde beim Import dieser Seite nicht gefunden') && ` + text + `.includes('0 Zeilen.') && ` +
+		`[...document.querySelectorAll('article.typeset [data-fieldtable] th')].map(n => n.textContent).join(' ') === 'Seite Status'`) {
+		t.Fatalf("the page: %s", b.eval(text+`.slice(0, 900)`))
+	}
+	b.shot("computed-german")
+	if _, errors := b.drain(); len(errors) != 0 {
+		t.Errorf("the page: %v", errors)
+	}
+}

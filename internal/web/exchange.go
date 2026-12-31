@@ -181,7 +181,7 @@ func (h *handler) apiBlockTable(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		t := datapage.BuildWith(spec, h.dataReader(r), h.sourceFields(r), exportRows)
+		t := datapage.BuildWith(spec, h.dataReader(r, "en"), h.sourceFields(r, "en"), exportRows)
 		if len(t.Head) > 0 {
 			rows = append([][]string{t.Head}, t.Rows...)
 		}

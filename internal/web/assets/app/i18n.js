@@ -47,9 +47,23 @@ window.UDI18n = (() => {
     return message;
   }
 
+  // Why something does not show, as the server says it: a sentence may follow the name of a file or a page
+  // ("Report: ..."), it dates a version in English, and a file too large names what there is too much of.
+  const BROKEN = 'embeds a table that does not show';
+  function why(message) {
+    if (lang !== 'de' || typeof message !== 'string' || !message) return message;
+    if (message.startsWith(`${BROKEN}: `)) return `${said(BROKEN)}: ${why(message.slice(BROKEN.length + 2))}`;
+    let out = said(message);
+    const at = message.indexOf(': ');
+    if (out === message && at > 0) return `${message.slice(0, at)}: ${why(message.slice(at + 2))}`;
+    out = out.replace(/(mehr als \d+ )(.+)$/, (all, before, what) => before + said(what));
+    return out.replace(/(\d{1,2} [A-Z][a-z]{2} \d{4})\)$/, (all, day) => `${new Date(day).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })})`);
+  }
+
   return {
     lang,
     said,
+    why,
     // For toLocaleString and its kin, so dates and numbers follow the chosen language, not the browser's.
     locale: lang === 'de' ? 'de-DE' : 'en-US',
     table: (name, source) => (lang === 'de' ? merge(source, window.UD_DE && window.UD_DE[name]) : source),

@@ -48,7 +48,7 @@
   const json = async (url, opts) => {
     const r = await fetch(url, Object.assign({ credentials: 'same-origin', headers: { Accept: 'application/json' } }, opts || {}));
     const a = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(UDI18n.said(a.error) || String(r.status));
+    if (!r.ok) throw new Error(UDI18n.why(a.error) || String(r.status));
     return a;
   };
   const el = (tag, cls, text) => {
@@ -201,7 +201,7 @@
         const b = button(TX.copyLine, 'copy');
         b.dataset.embed = t.embed;
         acts.push(b);
-        const item = entry(t.label, TX.line(t.id, TX.states[t.state] || t.state, t.moved, t.uses), t.problem || '', acts);
+        const item = entry(t.label, TX.line(t.id, TX.states[t.state] || t.state, t.moved, t.uses), UDI18n.why(t.problem || ''), acts);
         item.dataset.sheetTable = t.id;
         item.dataset.state = t.state;
         list.append(item);

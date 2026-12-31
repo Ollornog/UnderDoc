@@ -431,7 +431,7 @@ func (h *handler) pageDocument(w http.ResponseWriter, r *http.Request, o db.Obje
 	answer.CanReview = answer.CanEdit || h.options.DB.MayReview(ctx, o, user.ID)
 	answer.CanComment = h.options.DB.MayComment(ctx, o, user.ID)
 	if o.Kind == db.KindPage {
-		answer.Auto = h.autoSections(r, o)
+		answer.Auto = h.autoSections(r, o, h.language(r))
 		if f, err := h.options.DB.PageFields(ctx, o.ID, user.ID); err == nil && !f.Empty() {
 			answer.Fields = &f
 		}

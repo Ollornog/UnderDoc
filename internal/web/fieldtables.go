@@ -57,7 +57,7 @@ var fieldColumns = []fieldColumn{
 
 // fieldTables makes the sections of the tables of an overview for the reader of the request: one per folder, in the
 // order the database gives them.
-func (h *handler) fieldTables(r *http.Request, o db.Object) []apiAuto {
+func (h *handler) fieldTables(r *http.Request, o db.Object, lang string) []apiAuto {
 	ctx := r.Context()
 	user, _ := account.From(ctx)
 	pages, err := h.options.DB.FieldPages(ctx, o.ID, user.ID)
@@ -71,9 +71,9 @@ func (h *handler) fieldTables(r *http.Request, o db.Object) []apiAuto {
 			end++
 		}
 		group := pages[start:end]
-		name := group[0].FolderTitle
+		name, unnamed := group[0].FolderTitle, false
 		if name == "" {
-			name = fieldTableText.Unnamed
+			name, unnamed = fieldTableText.Unnamed, true
 		}
 		var cols []fieldColumn
 		for _, c := range fieldColumns {
@@ -84,18 +84,18 @@ func (h *handler) fieldTables(r *http.Request, o db.Object) []apiAuto {
 				}
 			}
 		}
-		out = append(out, apiAuto{Key: autoFields, Name: name, Items: []apiAutoItem{}, HTML: fieldTableHTML(group, cols),
+		out = append(out, apiAuto{Key: autoFields, Name: name, Unnamed: unnamed, Items: []apiAutoItem{}, HTML: fieldTableHTML(group, cols, lang),
 			Markdown: fieldTableMarkdown(group, cols), Count: len(group)})
 		start = end
 	}
 	return out
 }
 
-func fieldTableHTML(pages []db.FieldPage, cols []fieldColumn) string {
+func fieldTableHTML(pages []db.FieldPage, cols []fieldColumn, lang string) string {
 	var b strings.Builder
-	b.WriteString(`<div class="table-container" data-fieldtable><table class="table"><thead><tr><th>` + html.EscapeString(fieldTableText.Page) + `</th>`)
+	b.WriteString(`<div class="table-container" data-fieldtable><table class="table"><thead><tr><th>` + html.EscapeString(translate(lang, fieldTableText.Page)) + `</th>`)
 	for _, c := range cols {
-		b.WriteString(`<th>` + html.EscapeString(c.name) + `</th>`)
+		b.WriteString(`<th>` + html.EscapeString(translate(lang, c.name)) + `</th>`)
 	}
 	b.WriteString(`</tr></thead><tbody>`)
 	for _, p := range pages {

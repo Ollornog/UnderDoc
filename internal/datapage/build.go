@@ -47,12 +47,28 @@ type Table struct {
 // Build computes the table of a spec, at most limit rows (all with limit 0), without outside systems.
 func Build(spec Spec, read Reader, limit int) Table { return BuildWith(spec, read, nil, limit) }
 
+// Say puts a sentence of a table into the language of its reader: an English format and its arguments.
+type Say func(format string, args ...any) string
+
+// English says a sentence as it is written here.
+func English(format string, args ...any) string {
+	if len(args) == 0 {
+		return format
+	}
+	return fmt.Sprintf(format, args...)
+}
+
 // BuildWith computes the table of a spec with the fields of outside systems from fields (nil: none are connected). It
 // asks for the fields of the rows that show only.
 func BuildWith(spec Spec, read Reader, fields Fields, limit int) Table {
+	return BuildIn(spec, read, fields, limit, English)
+}
+
+// BuildIn is BuildWith with its notes as say puts them. What read and fields answer is in their language already.
+func BuildIn(spec Spec, read Reader, fields Fields, limit int, say Say) Table {
 	t := Table{Title: spec.Get(KeyTitle), Link: -1}
 	if spec.Sources == nil {
-		p := one(spec.Source, nil, read, fields, limit)
+		p := one(spec.Source, nil, read, fields, limit, say)
 		t.Head, t.Notes, t.Link = p.head, p.notes, p.link
 		t.add(p, limit)
 		return t
@@ -65,7 +81,7 @@ func BuildWith(spec Spec, read Reader, fields Fields, limit int) Table {
 		t.Head = append(t.Head, name)
 	}
 	if len(t.Head) == 0 {
-		t.Notes = append(t.Notes, "A table that joins sources names its columns.")
+		t.Notes = append(t.Notes, say("A table that joins sources names its columns."))
 		return t
 	}
 	for _, src := range spec.Sources {
@@ -75,7 +91,7 @@ func BuildWith(spec Spec, read Reader, fields Fields, limit int) Table {
 				want = -1 // none of its rows shows
 			}
 		}
-		p := one(src, t.Head, read, fields, want)
+		p := one(src, t.Head, read, fields, want, say)
 		t.Notes = append(t.Notes, p.notes...)
 		if t.Link < 0 {
 			t.Link = p.link
@@ -112,19 +128,19 @@ type part struct {
 // one reads a source and gives its rows that pass its filter, in its columns; with joined, the columns of the source
 // stand for those of the joined table in their order. The fields of outside systems are asked for the first want rows
 // (all with want 0, none with want < 0), the ones that show.
-func one(src Source, joined []string, read Reader, fields Fields, want int) part {
+func one(src Source, joined []string, read Reader, fields Fields, want int, say Say) part {
 	data, err := read(src.Get(KeySource))
 	if err != nil {
 		return part{link: -1, notes: []string{err.Error()}}
 	}
 	p := part{link: -1}
-	p.head, p.rows, p.refs, p.link, p.notes = rowsOf(src, data, joined, fields, want)
+	p.head, p.rows, p.refs, p.link, p.notes = rowsOf(src, data, joined, fields, want, say)
 	p.notes = append(slices.Clone(data.Notes), p.notes...)
 	return p
 }
 
 // rowsOf takes the rows of a source that pass its filter, in its order and its columns.
-func rowsOf(src Source, data Rows, joined []string, fields Fields, want int) ([]string, [][]string, []string, int, []string) {
+func rowsOf(src Source, data Rows, joined []string, fields Fields, want int, say Say) ([]string, [][]string, []string, int, []string) {
 	none := func(notes []string) ([]string, [][]string, []string, int, []string) { return nil, nil, nil, -1, notes }
 	index := map[string]int{}
 	for i, h := range data.Head {
@@ -137,33 +153,33 @@ func rowsOf(src Source, data Rows, joined []string, fields Fields, want int) ([]
 	var notes []string
 	filter, err := ParseFilter(src.Get(KeyFilter))
 	if err != nil {
-		return none([]string{fmt.Sprintf("%s: %v", data.Name, err)})
+		return none([]string{data.Name + ": " + say(err.Error())})
 	}
 	order, err := ParseSort(src.Get(KeySort))
 	if err != nil {
-		return none([]string{fmt.Sprintf("%s: %v", data.Name, err)})
+		return none([]string{data.Name + ": " + say(err.Error())})
 	}
 	for _, c := range order.Columns() {
 		if _, ok := index[columnKey(c)]; !ok {
-			notes = append(notes, fmt.Sprintf("%s has no column %q, which the order names.", data.Name, c))
+			notes = append(notes, say("%s has no column %q, which the order names.", data.Name, c))
 		}
 	}
 	for _, c := range filter.Columns() {
 		if _, ok := index[columnKey(c)]; !ok {
-			notes = append(notes, fmt.Sprintf("%s has no column %q, which the filter names.", data.Name, c))
+			notes = append(notes, say("%s has no column %q, which the filter names.", data.Name, c))
 		}
 	}
 	columns := Columns(src.Get(KeyColumns))
 	if len(columns) == 0 {
 		if joined != nil {
-			return none(append(notes, fmt.Sprintf("%s names no columns for the joined table.", data.Name)))
+			return none(append(notes, say("%s names no columns for the joined table.", data.Name)))
 		}
 		for _, h := range data.Head {
 			columns = append(columns, Column{Name: h})
 		}
 	}
 	if joined != nil && len(columns) != len(joined) {
-		return none(append(notes, fmt.Sprintf("%s gives %d columns, the joined table has %d.", data.Name, len(columns), len(joined))))
+		return none(append(notes, say("%s gives %d columns, the joined table has %d.", data.Name, len(columns), len(joined))))
 	}
 	var head []string
 	for _, c := range columns {
@@ -173,12 +189,12 @@ func rowsOf(src Source, data Rows, joined []string, fields Fields, want int) ([]
 		case c.External != "":
 			head = append(head, c.Name)
 			if fields == nil {
-				notes = append(notes, fmt.Sprintf("%s:%s comes from an outside system, which is not connected yet.", c.External, c.Name))
+				notes = append(notes, say("%s:%s comes from an outside system, which is not connected yet.", c.External, c.Name))
 			}
 		default:
 			head = append(head, c.Name)
 			if _, ok := index[columnKey(c.Name)]; !ok {
-				notes = append(notes, fmt.Sprintf("%s has no column %q.", data.Name, c.Name))
+				notes = append(notes, say("%s has no column %q.", data.Name, c.Name))
 			}
 		}
 	}
@@ -231,7 +247,7 @@ func rowsOf(src Source, data Rows, joined []string, fields Fields, want int) ([]
 		out = append(out, line)
 	}
 	if fields != nil && len(out) > 0 {
-		notes = append(notes, external(columns, out, keys, data.Name, key, index, fields, want)...)
+		notes = append(notes, external(columns, out, keys, data.Name, key, index, fields, want, say)...)
 	}
 	return head, out, refs, link, notes
 }
@@ -254,7 +270,7 @@ func columnKey(name string) string {
 
 // external fills the columns of outside systems of the first want rows (all with 0, none below), asking each system once per
 // column with the keys of those rows.
-func external(columns []Column, out [][]string, keys []string, name, key string, index map[string]int, fields Fields, want int) []string {
+func external(columns []Column, out [][]string, keys []string, name, key string, index map[string]int, fields Fields, want int, say Say) []string {
 	var notes []string
 	n := len(out)
 	switch {
@@ -271,7 +287,7 @@ func external(columns []Column, out [][]string, keys []string, name, key string,
 		if !asked {
 			asked = true
 			if _, ok := index[columnKey(key)]; !ok {
-				return []string{fmt.Sprintf("%s has no column %q for the keys of the outside system.", name, key)}
+				return []string{say("%s has no column %q for the keys of the outside system.", name, key)}
 			}
 		}
 		values, err := fields(c.External, c.Name, keys[:n])

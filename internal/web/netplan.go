@@ -3,7 +3,6 @@
 package web
 
 import (
-	"fmt"
 	"html"
 	"io"
 	"net/http"
@@ -71,11 +70,12 @@ type planFile struct {
 }
 
 // readPlan reads the plan a field names, for the reader of the request.
-func (h *handler) readPlan(r *http.Request, source, which string) planFile {
+func (h *handler) readPlan(r *http.Request, source, which string, say func(string, ...any) string) planFile {
+	which = say(which)
 	if name, ok := strings.CutPrefix(source, "file:"); ok {
-		return planFile{note: fmt.Sprintf(netPlanText.NotFound, name, which)}
+		return planFile{note: say(netPlanText.NotFound, name, which)}
 	}
-	missing := planFile{note: fmt.Sprintf(netPlanText.Missing, which)}
+	missing := planFile{note: say(netPlanText.Missing, which)}
 	ref, err := parseRef(source)
 	if err != nil || ref.Folder != "" || ref.FilePage != 0 || ref.Address.Block != "" || h.options.DB == nil || h.options.Store == nil {
 		return missing
@@ -88,16 +88,16 @@ func (h *handler) readPlan(r *http.Request, source, which string) planFile {
 	}
 	out := planFile{id: f.ID, name: f.Title, parent: f.Parent}
 	if f.Size > netplan.MaxSize {
-		out.note = fmt.Sprintf(netPlanText.NotRead, which, f.Title, fmt.Sprintf("it is larger than %d KiB", netplan.MaxSize>>10))
+		out.note = say(netPlanText.NotRead, which, f.Title, say("it is larger than %d KiB", netplan.MaxSize>>10))
 		return out
 	}
 	data, ok := h.planData(r, f, netplan.MaxSize)
 	if !ok {
-		out.note = fmt.Sprintf(netPlanText.NotRead, which, f.Title, "the file cannot be opened now")
+		out.note = say(netPlanText.NotRead, which, f.Title, say("the file cannot be opened now"))
 		return out
 	}
 	if out.plan, err = netplan.Parse(data); err != nil {
-		out.note = fmt.Sprintf(netPlanText.NotRead, which, f.Title, err.Error())
+		out.note = say(netPlanText.NotRead, which, f.Title, planError(say, err))
 	}
 	return out
 }
@@ -121,12 +121,13 @@ type deviceExport struct {
 
 // readExport reads the device export a plan names, from beside its file, as far as the reader of the request may read
 // it (T-78), with the note of what did not work.
-func (h *handler) readExport(r *http.Request, p planFile, which string) (deviceExport, string) {
+func (h *handler) readExport(r *http.Request, p planFile, which string, say func(string, ...any) string) (deviceExport, string) {
 	if p.plan == nil || p.plan.DeviceExport == "" {
 		return deviceExport{}, ""
 	}
+	which = say(which)
 	name := p.plan.DeviceExport
-	missing := fmt.Sprintf(netPlanText.ExportMissing, name, which)
+	missing := say(netPlanText.ExportMissing, name, which)
 	user, _ := account.From(r.Context())
 	// FilesIn holds only what the reader sees.
 	beside, err := h.options.DB.FilesIn(r.Context(), p.parent, user.ID)
@@ -144,34 +145,34 @@ func (h *handler) readExport(r *http.Request, p planFile, which string) (deviceE
 	}
 	f := found[0]
 	notRead := func(why string) (deviceExport, string) {
-		return deviceExport{id: f.ID}, fmt.Sprintf(netPlanText.ExportNotRead, f.Title, which, why)
+		return deviceExport{id: f.ID}, say(netPlanText.ExportNotRead, f.Title, which, why)
 	}
 	if f.Size > netplan.MaxExportSize {
-		return notRead(fmt.Sprintf("it is larger than %d MiB", netplan.MaxExportSize>>20))
+		return notRead(say("it is larger than %d MiB", netplan.MaxExportSize>>20))
 	}
 	data, ok := h.planData(r, f, netplan.MaxExportSize)
 	if !ok {
-		return notRead("the file cannot be opened now")
+		return notRead(say("the file cannot be opened now"))
 	}
 	export, err := netplan.ParseExport(data)
 	if err != nil {
-		return notRead(err.Error())
+		return notRead(planError(say, err))
 	}
 	return deviceExport{export: export, id: f.ID, name: f.Title}, ""
 }
 
 // deviceNotes says which devices a plan names that its export does not hold once.
-func deviceNotes(p *netplan.Plan, from deviceExport) []string {
+func deviceNotes(p *netplan.Plan, from deviceExport, say func(string, ...any) string) []string {
 	if p == nil || from.export == nil {
 		return nil
 	}
 	var notes []string
 	_, unknown, twice := netplan.Generate(p.Devices, from.export)
 	if len(unknown) > 0 {
-		notes = append(notes, fmt.Sprintf(netPlanText.NoDevice, from.name, strings.Join(unknown, ", ")))
+		notes = append(notes, say(netPlanText.NoDevice, from.name, strings.Join(unknown, ", ")))
 	}
 	if len(twice) > 0 {
-		notes = append(notes, fmt.Sprintf(netPlanText.DeviceTwice, from.name, strings.Join(twice, ", ")))
+		notes = append(notes, say(netPlanText.DeviceTwice, from.name, strings.Join(twice, ", ")))
 	}
 	return notes
 }
@@ -182,20 +183,23 @@ type netPlan struct {
 	tables  []netplan.Table
 	compare bool
 	files   []string
+	// lang is the language of the notes and of the section as HTML; the Markdown of an agent is read with "en".
+	lang string
 }
 
 // netPlanOf reads and compares the plans the fields of a page name; ok is false when the page names none.
-func (h *handler) netPlanOf(r *http.Request, f db.Fields) (netPlan, bool) {
+func (h *handler) netPlanOf(r *http.Request, f db.Fields, lang string) (netPlan, bool) {
 	if f.NetPlan == "" && f.NetPlanTarget == "" {
 		return netPlan{}, false
 	}
-	var out netPlan
+	out := netPlan{lang: lang}
+	say := planSay(lang)
 	var actual, target planFile
 	if f.NetPlan != "" {
-		actual = h.readPlan(r, f.NetPlan, "actual")
+		actual = h.readPlan(r, f.NetPlan, "actual", say)
 	}
 	if f.NetPlanTarget != "" {
-		target = h.readPlan(r, f.NetPlanTarget, "target")
+		target = h.readPlan(r, f.NetPlanTarget, "target", say)
 	}
 	for _, p := range []planFile{actual, target} {
 		if p.note != "" {
@@ -208,9 +212,9 @@ func (h *handler) netPlanOf(r *http.Request, f db.Fields) (netPlan, bool) {
 	based := false
 	if target.plan != nil && target.plan.Base != "" {
 		if based = actual.plan != nil && sameFile(target.plan.Base, actual.name); based {
-			out.notes = append(out.notes, fmt.Sprintf(netPlanText.Base, actual.name))
+			out.notes = append(out.notes, say(netPlanText.Base, actual.name))
 		} else {
-			out.notes = append(out.notes, fmt.Sprintf(netPlanText.BaseMissing, target.plan.Base))
+			out.notes = append(out.notes, say(netPlanText.BaseMissing, target.plan.Base))
 		}
 	}
 	// The devices of the plans come from their exports; a target on a base may use the one of the actual plan.
@@ -219,7 +223,7 @@ func (h *handler) netPlanOf(r *http.Request, f db.Fields) (netPlan, bool) {
 		file  planFile
 		which string
 	}{{actual, "actual"}, {target, "target"}} {
-		from, note := h.readExport(r, p.file, p.which)
+		from, note := h.readExport(r, p.file, p.which, say)
 		if note != "" {
 			out.notes = append(out.notes, note)
 		}
@@ -231,15 +235,15 @@ func (h *handler) netPlanOf(r *http.Request, f db.Fields) (netPlan, bool) {
 	for which, p := range map[string]planFile{"actual": actual, "target": target} {
 		inherits := which == "target" && based && actual.plan.DeviceExport != ""
 		if p.plan != nil && p.plan.DeviceExport == "" && len(p.plan.Devices) > 0 && !inherits {
-			out.notes = append(out.notes, fmt.Sprintf(netPlanText.NoExport, which))
+			out.notes = append(out.notes, say(netPlanText.NoExport, say(which)))
 		}
 	}
 	own := exports["target"]
 	if own.export == nil && based && target.plan.DeviceExport == "" {
 		own = exports["actual"]
 	}
-	out.notes = append(out.notes, deviceNotes(actual.plan, exports["actual"])...)
-	for _, note := range deviceNotes(target.plan, own) {
+	out.notes = append(out.notes, deviceNotes(actual.plan, exports["actual"], say)...)
+	for _, note := range deviceNotes(target.plan, own, say) {
 		if !slices.Contains(out.notes, note) {
 			out.notes = append(out.notes, note)
 		}
@@ -251,9 +255,9 @@ func (h *handler) netPlanOf(r *http.Request, f db.Fields) (netPlan, bool) {
 		out.compare = true
 		out.tables = netplan.Compare(actual.plan, targetPlan)
 		if a, rm, c := netplan.Counts(out.tables); a+rm+c == 0 {
-			out.notes = append(out.notes, netPlanText.Same)
+			out.notes = append(out.notes, say(netPlanText.Same))
 		} else {
-			out.notes = append(out.notes, fmt.Sprintf(netPlanText.Counts, a, rm, c))
+			out.notes = append(out.notes, say(netPlanText.Counts, a, rm, c))
 		}
 	case actual.plan != nil:
 		out.tables = netplan.Tables(actual.plan)
@@ -294,14 +298,15 @@ func netPlanHTML(p netPlan) string {
 	for _, note := range p.notes {
 		b.WriteString(`<p class="text-sm text-muted-foreground" data-netnote>` + html.EscapeString(note) + `</p>`)
 	}
+	say := planSay(p.lang)
 	sites := netplan.Sites(p.tables)
 	if len(sites) < 2 {
 		p.view(&b, "", p.tables)
 		return b.String()
 	}
 	b.WriteString(`<div class="grid gap-4" data-netviews="` + html.EscapeString(strings.Join(p.files, " ")) + `"><div class="flex flex-wrap gap-2" role="group" aria-label="` +
-		html.EscapeString(netPlanText.Views) + `">`)
-	for i, name := range append([]string{netPlanText.Overview}, sites...) {
+		html.EscapeString(say(netPlanText.Views)) + `">`)
+	for i, name := range append([]string{say(netPlanText.Overview)}, sites...) {
 		variant, pressed := "outline", "false"
 		if i == 0 {
 			variant, pressed = "default", "true"
@@ -327,24 +332,31 @@ func (p netPlan) view(b *strings.Builder, site string, tables []netplan.Table) {
 	if len(tables) == 0 {
 		return
 	}
-	if diagram, ok := netplan.Diagram(tables); ok {
+	say := planSay(p.lang)
+	if diagram, ok := netplan.DiagramMarked(tables, say("new"), say("removed")); ok {
 		name := "network-plan"
 		if site != "" {
 			name += "-" + site
 		}
-		b.WriteString(`<figure data-mermaid data-netdiagram="` + html.EscapeString(name) + `" aria-label="` + html.EscapeString(netPlanText.Diagram) +
+		b.WriteString(`<figure data-mermaid data-netdiagram="` + html.EscapeString(name) + `" aria-label="` + html.EscapeString(say(netPlanText.Diagram)) +
 			`"><pre class="code-block w-full"><code>` + html.EscapeString(diagram) + `</code></pre></figure>`)
 	} else {
-		b.WriteString(`<p class="text-sm text-muted-foreground" data-netnote>` + html.EscapeString(netPlanText.TooLarge) + `</p>`)
+		b.WriteString(`<p class="text-sm text-muted-foreground" data-netnote>` + html.EscapeString(say(netPlanText.TooLarge)) + `</p>`)
 	}
 	for _, t := range tables {
-		b.WriteString(`<figure data-nettable="` + t.Key + `"><figcaption class="font-semibold">` + html.EscapeString(netPlanText.Tables[t.Key]) + `</figcaption>`)
+		b.WriteString(`<figure data-nettable="` + t.Key + `"><figcaption class="font-semibold">` + html.EscapeString(say(netPlanText.Tables[t.Key])) + `</figcaption>`)
 		b.WriteString(`<div class="table-container"><table class="table"><thead><tr>`)
 		if p.compare {
-			b.WriteString(`<th>` + html.EscapeString(netPlanText.Change) + `</th>`)
+			b.WriteString(`<th>` + html.EscapeString(say(netPlanText.Change)) + `</th>`)
 		}
 		for _, h := range t.Head {
-			b.WriteString(`<th>` + html.EscapeString(h) + `</th>`)
+			b.WriteString(`<th>` + html.EscapeString(say(h)) + `</th>`)
+		}
+		shown := func(i int, c string) string {
+			if c == "yes" && i < len(t.Head) && planYes[t.Head[i]] {
+				c = say(c)
+			}
+			return html.EscapeString(c)
 		}
 		b.WriteString(`</tr></thead><tbody>`)
 		for _, row := range t.Rows {
@@ -354,14 +366,14 @@ func (p netPlan) view(b *strings.Builder, site string, tables []netplan.Table) {
 			}
 			b.WriteString(`<tr` + attr + `>`)
 			if p.compare {
-				b.WriteString(`<td>` + html.EscapeString(changeWord(row.Change)) + `</td>`)
+				b.WriteString(`<td>` + html.EscapeString(say(changeWord(row.Change))) + `</td>`)
 			}
 			for i, c := range row.Cells {
 				if row.Old != nil && row.Old[i] != c {
-					b.WriteString(`<td><s>` + html.EscapeString(row.Old[i]) + `</s> → ` + html.EscapeString(c) + `</td>`)
+					b.WriteString(`<td><s>` + shown(i, row.Old[i]) + `</s> → ` + shown(i, c) + `</td>`)
 					continue
 				}
-				b.WriteString(`<td>` + html.EscapeString(c) + `</td>`)
+				b.WriteString(`<td>` + shown(i, c) + `</td>`)
 			}
 			b.WriteString(`</tr>`)
 		}

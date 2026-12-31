@@ -120,6 +120,19 @@ const TX=UDI18n.table('shell', {
     newLabel: 'New',
     comesLater: 'Comes later',
   },
+  /* The headings of the automatic sections, by the key the server names them with; a table of fields is headed by its
+     folder, and by `fields` where the reader may not know it. */
+  auto: {
+    note: '(automatic)',
+    records: 'Records that link here',
+    links: 'Links here',
+    usedIn: 'Embedded in',
+    embeds: 'Embedded content',
+    notLinked: 'More pages in this folder',
+    tags: 'Pages per tag',
+    netplan: 'Network plan',
+    fields: 'Pages with fields',
+  },
   add: {
     groups: { tables: 'Tables', databases: 'Databases', records: 'Records', boards: 'Boards and lists', media: 'Media', organize: 'Organize' },
     make: 'Make',
@@ -1112,7 +1125,8 @@ document.addEventListener('scroll',e=>{const sc=e.target&&e.target.closest&&e.ta
 function autoHtml(d){
   if(!d.auto||!d.auto.length)return '';
   /* A section the server lays out itself (a network plan, T-65) comes as HTML with every text escaped there. */
-  return d.auto.map(s=>`<section data-auto="${s.key}" class="mt-6"><h2>${s.name} <small class="text-muted-foreground text-xs">(automatic)</small></h2>${s.html?s.html:`<ul class="text-sm list-disc pl-5">${s.items.map(x=>`<li><a class="font-medium underline underline-offset-4" href="${x.url}">${x.n}</a>${x.note?` <small class="text-muted-foreground">${x.note}</small>`:''}</li>`).join('')}</ul>`}</section>`).join('');
+  const heading=s=>s.key==='fields'&&!s.unnamed?s.name:TX.auto[s.key]||s.name;
+  return d.auto.map(s=>`<section data-auto="${s.key}" class="mt-6"><h2>${heading(s)} <small class="text-muted-foreground text-xs">${TX.auto.note}</small></h2>${s.html?s.html:`<ul class="text-sm list-disc pl-5">${s.items.map(x=>`<li><a class="font-medium underline underline-offset-4" href="${x.url}">${x.n}</a>${x.note?` <small class="text-muted-foreground">${x.note}</small>`:''}</li>`).join('')}</ul>`}</section>`).join('');
 }
 /* A folder or collection shows its overview on top (T-29): the page of the kind overview inside it, read only, with a
    link to open it; what lies inside follows. Without one, it says how to make one. */
@@ -2844,7 +2858,7 @@ async function loadDoc(id){
     const a=await r.json();
     delete d.html;
     /* Names and texts from the server are escaped once, here; the rendered HTML of a page comes clean from the server. */
-    d.doc={intro:a.intro,secs:a.secs.map(x=>[esc(x[0]),x[1]])};d.desc=esc(a.desc);d.auto=(a.auto||[]).map(s=>({key:esc(s.key),name:esc(s.name),html:s.html||'',items:s.items.map(x=>({n:esc(x.n),url:esc(x.url),note:esc(x.note||'')}))}));d.fields=a.fields||null;d.tags=a.tags.map(esc);d.path=esc(a.path);d.ch=when(a.ch);d.by=d.by||'—';d.vis=a.seenBy?a.seenBy.map(esc).join(', '):DM.everyone;
+    d.doc={intro:a.intro,secs:a.secs.map(x=>[esc(x[0]),x[1]])};d.desc=esc(a.desc);d.auto=(a.auto||[]).map(s=>({key:esc(s.key),name:esc(s.name),unnamed:!!s.unnamed,html:s.html||'',items:s.items.map(x=>({n:esc(x.n),url:esc(x.url),note:esc(x.note||'')}))}));d.fields=a.fields||null;d.tags=a.tags.map(esc);d.path=esc(a.path);d.ch=when(a.ch);d.by=d.by||'—';d.vis=a.seenBy?a.seenBy.map(esc).join(', '):DM.everyone;
     d.usedIn=a.usedIn.map(esc);d.uses={ext:[],int:a.links.map(esc),data:[],vals:[],db:[],emb:[]};d.loaded=true;
     /* What a page of the database embeds (M-3): a value by its name, everything else by its kind and where it lives. */
     (a.embeds||[]).forEach(e=>{const at=esc(e.title)+(e.ref.includes('#')?' #'+esc(e.ref.split('#')[1]):'');
@@ -3639,7 +3653,7 @@ D['problems:']=fill({t:'problems',n:TX.probs.title,w:'wide',tool:true,path:TX.pr
       ${P.more?`<p class="text-muted-foreground text-sm">${T.more}</p>`:''}`;}});
 async function loadProblems(){
   try{const r=await fetch('/api/problems',{credentials:'same-origin',headers:{Accept:'application/json'}});if(!r.ok)throw new Error(String(r.status));
-    const a=await r.json();S.problems={db:a.database.map(x=>({page:esc(x.page),title:esc(x.title),block:esc(x.block),ref:esc(x.ref),why:esc(x.why)})),src:a.source.map(x=>({source:esc(x.source),message:esc(x.message)})),more:!!a.more,
+    const a=await r.json();S.problems={db:a.database.map(x=>({page:esc(x.page),title:esc(x.title),block:esc(x.block),ref:esc(x.ref),why:esc(UDI18n.why(x.why))})),src:a.source.map(x=>({source:esc(x.source),message:esc(x.message)})),more:!!a.more,
       /* Pages and folders that break the writing rules of their kind (T-20); kinds.js escapes the findings. */
       rules:(a.rules||[]).map(x=>({page:esc(x.page),title:esc(x.title),kind:x.kind,findings:x.findings||[]}))};}
   catch(e){S.problems={db:[],src:[],rules:[],more:false};toast(TX.msg.problemsUnread);return;}

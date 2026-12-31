@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
@@ -42,41 +41,43 @@ var errSource error = sentence("A source of this table is not to be found, or yo
 // dataReader reads the sources of data tables for the reader of the request: a file of the database the reader reads,
 // by its address, its first visible sheet with its first row as the head. file:<name> is a file an import has not
 // found yet (T-28). A space, folder or page the reader reads, or pages for every space, gives its pages (pageRows).
-func (h *handler) dataReader(r *http.Request) datapage.Reader {
+// What it cannot read it says in lang: the reader's language in a page, English to an agent and in an export.
+func (h *handler) dataReader(r *http.Request, lang string) datapage.Reader {
+	missing := sentence(translate(lang, errSource.Error()))
 	return func(source string) (datapage.Rows, error) {
 		if name, ok := strings.CutPrefix(source, "file:"); ok {
-			return datapage.Rows{}, sentence(fmt.Sprintf("The file %q was not found when this page was imported; choose the file in the table's source.", name))
+			return datapage.Rows{}, sentence(translate(lang, "The file %q was not found when this page was imported; choose the file in the table's source.", name))
 		}
 		if strings.TrimSpace(source) == db.AllSpaces && h.options.DB != nil {
-			return h.pageRows(r, db.AllSpaces)
+			return h.pageRows(r, db.AllSpaces, lang)
 		}
 		ref, err := parseRef(source)
 		if err != nil || ref.Folder != "" || ref.FilePage != 0 || ref.Address.Block != "" || h.options.DB == nil {
-			return datapage.Rows{}, errSource
+			return datapage.Rows{}, missing
 		}
 		ctx := r.Context()
 		user, _ := account.From(ctx)
 		// A space, folder or page is a source of its pages (T-196); what is no file is that, or nothing.
 		if o, err := h.options.DB.Object(ctx, ref.Address.Object, user.ID); err == nil && o.Kind != db.KindFile {
-			return h.pageRows(r, o.ID)
+			return h.pageRows(r, o.ID, lang)
 		}
 		if h.options.Sheets == nil {
-			return datapage.Rows{}, errSource
+			return datapage.Rows{}, missing
 		}
 		f, err := h.options.DB.File(ctx, ref.Address.Object, user.ID)
 		if err != nil {
-			return datapage.Rows{}, errSource
+			return datapage.Rows{}, missing
 		}
 		if !gridport.Readable(f.ContentType) {
-			return datapage.Rows{}, sentence(fmt.Sprintf("%s is no CSV file or spreadsheet.", f.Title))
+			return datapage.Rows{}, sentence(translate(lang, "%s is no CSV file or spreadsheet.", f.Title))
 		}
 		wb, err := h.options.Sheets.Workbook(ctx, h.tenant(r), f.Blob, f.ContentType, f.Title)
 		var reason *sheet.Reason
 		switch {
 		case errors.As(err, &reason):
-			return datapage.Rows{}, sentence(fmt.Sprintf("%s: %s", f.Title, reason.Text))
+			return datapage.Rows{}, sentence(f.Title + ": " + reasonIn(lang, reason.Text))
 		case err != nil:
-			return datapage.Rows{}, sentence(fmt.Sprintf("%s cannot be read now.", f.Title))
+			return datapage.Rows{}, sentence(translate(lang, "%s cannot be read now.", f.Title))
 		}
 		visible := wb.Visible()
 		if len(visible) == 0 {
@@ -121,11 +122,13 @@ func dataSources(body string) []string {
 
 // dataTable renders a data block for the reader: its title, the table, how many rows pass, and what is missing.
 func (h *handler) dataTable(r *http.Request, body string) string {
+	lang := h.language(r)
 	spec, err := datapage.Parse(body)
 	if err != nil {
-		return `<div class="alert" data-datatable><section>` + html.EscapeString(err.Error()) + `</section></div>`
+		return `<div class="alert" data-datatable><section>` + html.EscapeString(translate(lang, err.Error())) + `</section></div>`
 	}
-	t := datapage.BuildWith(spec, h.dataReader(r), h.sourceFields(r), dataRows)
+	say := func(format string, args ...any) string { return translate(lang, format, args...) }
+	t := datapage.BuildIn(spec, h.dataReader(r, lang), h.sourceFields(r, lang), dataRows, say)
 	var b strings.Builder
 	b.WriteString(`<figure data-datatable>`)
 	if t.Title != "" {
@@ -154,19 +157,19 @@ func (h *handler) dataTable(r *http.Request, body string) string {
 		}
 		b.WriteString(`</tbody></table></div>`)
 	}
-	fmt.Fprintf(&b, `<p class="text-sm text-muted-foreground" data-datacount>%s</p></figure>`, rowsText(t))
+	fmt.Fprintf(&b, `<p class="text-sm text-muted-foreground" data-datacount>%s</p></figure>`, html.EscapeString(rowsText(lang, t)))
 	return b.String()
 }
 
 // rowsText says how many rows a table shows of how many.
-func rowsText(t datapage.Table) string {
+func rowsText(lang string, t datapage.Table) string {
 	switch {
 	case t.Total == 1:
-		return "1 row."
+		return translate(lang, "1 row.")
 	case len(t.Rows) < t.Total:
-		return strconv.Itoa(len(t.Rows)) + " of " + strconv.Itoa(t.Total) + " rows; narrow them with the filter."
+		return translate(lang, "%d of %d rows; narrow them with the filter.", len(t.Rows), t.Total)
 	}
-	return strconv.Itoa(t.Total) + " rows."
+	return translate(lang, "%d rows.", t.Total)
 }
 
 // dataMarkdown writes a data table for an agent as a Markdown table of at most mcpMaxRows rows, with the total.
@@ -181,13 +184,13 @@ func (h *handler) dataMarkdownRefs(r *http.Request, body string) (string, []stri
 	if err != nil {
 		return err.Error() + "\n", nil
 	}
-	t := datapage.BuildWith(spec, h.dataReader(r), h.sourceFields(r), mcpMaxRows)
+	t := datapage.BuildWith(spec, h.dataReader(r, "en"), h.sourceFields(r, "en"), mcpMaxRows)
 	var b strings.Builder
 	if t.Title != "" {
 		b.WriteString(t.Title + "\n\n")
 	}
 	b.WriteString(markdownTable(t, 0))
-	b.WriteString(rowsText(t) + "\n")
+	b.WriteString(rowsText("en", t) + "\n")
 	return b.String(), refsOnly(t.Refs)
 }
 
@@ -227,6 +230,8 @@ type apiAuto struct {
 	Key   string        `json:"key"`
 	Name  string        `json:"name"`
 	Items []apiAutoItem `json:"items"`
+	// Unnamed marks a table of fields whose folder the reader may not know: its name is UnderDoc's, not a folder's.
+	Unnamed bool `json:"unnamed,omitempty"`
 	// HTML is a section the server lays out itself, such as a network plan (T-65), every text in it escaped; it shows in
 	// place of the items. Markdown is the same for an agent, Count how many rows it has, Files the files it read.
 	HTML     string   `json:"html,omitempty"`
@@ -252,7 +257,8 @@ const (
 )
 
 // autoSections computes the automatic sections of a page for the reader of the request; empty sections are left out.
-func (h *handler) autoSections(r *http.Request, o db.Object) []apiAuto {
+// What the server lays out itself is in lang; the names stay English, the script of the workspace says them.
+func (h *handler) autoSections(r *http.Request, o db.Object, lang string) []apiAuto {
 	ctx := r.Context()
 	user, _ := account.From(ctx)
 	database := h.options.DB
@@ -264,7 +270,7 @@ func (h *handler) autoSections(r *http.Request, o db.Object) []apiAuto {
 	}
 	if o.Kind == db.KindPage {
 		if fields, err := database.PageFields(ctx, o.ID, user.ID); err == nil {
-			if plan, ok := h.netPlanOf(r, fields); ok {
+			if plan, ok := h.netPlanOf(r, fields, lang); ok {
 				out = append(out, apiAuto{Key: autoNetPlan, Name: netPlanText.Name, Items: []apiAutoItem{}, HTML: netPlanHTML(plan),
 					Markdown: netPlanMarkdown(plan), Count: plan.rows(), Files: plan.files})
 			}
@@ -334,7 +340,7 @@ func (h *handler) autoSections(r *http.Request, o db.Object) []apiAuto {
 		add(autoTags, "Pages per tag", items)
 	}
 	if o.Kind == db.KindPage {
-		out = append(out, h.fieldTables(r, o)...)
+		out = append(out, h.fieldTables(r, o, lang)...)
 	}
 	return out
 }

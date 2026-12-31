@@ -53,9 +53,10 @@ Er wird beim Anzeigen für den Leser berechnet und nie gespeichert:
 - **Tabellen**: Standorte, Netze (VLAN, Adresse, Gateway, DNS), Geräte in den Netzen, Geräte mit Ports, Kabel,
   VPN-Tunnel, WAN-Anschlüsse, Portweiterleitungen und Zugriffe.
 
-Mit beiden Dateien sagt jede Zeile des Soll-Plans in Worten, wie sie sich zum Ist-Plan verhält: `+ added`, `− removed`
-(sie bleibt, wo sie stand), `~ changed` (geänderte Zellen zeigen den alten Wert durchgestrichen, dann den neuen). Das
-Diagramm zeigt dasselbe in den Beschriftungen, `(new)` und `(removed)`, und über die Linie: dick für neu, gepunktet für
+Mit beiden Dateien sagt jede Zeile des Soll-Plans in Worten, wie sie sich zum Ist-Plan verhält: `+ neu`, `− entfällt`
+(sie bleibt, wo sie stand), `~ geändert` (geänderte Zellen zeigen den alten Wert durchgestrichen, dann den neuen; über
+API und MCP englisch: `+ added`, `− removed`, `~ changed`). Das
+Diagramm zeigt dasselbe in den Beschriftungen, `(neu)` und `(entfällt)`, und über die Linie: dick für neu, gepunktet für
 entfernt. Die Farbe trägt das nie allein. Ein Diagramm mit mehr als 300 Geräten und Netzen wird nicht gezeichnet, seine Tabellen zeigen alles.
 
 **Rechte:** Eine Datei, die der Leser nicht lesen darf, ist dasselbe wie eine, die es nicht gibt. Der Abschnitt sagt dann

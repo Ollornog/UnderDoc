@@ -11,7 +11,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/netip"
 	"slices"
@@ -150,7 +149,7 @@ type ExportForward struct {
 // ParseExport reads a device export strictly: one JSON value of ExportFormat with no key the format does not know.
 func ParseExport(data []byte) (*Export, error) {
 	if len(data) > MaxExportSize {
-		return nil, &Error{Text: fmt.Sprintf("the file is larger than %d MiB", MaxExportSize>>20)}
+		return nil, errorf("the file is larger than %d MiB", MaxExportSize>>20)
 	}
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	var head struct {
@@ -160,7 +159,7 @@ func ParseExport(data []byte) (*Export, error) {
 		return nil, &Error{Line: jsonLine(data, err), Text: "it is not a JSON object"}
 	}
 	if head.Format != ExportFormat {
-		return nil, &Error{Text: fmt.Sprintf("its format is not %q", ExportFormat)}
+		return nil, errorf("its format is not %q", ExportFormat)
 	}
 	var out Export
 	d := json.NewDecoder(bytes.NewReader(data))

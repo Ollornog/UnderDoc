@@ -268,13 +268,44 @@ func (t *Text) UnmarshalYAML(node *yaml.Node) error {
 type Error struct {
 	Line int
 	Text string
+	// format and args are the sentence Text was made of, so In can say it in another language; "" where Text is it.
+	format string
+	args   []any
 }
+
+// Word is an argument of a message that is a word of the form, such as "network", not a name from the plan: In says it
+// in the language of the message.
+type Word string
 
 func (e *Error) Error() string {
 	if e.Line > 0 {
 		return fmt.Sprintf("line %d: %s", e.Line, e.Text)
 	}
 	return e.Text
+}
+
+// In is the message as say puts it: say takes an English format and its arguments. What the decoder of a file said
+// stays as it is when say has no words for it.
+func (e *Error) In(say func(string, ...any) string) string {
+	format, args := e.format, make([]any, len(e.args))
+	for i, a := range e.args {
+		if w, ok := a.(Word); ok {
+			a = say(string(w))
+		}
+		args[i] = a
+	}
+	if format == "" {
+		format = e.Text
+	}
+	text := say(format, args...)
+	if e.Line > 0 {
+		return say("line %d: %s", e.Line, text)
+	}
+	return text
+}
+
+func errorf(format string, args ...any) *Error {
+	return &Error{Text: fmt.Sprintf(format, args...), format: format, args: args}
 }
 
 func lineError(node *yaml.Node, text string) error { return &Error{Line: node.Line, Text: text} }
@@ -286,7 +317,7 @@ func strict(node *yaml.Node, v any) error { return node.Load(v, yaml.WithKnownFi
 // Parse reads a plan strictly: one document, every key known, no larger than MaxSize.
 func Parse(data []byte) (*Plan, error) {
 	if len(data) > MaxSize {
-		return nil, &Error{Text: fmt.Sprintf("the file is larger than %d KiB", MaxSize>>10)}
+		return nil, errorf("the file is larger than %d KiB", MaxSize>>10)
 	}
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	var p Plan
@@ -315,7 +346,12 @@ func cleanError(err error) error {
 		line, _ = strconv.Atoi(text[m[2]:m[3]])
 		text = text[m[1]:]
 	}
-	text = unknownField.ReplaceAllString(strings.TrimSpace(text), `the key "$1" is not part of the form`)
+	text = strings.TrimSpace(text)
+	if m := unknownField.FindStringSubmatch(text); m != nil {
+		e := errorf(`the key "%s" is not part of the form`, m[1])
+		e.Line = line
+		return e
+	}
 	return &Error{Line: line, Text: text}
 }
 
@@ -332,10 +368,10 @@ func (p *Plan) check() error {
 	sites := map[string]bool{}
 	for i, s := range p.Sites {
 		if s.ID == "" {
-			return &Error{Text: fmt.Sprintf("site %d has no id", i+1)}
+			return errorf("site %d has no id", i+1)
 		}
 		if sites[s.ID] {
-			return &Error{Text: fmt.Sprintf("the site id %q is there twice", s.ID)}
+			return errorf("the site id %q is there twice", s.ID)
 		}
 		sites[s.ID] = true
 		if err := unique("WAN", s.ID, len(s.WANs), func(i int) string { return s.WANs[i].Name }); err != nil {
@@ -361,10 +397,10 @@ func unique(what, where string, n int, name func(int) string) error {
 	for i := range n {
 		k := name(i)
 		if k == "" {
-			return &Error{Text: fmt.Sprintf("a %s of %s has no name", what, where)}
+			return errorf("a %s of %s has no name", Word(what), where)
 		}
 		if seen[k] {
-			return &Error{Text: fmt.Sprintf("the %s %q of %s is there twice", what, k, where)}
+			return errorf("the %s %q of %s is there twice", Word(what), k, where)
 		}
 		seen[k] = true
 	}
