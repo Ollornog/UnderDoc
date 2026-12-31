@@ -548,4 +548,16 @@ window.UD_DE = {
     moreTrash: 'Mehr Gelöschtes zeigen',
     types: { text: 'Text', number: 'Zahl', date: 'Datum', checkbox: 'Kontrollkästchen', rating: 'Bewertung 0 bis 10', select: 'Eine Auswahl', multiselect: 'Mehrere Auswahlen', person: 'Person' },
   },
+  shell: {
+    res: {
+      values: 'Werte',
+      snippets: 'Snippets',
+      dbs: 'Datenbanken und Ansichten',
+      ext: 'Externe Quellen',
+      valueHead: ['Name', 'Wert', 'Quelle', 'Verwendet in'],
+      snippetHead: ['Name', 'Art', 'Verwendet in'],
+      dbHead: ['Name', 'Typ', 'Im Arbeitsbereich', 'Verwendet in', 'Tags'],
+      extHead: ['Name', 'Art', 'Alter der Daten', 'Zustand'],
+    },
+  },
 };

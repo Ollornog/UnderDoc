@@ -60,16 +60,24 @@ function differences(en, de, path, out = []) {
 }
 
 // The string and template literals of a script, comments and regular expressions left out. The values of a template
-// stand in it as \0; the literals inside them are yielded too.
-function literals(source) {
+// stand in it as \0; the literals inside them are yielded too. With statement, only the one statement that begins at
+// start is read; stop is where it ends.
+function literals(source, start = 0, statement = false) {
   const out = [];
-  let i = 0;
+  let i = start;
   let last = '';
   const code = (end) => {
     let depth = 0;
+    let open = 0;
     while (i < source.length) {
       const c = source[i];
       if (c === end && depth === 0) return;
+      if (statement && end === '') {
+        if (c === ';' && open === 0) { i++; return; }
+        if ('([{'.includes(c)) open++;
+        if (')]}'.includes(c)) open--;
+        if (c === '}' && open === 0 && source[i + 1] === '\n') { i++; return; }
+      }
       if (c === '/' && source[i + 1] === '/') { while (i < source.length && source[i] !== '\n') i++; continue; }
       if (c === '/' && source[i + 1] === '*') { i = source.indexOf('*/', i + 2) + 2; continue; }
       if (c === '/' && (last === '' || '(,=:[!&|?{};+-*%<>~^'.includes(last) || /\breturn\s*$/.test(source.slice(i - 8, i)))) {
@@ -113,8 +121,46 @@ function literals(source) {
     out.push(s);
   };
   code('');
+  out.stop = i;
   return out;
 }
+
+// The made-up content of the gallery /dev/ui (T-106) stays English. A mark covers the one statement that directly
+// follows it, and that statement is data: it holds no button, message or labelled control of the interface.
+const MOCK = '/* i18n:mock */';
+const NOT_DATA = /<button|toast\(|aria-label=|placeholder=|title="/;
+
+function mocked(source, file) {
+  const spans = [];
+  for (let at = source.indexOf(MOCK); at >= 0; at = source.indexOf(MOCK, at + 1)) {
+    const from = at + MOCK.length;
+    const to = literals(source, from, true).stop;
+    const found = NOT_DATA.exec(source.slice(from, to));
+    assert.equal(found, null, `${file}:${source.slice(0, at).split('\n').length}: a mock mark covers data only, not ${found?.[0]}`);
+    spans.push([at, to]);
+  }
+  return spans;
+}
+
+function unmocked(source, file) {
+  let out = '';
+  let done = 0;
+  for (const [from, to] of mocked(source, file)) {
+    out += source.slice(done, from);
+    done = Math.max(done, to);
+  }
+  return out + source.slice(done);
+}
+
+// Literals that read like text and are none: a value compared with, a name, the attributes of a link.
+const NOT_TEXT = {
+  'internal/web/assets/app/kinds.js': ['an agent moved'],
+  'internal/web/assets/app/phone.js': ['Nav1'],
+  'internal/web/modassets/bookmarks/script.js': ['" target="_blank" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer">'],
+  'internal/web/modassets/lists/script.js': ['Row', 'Field'],
+  'internal/web/modassets/news/script.js': ['" target="_blank" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer">'],
+  'web/editor/src/save.js': ['changed elsewhere'],
+};
 
 const TECHNICAL = new Set(['use strict', 'Accept','Enter', 'Escape', 'Tab', 'Backspace', 'Delete', 'Home', 'End', 'Shift', 'Control', 'Meta', 'Alt', 'Arrow', 'Object', 'Array', 'String', 'Number', 'Boolean']);
 
@@ -134,7 +180,25 @@ function readable(literal) {
   return found;
 }
 
-const rawTexts = (source) => literals(source.replace(TABLE, "UDI18n.table('$1', {})")).flatMap(readable);
+const rawTexts = (source, file) => literals(unmocked(source.replace(TABLE, "UDI18n.table('$1', {})"), file))
+  .flatMap(readable).filter((s) => !NOT_TEXT[file]?.includes(s));
+const textsOf = (file) => rawTexts(readFileSync(join(root, file), 'utf8'), file);
+
+test('a mock mark covers the next statement and nothing with a control in it', () => {
+  const marked = `${MOCK}\nconst d = { a: ['Old offer notes', \`x \${'Tower tasks'}\`] };\nsay('Still counted here');`;
+  assert.deepEqual(rawTexts(marked, 'x.js'), ['Still counted here']);
+  const fn = `${MOCK}\nfunction f() { return 'Old offer notes'; }\nsay('Still counted here');`;
+  assert.deepEqual(rawTexts(fn, 'x.js'), ['Still counted here']);
+  assert.throws(() => rawTexts(`${MOCK}\nconst d = '<button>Save</button>';`, 'x.js'), /data only/);
+  assert.throws(() => rawTexts(`${MOCK}\nconst d = () => toast('Saved it');`, 'x.js'), /data only/);
+});
+
+test('every literal listed as no text is still there', () => {
+  for (const [file, list] of Object.entries(NOT_TEXT)) {
+    const all = literals(readFileSync(join(root, file), 'utf8')).flatMap(readable);
+    for (const s of list) assert.ok(all.includes(s), `${file}: ${s} is gone, take it off NOT_TEXT`);
+  }
+});
 
 test('every English table has its German words, and no German word is left over', () => {
   const en = tables();
@@ -160,7 +224,7 @@ test('German is chosen by the person only, and what has no German word stays Eng
 });
 
 test('text outside the tables only gets less', () => {
-  const actual = Object.fromEntries(scripts.map((f) => [relative(root, f), rawTexts(readFileSync(f, 'utf8')).length]).filter(([, n]) => n > 0));
+  const actual = Object.fromEntries(scripts.map((f) => [relative(root, f), textsOf(relative(root, f)).length]).filter(([, n]) => n > 0));
   const listed = existsSync(pendingFile) ? JSON.parse(readFileSync(pendingFile, 'utf8')) : null;
   if (process.env.I18N_UPDATE) {
     // Lowers what is listed; only the first list is written as found.
@@ -171,7 +235,7 @@ test('text outside the tables only gets less', () => {
   for (const file of new Set([...Object.keys(actual), ...Object.keys(listed)])) {
     const now = actual[file] ?? 0;
     const max = listed[file] ?? 0;
-    assert.ok(now <= max, `${file}: ${now} texts outside a table, ${max} listed. Put new text into the table of the script (UDI18n.table) and its German into i18n/de.js:\n${rawTexts(readFileSync(join(root, file), 'utf8')).join('\n').slice(0, 1500)}`);
+    assert.ok(now <= max, `${file}: ${now} texts outside a table, ${max} listed. Put new text into the table of the script (UDI18n.table) and its German into i18n/de.js:\n${textsOf(file).join('\n').slice(0, 1500)}`);
     assert.equal(now, max, `${file}: only ${now} texts are left, lower its number in tests/i18n-pending.json (I18N_UPDATE=1)`);
   }
 });
