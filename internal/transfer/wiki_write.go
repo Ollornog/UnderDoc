@@ -3,6 +3,7 @@
 package transfer
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -24,6 +25,11 @@ type WikiStore struct {
 	Rights *db.RightsOut
 	// Tools are the web tools by the collection they belong to (db.AllTools, T-60).
 	Tools map[string][]db.ToolRecord
+	// History, where set, gives the versions of a page as the person of the export may read them (db.PageHistoryOut): each
+	// space then goes out with a .git that holds them (T-123).
+	History func(pageID string) (db.PageHistory, error)
+	// noAddresses keeps every mail address out of what is written of persons (RestrictWiki).
+	noAddresses bool
 }
 
 // WikiWritten says what WriteWiki wrote and what it left out.
@@ -166,9 +172,13 @@ func WriteWiki(spaces []*db.Node, store WikiStore, put Put) (WikiWritten, error)
 		}
 	}
 	// The authors of files by the codes of the wiki, where the rights give them; else their logins in capitals.
-	code := strings.ToUpper
+	clean := func(s string) string { return s }
+	if store.noAddresses {
+		clean = noAddress
+	}
+	code := func(login string) string { return strings.ToUpper(clean(login)) }
 	if store.Rights != nil {
-		w, data, err := writeRights(store.Rights, areas, single)
+		w, data, err := writeRights(store.Rights, areas, single, clean)
 		if err != nil {
 			return done, err
 		}
@@ -183,13 +193,17 @@ func WriteWiki(spaces []*db.Node, store WikiStore, put Put) (WikiWritten, error)
 			if c := w.codeOfLogin(login); c != "" {
 				return c
 			}
-			return strings.ToUpper(login)
+			return strings.ToUpper(clean(login))
 		}
 	}
+	now, secrets, agents := time.Now(), 0, 0
 	for _, a := range areas {
 		rd := &renderer{index: index}
 		written := map[string]bool{}
 		var moves []string
+		// What lies in the repository, and the changes of its pages over time, for its history.
+		repo := map[string][]byte{}
+		var changes []pageChange
 		for _, w := range a.nodes {
 			written[strings.ToLower(w.path)] = true
 			if w.n.Kind != db.KindPage {
@@ -198,10 +212,32 @@ func WriteWiki(spaces []*db.Node, store WikiStore, put Put) (WikiWritten, error)
 			if w.src.Path != "" && w.src.Path != w.path {
 				moves = append(moves, w.src.Path+"\t"+w.path)
 			}
-			if err := put(path.Join(a.root, w.path), rd.page(w.n, w.src.Page, w.target, w.src.Title)); err != nil {
+			data := rd.page(w.n, w.src.Page, w.target, w.src.Title)
+			if err := put(path.Join(a.root, w.path), data); err != nil {
 				return done, err
 			}
+			repo[w.path] = data
 			done.Pages++
+			if store.History == nil {
+				continue
+			}
+			h, err := store.History(w.n.ID)
+			if err != nil {
+				return done, err
+			}
+			states, hidden, byAgents := pageStates(w.n.Blocks, h)
+			secrets, agents = secrets+hidden, agents+byAgents
+			// The warnings of the past states are those of the page today, or about text that is gone.
+			past := &renderer{index: index}
+			var last []byte
+			for _, s := range states {
+				page := *w.n
+				page.Blocks = s.blocks
+				if content := past.page(&page, w.src.Page, w.target, w.src.Title); !bytes.Equal(content, last) {
+					changes = append(changes, pageChange{at: s.at, author: s.author, path: w.path, content: content})
+					last = content
+				}
+			}
 		}
 		files := a.src.Files
 		if len(moves) > 0 {
@@ -222,7 +258,13 @@ func WriteWiki(spaces []*db.Node, store WikiStore, put Put) (WikiWritten, error)
 			if err := put(path.Join(a.root, name), files[name]); err != nil {
 				return done, err
 			}
+			repo[name] = files[name]
 			done.Files++
+		}
+		if store.History != nil {
+			if err := writeHistory(a.root, changes, repo, now, put); err != nil {
+				return done, fmt.Errorf("the history of %s: %w", a.space.Title, err)
+			}
 		}
 		if a.files != nil {
 			if store.Open == nil {
@@ -258,6 +300,12 @@ func WriteWiki(spaces []*db.Node, store WikiStore, put Put) (WikiWritten, error)
 		done.Spaces++
 		done.Warnings = append(done.Warnings, rd.warnings...)
 		done.Warnings = append(done.Warnings, a.warnings...)
+	}
+	if secrets > 0 {
+		done.Warnings = append(done.Warnings, fmt.Sprintf("%d old versions looked like a password typed as text, the history leaves them out", secrets))
+	}
+	if agents > 0 {
+		done.Warnings = append(done.Warnings, fmt.Sprintf("%d versions were written by agents: Git cannot hold that mark, after an import they are not marked", agents))
 	}
 	return done, nil
 }

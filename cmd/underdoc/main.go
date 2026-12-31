@@ -99,7 +99,7 @@ import (
 )
 
 const (
-	usage             = "usage: underdoc serve [folder] | underdoc export [--tenant <id>] <dir> | underdoc import [--tenant <id>] [--archived] --owner <login> <dir> <title> | underdoc import [--tenant <id>] --files --owner <login> <dir> | underdoc import [--tenant <id>] --backup --owner <login> <dir> | underdoc export [--tenant <id>] --wiki <dir> | underdoc import [--tenant <id>] --into <object> [--plain] --owner <login> <zip> [<title>] | underdoc import [--tenant <id>] --wiki [--archived] [--dry-run] [--ref <name>] --owner <login> <dir> [<title>] | underdoc tenant add <id> <name> | underdoc account [--tenant <id>] list | underdoc account [--tenant <id>] bind <key|login> <remote-id> | underdoc account [--tenant <id>] add <remote-id> <login> <name> | underdoc account [--tenant <id>] adopt [--dry-run] | underdoc admin [--tenant <id>] grant|revoke <remote-id> | underdoc reindex [--tenant <id>] | underdoc samba-users [--tenant <id>] remove | underdoc trash [--tenant <id>] repair [--dry-run] | underdoc log [--tenant <id>] check [--head <seq>:<hash>] | underdoc rekey | underdoc probe | underdoc version"
+	usage             = "usage: underdoc serve [folder] | underdoc export [--tenant <id>] <dir> | underdoc import [--tenant <id>] [--archived] --owner <login> <dir> <title> | underdoc import [--tenant <id>] --files --owner <login> <dir> | underdoc import [--tenant <id>] --backup --owner <login> <dir> | underdoc export [--tenant <id>] --wiki [--history --as <login>] <dir> | underdoc import [--tenant <id>] --into <object> [--plain] --owner <login> <zip> [<title>] | underdoc import [--tenant <id>] --wiki [--archived] [--dry-run] [--ref <name>] --owner <login> <dir> [<title>] | underdoc tenant add <id> <name> | underdoc account [--tenant <id>] list | underdoc account [--tenant <id>] bind <key|login> <remote-id> | underdoc account [--tenant <id>] add <remote-id> <login> <name> | underdoc account [--tenant <id>] adopt [--dry-run] | underdoc admin [--tenant <id>] grant|revoke <remote-id> | underdoc reindex [--tenant <id>] | underdoc samba-users [--tenant <id>] remove | underdoc trash [--tenant <id>] repair [--dry-run] | underdoc log [--tenant <id>] check [--head <seq>:<hash>] | underdoc rekey | underdoc probe | underdoc version"
 	defaultAddr       = "127.0.0.1:8080"
 	defaultHealthAddr = "127.0.0.1:8081"
 )
@@ -170,12 +170,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		err = importWiki(ctx, owner, rest[0], title, ref, archived, dry, stdout, stderr)
 	case args[0] == "export" && slices.Contains(args, "--wiki"):
-		ctx, rest, terr := tenantFlag(context.Background(), slices.DeleteFunc(slices.Clone(args[1:]), func(a string) bool { return a == "--wiki" }))
-		if terr != nil || len(rest) != 1 {
+		// With --history the pages go out with their versions as Git commits, as the person --as may read them (T-123).
+		history := slices.Contains(args, "--history")
+		ctx, rest, terr := tenantFlag(context.Background(), slices.DeleteFunc(slices.Clone(args[1:]), func(a string) bool { return a == "--wiki" || a == "--history" }))
+		as, rest, aok := takeFlag(rest, "as")
+		if terr != nil || !aok || len(rest) != 1 || history != (as != "") {
 			fmt.Fprintln(stderr, usage)
 			return 2
 		}
-		err = exportWiki(ctx, rest[0], stdout, stderr)
+		err = exportWikiAs(ctx, rest[0], as, stdout, stderr)
 	case args[0] == "export":
 		ctx, rest, terr := tenantFlag(context.Background(), args[1:])
 		if terr != nil || len(rest) != 1 {

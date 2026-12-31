@@ -381,6 +381,7 @@ underdoc import --wiki --owner anna ./wiki                        # the spaces u
 underdoc import --wiki --ref team --owner anna ./team "Team"      # one repository as one space
 underdoc import --wiki --dry-run --owner anna ./wiki              # what the import would do, nothing changes
 underdoc export --wiki ./out                                      # every space that came from a wiki, as it was
+underdoc export --wiki --history --as anna ./out                  # with the versions as Git commits, as anna may read
 ```
 
 - **A dry run** (`--dry-run`, T-22a) runs the whole import with every check in one transaction and rolls it back: it
@@ -415,7 +416,26 @@ underdoc export --wiki ./out                                      # every space 
   wiki at the import reads all of its history; who becomes a reader later reads it from then on, as the tenant sets it
   (T-67). The texts of the versions are kept as the wiki wrote them, links to files of the wiki included; only today's
   text gets its links turned into links to objects. The dry run counts the versions too. `export --wiki` writes the
-  current state, no commits.
+  current state; the history goes out with `--history` (below).
+- **The history on the way out** (T-123): `underdoc export --wiki --history --as <login> ./out` writes the current state
+  and beside it a `.git` in the repository of each space, its commits the versions of the pages, so that an import of
+  the export brings the same versions with their authors and times. It is an export for one person, named with `--as`:
+  - Only what that person may read goes out; how many objects stay behind is said. A page has a history only where the
+    person may change it, and only from when they read it (T-40, T-67), as in UnderDoc itself. Earlier versions of
+    files and web tools go by the same rule.
+  - What the import kept of a space beside its content (files that are no pages, the front matter as it came, the
+    records of files and tools, former names) goes out only where the person manages the space and nothing of it is left
+    out; else its pages go out as ones UnderDoc made itself. The file of rights needs that of every space and an
+    administrator of the tenant besides.
+  - **No mail address goes out.** A commit names its author and the address `history@underdoc.invalid`; the map of
+    `authors` stays behind, and a name or login that reads as an address loses it.
+  - A commit is one author in one second: several changes of the same block within it show as the last one. An old
+    version that looks like a password typed as text is left out. Git cannot say that an agent wrote a version: after an
+    import those are not marked as of an agent. The warnings count both.
+  - The last commit holds the files as they go out, where they differ from the last version.
+  - An import splits a page as the wiki does, at its headings: a block added here without a heading of its own comes
+    back as part of the block above it. No position of a block is stored, so in a past state a block taken out since
+    stands at the end of its page, with the same effect where it has no heading.
 
 - **Several spaces** come from a directory with `underdoc-wiki.yaml`, which the export writes the same way, each space
   in `spaces/<dir>/repo/` (a checkout of its repository with its `.git`, [below](#a-git-markdown-wiki)) beside its file store in

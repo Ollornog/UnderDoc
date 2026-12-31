@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Wiki export writes the history back as Git commits
-status: offen
+status: erledigt
 id: T-123
 milestone: M-17
 points: 8

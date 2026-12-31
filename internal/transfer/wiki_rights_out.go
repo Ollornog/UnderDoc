@@ -160,8 +160,9 @@ func (w *rightsWriter) warn(message string) {
 }
 
 // newRightsWriter gives every account a code: the one the wiki gave it where it came from one, else one made of its
-// login, so that a new account never takes the code of another; and every group the exporter administers an id.
-func newRightsWriter(in *db.RightsOut, kept []*keptRights) *rightsWriter {
+// login, so that a new account never takes the code of another; and every group the exporter administers an id. clean
+// takes out of a login and a name what must not be written.
+func newRightsWriter(in *db.RightsOut, kept []*keptRights, clean func(string) string) *rightsWriter {
 	w := &rightsWriter{in: in, byID: map[string]db.Account{}, byLogin: map[string]db.Account{}, code: map[string]string{},
 		kept: keptRights{People: map[string]keptPerson{}, Groups: map[string]string{}}, all: map[string]wikiPerson{},
 		used: map[string]bool{}, groupIDs: map[string]string{}, written: map[string]bool{}, warned: map[string]bool{},
@@ -209,10 +210,11 @@ func newRightsWriter(in *db.RightsOut, kept []*keptRights) *rightsWriter {
 		if w.code[a.ID] != "" {
 			continue
 		}
-		code := madeCode(a.Login)
+		login := clean(a.Login)
+		code := madeCode(login)
 		for i := 2; taken[code]; i++ {
 			suffix := strconv.Itoa(i)
-			base := madeCode(a.Login)
+			base := madeCode(login)
 			if len(base)+len(suffix) > 12 {
 				base = base[:12-len(suffix)]
 			}
@@ -223,7 +225,7 @@ func newRightsWriter(in *db.RightsOut, kept []*keptRights) *rightsWriter {
 	}
 	for _, a := range accounts {
 		code := w.code[a.ID]
-		w.all[code] = wikiPerson{ID: a.RemoteID, Name: a.Name, Locked: a.Locked, Invited: w.kept.People[a.RemoteID].Invited, Admin: a.Admin}
+		w.all[code] = wikiPerson{ID: a.RemoteID, Name: clean(a.Name), Locked: a.Locked, Invited: w.kept.People[a.RemoteID].Invited, Admin: a.Admin}
 	}
 	return w
 }
@@ -611,12 +613,12 @@ func (s *spaceOut) findRule(w *rightsWriter, at string, want heldSet) (wikiPathR
 
 // writeRights adds the rights of the spaces of an export to the file and gives it, or nil where nothing calls for one:
 // no space came with rights, none has more than its owner, and one account owns them all.
-func writeRights(in *db.RightsOut, areas []*wikiOut, single bool) (*rightsWriter, []byte, error) {
+func writeRights(in *db.RightsOut, areas []*wikiOut, single bool, clean func(string) string) (*rightsWriter, []byte, error) {
 	var kept []*keptRights
 	for _, a := range areas {
 		kept = append(kept, a.src.Rights)
 	}
-	w := newRightsWriter(in, kept)
+	w := newRightsWriter(in, kept, clean)
 	w.groups()
 	called := len(w.file.Groups) > 0 && slices.ContainsFunc(kept, func(k *keptRights) bool { return k != nil })
 	owners := map[string]bool{}

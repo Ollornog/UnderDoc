@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/store"
@@ -516,6 +517,12 @@ func dryRunWiki(ctx context.Context, database *db.DB, owner string, read transfe
 // be empty (T-28), with their rights in the form the import reads (T-58). Whoever runs it runs the server and reads every
 // space; a private space goes only where it came from a wiki, other private notes never.
 func exportWiki(ctx context.Context, dir string, stdout, stderr io.Writer) error {
+	return exportWikiAs(ctx, dir, "", stdout, stderr)
+}
+
+// exportWikiAs is exportWiki for the account with the login as, where given (T-123): only what it may read goes out,
+// with the versions of the pages as Git commits as far as it may see them (transfer.RestrictWiki).
+func exportWikiAs(ctx context.Context, dir, as string, stdout, stderr io.Writer) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -574,6 +581,26 @@ func exportWiki(ctx context.Context, dir string, stdout, stderr io.Writer) error
 		}
 		t, _ := tenant.From(ctx)
 		stores.Open = func(sha string) (io.ReadCloser, error) { return s.Open(t, sha) }
+	}
+	if as != "" {
+		account, err := database.AccountOfLogin(ctx, as)
+		if err != nil {
+			return err
+		}
+		var warnings []string
+		admin := stores.Rights != nil && slices.ContainsFunc(stores.Rights.Accounts, func(a db.Account) bool { return a.ID == account && a.Admin })
+		spaces, warnings, err = transfer.RestrictWiki(spaces, &stores, transfer.WikiReader{
+			Admin: admin,
+			May:   func(id, action string) (bool, error) { return database.May(ctx, id, account, action) },
+			Since: func(id string) (time.Time, error) { return database.Horizon(ctx, id, account) },
+		})
+		if err != nil {
+			return err
+		}
+		for _, w := range warnings {
+			fmt.Fprintln(stderr, "warning:", w)
+		}
+		stores.History = func(page string) (db.PageHistory, error) { return database.PageHistoryOut(ctx, page, account) }
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
