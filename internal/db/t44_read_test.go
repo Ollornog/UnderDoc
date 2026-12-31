@@ -230,10 +230,16 @@ func TestAManagerReadsWhatHappenedNotWho(t *testing.T) {
 	if reads := logReads(t, db, ctx, bob.ID); len(reads) != 0 {
 		t.Errorf("reading what happened is logged: %q", reads)
 	}
+	// The administrator reads them whole, the auditor under the pseudonym of carl (T-133).
+	ofCarl := pseudonymOf(t, db, ctx, carl.ID)
 	for _, who := range []Actor{{ID: anna.ID, Admin: true}, {ID: anna.ID, Auditor: true}} {
 		got, err := db.LogEntries(ctx, who, LogFilter{Object: space.ID})
-		if err != nil || !slices.ContainsFunc(got, func(e Entry) bool { return e.Actor == carl.ID && e.Detail == "carl made it" && !e.Masked }) {
-			t.Errorf("%+v reads the entries whole: %+v %v", who, got, err)
+		whole := func(e Entry) bool { return e.Actor == carl.ID && e.Detail == "carl made it" && !e.Masked }
+		if who.Auditor {
+			whole = func(e Entry) bool { return e.Actor == ofCarl && e.Pseudonym == ofCarl && e.Masked }
+		}
+		if err != nil || !slices.ContainsFunc(got, whole) {
+			t.Errorf("%+v reads the entries: %+v %v", who, got, err)
 		}
 	}
 	if reads := logReads(t, db, ctx, anna.ID); len(reads) != 2 {

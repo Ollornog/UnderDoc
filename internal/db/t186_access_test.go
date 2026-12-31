@@ -63,11 +63,12 @@ func TestOnlyTheAuditorReadsWhoReadWhat(t *testing.T) {
 			t.Errorf("%s reads %d own reads, want 1", who.ID, n[LogClassAccess])
 		}
 	}
+	// The auditor reads the reads of others under pseudonyms, and by the pseudonym of carl his (T-133).
 	for _, who := range []Actor{{ID: anna.ID, Auditor: true}, {ID: anna.ID, Admin: true, Auditor: true}} {
 		for _, f := range filters {
 			want := 3
 			if f.Actor == carl.ID {
-				want = 1
+				f.Actor, want = pseudonymOf(t, db, ctx, carl.ID), 1
 			}
 			if n, others := classes(who, f); n[LogClassAccess] != want || others != want {
 				t.Errorf("%+v %+v: the auditor reads %d reads (%d of others), want %d", who, f, n[LogClassAccess], others, want)

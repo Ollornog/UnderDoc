@@ -57,7 +57,10 @@ func TestAccessAndChangesAreLogged(t *testing.T) {
 		t.Errorf("the log of the page: %v\n%+v", count, entries)
 	}
 	audited := decode[[]apiEntry](t, s.send(http.MethodGet, "/api/log", "", auditorOf))
-	if !slices.ContainsFunc(audited, func(e apiEntry) bool { return e.Action == "open" && e.Actor == "1002" && e.Object == page.ID }) {
+	// Under the pseudonym of bob (T-133).
+	if !slices.ContainsFunc(audited, func(e apiEntry) bool {
+		return e.Action == "open" && strings.HasPrefix(e.Actor, "p-") && e.Object == page.ID
+	}) {
 		t.Errorf("the auditor reads that bob opened the page: %+v", audited)
 	}
 	if !slices.ContainsFunc(entries, func(e apiEntry) bool { return e.Action == "change" && e.Actor == "1002" && e.Object == page.ID }) {

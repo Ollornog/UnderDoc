@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Two people release the audit view, pseudonymised by default
-status: offen
+status: erledigt
 id: T-133
 milestone: M-31
 points: 8

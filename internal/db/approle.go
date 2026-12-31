@@ -78,11 +78,13 @@ func prepare(ctx context.Context, config *pgx.ConnConfig, app session) error {
 
 // appLimits are the tables the role of the pool gets less of than reading and writing: the record of the migrations
 // only to read; the log to read and to add to, never to change or delete; the chain of the class audit only to read
-// (T-157, migration 140). What the retention and the deletion of a tenant must change, the functions of logDefiners do.
+// (T-157, migration 140); the salts of the pseudonyms of the log not at all (T-133, migration 141), log_pseudonym gives
+// what they make. What the retention and the deletion of a tenant must change, the functions of logDefiners do.
 var appLimits = []string{
 	"REVOKE INSERT, UPDATE, DELETE ON schema_migrations FROM %s",
 	"REVOKE UPDATE, DELETE ON audit_log FROM %s",
 	"REVOKE INSERT, UPDATE, DELETE ON audit_chain, audit_chain_gone FROM %s",
+	"REVOKE ALL ON log_salts FROM %s",
 }
 
 // appColumns are the tables the role of the pool writes only some columns of (T-199): the columns the database sets
@@ -96,10 +98,10 @@ var appColumns = []struct {
 	{"audit_log", "INSERT", []string{"chain_seq", "chain_hash", "chained_at"}},
 }
 
-// logDefiners are the functions with the rights of their owner that the role of the pool calls (migration 140): it
+// logDefiners are the functions with the rights of their owner that the role of the pool calls (migrations 140, 141): it
 // alone may, PUBLIC may not. The trigger of the chain, audit_chain_link, is one too, and nobody calls it: firing a
 // trigger needs no EXECUTE, and with it the pool could hang it on a table of its own.
-var logDefiners = []string{"log_expire(text,integer)", "audit_expire(integer,boolean)", "log_purge()"}
+var logDefiners = []string{"log_expire(text,integer)", "audit_expire(integer,boolean)", "log_purge()", "log_pseudonym(text)"}
 
 // grantApp hands the role of the pool what the application does with the tables and nothing more, in one transaction
 // at every start: everything it had is taken first, so a right given by hand goes, a table a migration added is

@@ -117,6 +117,9 @@ type apiEntry struct {
 	Detail      string `json:"detail,omitempty"`
 	// Masked is an entry of another read without ?actor=: what happened, not who did it.
 	Masked bool `json:"masked,omitempty"`
+	// Pseudonym stands for the actor of an entry of another the auditor reads under a pseudonym (T-133), never beside a
+	// name.
+	Pseudonym string `json:"pseudonym,omitempty"`
 }
 
 // apiLog answers the log: administrators and auditors read all of it, everyone else what they did and what happened to what they
@@ -139,7 +142,7 @@ func (h *handler) apiLog(w http.ResponseWriter, r *http.Request) {
 	out := []apiEntry{}
 	for _, e := range entries {
 		out = append(out, apiEntry{ID: e.ID, At: stamp(e.At), Actor: e.Actor, ActorName: e.ActorName, Agent: e.Agent, Class: e.Class, Action: e.Action, Object: e.Object,
-			ObjectTitle: e.ObjectTitle, Detail: e.Detail, Masked: e.Masked})
+			ObjectTitle: e.ObjectTitle, Detail: e.Detail, Masked: e.Masked, Pseudonym: e.Pseudonym})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

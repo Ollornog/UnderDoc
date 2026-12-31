@@ -155,7 +155,8 @@ func (db *DB) RenameTenant(ctx context.Context, tenantID, name string) (Tenant, 
 
 // PurgeTenant deletes an archived tenant for good: every row it has in every table, its addresses and the tenant itself,
 // in one transaction that works as that tenant, so row-level security keeps every other tenant out of reach; its log,
-// the chain of its audit, its addresses and its row through log_purge (migration 140). confirm
+// the chain of its audit, its addresses and its row through log_purge (migration 140), the salt of its pseudonyms with
+// the row (migration 141), which the pool never reads. confirm
 // must be the ID of the tenant. The files of its content store and its search index are the caller's (store, search).
 // Main and the hoster tenant cannot be deleted.
 func (db *DB) PurgeTenant(ctx context.Context, tenantID, confirm string) error {
@@ -174,7 +175,7 @@ func (db *DB) PurgeTenant(ctx context.Context, tenantID, confirm string) error {
 	}
 	rows, err := db.pool.Query(ctx, `SELECT c.relname FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant'
 		WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
-			AND c.relname NOT IN ('tenants', 'tenant_hosts', 'audit_log', 'audit_chain', 'audit_chain_gone')
+			AND c.relname NOT IN ('tenants', 'tenant_hosts', 'audit_log', 'audit_chain', 'audit_chain_gone', 'log_salts')
 		ORDER BY c.relname`)
 	if err != nil {
 		return err

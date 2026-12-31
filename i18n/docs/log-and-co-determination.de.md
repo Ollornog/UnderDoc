@@ -21,6 +21,7 @@ Technik steht in [rights.md](../../docs/rights.md#the-log).
 | Eine Audit-Rolle getrennt vom Administrator | die Rolle `underdoc-audit` (oder die Berechtigung `underdoc.audit`) im Gate; liest das ganze Protokoll, ändert nichts; ein Administrator, der sie sich selbst gibt, steht im Audit (`audit role`) |
 | Lesezugriffe nur für den Auditor | wer was gelesen hat (`access`), liest nur der Auditor; Administratoren und wer ein Objekt verwaltet lesen die übrigen Klassen (Versionen, Audit, KI, Feeds) und von den Lesezugriffen nur ihre eigenen (T-186) |
 | Änderungen am Audit fallen auf | die Klasse `audit` ist je Mandant eine Hash-Kette; `underdoc log [--tenant <id>] check` findet einen geänderten Eintrag und einen außerhalb der Frist gelöschten, solange er jünger als 30 Tage ist (einen älteren innerhalb der eingestellten Frist sieht sie nicht), und nennt den Kopf der Kette, den der Betreiber außerhalb aufbewahrt (etwa beim Betriebsrat) und dem nächsten Prüfen mit `--head <seq>:<hash>` mitgibt, **mindestens alle 30 Tage**; den neuen Kopf erst nach einem grünen Lauf aufheben: nur so fällt eine neu geschriebene Kette auf. Frist und Prüfung rechnen das Alter eines Eintrags der Klasse ab seiner Aufnahme in die Kette, nicht ab seinem eigenen Datum: Ein rückdatierter Eintrag kann weder dahinter gelöschte junge Einträge verdecken, noch altert er beim Import sofort weg. Die Anwendung selbst ändert und löscht keinen Eintrag: Ihre Datenbankrolle liest und ergänzt nur, die Aufbewahrung läuft in Funktionen des Eigentümers, die nach der Uhr der Datenbank mindestens 30 Tage behalten; wer die Rechte des Eigentümers hat, kann es weiterhin, und der außerhalb aufbewahrte Kopf zeigt es ([rights.md](../../docs/rights.md#the-chain-of-the-audit), ADR-41, ADR-46) |
+| Pseudonymisiert für den Auditor, freigegeben von zweien | der Auditor liest die Einträge anderer unter einem Pseudonym; die Namen eines Zeitraums (optional eines Objekts oder Pseudonyms) zeigen sich 24 Stunden lang, nachdem eine zweite Person, eine Administratorin oder ein anderer Auditor, sie mit Grund freigegeben hat; nie wer gefragt hat, nie ein Agent; jeder Schritt ist ein Eintrag der Klasse `audit` (T-133, [rights.md](../../docs/rights.md#the-log)) |
 | Zugriffe auf das Protokoll werden protokolliert | jedes Lesen des Protokolls anderer durch Administrator oder Auditor und jede Abfrage nach Person, gleich durch wen (`log read`); eine Abfrage nach Person braucht einen Grund |
 | Selbstauskunft | jede Person exportiert, was das Protokoll über sie enthält, als JSON oder CSV, im Reiter Rechte → Protokoll oder per `GET /api/log/mine?format=json\|csv`; der Export wird protokolliert (`log export`) |
 | Keine Rankings | kein Bericht nach Person, kein Aktivitätswert, keine Bestenliste |
@@ -34,8 +35,19 @@ Zeitpunkt und werden davon nicht gelöscht: Seitenversionen bleiben mit der Seit
 dazu; Einträge anderer zeigen Zeit, Aktion und Objekt, ohne wer sie schrieb und ohne ihr Detail, das Personen nennt,
 auf jeder Seite und auch für ein einzelnes Objekt. Die eigenen Einträge bleiben vollständig. Wer es tat, ist ein Lesen
 nach Person: Es braucht einen Grund und wird protokolliert (`log read`), wie das Lesen eines Administrators.
-Administratoren und Auditoren lesen Einträge vollständig. Diesen Kreis als Empfänger nennen und in der
+Administratoren lesen Einträge vollständig, Auditoren unter Pseudonymen. Diesen Kreis als Empfänger nennen und in der
 Betriebsvereinbarung regeln, vor allem vor dem Einschalten der Lesezugriffe.
+
+**Die Freigabe der Audit-Ansicht braucht zwei Personen.** Der Auditor beantragt mit Grund die Namen eines Zeitraums,
+optional eines Objekts oder eines Pseudonyms; eine Administratorin oder ein anderer Auditor gibt sie frei, für 24
+Stunden, fest. In der Betriebsvereinbarung nennen, wer freigibt (etwa ein Mitglied des Betriebsrats und die
+Datenschutzbeauftragte). Die Schritte einer Freigabe und die Lesezugriffe auf das Protokoll erscheinen mit Namen (die
+Lesezugriffe mit maskiertem Detail), und wer das Objekt einer Freigabe verwaltet, liest ihre Schritte nicht; ein
+Lesezugriff über das Pseudonym einer Person steht in ihrer Selbstauskunft. Drei Grenzen gelten bewusst: Ist ein
+Pseudonym einmal freigegeben, kennt der Auditor seine Person auch über die Freigabe hinaus; wo UnderDoc eine Person
+neben einem Zeitpunkt zeigt (Versionen einer Seite, wer Lesezugriffe bestätigt hat), kann der Zeitpunkt ein Pseudonym zuordnen; und in einem
+Mandanten, dessen einzige Person zugleich Administrator und Auditor ist, kann niemand freigeben, dort bleiben die Namen
+verborgen.
 
 **Die Selbstauskunft** enthält die eigenen Einträge der Person, auch die ihrer Agenten, und die Einträge anderer, die
 sie in einer bekannten Form nennen: in eine Gruppe aufgenommen oder herausgenommen, zum Administrator der Instanz

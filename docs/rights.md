@@ -674,6 +674,34 @@ their next sign-in in a session. The entry `audit role` goes with the retention 
 the role the account keeps (`accounts.auditor`) stays, so an auditor of long standing has no entry left once it
 expired, and the next one is written when the gate changes the role again.
 
+**Pseudonymised by default, released by two** ([T-133](../backlog/T-133-two-people-release-the-audit-view-pseudonymised-by.md),
+migration 141). The auditor reads the entries of others under a pseudonym: `actor` and `actorName` are
+`p-` and twelve hex digits, `"pseudonym"` says it, `"masked": true`, and the detail names nobody of the tenant but the
+reader (as the self-disclosure masks it). An administrator who is an auditor too reads by name what an administrator
+reads, and the class `access` under pseudonyms. The pseudonym is the SHA-256 of a salt of the tenant and the account:
+the same in every reading, another in another tenant. The salt never leaves the database: the role of the pool has
+no right on `log_salts`, and `log_pseudonym()`, with the rights of its owner and bound to the tenant of the
+connection, gives the pseudonym and never the salt; it is in no answer of the API, no export and no log. `?actor=`
+takes a pseudonym too, with a reason like any reading by person; for the auditor a name or an ID meets only the
+entries they read by name, a pseudonym only those under it, so no filter tells whom a pseudonym stands for.
+A release: the auditor asks with a reason, a time span and optionally an object (with everything below it) and a
+pseudonym (`POST /api/log/releases`); a second person, an administrator (not a delegated one) or another auditor,
+releases or refuses it (`POST /api/log/releases/{id}/release|refuse`), never the one who asked and never an agent.
+For 24 hours from the release, on the clock of the database and not to be set, the auditor who asked, and nobody
+else, reads by name the entries in its time span, below its object and of its pseudonym; an entry outside it stays
+under its pseudonym. Who asked, or who may decide, withdraws it before (`…/withdraw`). Administrators and auditors
+list the releases (`GET /api/log/releases`); the title of an object in something private only who may read it.
+Each request, release, refusal and withdrawal is an entry of the class `audit`, read by name, as the list names who
+asked and who decided: the same step under a pseudonym would tell whom it stands for. For the same reason a reading of
+the log shows by name, with its detail masked (who asks or decides reads the log right before). Whoever manages the
+object of a release reads none of its steps, by person neither, as no reading of the log. A reading by the pseudonym of
+a person is in their self-disclosure as any reading of their entries. A closed release (refused, withdrawn,
+run out) goes with the retention of the class `audit`, at least 30 days after it was asked. Limits, by design: once a
+pseudonym was released, the auditor knows whom it stands for, also in entries outside the release, as long as the salt
+stays; where UnderDoc itself shows a person beside a moment (the versions of a page, who confirmed that reads are
+logged), the moment can tie a pseudonym to them; and in a tenant whose only person
+is administrator and auditor at once, nobody can release.
+
 **Self-disclosure** (T-44): `GET /api/log/mine?format=json|csv` (in the tab Rights, section Log) gives whoever asks,
 in a session, what the log holds about them: their own entries, also through their agents, and the entries of others
 that name them in a known form (group, administrator, lock, role, owner, a reading of their log), with `by` `someone

@@ -137,8 +137,12 @@ type Entry struct {
 	Object, ObjectTitle string
 	Detail              string
 	// Masked tells that something of the entry was masked: of the detail in the self-disclosure (Disclosure), the
-	// actor and the detail of an entry of another read without a person (LogEntries).
+	// actor and the detail of an entry of another read without a person (LogEntries); and the entry of another the auditor
+	// reads under a pseudonym (T-133).
 	Masked bool
+	// Pseudonym is what stands for the actor where the auditor reads under a pseudonym (T-133): Actor and ActorName are
+	// it then. Empty where the entry shows its actor.
+	Pseudonym string
 }
 
 // LogFilter narrows the log: to one object, to one actor, and to before an entry, for the next page.
@@ -160,6 +164,8 @@ var ErrLogReason = errors.New("reading the log of another person needs a reason,
 // of others is logged itself (T-44, action "log read", with the filter and the reason): a query of an administrator or
 // an auditor, and a query by another person of anyone, which needs a reason.
 // Such an entry is read by administrators and by who read, not by the managers of the object whose log was read.
+// The auditor reads the entries of others under pseudonyms, with the detail masked, but where a release of a second
+// person shows them (T-133, LogRelease); ?actor= takes a pseudonym too.
 func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry, error) {
 	if f.Limit <= 0 || f.Limit > 500 {
 		f.Limit = 100
@@ -172,21 +178,82 @@ func (db *DB) LogEntries(ctx context.Context, actor Actor, f LogFilter) ([]Entry
 	if len([]rune(f.Reason)) > 200 || byPerson && f.Reason == "" {
 		return nil, ErrLogReason
 	}
-	rows, err := db.pool.Query(ctx, `SELECT l.id, l.at, l.actor, coalesce(a.name, l.actor), l.via = 'agent', l.class, l.action, l.object, coalesce(o.title, ''), l.detail
-		FROM audit_log l LEFT JOIN accounts a ON a.id = l.actor LEFT JOIN objects o ON o.id = l.object
-		WHERE ($2 = '' OR l.object = $2) AND ($3 = '' OR l.actor = $3) AND ($4 = 0 OR l.id < $4)
-		  AND ($5 OR l.actor = $1 OR (l.object <> '' AND l.action <> $7 AND object_may(l.object, $1, 'manage')))
-		  AND (l.object = '' OR o.id IS NULL OR NOT object_private(l.object) OR object_may(l.object, $1, 'read'))
-		  AND (l.class <> $8 OR $9 OR l.actor = $1)
-		ORDER BY l.id DESC LIMIT $6`, actor.ID, f.Object, f.Actor, f.Before, all, f.Limit, LogRead, LogClassAccess, actor.Auditor)
-	if err != nil {
-		return nil, err
+	// The auditor reads the entries of others under a pseudonym (T-133), but those a release they asked for shows; an
+	// administrator who is an auditor too reads by name what an administrator reads, the class access under pseudonyms.
+	// The steps of a release show by name: the list of the releases names who asked and who decided, and the same
+	// release under a pseudonym would tell whom it stands for. Whoever manages the object of a release reads none of
+	// its steps, as no reading of the log (an inquiry may be about them). A reading of the log shows by name too, with
+	// its detail masked: whoever asks or decides reads the log right before, and a reading under a pseudonym next to
+	// the step by name would tell whom the pseudonym stands for.
+	// The database decides per entry, before the limit, and a filter by person meets only what the reader sees of it:
+	// a name or an ID only the entries shown by name, a pseudonym only the entries shown under it. Otherwise the answer
+	// to a filter would tell whom a pseudonym stands for.
+	byName, byPseudonym := f.Actor, ""
+	if strings.HasPrefix(f.Actor, "p-") {
+		byName = ""
+		var err error
+		if byPseudonym, err = logActorOf(ctx, db.pool, f.Actor); err != nil {
+			return nil, err
+		}
 	}
-	entries, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Entry, error) {
-		var e Entry
-		err := row.Scan(&e.ID, &e.At, &e.Actor, &e.ActorName, &e.Agent, &e.Class, &e.Action, &e.Object, &e.ObjectTitle, &e.Detail)
-		return e, err
-	})
+	var entries []Entry
+	var named []bool // readings of the log by name with their detail masked
+	if byName != "" || byPseudonym != "" || f.Actor == "" {
+		rows, err := db.pool.Query(ctx, `SELECT l.id, l.at, l.actor, coalesce(a.name, l.actor), l.via = 'agent', l.class, l.action, l.object, coalesce(o.title, ''), l.detail,
+				m.masked, CASE WHEN m.masked AND l.actor <> '' THEN log_pseudonym(l.actor) ELSE '' END, h.hidden AND NOT m.masked
+			FROM audit_log l LEFT JOIN accounts a ON a.id = l.actor LEFT JOIN objects o ON o.id = l.object
+			CROSS JOIN LATERAL (SELECT CASE WHEN $10 AND (NOT $11 OR l.class = $8) AND l.actor <> $1 AND NOT l.action = ANY($13)
+				THEN NOT log_released(l.at, l.object, l.actor, $1) ELSE false END AS hidden) h
+			CROSS JOIN LATERAL (SELECT h.hidden AND l.action <> $7 AS masked) m
+			WHERE ($2 = '' OR l.object = $2) AND ($3 = '' OR l.actor = $3 AND NOT m.masked) AND ($12 = '' OR l.actor = $12 AND m.masked)
+			  AND ($4 = 0 OR l.id < $4)
+			  AND ($5 OR l.actor = $1 OR (l.object <> '' AND l.action <> $7 AND NOT l.action = ANY($13) AND object_may(l.object, $1, 'manage')))
+			  AND (l.object = '' OR o.id IS NULL OR NOT object_private(l.object) OR object_may(l.object, $1, 'read'))
+			  AND (l.class <> $8 OR $9 OR l.actor = $1)
+			ORDER BY l.id DESC LIMIT $6`, actor.ID, f.Object, byName, f.Before, all, f.Limit, LogRead, LogClassAccess, actor.Auditor,
+			actor.Auditor, actor.Admin, byPseudonym, releaseActions)
+		if err != nil {
+			return nil, err
+		}
+		if entries, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Entry, error) {
+			var e Entry
+			var n bool
+			err := row.Scan(&e.ID, &e.At, &e.Actor, &e.ActorName, &e.Agent, &e.Class, &e.Action, &e.Object, &e.ObjectTitle, &e.Detail,
+				&e.Masked, &e.Pseudonym, &n)
+			named = append(named, n)
+			return e, err
+		}); err != nil {
+			return nil, err
+		}
+	}
+	// Under a pseudonym the entry shows neither who nor whom: the detail names nobody of the tenant but the reader.
+	var mask func(string) string
+	for i := range entries {
+		e := &entries[i]
+		if !e.Masked && !named[i] {
+			continue
+		}
+		if mask == nil {
+			var err error
+			if mask, err = db.maskOthers(ctx, actor.ID); err != nil {
+				return nil, err
+			}
+		}
+		detail := e.Detail
+		if e.Action != LogExpired {
+			e.Detail = mask(e.Detail)
+		}
+		if named[i] {
+			continue
+		}
+		if e.Actor != "" {
+			e.Actor, e.ActorName = e.Pseudonym, e.Pseudonym
+		} else {
+			// Of nobody (an expiry, a visitor of a link) only a detail that named someone is masked.
+			e.Masked = e.Detail != detail
+		}
+	}
+	var err error
 	// Without ?actor= whoever only manages objects reads what happened to them, not who did it (review round 5 of T-44):
 	// the entries of others lose their actor and their detail, which names people. Who it was is a reading by person,
 	// with a reason and its entry; the person's own entries stay whole.
@@ -349,6 +416,12 @@ func (db *DB) ExpireLog(ctx context.Context) (int64, error) {
 				return total, err
 			}
 		}
+	}
+	// A release closed (refused, withdrawn or run out) goes with the class audit, which holds its steps (T-133): its
+	// reason, who took part and the account behind its pseudonym are kept no longer than they are.
+	if _, err := db.pool.Exec(ctx, `DELETE FROM log_releases WHERE asked_at < now() - make_interval(days => greatest($1, 30))
+		AND (withdrawn_at IS NOT NULL OR decided_at IS NOT NULL AND (NOT released OR expires_at <= now()))`, s.AuditDays); err != nil {
+		return total, err
 	}
 	// The entries of the expiry itself go with the audit class, but never the last one: it says what went before.
 	var n int64

@@ -17,6 +17,7 @@ What UnderDoc logs, who reads it, and what an operator in Germany or Austria che
 | Minimal by default | reads of people are off; an agent's read is never an entry, only the mark of what it read |
 | An auditor separate from the administrator | the role `underdoc-audit` (or the permission `underdoc.audit`) in the gate; reads the whole log, changes nothing; an administrator who gives it to themselves shows in the audit (`audit role`) |
 | Reads for the auditor alone | who read what (`access`) only the auditor reads; administrators and whoever manages an object read the other classes (versions, audit, AI, feeds) and of the reads only their own (T-186) |
+| Pseudonymised for the auditor, released by two | the auditor reads the entries of others under a pseudonym; the names of a time span (optionally of one object or pseudonym) show for 24 hours after a second person, an administrator or another auditor, released them for a reason; never the one who asked, never an agent; every step is an entry of the class `audit` (T-133, [rights.md](rights.md#the-log)) |
 | Access to the log is logged | each reading of the log of others by an administrator or an auditor, and each query by person of anyone (`log read`); a query by person needs a reason |
 | Changes to the audit show | the class `audit` is a hash chain per tenant; `underdoc log [--tenant <id>] check` finds an entry changed, or deleted outside the retention while younger than 30 days (an older one within the retention set it does not see), and names the head of the chain, which the operator keeps outside (for instance with the works council) and gives to the next check with `--head <seq>:<hash>`, **at least every 30 days**, keeping the new head only after a green check: only so does a chain written anew show. The retention and the check count the age of an entry of the class from when it joined the chain, not from its own date, so an entry dated back can neither hide young entries deleted behind it nor age away at once when imported. The application itself changes and deletes no entry: its database role only reads and adds, the retention runs in functions of the owner that keep at least 30 days on the clock of the database; whoever has the rights of the owner still can, and the head kept outside shows it ([rights.md](rights.md#the-chain-of-the-audit), ADR-41, ADR-46) |
 | Self-disclosure | everyone exports what the log holds about them, as JSON or CSV, in the tab Rights → Log, or `GET /api/log/mine?format=json\|csv`; the export is logged (`log export`) |
@@ -30,9 +31,19 @@ default one per week is kept for good.
 **Who manages an object reads what happened to it, not who did it.** Whoever manages an object reads the entries about
 it; the entries of others show time, action and object, without who made them and without their detail, which names
 people, on every page and for one object too. Their own entries stay whole. Who did it is a reading by person: it needs
-a reason and is logged (`log read`), like a reading of an administrator. Administrators and auditors read entries
-whole. Name this circle as recipients and cover it in the works agreement,
+a reason and is logged (`log read`), like a reading of an administrator. Administrators read entries whole, auditors
+under pseudonyms. Name this circle as recipients and cover it in the works agreement,
 above all before switching reads on.
+
+**The release of the audit view needs two people.** The auditor asks, with a reason, for the names of a time span,
+optionally of one object or one pseudonym; an administrator or another auditor releases it, for 24 hours, fixed. Name
+in the works agreement who releases (for instance a member of the works council and the data protection officer).
+The steps of a release and the readings of the log show by name (the readings with their detail masked), and whoever
+manages the object of a release does not read its steps; a reading by the pseudonym of a person is in their
+self-disclosure. Three limits hold by design: once a pseudonym was released, the auditor knows its person beyond the
+release; where UnderDoc shows a person beside a moment (the versions of a page, who confirmed reads), the moment can tie a pseudonym to them;
+and in a tenant whose only person is administrator and auditor at once, nobody can release, so the names stay hidden
+there.
 
 **The self-disclosure** holds the person's own entries, also those of their agents, and the entries of others that
 name them in a known form: put into or out of a group, made or no longer an administrator of the instance, locked or

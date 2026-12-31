@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Ollornog/UnderDoc/internal/tenant"
 )
@@ -191,6 +192,7 @@ func TestNoTableShowsAnotherTenant(t *testing.T) {
 		t.Fatal(err)
 	}
 	fillTime(t, db, main)
+	pseudonymOf(t, db, main, anna.ID)
 	names, err := pgx.CollectRows(must(db.pool.Query(main, `SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace
 		AND relkind IN ('r', 'p') ORDER BY relname`)), pgx.RowTo[string])
 	if err != nil {
@@ -201,9 +203,19 @@ func TestNoTableShowsAnotherTenant(t *testing.T) {
 		if slices.Contains(sharedTables, name) {
 			continue
 		}
+		// The salts of the pseudonyms of the log the pool reads not at all (T-133); a role that may read every table shows
+		// that they keep their tenants apart all the same.
+		q := db.pool
+		if name == "log_salts" {
+			var pgErr *pgconn.PgError
+			if _, err := db.pool.Exec(main, "SELECT count(*) FROM log_salts"); !errors.As(err, &pgErr) || pgErr.Code != "42501" {
+				t.Errorf("the pool reads log_salts: %v", err)
+			}
+			q = asWriter(t, db).pool
+		}
 		count := func(ctx context.Context) int {
 			var n int
-			if err := db.pool.QueryRow(ctx, "SELECT count(*) FROM "+pgx.Identifier{name}.Sanitize()).Scan(&n); err != nil {
+			if err := q.QueryRow(ctx, "SELECT count(*) FROM "+pgx.Identifier{name}.Sanitize()).Scan(&n); err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
 			return n
@@ -464,6 +476,8 @@ func TestRenamingAndPurgingATenant(t *testing.T) {
 		if err := db.SeeAccount(ctx, anna); err != nil {
 			t.Fatal(err)
 		}
+		// The salt of the pseudonyms of the log comes with the first one (T-133).
+		pseudonymOf(t, db, ctx, anna.ID)
 		c, err := db.createShared(ctx, anna, "Things")
 		if err != nil {
 			t.Fatal(err)
@@ -495,7 +509,12 @@ func TestRenamingAndPurgingATenant(t *testing.T) {
 		out := map[string]int{}
 		for _, name := range names {
 			var n int
-			if err := db.pool.QueryRow(ctx, "SELECT count(*) FROM "+pgx.Identifier{name}.Sanitize()).Scan(&n); err != nil {
+			// The pool reads no salt of the log (T-133); a role that reads every table counts them.
+			q := db.pool
+			if name == "log_salts" {
+				q = asWriter(t, db).pool
+			}
+			if err := q.QueryRow(ctx, "SELECT count(*) FROM "+pgx.Identifier{name}.Sanitize()).Scan(&n); err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
 			if n > 0 {

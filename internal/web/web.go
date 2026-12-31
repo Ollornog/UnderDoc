@@ -315,6 +315,12 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	mux.HandleFunc("GET /api/log/profile", h.apiLogProfile)
 	mux.HandleFunc("GET /api/log/settings", h.apiLogSettings)
 	mux.HandleFunc("PUT /api/log/settings", h.apiSetLogSettings)
+	// Releases of the audit view (T-133): an auditor asks, a second person decides.
+	mux.HandleFunc("GET /api/log/releases", h.apiLogReleases)
+	mux.HandleFunc("POST /api/log/releases", h.apiAskLogRelease)
+	mux.HandleFunc("POST /api/log/releases/{id}/release", h.apiDecideLogRelease("release"))
+	mux.HandleFunc("POST /api/log/releases/{id}/refuse", h.apiDecideLogRelease("refuse"))
+	mux.HandleFunc("POST /api/log/releases/{id}/withdraw", h.apiDecideLogRelease("withdraw"))
 	// Share links (ADR-29): made and listed in the workspace, opened at /s/<token> without signing in.
 	mux.HandleFunc("GET /api/objects/{id}/shareables", h.apiShareables)
 	mux.HandleFunc("POST /api/objects/{id}/links", h.apiCreateLink)

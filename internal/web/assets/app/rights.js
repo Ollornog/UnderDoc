@@ -240,7 +240,7 @@ window.UDRights = (() => {
   const MODES = ["read", "comment", "edit", "upload"].map((k) => [k, TX.modes[k]]);
   const VALUES = [["", TX.values.inherit], ["allow", TX.values.allow], ["deny", TX.values.deny]];
   const VIA = TX.via;
-  const st = { logCase: "", people: null, groups: null, links: null, users: null, log: null, keep: null, agents: null, held: null, heldFor: "", check: null, who: null, members: {}, open: {}, error: "", busy: false,
+  const st = { logCase: "", people: null, groups: null, links: null, users: null, log: null, keep: null, releases: null, agents: null, held: null, heldFor: "", check: null, who: null, members: {}, open: {}, error: "", busy: false,
     // Accounts through the gate (T-33): what each account is in the gate, a sign-in link shown once, a reset under way.
     acct: {}, signin: null, reset: null };
   let redraw = () => {};
@@ -595,7 +595,8 @@ window.UDRights = (() => {
 
   function logHtml() {
     load("log", "/api/log?limit=200");
-    if (st.log === null) return hint(TX.loading);
+    // The releases stay while the log loads again: what was typed into the request is kept only by a field still there.
+    if (st.log === null) return hint(TX.loading) + releasesHtml();
     const all = me.admin || me.auditor;
     const reader = me.auditor && !me.admin ? TX.auditor : "";
     const logged = all ? TX.readingLogged : TX.readingReason;
@@ -604,17 +605,73 @@ window.UDRights = (() => {
       st.log.length
         ? `<ol class="timeline" data-size="sm" data-log>${st.log.map(logEntry).join("")}</ol><div>${small('data-ract="reloadlog"', TX.newer)}</div>`
         : hint(TX.nothingLogged)
-    }`;
+    }${releasesHtml()}`;
   }
 
   // logEntry is one entry of the log as C22's timeline draws it (admin-panel block): what, as a badge in words (a refused
   // password says so with ✗), who and when in the head; the object and the detail below.
   function logEntry(e) {
-    const what = ACTION[e.action] || esc(e.action);
+    const what = R.actions[e.action] || ACTION[e.action] || esc(e.action);
     const badge = `<span class="badge" data-variant="${e.action === "link wrong password" ? "destructive" : "outline"}">${what}</span>`;
     const detail = `${e.objectTitle ? esc(e.objectTitle) : ""}${e.objectTitle && e.detail ? " · " : ""}${e.detail ? named(e.detail) : ""}`;
-    const who = e.masked ? TX.anotherPerson + (e.agent ? TX.agentMark : "") : e.actor ? esc(e.actorName) + (e.agent ? TX.agentMark : "") : e.action === "log expired" ? "UnderDoc" : TX.someoneLink;
+    const mark = e.agent ? TX.agentMark : "";
+    const who = e.pseudonym
+      ? `<span data-pseudonym>${esc(e.pseudonym)}</span>${mark}`
+      : e.masked && e.actorName
+        ? TX.anotherPerson + mark
+        : e.actor
+          ? esc(e.actorName) + mark
+          : e.action === "log expired"
+            ? "UnderDoc"
+            : TX.someoneLink;
     return `<li data-entry="${esc(e.action)}" data-class="${esc(e.class || "")}"><header>${badge}<span>${who}</span><time datetime="${esc(e.at)}">${when(e.at)}</time></header>${detail ? `<p>${detail}</p>` : ""}</li>`;
+  }
+
+  // releasesHtml shows the releases of the audit view (T-133) to administrators and auditors: the auditor reads the
+  // entries of others under pseudonyms and asks for the names of a time span, a second person releases them for 24
+  // hours or refuses. The server decides who may; who asked sees no button to decide.
+  const R = UDI18n.table('logrelease', {
+    actions: { "log release asked": "release asked", "log released": "released", "log release refused": "release refused", "log release withdrawn": "release withdrawn" },
+    title: "Releases of the audit view",
+    about: "As an auditor you read the entries of others under pseudonyms. A second person, an administrator or another auditor, releases the names of a time span for 24 hours; who asked never releases. Once a pseudonym is released, its person is known beyond the release.",
+    reason: "Reason",
+    since: "From",
+    until: "Until",
+    object: "Object ID (optional, with everything below it)",
+    pseudonym: "Pseudonym (optional)",
+    ask: "Ask for a release",
+    none: "No release.",
+    release: "Release for 24 hours",
+    refuse: "Refuse",
+    withdraw: "Withdraw",
+    states: { asked: "asked", released: "released", refused: "refused", withdrawn: "withdrawn", expired: "expired" },
+    askedBy: (who, when) => `asked by ${who}, ${when}`,
+    decidedBy: (who) => `decided by ${who}`,
+    until24: (when) => `shows names until ${when}`,
+    everything: "everything",
+    confirm: "Release the names for 24 hours? The auditor who asked then knows whom the pseudonyms of the release stand for, also in entries outside it.",
+  });
+  function releasesHtml() {
+    if (me.agent || !(me.admin || me.auditor)) return "";
+    load("releases", "/api/log/releases");
+    // The field takes minutes: the span asked by default reaches an hour ahead, so that what was just logged is in it.
+    const local = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    const now = new Date();
+    const form = me.auditor
+      ? `<form class="flex flex-col gap-2" data-rform="logask"><label class="text-sm" for="udrel-reason">${R.reason}</label><input class="input" id="udrel-reason" name="reason" maxlength="200" required data-keep><div class="flex flex-wrap items-center gap-2"><label class="text-sm" for="udrel-since">${R.since}</label><input class="input w-auto" id="udrel-since" type="datetime-local" name="since" required data-keep value="${local(new Date(now.getTime() - 7 * 86400000))}"><label class="text-sm" for="udrel-until">${R.until}</label><input class="input w-auto" id="udrel-until" type="datetime-local" name="until" required data-keep value="${local(new Date(now.getTime() + 3600000))}"></div><label class="text-sm" for="udrel-object">${R.object}</label><input class="input" id="udrel-object" name="object" data-keep><label class="text-sm" for="udrel-pseudonym">${R.pseudonym}</label><input class="input" id="udrel-pseudonym" name="pseudonym" placeholder="p-…" data-keep><div>${submit(R.ask)}</div></form>`
+      : "";
+    const row = (r) => {
+      const buttons = [];
+      if (r.state === "asked" && r.askedBy !== me.id) {
+        buttons.push(small(`data-ract="logrelease" data-what="release" data-id="${r.id}"`, R.release), small(`data-ract="logrelease" data-what="refuse" data-id="${r.id}"`, R.refuse));
+      }
+      if (r.state === "asked" || r.state === "released") buttons.push(small(`data-ract="logrelease" data-what="withdraw" data-id="${r.id}"`, R.withdraw));
+      const what = [r.objectTitle ? esc(r.objectTitle) : r.object ? esc(r.object) : R.everything, r.pseudonym ? esc(r.pseudonym) : ""].filter(Boolean).join(" · ");
+      const sub = [R.askedBy(esc(r.askedByName), when(r.askedAt)), r.decidedBy ? R.decidedBy(esc(r.decidedByName)) : "", r.state === "released" ? R.until24(when(r.expiresAt)) : ""].filter(Boolean).join(" · ");
+      return entry(`data-release="${r.id}" data-state="${esc(r.state)}"`, `${esc(r.reason)} <span class="badge" data-variant="outline">${R.states[r.state] || esc(r.state)}</span>`, `${when(r.since)} – ${when(r.until)} · ${what}<br>${sub}`, buttons.join(" "));
+    };
+    const list = st.releases === null ? "" : st.releases.length ? entries("data-releases", st.releases.map(row).join("")) : hint(R.none, " data-releases");
+    return `<section class="flex flex-col gap-2" data-log-releases>${head(R.title)}${hint(R.about)}${form}${list}</section>`;
   }
 
   // heldHtml lists where the account asked for holds a role of its own; administrators transfer in place what it owns,
@@ -1064,7 +1121,11 @@ window.UDRights = (() => {
         });
         return;
       case "reloadlog":
-        reload("log");
+        reload("log", "releases");
+        return;
+      case "logrelease":
+        if (a.what === "release" && !window.confirm(R.confirm)) return;
+        act(() => api("POST", `/api/log/releases/${encodeURIComponent(a.id)}/${a.what}`), "releases");
         return;
       case "newshare": {
         const f = b.closest("[data-share-step]");
@@ -1219,6 +1280,17 @@ window.UDRights = (() => {
     e.preventDefault();
     const v = (n) => (f.elements[n] ? f.elements[n].value : "");
     switch (f.dataset.rform) {
+      case "logask": {
+        const at = (n) => (v(n) ? new Date(v(n)).toISOString().replace(/\.\d{3}Z$/, "Z") : "");
+        act(
+          () =>
+            api("POST", "/api/log/releases", { reason: v("reason"), since: at("since"), until: at("until"), object: idOf(v("object")) || v("object").trim(), pseudonym: v("pseudonym").trim() }).then(() =>
+              sent(f),
+            ),
+          "releases",
+        );
+        return;
+      }
       case "keep":
         act(
           () =>

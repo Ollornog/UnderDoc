@@ -48,12 +48,17 @@ func (db *DB) Disclosure(ctx context.Context, accountID string) ([]Entry, error)
 	for action := range aboutYou {
 		actions = append(actions, action)
 	}
+	// An auditor reads by the pseudonym of the person (T-133): that reading is about them too.
+	var own string
+	if err := db.pool.QueryRow(ctx, "SELECT log_pseudonym($1)", accountID).Scan(&own); err != nil {
+		return nil, err
+	}
 	rows, err := db.pool.Query(ctx, `SELECT l.id, l.at, l.actor, l.via = 'agent', l.class, l.action, l.object,
 			o.id IS NOT NULL AND object_may(l.object, $1, 'read'), o.title, l.detail
 		FROM audit_log l LEFT JOIN objects o ON o.id = l.object
 		WHERE l.actor = $1 OR (l.action = ANY ($2::text[]) AND (starts_with(l.detail, $1 || ' ') OR starts_with(l.detail, 'actor ' || $1)
-			OR starts_with(l.detail, 'person ' || $1 || ' ') OR l.detail = 'to ' || $1))
-		ORDER BY l.id`, accountID, actions)
+			OR $3 <> '' AND starts_with(l.detail, 'actor ' || $3) OR starts_with(l.detail, 'person ' || $1 || ' ') OR l.detail = 'to ' || $1))
+		ORDER BY l.id`, accountID, actions, own)
 	if err != nil {
 		return nil, err
 	}
@@ -83,6 +88,9 @@ func (db *DB) Disclosure(ctx context.Context, accountID string) ([]Entry, error)
 	}
 	forms := map[string][]form{}
 	quoted := regexp.QuoteMeta(accountID)
+	if own != "" {
+		quoted = "(?:" + quoted + "|" + regexp.QuoteMeta(own) + ")"
+	}
 	for action, list := range aboutYou {
 		for _, f := range list {
 			forms[action] = append(forms[action], form{regexp.MustCompile(strings.Replace(f.form, "ME", quoted, 1)), f.says})

@@ -53,7 +53,8 @@ func TestTheLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	// bob's three openings are one, anna's two grants are two, carl's own line; anna's notes stay hers.
-	if len(all) != 4 || all[0].Actor != carl.ID || all[len(all)-1].ActorName != "Bob" || all[len(all)-1].ObjectTitle != "Team" {
+	// The auditor reads the others under their pseudonyms (T-133).
+	if len(all) != 4 || all[0].Actor != carl.ID || all[len(all)-1].ActorName != pseudonymOf(t, db, ctx, bob.ID) || all[len(all)-1].ObjectTitle != "Team" {
 		t.Fatalf("an auditor reads the log without anna's notes: %+v", all)
 	}
 	mine, _ := db.LogEntries(ctx, Actor{ID: anna.ID}, LogFilter{})

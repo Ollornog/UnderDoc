@@ -5,6 +5,7 @@ package web
 import (
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -31,7 +32,10 @@ func TestAnAuditorReadsTheLogAndNoAgentDoes(t *testing.T) {
 	}
 
 	entries := decode[[]apiEntry](t, s.send(http.MethodGet, "/api/log", "", auditorOf))
-	if !slices.ContainsFunc(entries, func(e apiEntry) bool { return e.Action == "log kept" && e.Actor == "1007" }) {
+	// Under the pseudonym of anna (T-133).
+	if !slices.ContainsFunc(entries, func(e apiEntry) bool {
+		return e.Action == "log kept" && strings.HasPrefix(e.Actor, "p-") && e.Pseudonym == e.Actor
+	}) {
 		t.Errorf("the auditor reads what anna did: %+v", entries)
 	}
 	if !slices.ContainsFunc(entries, func(e apiEntry) bool {

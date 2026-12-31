@@ -207,8 +207,10 @@ func TestAnAuditorReadsTheWholeLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	auditor := Actor{ID: carl.ID, Auditor: true}
+	// Under the pseudonym of anna (T-133).
+	ofAnna := pseudonymOf(t, db, ctx, anna.ID)
 	all, err := db.LogEntries(ctx, auditor, LogFilter{})
-	if err != nil || !slices.ContainsFunc(all, func(e Entry) bool { return e.Actor == anna.ID && e.Action == LogGrant }) {
+	if err != nil || !slices.ContainsFunc(all, func(e Entry) bool { return e.Actor == ofAnna && e.Masked && e.Action == LogGrant }) {
 		t.Fatalf("the auditor reads what anna did: %+v %v", all, err)
 	}
 	if got := logReads(t, db, ctx, carl.ID); !slices.Equal(got, []string{"all"}) {
@@ -248,12 +250,13 @@ func TestAnAuditorReadsTheWholeLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range again {
-		if e.Actor == "acme-1" {
+		if e.Detail == "something of acme" {
 			t.Errorf("the auditor of main reads an entry of acme: %+v", e)
 		}
 	}
 	theirs, err := db.LogEntries(acme, Actor{ID: "acme-2", Auditor: true}, LogFilter{})
-	if err != nil || !slices.ContainsFunc(theirs, func(e Entry) bool { return e.Actor == "acme-1" }) || slices.ContainsFunc(theirs, func(e Entry) bool { return e.Actor == anna.ID }) {
+	ofAcme1 := pseudonymOf(t, db, acme, "acme-1")
+	if err != nil || !slices.ContainsFunc(theirs, func(e Entry) bool { return e.Actor == ofAcme1 }) || slices.ContainsFunc(theirs, func(e Entry) bool { return e.Actor == ofAnna }) {
 		t.Errorf("the auditor of acme reads the log of acme alone: %+v %v", theirs, err)
 	}
 }
