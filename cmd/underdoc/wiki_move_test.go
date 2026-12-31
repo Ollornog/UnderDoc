@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"regexp"
 	"strings"
 	"testing"
@@ -28,7 +29,8 @@ func moveWiki() map[string]string {
 		// that finds nothing.
 		"underdoc-addresses.yaml": "format: 1\naddresses:\n    - {path: /old/company/Wiki/start.md, space: company, page: Wiki/start.md}\n" +
 			"    - {path: \"/old/ops/Wiki/pl%C3%A4n.md\", space: \"dept:OPS\", page: Wiki/plan.md}\n" +
-			"    - {path: /old/me/, space: \"me:AB\", only: AB}\n    - {path: /mcp, space: company}\n    - {path: /old/x, space: nowhere}\n",
+			"    - {path: /old/me/, space: \"me:AB\", only: AB}\n    - {path: /mcp, space: company}\n    - {path: /old/x, space: nowhere}\n" +
+			"    - {path: /old/files/company/plan.png, space: company, file: dateien/plan.png}\n    - {path: /old/files/company/, space: company, file: .}\n",
 		"spaces/company/repo/README.md":                                      "Company wiki.\n",
 		"spaces/company/repo/log.md":                                         "# Log\n\n- 2026-12-01 started\n",
 		"spaces/company/repo/open-points.md":                                 "# Open points\n\n- none\n",
@@ -82,8 +84,8 @@ func TestWikiMove(t *testing.T) {
 		!strings.Contains(stdout, "reading the wiki ") || !strings.Contains(stdout, "the dry run in the database ") {
 		t.Fatalf("dry run: exit %d, %q %q", code, stdout, errOut)
 	}
-	// The old addresses: three kept, one a route answers and one without its space named (T-192).
-	if !strings.Contains(stdout, "would keep 3 old addresses") ||
+	// The old addresses: five kept, one a route answers and one without its space named (T-192).
+	if !strings.Contains(stdout, "would keep 5 old addresses") ||
 		!strings.Contains(stdout, "underdoc-addresses.yaml: /mcp: a route of UnderDoc answers it, it is left out") ||
 		!strings.Contains(stdout, "underdoc-addresses.yaml: /old/x: ") {
 		t.Errorf("dry run, old addresses: %q", stdout)
@@ -95,17 +97,24 @@ func TestWikiMove(t *testing.T) {
 		!strings.Contains(stdout, "the database ") {
 		t.Fatalf("import: exit %d, %q %q", code, stdout, errOut)
 	}
-	if !strings.Contains(stdout, "kept 3 old addresses") || !strings.Contains(errOut, "warning: underdoc-addresses.yaml: /mcp: a route") {
+	if !strings.Contains(stdout, "kept 5 old addresses") || !strings.Contains(errOut, "warning: underdoc-addresses.yaml: /mcp: a route") {
 		t.Errorf("import, old addresses: %q %q", stdout, errOut)
 	}
 	ab, err := first.AccountByRemoteID(inMain(), "301")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for path, want := range map[string]string{"/old/company/Wiki/start.md": "Start", "/old/ops/Wiki/plän.md": "Plan", "/old/me/": "Notes of AB"} {
-		if o, err := first.OldAddressFor(inMain(), path, ab.ID); err != nil || o.Title != want {
+	kinds := map[string]string{}
+	for path, want := range map[string]string{"/old/company/Wiki/start.md": "Start", "/old/ops/Wiki/plän.md": "Plan", "/old/me/": "Notes of AB",
+		"/old/files/company/plan.png": "plan.png", "/old/files/company/": "Company"} {
+		o, err := first.OldAddressFor(inMain(), path, ab.ID)
+		if err != nil || o.Title != want {
 			t.Errorf("old address %s: %q %v, want %q", path, o.Title, err, want)
 		}
+		kinds[path] = o.Kind + " " + o.ID
+	}
+	if spaceRoot, files := kinds["/old/files/company/"], kinds["/old/files/company/plan.png"]; !strings.HasPrefix(files, db.KindFile+" ") || spaceRoot == "" {
+		t.Errorf("the file %q and the files of the space %q", files, spaceRoot)
 	}
 	// A second run would make every space twice: refused, and the dry run says the import would fail.
 	for _, args := range [][]string{{"import", "--wiki", "--owner", "anna", wiki}, {"import", "--wiki", "--dry-run", "--owner", "anna", wiki}} {
@@ -188,6 +197,8 @@ func TestWikiMoveAccounts(t *testing.T) {
 	files := moveWiki()
 	files["underdoc-rights.yaml"] = strings.Replace(files["underdoc-rights.yaml"],
 		`    CD: {id: "302"}`+"\n"+`    EF: {id: "303"}`, `    CD: {id: "302", login: cd, name: CD}`+"\n"+`    EF: {id: "303", login: ef, locked: true}`, 1)
+	// An old address for CD alone, whose account the import makes (T-192).
+	files["underdoc-addresses.yaml"] += "    - {path: /old/mine/, space: \"dept:OPS\", page: Wiki/plan.md, only: CD}\n"
 	wiki := t.TempDir()
 	writeFiles(t, wiki, files)
 	here, url := database(t)
@@ -220,12 +231,27 @@ func TestWikiMoveAccounts(t *testing.T) {
 	if code, stdout, errOut := runCommand(t, "import", "--wiki", "--compare", wiki); code != 0 || !strings.Contains(stdout, "no differences") {
 		t.Fatalf("compare: exit %d, %q %q", code, stdout, errOut)
 	}
+	ab, err := here.AccountByRemoteID(inMain(), "301")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine := func(when string) {
+		t.Helper()
+		if o, err := here.OldAddressFor(inMain(), "/old/mine/", cd.ID); err != nil || o.Title != "Plan" {
+			t.Errorf("%s: the address of CD alone leads CD to %q, %v", when, o.Title, err)
+		}
+		if o, err := here.OldAddressFor(inMain(), "/old/mine/", ab.ID); !errors.Is(err, db.ErrNotFound) {
+			t.Errorf("%s: the address of CD alone leads AB to %q, %v", when, o.Title, err)
+		}
+	}
+	mine("after the import")
 	// The first sign-in of CD: the same account, with the login and the name of the gate, and still the owner of its
 	// department.
 	signed, err := here.BindGate(inMain(), account.User{RemoteID: "302", Login: "carla.d", Name: "Carla D.", Kind: account.KindPerson, AuthKind: account.AuthSession})
 	if err != nil || signed.ID != cd.ID || signed.Login != "carla.d" || signed.Name != "Carla D." {
 		t.Fatalf("the first sign-in: %+v, %v; the import made %s", signed, err, cd.ID)
 	}
+	mine("after the first sign-in")
 	sources, err := here.TopSources(inMain())
 	if err != nil {
 		t.Fatal(err)

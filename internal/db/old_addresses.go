@@ -3,6 +3,7 @@
 package db
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -34,13 +35,31 @@ func checkOldPath(p string) error {
 // importAddresses writes the old addresses of an import in its transaction, after its objects (ids: what each key or
 // ID of the import became). One whose object the import did not make is left out and named, as is a second one for the
 // same path and person: the first holds.
-func importAddresses(ctx context.Context, tx pgx.Tx, addresses []OldAddress, ids map[string]string, result *Imported) error {
+func importAddresses(ctx context.Context, tx pgx.Tx, set ImportSet, ids map[string]string, result *Imported) error {
+	// A file, folder or root of the view Files of a space is named by the ID it brings (FileNode.ID), as its import
+	// may have renamed it.
+	files := map[string]bool{}
+	var walk func(n *FileNode)
+	walk = func(n *FileNode) {
+		files[n.ID] = true
+		for _, k := range n.Kids {
+			walk(k)
+		}
+	}
+	for _, t := range set.Tops {
+		if t.Files != nil {
+			walk(t.Files)
+		}
+	}
 	seen := map[[2]string]bool{}
-	for _, a := range addresses {
+	for _, a := range set.Addresses {
 		if err := checkOldPath(a.Path); err != nil {
 			return err
 		}
 		object, ok := ids[a.Object]
+		if !ok && files[a.Object] {
+			object, ok = cmp.Or(result.Files.Renamed[a.Object], a.Object), true
+		}
 		if !ok {
 			result.Warnings = append(result.Warnings, fmt.Sprintf("old address %s: the import made nothing it names", a.Path))
 			continue

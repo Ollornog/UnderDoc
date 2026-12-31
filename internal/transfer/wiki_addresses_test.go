@@ -21,6 +21,8 @@ func addressWiki(addresses string) map[string]string {
 		"spaces/company/repo/Wiki/team/plan.md": "# Plan\n",
 		"spaces/company/repo/.umzuege":          "Wiki/alt.md\tWiki/start.md\nWiki/gruppe\tWiki/team\n",
 		"spaces/me-ab/repo/Wiki/mine.md":        "# Mine\n",
+		"spaces/company/store/meta.json":        `[{"ordner":"dateien","name":"plan.pdf","groesse":4,"sha256":"` + shaOf("%PDF") + `","von":"AB","erstellt":"2026-12-01 09:05"}]`,
+		"spaces/company/store/dateien/plan.pdf": "%PDF",
 		"underdoc-addresses.yaml":               addresses,
 	}
 }
@@ -49,6 +51,12 @@ func TestWikiAddresses(t *testing.T) {
 		"    - {path: /w/company/Wiki/gone.md, space: company, page: Wiki/gone.md}\n"+
 		"    - {path: /w/me/x, space: company, only: ZZ}\n"+
 		"    - {path: /w/me/y, space: company, only: QQ}\n"+
+		"    - {path: /f/company/Plan.pdf, space: company, file: dateien/Plan.pdf}\n"+
+		"    - {path: /f/company/, space: company, file: .}\n"+
+		"    - {path: /f/company/dateien/, space: company, file: dateien}\n"+
+		"    - {path: /f/company/none.pdf, space: company, file: dateien/none.pdf}\n"+
+		"    - {path: /f/me/, space: \"me:AB\", file: .}\n"+
+		"    - {path: /f/both, space: company, page: Wiki/start.md, file: dateien/plan.pdf}\n"+
 		"    - {path: \"relative/path\", space: company}\n"+
 		"    - {path: \"/w/%zz\", space: company}\n")), WikiOptions{Person: person})
 	if err != nil {
@@ -64,11 +72,21 @@ func TestWikiAddresses(t *testing.T) {
 			walk(n.Kids)
 		}
 	}
+	var files func(n *db.FileNode)
+	files = func(n *db.FileNode) {
+		titles[n.ID] = "file " + n.Title
+		for _, k := range n.Kids {
+			files(k)
+		}
+	}
 	for _, top := range read.Set.Tops {
 		if top.Node.Key != "" {
 			titles[top.Node.Key] = top.Title
 		}
 		walk(top.Node.Kids)
+		if top.Files != nil {
+			files(top.Files)
+		}
 	}
 	var got []string
 	for _, a := range read.Set.Addresses {
@@ -83,6 +101,9 @@ func TestWikiAddresses(t *testing.T) {
 		"/w/company/Wiki/grüße alt.md Start ",
 		"/w/me/Wiki/mine.md Mine u-ab",
 		"/w/me/ Company " + db.NewAccountRef("102"),
+		"/f/company/Plan.pdf file plan.pdf ",
+		"/f/company/ file Company ",
+		"/f/company/dateien/ file dateien ",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("addresses\n%q\nwant\n%q", got, want)
@@ -94,6 +115,9 @@ func TestWikiAddresses(t *testing.T) {
 		`underdoc-addresses.yaml: /w/me/y: it holds for "QQ" alone, who has no account, it is left out`,
 		`underdoc-addresses.yaml: relative/path: no path of a request, it is left out`,
 		`underdoc-addresses.yaml: /w/%zz: no path of a request, it is left out`,
+		`underdoc-addresses.yaml: /f/company/none.pdf: no file or folder "dateien/none.pdf" in the store of company, it is left out`,
+		`underdoc-addresses.yaml: /f/me/: no file or folder "." in the store of me:AB, it is left out`,
+		`underdoc-addresses.yaml: /f/both: a page and a file at once, it is left out`,
 	} {
 		if !slices.Contains(read.Warnings, w) {
 			t.Errorf("no warning %q in\n%s", w, strings.Join(read.Warnings, "\n"))

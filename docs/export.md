@@ -686,20 +686,22 @@ needs no owner and changes nothing. A wiki of one repository is named as for its
 ### Old addresses of a wiki
 
 A wiki that moves in keeps its old addresses (T-192): `underdoc-addresses.yaml` beside the manifest names each path the
-spaces had, the space by its `ref` and the page or folder it leads to there, the space itself without `page`, and, for
-a path that means another place for each person (their own private space), the code of the person it holds for:
+spaces had, the space by its `ref` and the page or folder it leads to there, the space itself without `page`, a file
+or folder of its store by its path in the store (`file`, `.` for the files of the space), and, for a path that means
+another place for each person (their own private space), the code of the person it holds for:
 
 ```yaml
 format: 1
 addresses:
     - {path: /old/company/Wiki/start.md, space: company, page: Wiki/start.md}
     - {path: /old/company/, space: company}
+    - {path: /old/files/company/plan.pdf, space: company, file: dateien/plan.pdf}
     - {path: /old/mine/Wiki/notes.md, space: "me:AB", page: Wiki/notes.md, only: AB}
 ```
 
 - **The import** resolves each to the object it makes, in its own transaction, so the dry run checks them too: a path
   is kept decoded, as a request names it (`%20` and a blank are the same); a page moved by `.umzuege` is found where it
-  moved; one that finds no space, page, folder or account is named and left out, as is a second one for the same path
+  moved; one that finds no space, page, folder, file or account is named and left out, as is a second one for the same path
   and person. An anchor (`#…`) never reaches the server, so the file names none: an old address leads to the page.
 - **A request** for a path no route answers looks it up: 301 to `/o/<id>`, never kept by the browser (`no-store`),
   where the reader may read the object; an address for one person alone leads only them. Everything else, an address

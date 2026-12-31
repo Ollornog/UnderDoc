@@ -3,6 +3,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/db/pgtest"
+	"github.com/Ollornog/UnderDoc/internal/id"
 	"github.com/Ollornog/UnderDoc/internal/tenant"
 )
 
@@ -32,13 +34,18 @@ func TestOldAddresses(t *testing.T) {
 	page := func(title, key string) *db.Node {
 		return &db.Node{Object: db.Object{Kind: db.KindPage, Title: title}, Key: key}
 	}
+	filesRoot, filesFolder := id.New(), id.New()
 	ctx := tenant.With(context.Background(), tenant.Main)
 	done, err := database.ImportAll(ctx, "anna", db.ImportSet{
+		Have: func(string) bool { return false }, // the files hold no blob
 		Tops: []db.Top{
 			{Title: "Old team", Node: &db.Node{Object: db.Object{Kind: db.KindCollection, Access: db.RoleRead}, Key: "team",
 				Kids: []*db.Node{page("Start", "start"), page("Gone", "gone"), page("Bobs", "bobs")}}},
 			{Title: "Notes of anna", Node: &db.Node{Object: db.Object{Kind: db.KindCollection, Private: true}, Key: "annas",
 				Kids: []*db.Node{page("Mine", "mine")}}},
+			{Title: "Shared", Node: &db.Node{Object: db.Object{Kind: db.KindCollection, Access: db.RoleRead}, Key: "shared"},
+				Files: &db.FileNode{Object: db.Object{ID: filesRoot, Kind: db.KindCollection, Title: "Shared"},
+					Kids: []*db.FileNode{{Object: db.Object{ID: filesFolder, Kind: db.KindFolder, Title: "Plans"}}}}},
 		},
 		Addresses: []db.OldAddress{
 			{Path: "/old/team/start.md", Object: "start"},
@@ -51,6 +58,8 @@ func TestOldAddresses(t *testing.T) {
 			{Path: "/old/gone.md", Object: "gone"},
 			{Path: "/old/nothing.md", Object: "no such key"},
 			{Path: "/old/team/start.md", Object: "gone"},
+			{Path: "/old/files/", Object: filesRoot},
+			{Path: "/old/files/plans/", Object: filesFolder},
 		},
 	})
 	if err != nil {
@@ -67,7 +76,8 @@ func TestOldAddresses(t *testing.T) {
 			ids[k.Title] = k.ID
 		}
 	}
-	if done.Addresses != 8 || !slices.Contains(done.Warnings, "old address /old/nothing.md: the import made nothing it names") ||
+	ids["files of Shared"], ids["Plans"] = cmp.Or(done.Files.Renamed[filesRoot], filesRoot), cmp.Or(done.Files.Renamed[filesFolder], filesFolder)
+	if done.Addresses != 10 || !slices.Contains(done.Warnings, "old address /old/nothing.md: the import made nothing it names") ||
 		!slices.Contains(done.Warnings, "old address /old/team/start.md: named twice, the first holds") {
 		t.Fatalf("%d addresses, warnings %q", done.Addresses, done.Warnings)
 	}
@@ -80,8 +90,15 @@ func TestOldAddresses(t *testing.T) {
 		got := get(target, who)
 		if got.Code != http.StatusMovedPermanently || got.Header().Get("Location") != "/o/"+ids[to] || got.Header().Get("Cache-Control") != "no-store" {
 			t.Errorf("%s: %d to %q (%q), want %s", target, got.Code, got.Header().Get("Location"), got.Header().Get("Cache-Control"), to)
+			return
+		}
+		// Where it leads, the workspace opens the object.
+		if there := get(got.Header().Get("Location"), who); there.Code != http.StatusOK {
+			t.Errorf("%s leads to %s, which answers %d", target, got.Header().Get("Location"), there.Code)
 		}
 	}
+	moved("/old/files/", nil, "files of Shared")
+	moved("/old/files/plans/", plain, "Plans")
 	moved("/old/team/start.md", plain, "Start")
 	moved("/old/team/", plain, "Old team")
 	moved("/old/a%20b/gr%C3%BC%C3%9Fe.md", plain, "Start")

@@ -1148,7 +1148,7 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 			return err
 		}
 		// The old addresses of a wiki, after the objects they lead to (T-192).
-		if err := importAddresses(ctx, tx, set.Addresses, ids, &result); err != nil {
+		if err := importAddresses(ctx, tx, set, ids, &result); err != nil {
 			return err
 		}
 		if set.DryRun {

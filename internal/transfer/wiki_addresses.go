@@ -17,7 +17,8 @@ import (
 )
 
 // WikiAddresses is the file beside the manifest that names the addresses the spaces of a wiki had (T-192): each old path,
-// the space by its ref and the page or folder there it leads to, the space itself without one, and, for an address that
+// the space by its ref and the page or folder there it leads to, the space itself without one, or a file or folder of
+// its store by its path there (`file`, `.` for the store itself), and, for an address that
 // means another place for each person (their own private space), the code of the person it holds for. The import
 // resolves them to the objects it makes; a request for an old path leads there, where the reader may read it.
 //
@@ -25,6 +26,7 @@ import (
 //	addresses:
 //	    - {path: /old/company/Wiki/start.md, space: company, page: Wiki/start.md}
 //	    - {path: /old/company/, space: company}
+//	    - {path: /old/files/company/plan.pdf, space: company, file: dateien/plan.pdf}
 //	    - {path: /old/mine/Wiki/notes.md, space: "me:AB", page: Wiki/notes.md, only: AB}
 const WikiAddresses = "underdoc-addresses.yaml"
 
@@ -37,6 +39,7 @@ type wikiAddress struct {
 	Path  string `yaml:"path"`
 	Space string `yaml:"space"`
 	Page  string `yaml:"page,omitempty"`
+	File  string `yaml:"file,omitempty"`
 	Only  string `yaml:"only,omitempty"`
 }
 
@@ -87,6 +90,22 @@ func (r *wikiReader) addresses() ([]db.OldAddress, error) {
 			skip(fmt.Sprintf("no page or folder %q in %s", a.Page, a.Space))
 			continue
 		}
+		// A file, a folder or the root of the store of the space: by the ID its node brings (T-192).
+		var file *db.FileNode
+		if a.File != "" {
+			if a.Page != "" {
+				skip("a page and a file at once")
+				continue
+			}
+			p := strings.Trim(path.Clean("/"+a.File), "/")
+			if file = area.files[strings.ToLower(path.Join("ablage", p))]; p == "" {
+				file = area.root
+			}
+			if file == nil {
+				skip(fmt.Sprintf("no file or folder %q in the store of %s", a.File, a.Space))
+				continue
+			}
+		}
 		person := ""
 		if a.Only != "" {
 			var ok bool
@@ -98,6 +117,10 @@ func (r *wikiReader) addresses() ([]db.OldAddress, error) {
 				skip(fmt.Sprintf("it holds for %q alone, who has no account", a.Only))
 				continue
 			}
+		}
+		if file != nil {
+			out = append(out, db.OldAddress{Path: decoded, Object: file.ID, Person: person})
+			continue
 		}
 		if node.Key == "" {
 			keys++
