@@ -164,7 +164,7 @@
     if (r.status === 409) return T.changed;
     if (r.status === 404) return T.gone;
     if (r.status === 403) return T.notAllowed;
-    try { const j = await r.json(); return r.status === 400 && j.error ? j.error : T.failed; } catch (e) { return T.failed; }
+    try { const j = await r.json(); return r.status === 400 && j.error ? UDI18n.said(j.error) : T.failed; } catch (e) { return T.failed; }
   }
 
   const button = (view, name, label, arg, more, size) =>

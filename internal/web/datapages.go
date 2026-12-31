@@ -83,7 +83,7 @@ func (h *handler) dataReader(r *http.Request) datapage.Reader {
 			return datapage.Rows{Name: f.Title}, nil
 		}
 		s, _ := wb.Sheet(visible[0])
-		grid := wb.Grid(s, s.Used(), gridport.LangOf(r.Header.Get("Accept-Language")), 0, gridport.MaxRows)
+		grid := wb.Grid(s, s.Used(), gridport.LangOf(h.language(r)), 0, gridport.MaxRows)
 		out := datapage.Rows{Name: f.Title}
 		for i, row := range grid.Rows {
 			cells := make([]string, len(grid.Cols))

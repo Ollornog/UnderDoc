@@ -170,8 +170,8 @@ func boundPrint(user account.User) (person, groups string) {
 func public(r *http.Request) bool { return isShare(r) }
 
 // notSignedIn answers a request without anyone signed in: UnderDoc is reached through its gate, which signs people in.
-func (h *handler) notSignedIn(w http.ResponseWriter) {
-	h.message(w, http.StatusUnauthorized, message{
+func (h *handler) notSignedIn(w http.ResponseWriter, r *http.Request) {
+	h.message(w, r, http.StatusUnauthorized, message{
 		Title: "Not signed in",
 		Text:  "UnderDoc is reached through its sign-in gate, which tells it who you are. This request came without it.",
 		Link:  "Try again",
@@ -179,24 +179,24 @@ func (h *handler) notSignedIn(w http.ResponseWriter) {
 }
 
 // refused answers a request the gate passed on but UnderDoc does not take (B-3).
-func (h *handler) refused(w http.ResponseWriter, err error) {
+func (h *handler) refused(w http.ResponseWriter, r *http.Request, err error) {
 	text := "The sign-in gate passed this request on in a way UnderDoc does not take. Whoever runs the gate can tell why."
 	switch {
 	case errors.Is(err, account.ErrService):
 		text = "This service account may not use UnderDoc. An administrator allows it by its ID in the gate."
 	case errors.Is(err, errLocked):
-		h.message(w, http.StatusForbidden, message{Title: "Locked", Text: "This account is locked in UnderDoc. Nothing of it is lost. Ask a group admin or an administrator.", Link: "Try again"})
+		h.message(w, r, http.StatusForbidden, message{Title: "Locked", Text: "This account is locked in UnderDoc. Nothing of it is lost. Ask a group admin or an administrator.", Link: "Try again"})
 		return
 	}
-	h.message(w, http.StatusForbidden, message{Title: "Refused", Text: text, Link: "Try again"})
+	h.message(w, r, http.StatusForbidden, message{Title: "Refused", Text: text, Link: "Try again"})
 }
 
 // quotaText says that a tenant has as many accounts as its hoster allows.
 const quotaText = "This workspace has as many accounts as its hoster allows. Ask its administrator."
 
-func (h *handler) page(w http.ResponseWriter, status int, name string, view any) {
+func (h *handler) page(w http.ResponseWriter, r *http.Request, status int, name string, view any) {
 	var out bytes.Buffer
-	if err := h.pages.ExecuteTemplate(&out, name, view); err != nil {
+	if err := h.pages[h.language(r)].ExecuteTemplate(&out, name, view); err != nil {
 		h.log.Error("template failed", slog.String("template", name), slog.String("error", err.Error()))
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -221,12 +221,12 @@ func (h *handler) tenantName(ctx context.Context) string {
 // formOK reads a form sent from a page of this application, and refuses one from anywhere else.
 func (h *handler) formOK(w http.ResponseWriter, r *http.Request) bool {
 	if !sameOrigin(r) {
-		h.message(w, http.StatusForbidden, message{Title: "Not from here", Text: "This form came from another site.", Link: "To the start"})
+		h.message(w, r, http.StatusForbidden, message{Title: "Not from here", Text: "This form came from another site.", Link: "To the start"})
 		return false
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, formLimit)
 	if err := r.ParseForm(); err != nil {
-		h.message(w, http.StatusBadRequest, message{Title: "Bad request", Text: "The form could not be read.", Link: "To the start"})
+		h.message(w, r, http.StatusBadRequest, message{Title: "Bad request", Text: "The form could not be read.", Link: "To the start"})
 		return false
 	}
 	return true

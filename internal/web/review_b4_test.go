@@ -46,8 +46,7 @@ func TestServiceAccountWithTheRoles(t *testing.T) {
 // testHandler is a bare handler with the pages of the application, to ask its checks directly.
 func testHandler(t *testing.T) *handler {
 	t.Helper()
-	pages, err := template.New("").Funcs(template.FuncMap{"meterOf": func(m *meter, label string) map[string]any { return nil }}).
-		ParseFS(templateFiles, "templates/*.html")
+	pages, err := parsePages(template.FuncMap{"meterOf": func(m *meter, label string) map[string]any { return nil }})
 	if err != nil {
 		t.Fatal(err)
 	}

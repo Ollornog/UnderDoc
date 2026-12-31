@@ -136,7 +136,7 @@ func (h *handler) apiSheetExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSuffix(v.Name, path.Ext(v.Name)) + " - " + s.Name
-	if err := sendTable(w, part, format, name, gridport.LangOf(r.Header.Get("Accept-Language"))); tooLarge(w, err) || h.failed(w, err, "export") {
+	if err := sendTable(w, part, format, name, gridport.LangOf(h.language(r))); tooLarge(w, err) || h.failed(w, err, "export") {
 		return
 	}
 }
@@ -207,7 +207,7 @@ func (h *handler) apiBlockTable(w http.ResponseWriter, r *http.Request) {
 	if tooLarge(w, err) || h.failed(w, err, "table") {
 		return
 	}
-	if err := sendTable(w, wb, format, name, gridport.LangOf(r.Header.Get("Accept-Language"))); tooLarge(w, err) || h.failed(w, err, "table") {
+	if err := sendTable(w, wb, format, name, gridport.LangOf(h.language(r))); tooLarge(w, err) || h.failed(w, err, "table") {
 		return
 	}
 }
@@ -409,7 +409,7 @@ func (h *handler) apiImportTable(w http.ResponseWriter, r *http.Request) {
 			return SecretRef(secretID)
 		}
 	}
-	blocks, hits, problem := importBlocks(wb, gridport.LangOf(r.Header.Get("Accept-Language")), keep)
+	blocks, hits, problem := importBlocks(wb, gridport.LangOf(h.language(r)), keep)
 	if problem != "" {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": problem})
 		return

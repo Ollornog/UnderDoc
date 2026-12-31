@@ -118,7 +118,7 @@ type Options struct {
 type handler struct {
 	store        *library.Store
 	log          *slog.Logger
-	pages        *template.Template
+	pages        map[string]*template.Template // by language
 	assetVersion string
 	options      Options
 	// files are the files of the modules by their ID, of plugins and of built-in modules alike (ADR-38).
@@ -199,7 +199,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 		// meterOf hands the template "meter" a use against its limit and the label of its bar.
 		"meterOf": func(m *meter, label string) map[string]any { return map[string]any{"M": m, "Label": label} },
 	}
-	if h.pages, err = template.New("").Funcs(funcs).ParseFS(templateFiles, "templates/*.html"); err != nil {
+	if h.pages, err = parsePages(funcs); err != nil {
 		return nil, err
 	}
 	if h.files, err = moduleFiles(options.Plugins, options.ModuleFiles); err != nil {
@@ -540,7 +540,7 @@ func (h *handler) tenanted(next http.Handler) http.Handler {
 		t, err := h.options.DB.TenantByHost(r.Context(), r.Host, h.options.TenantDomain)
 		switch {
 		case errors.Is(err, db.ErrNotFound):
-			h.message(w, http.StatusNotFound, message{
+			h.message(w, r, http.StatusNotFound, message{
 				Title: "Nothing here",
 				Text:  "No workspace answers at this address. Check the address you were given.",
 				Link:  "Try again",
@@ -551,7 +551,7 @@ func (h *handler) tenanted(next http.Handler) http.Handler {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		case t.State == db.TenantLocked:
-			h.message(w, http.StatusForbidden, message{
+			h.message(w, r, http.StatusForbidden, message{
 				Title: "Locked",
 				Text:  "This workspace is locked for now. Nothing in it is lost. Ask whoever runs it.",
 				Link:  "Try again",
@@ -586,13 +586,13 @@ func (h *handler) signedIn(next http.Handler) http.Handler {
 		user, err := h.who(r)
 		switch {
 		case errors.Is(err, db.ErrQuota):
-			h.message(w, http.StatusForbidden, message{Title: "Workspace full", Text: quotaText, Link: "Try again"})
+			h.message(w, r, http.StatusForbidden, message{Title: "Workspace full", Text: quotaText, Link: "Try again"})
 			return
 		case errors.Is(err, errNotSignedIn):
-			h.notSignedIn(w)
+			h.notSignedIn(w, r)
 			return
 		case errors.Is(err, errRefused), errors.Is(err, account.ErrService), errors.Is(err, errLocked):
-			h.refused(w, err)
+			h.refused(w, r, err)
 			return
 		case err != nil:
 			http.Error(w, "internal error", http.StatusInternalServerError)
@@ -705,7 +705,7 @@ func (h *handler) app(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out bytes.Buffer
-	if err := h.pages.ExecuteTemplate(&out, "app", appView{Version: h.assetVersion, Demo: r.URL.Path == "/dev/ui", Scripts: h.scripts(r), Language: h.chosenLanguage(r), Account: h.hasAccount(r)}); err != nil {
+	if err := h.pages["en"].ExecuteTemplate(&out, "app",appView{Version: h.assetVersion, Demo: r.URL.Path == "/dev/ui", Scripts: h.scripts(r), Language: h.chosenLanguage(r), Account: h.hasAccount(r)}); err != nil {
 		h.log.Error("template failed", slog.String("template", "app"), slog.String("error", err.Error()))
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -748,10 +748,10 @@ type message struct {
 	Version           string
 }
 
-func (h *handler) message(w http.ResponseWriter, status int, m message) {
+func (h *handler) message(w http.ResponseWriter, r *http.Request, status int, m message) {
 	m.Version = h.assetVersion
 	var out bytes.Buffer
-	if err := h.pages.ExecuteTemplate(&out, "message", m); err != nil {
+	if err := h.pages[h.language(r)].ExecuteTemplate(&out, "message", m); err != nil {
 		h.log.Error("template failed", slog.String("template", "message"), slog.String("error", err.Error()))
 		http.Error(w, m.Title, status)
 		return
@@ -762,8 +762,8 @@ func (h *handler) message(w http.ResponseWriter, status int, m message) {
 	_, _ = w.Write(out.Bytes())
 }
 
-func (h *handler) notFound(w http.ResponseWriter, _ *http.Request) {
-	h.message(w, http.StatusNotFound, message{
+func (h *handler) notFound(w http.ResponseWriter, r *http.Request) {
+	h.message(w, r, http.StatusNotFound, message{
 		Title: "Page not found",
 		Text:  "It may have moved. Pages without an id in their front matter get a new address when they move.",
 		Link:  "To the start",

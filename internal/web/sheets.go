@@ -154,7 +154,7 @@ func (h *handler) apiSheetGrid(w http.ResponseWriter, r *http.Request) {
 	}{Sheet: s.Name, From: max(from, 0)}
 	if rect.R2 > 0 {
 		out.Range = rect.String()
-		out.Grid = wb.Grid(s, rect, gridport.LangOf(r.Header.Get("Accept-Language")), out.From, gridRows)
+		out.Grid = wb.Grid(s, rect, gridport.LangOf(h.language(r)), out.From, gridRows)
 	} else {
 		out.Grid = gridport.Grid{Rows: []gridport.GridRow{}, Cols: []int{}}
 	}

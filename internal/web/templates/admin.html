@@ -4,8 +4,8 @@
   <main class="grid min-h-svh place-items-center p-4">
     <div class="card w-full max-w-lg">
       <header>
-        <h1 class="card-title">Modules of {{.Tenant}}</h1>
-        <p class="card-description">Off means gone for everyone: no entry, no address, no job. No data is deleted.</p>
+        <h1 class="card-title">{{t "Modules of %s" .Tenant}}</h1>
+        <p class="card-description">{{t "Off means gone for everyone: no entry, no address, no job. No data is deleted."}}</p>
       </header>
       <section class="grid gap-6">
         {{template "auth-alerts" .}}
@@ -13,14 +13,14 @@
           {{range .Modules}}
           <div class="field" data-orientation="horizontal">
             <input class="input" type="checkbox" id="mod-{{.ID}}" name="module" value="{{.ID}}"{{if .On}} checked{{end}}{{if not .Allowed}} disabled{{end}}>
-            <label for="mod-{{.ID}}">{{.Name}}<span class="block text-sm text-muted-foreground">{{.Description}}{{if not .Allowed}} Not offered by your hoster.{{end}}</span></label>
+            <label for="mod-{{.ID}}">{{t .Name}}<span class="block text-sm text-muted-foreground">{{t .Description}}{{if not .Allowed}} {{t "Not offered by your hoster."}}{{end}}</span></label>
           </div>
           {{end}}
-          <button class="btn" type="submit">Save</button>
+          <button class="btn" type="submit">{{t "Save"}}</button>
         </form>
-        {{range .Modules}}{{if and (eq .ID "search-learning") .On}}<p class="text-sm"><a class="underline" href="/admin/search" data-learned-link>What search learned</a></p>{{end}}{{end}}
-        <p class="text-sm"><a class="underline" href="/admin/history" data-history-link>Old versions for later readers</a></p>
-        <p class="text-sm"><a class="underline" href="/profile">Back to the workspace</a></p>
+        {{range .Modules}}{{if and (eq .ID "search-learning") .On}}<p class="text-sm"><a class="underline" href="/admin/search" data-learned-link>{{t "What search learned"}}</a></p>{{end}}{{end}}
+        <p class="text-sm"><a class="underline" href="/admin/history" data-history-link>{{t "Old versions for later readers"}}</a></p>
+        <p class="text-sm"><a class="underline" href="/profile">{{t "Back to the workspace"}}</a></p>
       </section>
     </div>
   </main>
@@ -34,26 +34,24 @@
   <main class="grid min-h-svh place-items-center p-4">
     <div class="card w-full max-w-3xl">
       <header>
-        <h1 class="card-title">Alive in the trash of {{.Tenant}}</h1>
-        <p class="card-description">Pages and folders alive inside something in the trash, as a deletion at the same moment as
-          making or moving them could leave them before. No tree shows them, and what they lie in cannot go for good.</p>
+        <h1 class="card-title">{{t "Alive in the trash of %s" .Tenant}}</h1>
+        <p class="card-description">{{t "Pages and folders alive inside something in the trash, as a deletion at the same moment as making or moving them could leave them before. No tree shows them, and what they lie in cannot go for good."}}</p>
       </header>
       <section class="grid gap-6">
         {{template "auth-alerts" .}}
         {{if .Orphans}}
         <div class="table-container"><table class="table">
-          <thead><tr><th>Name</th><th>Lies in</th><th>Deleted by</th></tr></thead>
+          <thead><tr><th>{{t "Name"}}</th><th>{{t "Lies in"}}</th><th>{{t "Deleted by"}}</th></tr></thead>
           <tbody>{{range .Orphans}}
             <tr data-orphan="{{.ID}}"><td>{{.Title}}</td><td>{{.ParentTitle}}</td><td>{{.DeletedByName}}</td></tr>
           {{end}}</tbody>
         </table></div>
         <form method="post" action="/admin/trash">
-          <button class="btn" type="submit">Put them into the trash</button>
+          <button class="btn" type="submit">{{t "Put them into the trash"}}</button>
         </form>
-        <p class="text-sm text-muted-foreground">Each goes into the trash as deleted now by whoever deleted what it lies in, with
-          everything alive inside it, so its owner has the full 30 days to restore it. The log keeps each.</p>
-        {{else}}<p class="text-sm" data-orphans-none>Nothing alive lies in the trash.</p>{{end}}
-        <p class="text-sm"><a class="underline" href="/profile">Back to the workspace</a></p>
+        <p class="text-sm text-muted-foreground">{{t "Each goes into the trash as deleted now by whoever deleted what it lies in, with everything alive inside it, so its owner has the full 30 days to restore it. The log keeps each."}}</p>
+        {{else}}<p class="text-sm" data-orphans-none>{{t "Nothing alive lies in the trash."}}</p>{{end}}
+        <p class="text-sm"><a class="underline" href="/profile">{{t "Back to the workspace"}}</a></p>
       </section>
     </div>
   </main>
@@ -67,23 +65,20 @@
   <main class="grid min-h-svh place-items-center p-4">
     <div class="card w-full max-w-lg">
       <header>
-        <h1 class="card-title">Old versions for later readers in {{.Tenant}}</h1>
-        <p class="card-description">Whoever begins to read through an entry for everyone or through a link, with nobody asked at
-          that moment (a new colleague, an account unlocked, a link taken), sees the old versions only if this says so. A
-          choice its giver kept on the entry or the link holds instead. You decide here for objects you may not manage.</p>
+        <h1 class="card-title">{{t "Old versions for later readers in %s" .Tenant}}</h1>
+        <p class="card-description">{{t "Whoever begins to read through an entry for everyone or through a link, with nobody asked at that moment (a new colleague, an account unlocked, a link taken), sees the old versions only if this says so. A choice its giver kept on the entry or the link holds instead. You decide here for objects you may not manage."}}</p>
       </header>
       <section class="grid gap-6">
         {{template "auth-alerts" .}}
         <form class="grid gap-4" method="post" action="/admin/history">
           <div class="field" data-orientation="horizontal">
             <input class="input" type="checkbox" id="later_readers" name="later_readers"{{if .Setting.LaterReaders}} checked{{end}}>
-            <label for="later_readers">Later readers see the old versions<span class="block text-sm text-muted-foreground">It holds for whoever
-              begins to read from now on. Nobody who reads already gains or loses anything by a change.</span></label>
+            <label for="later_readers">{{t "Later readers see the old versions"}}<span class="block text-sm text-muted-foreground">{{t "It holds for whoever begins to read from now on. Nobody who reads already gains or loses anything by a change."}}</span></label>
           </div>
-          <button class="btn" type="submit">Save</button>
+          <button class="btn" type="submit">{{t "Save"}}</button>
         </form>
-        {{if .Setting.By}}<p class="text-sm text-muted-foreground" data-history-changed>Last changed by {{.Setting.By}}, {{.Setting.Changed.Format "2006-01-02 15:04 MST"}}. The log keeps every change.</p>{{end}}
-        <p class="text-sm"><a class="underline" href="/profile">Back to the workspace</a></p>
+        {{if .Setting.By}}<p class="text-sm text-muted-foreground" data-history-changed>{{t "Last changed by %s, %s. The log keeps every change." .Setting.By (.Setting.Changed.Format "2006-01-02 15:04 MST")}}</p>{{end}}
+        <p class="text-sm"><a class="underline" href="/profile">{{t "Back to the workspace"}}</a></p>
       </section>
     </div>
   </main>
@@ -97,8 +92,8 @@
   <main class="grid min-h-svh place-items-center p-4">
     <div class="card w-full max-w-lg">
       <header>
-        <h1 class="card-title">My modules</h1>
-        <p class="card-description">Hide what you do not use. It stays there for the others, and for you when you show it again.</p>
+        <h1 class="card-title">{{t "My modules"}}</h1>
+        <p class="card-description">{{t "Hide what you do not use. It stays there for the others, and for you when you show it again."}}</p>
       </header>
       <section class="grid gap-6">
         {{template "auth-alerts" .}}
@@ -106,12 +101,12 @@
           {{range .Modules}}{{if .On}}
           <div class="field" data-orientation="horizontal">
             <input class="input" type="checkbox" id="hide-{{.ID}}" name="hide" value="{{.ID}}"{{if .Hidden}} checked{{end}}>
-            <label for="hide-{{.ID}}">Hide {{.Name}}<span class="block text-sm text-muted-foreground">{{.Description}}</span></label>
+            <label for="hide-{{.ID}}">{{t "Hide %s" (t .Name)}}<span class="block text-sm text-muted-foreground">{{t .Description}}</span></label>
           </div>
-          {{end}}{{else}}<p class="text-sm text-muted-foreground">No module is on.</p>{{end}}
-          <button class="btn" type="submit">Save</button>
+          {{end}}{{else}}<p class="text-sm text-muted-foreground">{{t "No module is on."}}</p>{{end}}
+          <button class="btn" type="submit">{{t "Save"}}</button>
         </form>
-        <p class="text-sm"><a class="underline" href="/profile">Back to the workspace</a></p>
+        <p class="text-sm"><a class="underline" href="/profile">{{t "Back to the workspace"}}</a></p>
       </section>
     </div>
   </main>
@@ -125,29 +120,29 @@
   <main class="grid min-h-svh place-items-center p-4">
     <div class="card w-full max-w-3xl">
       <header>
-        <h1 class="card-title">Tenants</h1>
-        <p class="card-description">What each tenant uses, and its limits. The content of a tenant is not shown here.</p>
+        <h1 class="card-title">{{t "Tenants"}}</h1>
+        <p class="card-description">{{t "What each tenant uses, and its limits. The content of a tenant is not shown here."}}</p>
       </header>
       <section class="grid gap-6">
         {{template "auth-alerts" .}}
         <div class="table-container"><table class="table">
-          <thead><tr><th>Tenant</th><th>State</th><th>Users</th><th>Storage</th><th></th></tr></thead>
+          <thead><tr><th>{{t "Tenant"}}</th><th>{{t "State"}}</th><th>{{t "Users"}}</th><th>{{t "Storage"}}</th><th></th></tr></thead>
           <tbody>{{range .Tenants}}
             <tr data-test="tenant" data-id="{{.ID}}"><td>{{.Name}}<span class="block text-sm text-muted-foreground font-mono">{{.ID}}</span></td>
-              <td>{{if eq .State "active"}}✓ active{{else if eq .State "locked"}}✗ locked{{else}}✗ archived{{end}}</td>
+              <td>{{if eq .State "active"}}{{t "✓ active"}}{{else if eq .State "locked"}}{{t "✗ locked"}}{{else}}{{t "✗ archived"}}{{end}}</td>
               <td class="tabular-nums">{{.Users}} / {{.MaxUsers}}{{template "meter" (meterOf .UsersMeter "Users of the limit")}}</td>
               <td class="tabular-nums">{{.Storage}} / {{.MaxStorage}}{{template "meter" (meterOf .StorageMeter "Storage of the limit")}}</td>
-              <td><a class="btn" data-variant="outline" data-size="sm" href="/hoster/tenants/{{.ID}}">Change</a></td></tr>
+              <td><a class="btn" data-variant="outline" data-size="sm" href="/hoster/tenants/{{.ID}}">{{t "Change"}}</a></td></tr>
           {{end}}</tbody>
         </table></div>
         <form class="grid gap-4" method="post" action="/hoster/tenants">
-          <h2 class="font-semibold">New tenant</h2>
+          <h2 class="font-semibold">{{t "New tenant"}}</h2>
           <div class="grid gap-4 sm:grid-cols-2">
-            <div class="field"><label for="new-id">ID{{if .Domain}}, the subdomain of {{.Domain}}{{end}}</label><input class="input" id="new-id" name="id" required maxlength="40" autocapitalize="none"></div>
-            <div class="field"><label for="new-name">Name</label><input class="input" id="new-name" name="name" required maxlength="200"></div>
+            <div class="field"><label for="new-id">{{t "ID"}}{{if .Domain}}{{t ", the subdomain of %s" .Domain}}{{end}}</label><input class="input" id="new-id" name="id" required maxlength="40" autocapitalize="none"></div>
+            <div class="field"><label for="new-name">{{t "Name"}}</label><input class="input" id="new-name" name="name" required maxlength="200"></div>
           </div>
-          <p class="text-sm text-muted-foreground">Its administrators are those the sign-in gate gives the role of the app at its address.</p>
-          <button class="btn" type="submit">Make the tenant</button>
+          <p class="text-sm text-muted-foreground">{{t "Its administrators are those the sign-in gate gives the role of the app at its address."}}</p>
+          <button class="btn" type="submit">{{t "Make the tenant"}}</button>
         </form>
       </section>
     </div>
@@ -164,69 +159,69 @@
       {{with .Edit}}
       <header>
         <h1 class="card-title">{{.Name}}</h1>
-        <p class="card-description"><span class="font-mono">{{.ID}}</span> · {{if eq .State "active"}}✓ active{{else if eq .State "locked"}}✗ locked{{else}}✗ archived{{end}}</p>
+        <p class="card-description"><span class="font-mono">{{.ID}}</span> · {{if eq .State "active"}}{{t "✓ active"}}{{else if eq .State "locked"}}{{t "✗ locked"}}{{else}}{{t "✗ archived"}}{{end}}</p>
       </header>
       {{end}}
       <section class="grid gap-6">
         {{template "auth-alerts" .}}
         {{with .Edit}}
         <dl class="grid gap-3 sm:grid-cols-2" data-test="usage">
-          <div class="grid gap-1"><dt class="text-sm text-muted-foreground">Users, used / limit</dt><dd class="tabular-nums">{{.Users}} / {{.MaxUsers}}{{template "meter" (meterOf .UsersMeter "Users of the limit")}}</dd></div>
-          <div class="grid gap-1"><dt class="text-sm text-muted-foreground">Storage, used / limit</dt><dd class="tabular-nums">{{.Storage}} / {{.MaxStorage}}{{template "meter" (meterOf .StorageMeter "Storage of the limit")}}</dd></div>
+          <div class="grid gap-1"><dt class="text-sm text-muted-foreground">{{t "Users, used / limit"}}</dt><dd class="tabular-nums">{{.Users}} / {{.MaxUsers}}{{template "meter" (meterOf .UsersMeter "Users of the limit")}}</dd></div>
+          <div class="grid gap-1"><dt class="text-sm text-muted-foreground">{{t "Storage, used / limit"}}</dt><dd class="tabular-nums">{{.Storage}} / {{.MaxStorage}}{{template "meter" (meterOf .StorageMeter "Storage of the limit")}}</dd></div>
         </dl>
         {{if not .Reserved}}
         <div class="flex flex-wrap gap-2">
           {{if eq .State "active"}}
-          <form method="post" action="/hoster/tenants/{{.ID}}"><input type="hidden" name="do" value="lock"><button class="btn" data-variant="outline" type="submit">Lock</button></form>
+          <form method="post" action="/hoster/tenants/{{.ID}}"><input type="hidden" name="do" value="lock"><button class="btn" data-variant="outline" type="submit">{{t "Lock"}}</button></form>
           {{else}}
-          <form method="post" action="/hoster/tenants/{{.ID}}"><input type="hidden" name="do" value="open"><button class="btn" data-variant="outline" type="submit">{{if eq .State "archived"}}Restore{{else}}Open again{{end}}</button></form>
+          <form method="post" action="/hoster/tenants/{{.ID}}"><input type="hidden" name="do" value="open"><button class="btn" data-variant="outline" type="submit">{{if eq .State "archived"}}{{t "Restore"}}{{else}}{{t "Open again"}}{{end}}</button></form>
           {{end}}
           {{if ne .State "archived"}}
-          <form method="post" action="/hoster/tenants/{{.ID}}"><input type="hidden" name="do" value="archive"><button class="btn" data-variant="destructive" type="submit">Archive</button></form>
+          <form method="post" action="/hoster/tenants/{{.ID}}"><input type="hidden" name="do" value="archive"><button class="btn" data-variant="destructive" type="submit">{{t "Archive"}}</button></form>
           {{end}}
         </div>
         <form class="flex flex-wrap items-end gap-2" method="post" action="/hoster/tenants/{{.ID}}">
           <input type="hidden" name="do" value="rename">
-          <div class="field"><label for="tenant_name">Name</label><input class="input" id="tenant_name" name="name" value="{{.Name}}" required maxlength="200"></div>
-          <button class="btn" data-variant="outline" type="submit">Rename</button>
+          <div class="field"><label for="tenant_name">{{t "Name"}}</label><input class="input" id="tenant_name" name="name" value="{{.Name}}" required maxlength="200"></div>
+          <button class="btn" data-variant="outline" type="submit">{{t "Rename"}}</button>
         </form>
         {{if eq .State "archived"}}
         <form class="grid gap-2" method="post" action="/hoster/tenants/{{.ID}}">
           <input type="hidden" name="do" value="purge">
-          <h2 class="font-semibold">Delete for good</h2>
-          <p class="text-sm">Every page, file, account and setting of this tenant goes, with its search index, and cannot come back. Type its ID, <span class="font-mono">{{.ID}}</span>, to do it.</p>
-          <div class="field"><label for="confirm">ID of the tenant</label><input class="input" id="confirm" name="confirm" autocomplete="off" required></div>
-          <button class="btn" data-variant="destructive" type="submit">Delete for good</button>
+          <h2 class="font-semibold">{{t "Delete for good"}}</h2>
+          <p class="text-sm">{{t "Every page, file, account and setting of this tenant goes, with its search index, and cannot come back. Type its ID, %s, to do it." .ID}}</p>
+          <div class="field"><label for="confirm">{{t "ID of the tenant"}}</label><input class="input" id="confirm" name="confirm" autocomplete="off" required></div>
+          <button class="btn" data-variant="destructive" type="submit">{{t "Delete for good"}}</button>
         </form>
         {{end}}
         {{end}}
         <form class="grid gap-4" method="post" action="/hoster/tenants/{{.ID}}">
           <input type="hidden" name="do" value="limits">
-          <h2 class="font-semibold">Limits</h2>
+          <h2 class="font-semibold">{{t "Limits"}}</h2>
           <div class="grid gap-4 sm:grid-cols-2">
-            <div class="field"><label for="max_users">Users at most (empty: no limit)</label><input class="input" id="max_users" name="max_users" inputmode="numeric" value="{{.MaxUsersValue}}"></div>
-            <div class="field"><label for="max_storage_mb">Storage at most, in MB (empty: no limit)</label><input class="input" id="max_storage_mb" name="max_storage_mb" inputmode="numeric" value="{{.MaxStorageMB}}"></div>
+            <div class="field"><label for="max_users">{{t "Users at most (empty: no limit)"}}</label><input class="input" id="max_users" name="max_users" inputmode="numeric" value="{{.MaxUsersValue}}"></div>
+            <div class="field"><label for="max_storage_mb">{{t "Storage at most, in MB (empty: no limit)"}}</label><input class="input" id="max_storage_mb" name="max_storage_mb" inputmode="numeric" value="{{.MaxStorageMB}}"></div>
           </div>
-          <h2 class="font-semibold">Modules it may use</h2>
-          <div class="field" data-orientation="horizontal"><input class="input" type="checkbox" id="all_modules" name="all_modules"{{if .AllModules}} checked{{end}}><label for="all_modules">All the instance offers</label></div>
+          <h2 class="font-semibold">{{t "Modules it may use"}}</h2>
+          <div class="field" data-orientation="horizontal"><input class="input" type="checkbox" id="all_modules" name="all_modules"{{if .AllModules}} checked{{end}}><label for="all_modules">{{t "All the instance offers"}}</label></div>
           {{$row := .}}{{range $.Modules}}
-          <div class="field" data-orientation="horizontal"><input class="input" type="checkbox" id="allow-{{.ID}}" name="module" value="{{.ID}}"{{if or $row.AllModules (index $row.Allowed .ID)}} checked{{end}}><label for="allow-{{.ID}}">{{.Name}}</label></div>
+          <div class="field" data-orientation="horizontal"><input class="input" type="checkbox" id="allow-{{.ID}}" name="module" value="{{.ID}}"{{if or $row.AllModules (index $row.Allowed .ID)}} checked{{end}}><label for="allow-{{.ID}}">{{t .Name}}</label></div>
           {{end}}
-          <button class="btn" type="submit">Save the limits</button>
+          <button class="btn" type="submit">{{t "Save the limits"}}</button>
         </form>
         <div class="grid gap-2">
-          <h2 class="font-semibold">Addresses</h2>
+          <h2 class="font-semibold">{{t "Addresses"}}</h2>
           {{if $.Domain}}<p class="text-sm font-mono">{{.ID}}.{{$.Domain}}</p>{{end}}
           {{range .Hosts}}
           <form class="flex items-center gap-2" method="post" action="/hoster/tenants/{{$row.ID}}"><input type="hidden" name="do" value="remove-host"><input type="hidden" name="host" value="{{.}}">
-            <span class="text-sm font-mono" data-test="host">{{.}}</span><button class="btn" data-variant="outline" data-size="sm" type="submit">Remove</button></form>
+            <span class="text-sm font-mono" data-test="host">{{.}}</span><button class="btn" data-variant="outline" data-size="sm" type="submit">{{t "Remove"}}</button></form>
           {{end}}
           <form class="flex flex-wrap items-center gap-2" method="post" action="/hoster/tenants/{{.ID}}"><input type="hidden" name="do" value="add-host">
-            <input class="input" id="host" name="host" placeholder="wiki.example.com" aria-label="A domain of its own" maxlength="253" autocapitalize="none">
-            <button class="btn" data-variant="outline" type="submit">Add the domain</button></form>
+            <input class="input" id="host" name="host" placeholder="wiki.example.com" aria-label="{{t "A domain of its own"}}" maxlength="253" autocapitalize="none">
+            <button class="btn" data-variant="outline" type="submit">{{t "Add the domain"}}</button></form>
         </div>
         {{end}}
-        <p class="text-sm"><a class="underline" href="/hoster">All tenants</a></p>
+        <p class="text-sm"><a class="underline" href="/hoster">{{t "All tenants"}}</a></p>
       </section>
     </div>
   </main>
@@ -237,7 +232,7 @@
 {{/* A use against its limit as C22's bar (progress.progress): ✗ full or ⚠ nearly full stand in the words of the
      label as well, never in the colour alone. */}}
 {{define "meter" -}}
-{{with .M}}<progress class="progress mt-1" value="{{.Value}}" max="{{.Max}}"{{if .Variant}} data-variant="{{.Variant}}"{{end}} aria-label="{{$.Label}}{{if eq .Variant "destructive"}}: full{{else if eq .Variant "warning"}}: nearly full{{end}}" data-test="meter"></progress>{{if eq .Variant "destructive"}}<span class="block text-xs">✗ full</span>{{else if eq .Variant "warning"}}<span class="block text-xs">⚠ nearly full</span>{{end}}{{end}}
+{{with .M}}<progress class="progress mt-1" value="{{.Value}}" max="{{.Max}}"{{if .Variant}} data-variant="{{.Variant}}"{{end}} aria-label="{{t $.Label}}{{if eq .Variant "destructive"}}{{t ": full"}}{{else if eq .Variant "warning"}}{{t ": nearly full"}}{{end}}" data-test="meter"></progress>{{if eq .Variant "destructive"}}<span class="block text-xs">{{t "✗ full"}}</span>{{else if eq .Variant "warning"}}<span class="block text-xs">{{t "⚠ nearly full"}}</span>{{end}}{{end}}
 {{- end}}
 
 {{define "admin-search" -}}
@@ -246,35 +241,31 @@
   <main class="grid min-h-svh place-items-center p-4">
     <div class="card w-full max-w-3xl">
       <header>
-        <h1 class="card-title">What search learned in {{.Tenant}}</h1>
-        <p class="card-description">Learned only from what at least {{.People}} different people searched, without names. A
-          learned synonym is in effect at once, as learned, not checked; confirm or discard it here. A suggestion only ever
-          shows to someone it finds something for.</p>
+        <h1 class="card-title">{{t "What search learned in %s" .Tenant}}</h1>
+        <p class="card-description">{{t "Learned only from what at least %d different people searched, without names. A learned synonym is in effect at once, as learned, not checked; confirm or discard it here. A suggestion only ever shows to someone it finds something for." .People}}</p>
       </header>
       <section class="grid gap-6">
         {{template "auth-alerts" .}}
         <div class="grid gap-2" data-learned="synonym">
-          <h2 class="font-semibold">Synonyms</h2>
-          <p class="text-sm text-muted-foreground">Someone searched the first, found nothing to open, and right after
-            searched the second and opened a hit. Searching the first now searches the second too.</p>
-          {{if .Synonyms}}{{template "learned-table" .Synonyms}}{{else}}<p class="text-sm">Nothing learned yet.</p>{{end}}
+          <h2 class="font-semibold">{{t "Synonyms"}}</h2>
+          <p class="text-sm text-muted-foreground">{{t "Someone searched the first, found nothing to open, and right after searched the second and opened a hit. Searching the first now searches the second too."}}</p>
+          {{if .Synonyms}}{{template "learned-table" .Synonyms}}{{else}}<p class="text-sm">{{t "Nothing learned yet."}}</p>{{end}}
         </div>
         <div class="grid gap-2" data-learned="related">
-          <h2 class="font-semibold">Searched together</h2>
-          <p class="text-sm text-muted-foreground">Searched in one session; offered as "Others also searched".</p>
-          {{if .Related}}{{template "learned-table" .Related}}{{else}}<p class="text-sm">Nothing learned yet.</p>{{end}}
+          <h2 class="font-semibold">{{t "Searched together"}}</h2>
+          <p class="text-sm text-muted-foreground">{{t "Searched in one session; offered as \"Others also searched\"."}}</p>
+          {{if .Related}}{{template "learned-table" .Related}}{{else}}<p class="text-sm">{{t "Nothing learned yet."}}</p>{{end}}
         </div>
         <div class="grid gap-2" data-learned="nohits">
-          <h2 class="font-semibold">Searches without hits</h2>
-          <p class="text-sm text-muted-foreground">Missing documentation, or a missing synonym.</p>
-          {{if .NoHits}}{{template "learned-table" .NoHits}}{{else}}<p class="text-sm">Nothing learned yet.</p>{{end}}
+          <h2 class="font-semibold">{{t "Searches without hits"}}</h2>
+          <p class="text-sm text-muted-foreground">{{t "Missing documentation, or a missing synonym."}}</p>
+          {{if .NoHits}}{{template "learned-table" .NoHits}}{{else}}<p class="text-sm">{{t "Nothing learned yet."}}</p>{{end}}
         </div>
         <form method="post" action="/admin/search">
           <input type="hidden" name="action" value="forget">
-          <button class="btn" data-variant="destructive" type="submit">Forget everything search learned</button>
+          <button class="btn" data-variant="destructive" type="submit">{{t "Forget everything search learned"}}</button>
         </form>
-        <p class="text-sm">Search learning is a module: <a class="underline" href="/admin/modules">switch it off</a>, and
-          nothing more is learned or offered. <a class="underline" href="/profile">Back to the workspace</a></p>
+        <p class="text-sm">{{t "Search learning is a module:"}} <a class="underline" href="/admin/modules">{{t "switch it off"}}</a>{{t ", and nothing more is learned or offered."}} <a class="underline" href="/profile">{{t "Back to the workspace"}}</a></p>
       </section>
     </div>
   </main>
@@ -284,19 +275,19 @@
 
 {{define "learned-table" -}}
 <table class="table">
-  <thead><tr><th>Search</th><th>State</th><th class="text-right">Times</th><th></th></tr></thead>
+  <thead><tr><th>{{t "Search"}}</th><th>{{t "State"}}</th><th class="text-right">{{t "Times"}}</th><th></th></tr></thead>
   <tbody>
     {{range .}}
     <tr>
       <td>{{.A}}{{if .B}} → {{.B}}{{end}}</td>
-      <td>{{if eq .State "learned"}}learned, not checked{{else}}{{.State}}{{end}}</td>
+      <td>{{if eq .State "learned"}}{{t "learned, not checked"}}{{else}}{{t .State}}{{end}}</td>
       <td class="text-right">{{.Times}}</td>
       <td>
         <form class="flex gap-1" method="post" action="/admin/search">
           <input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="a" value="{{.A}}"><input type="hidden" name="b" value="{{.B}}">
-          {{if ne .State "confirmed"}}<button class="btn" data-variant="outline" data-size="sm" name="action" value="confirm">Confirm</button>{{end}}
-          {{if ne .State "discarded"}}<button class="btn" data-variant="outline" data-size="sm" name="action" value="discard">Discard</button>{{end}}
-          <button class="btn" data-variant="ghost" data-size="sm" name="action" value="delete">Delete</button>
+          {{if ne .State "confirmed"}}<button class="btn" data-variant="outline" data-size="sm" name="action" value="confirm">{{t "Confirm"}}</button>{{end}}
+          {{if ne .State "discarded"}}<button class="btn" data-variant="outline" data-size="sm" name="action" value="discard">{{t "Discard"}}</button>{{end}}
+          <button class="btn" data-variant="ghost" data-size="sm" name="action" value="delete">{{t "Delete"}}</button>
         </form>
       </td>
     </tr>

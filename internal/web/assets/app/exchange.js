@@ -171,7 +171,7 @@
         question(a.plain);
         return;
       }
-      said.replaceChildren(failure(a.error || TEXT.failed));
+      said.replaceChildren(failure(UDI18n.said(a.error) || TEXT.failed));
     }
 
     /* The question of the editor, once for the file: the cells by their place, never their values. */
@@ -281,7 +281,7 @@
         said.replaceChildren(box);
         return;
       }
-      said.replaceChildren(failure(a.error || TEXT.zipFailed));
+      said.replaceChildren(failure(UDI18n.said(a.error) || TEXT.zipFailed));
     }
 
     form.addEventListener('submit', e => { e.preventDefault(); send(false); });

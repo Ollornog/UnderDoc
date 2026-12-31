@@ -376,7 +376,7 @@ func (h *handler) sharedLink(w http.ResponseWriter, r *http.Request) (db.Link, b
 		if !errors.Is(err, db.ErrNotFound) {
 			h.log.Error("link failed", slog.String("error", err.Error()))
 		}
-		h.message(w, http.StatusNotFound, message{Title: "Nothing here", Text: "This link does not lead anywhere: it may have expired or been revoked.", Link: "To the start"})
+		h.message(w, r, http.StatusNotFound, message{Title: "Nothing here", Text: "This link does not lead anywhere: it may have expired or been revoked.", Link: "To the start"})
 		return db.Link{}, false
 	}
 	return l, true
@@ -391,10 +391,10 @@ func (h *handler) passed(r *http.Request, l db.Link) bool {
 	return err == nil && h.options.DB.HasPass(r.Context(), l.ID, c.Value)
 }
 
-func (h *handler) sharePage(w http.ResponseWriter, status int, v shareView) {
+func (h *handler) sharePage(w http.ResponseWriter, r *http.Request, status int, v shareView) {
 	v.Version = h.assetVersion
 	var out bytes.Buffer
-	if err := h.pages.ExecuteTemplate(&out, "share", v); err != nil {
+	if err := h.pages[h.language(r)].ExecuteTemplate(&out, "share", v); err != nil {
 		h.log.Error("template failed", slog.String("template", "share"), slog.String("error", err.Error()))
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -443,7 +443,7 @@ func (h *handler) share(w http.ResponseWriter, r *http.Request) {
 	}
 	if !h.passed(r, l) {
 		v.Password = true
-		h.sharePage(w, http.StatusOK, v)
+		h.sharePage(w, r, http.StatusOK, v)
 		return
 	}
 	// To comment or edit, an account of the tenant takes the role through the gate: the address of a link is open at the
@@ -502,7 +502,7 @@ func (h *handler) share(w http.ResponseWriter, r *http.Request) {
 		// A collection or folder of the documents is shared to comment or edit only, through the workspace.
 		v.Kind = "workspace"
 	}
-	h.sharePage(w, http.StatusOK, v)
+	h.sharePage(w, r, http.StatusOK, v)
 }
 
 // sharePassword checks the password of a link, with the limit against guessing of the sign-in, and lets the browser in.
@@ -515,13 +515,13 @@ func (h *handler) sharePassword(w http.ResponseWriter, r *http.Request) {
 	v := shareView{Title: l.ObjectTitle, Token: token, Mode: l.Mode, Kind: l.ObjectKind, Password: true}
 	if !sameOrigin(r) {
 		v.Problem = "This form came from another site."
-		h.sharePage(w, http.StatusForbidden, v)
+		h.sharePage(w, r, http.StatusForbidden, v)
 		return
 	}
 	key := "link:" + h.tenant(r) + ":" + l.ID
 	if wait := h.throttle.Wait(key); wait > 0 {
 		v.Problem = "Too many tries. Wait a little and try again."
-		h.sharePage(w, http.StatusTooManyRequests, v)
+		h.sharePage(w, r, http.StatusTooManyRequests, v)
 		return
 	}
 	if !l.HasPassword {
@@ -532,7 +532,7 @@ func (h *handler) sharePassword(w http.ResponseWriter, r *http.Request) {
 		h.throttle.Failed(key)
 		h.note(r, db.LogLinkPassword, l.Object, l.ID)
 		v.Problem = "That is not the password of this link."
-		h.sharePage(w, http.StatusUnauthorized, v)
+		h.sharePage(w, r, http.StatusUnauthorized, v)
 		return
 	}
 	h.throttle.Succeeded(key)
@@ -641,21 +641,21 @@ func (h *handler) shareUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	if !sameOrigin(r) {
 		v.Problem = "This form came from another site."
-		h.sharePage(w, http.StatusForbidden, v)
+		h.sharePage(w, r, http.StatusForbidden, v)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, MaxLinkUpload+1<<20)
 	reader, err := r.MultipartReader()
 	if err != nil {
 		v.Problem = "Choose a file to send."
-		h.sharePage(w, http.StatusBadRequest, v)
+		h.sharePage(w, r, http.StatusBadRequest, v)
 		return
 	}
 	for {
 		part, err := reader.NextPart()
 		if err != nil {
 			v.Problem = "Choose a file to send."
-			h.sharePage(w, http.StatusBadRequest, v)
+			h.sharePage(w, r, http.StatusBadRequest, v)
 			return
 		}
 		if part.FormName() != "file" || part.FileName() == "" {
@@ -667,17 +667,17 @@ func (h *handler) shareUpload(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, db.ErrQuota):
 			v.Problem = "There is no room for this file."
-			h.sharePage(w, http.StatusConflict, v)
+			h.sharePage(w, r, http.StatusConflict, v)
 		case errors.Is(err, db.ErrTooLarge):
 			v.Problem = "This file is too large for a link."
-			h.sharePage(w, http.StatusRequestEntityTooLarge, v)
+			h.sharePage(w, r, http.StatusRequestEntityTooLarge, v)
 		case errors.Is(err, db.ErrFileName):
 			v.Problem = "A file cannot have this name."
-			h.sharePage(w, http.StatusBadRequest, v)
+			h.sharePage(w, r, http.StatusBadRequest, v)
 		case err != nil:
 			h.log.Error("upload through a link failed", slog.String("error", err.Error()))
 			v.Problem = "The file did not arrive. Try again."
-			h.sharePage(w, http.StatusInternalServerError, v)
+			h.sharePage(w, r, http.StatusInternalServerError, v)
 		default:
 			h.note(r, db.LogLinkUpload, l.Object, l.ID+" "+part.FileName())
 			http.Redirect(w, r, sharePath(token)+"?sent=1", http.StatusSeeOther)

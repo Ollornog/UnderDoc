@@ -95,6 +95,14 @@ func TestTheLanguageIsChosenInTheProfile(t *testing.T) {
 	if !b.waitFor(`(document.querySelector('[aria-label=Nav2]')?.textContent || '').includes('Sprache')`) {
 		t.Fatalf("nav2: %s", b.eval(`document.querySelector('[aria-label=Nav2]')?.textContent`))
 	}
+	// The account keeps it: a browser that has forgotten it, as another one would, speaks it too.
+	b.eval(`localStorage.removeItem('ud.lang'); 1`)
+	clean(t, "the workspace of the account in German", b.open(base+"/"))
+	b.ready("")
+	if got := b.eval(`document.documentElement.lang + ' ' + (document.querySelector('[aria-label=Nav1]')?.textContent || '')`); !strings.HasPrefix(got, "de ") {
+		t.Errorf("the account's choice: %s", got)
+	}
+	openLanguage()
 	choose("en", "en English")
 }
 

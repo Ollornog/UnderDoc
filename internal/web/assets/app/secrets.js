@@ -72,7 +72,7 @@
       }
     }
     if (!r.ok) {
-      const err = new Error((data && data.error) || String(r.status));
+      const err = new Error((data && UDI18n.said(data.error)) || String(r.status));
       err.status = r.status;
       throw err;
     }

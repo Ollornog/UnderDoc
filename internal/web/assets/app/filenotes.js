@@ -53,7 +53,7 @@
   async function json(url, opts) {
     const r = await fetch(url, Object.assign({ credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' } }, opts || {}));
     const a = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(a.error || String(r.status)), { status: r.status, plain: a.plain });
+    if (!r.ok) throw Object.assign(new Error(UDI18n.said(a.error) || String(r.status)), { status: r.status, plain: a.plain });
     return a;
   }
 

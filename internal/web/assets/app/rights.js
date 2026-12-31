@@ -260,7 +260,7 @@ window.UDRights = (() => {
     if (!r.ok) {
       let message = String(r.status);
       try {
-        message = (await r.json()).error || message;
+        message = UDI18n.said((await r.json()).error) || message;
       } catch (e) {
         /* no JSON */
       }
@@ -386,7 +386,7 @@ window.UDRights = (() => {
   function accountDetail(id) {
     const a = st.acct[id];
     if (!a) return "";
-    if (a.error) return `<div class="ps-4" data-account="${esc(id)}">${hint("✗ " + esc(a.error))}</div>`;
+    if (a.error) return `<div class="ps-4" data-account="${esc(id)}">${hint("✗ " + esc(UDI18n.said(a.error)))}</div>`;
     const words = `${a.locked ? TX.locked : TX.notLocked} · ${esc(GATE[a.gate] || a.gate)}${a.gate === "active" || a.gate === "disabled" ? ` · ${a.signedIn ? TX.signedIn : TX.notSignedIn}` : ""}`;
     const buttons = [
       a.lock ? small(`data-ract="lock" data-id="${esc(id)}" data-on="${a.locked ? "0" : "1"}" data-name="${esc(a.name)}"`, a.locked ? TX.unlock : TX.lock) : "",

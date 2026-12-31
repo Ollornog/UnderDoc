@@ -241,7 +241,7 @@ func (h *handler) embeddedTable(r *http.Request, o db.Object, a db.Address) (inn
 		return "", "", view.problem
 	}
 	label = view.title + " · " + view.rec.Label()
-	lang := gridport.LangOf(r.Header.Get("Accept-Language"))
+	lang := gridport.LangOf(h.language(r))
 	grid := view.wb.Grid(view.sheet, view.rect, lang, 0, embedRows)
 	var out []byte
 	if view.rec.Changed {
@@ -273,7 +273,7 @@ func (h *handler) inlineTable(r *http.Request, a db.Address) (inner, label, why 
 	if view.rect.Cells() != 1 {
 		return "", "", view.rec.Label() + " in " + view.title + " is not a single value"
 	}
-	grid := view.wb.Grid(view.sheet, view.rect, gridport.LangOf(r.Header.Get("Accept-Language")), 0, 1)
+	grid := view.wb.Grid(view.sheet, view.rect, gridport.LangOf(h.language(r)), 0, 1)
 	if len(grid.Rows) == 0 || len(grid.Rows[0].Cells) == 0 {
 		return "", "", view.rec.Label() + " is hidden in " + view.title
 	}
@@ -453,7 +453,7 @@ func (h *handler) apiTableExport(w http.ResponseWriter, r *http.Request) {
 	}
 	h.noteOpen(r, o)
 	name := strings.TrimSuffix(view.version.Name, path.Ext(view.version.Name)) + " - " + view.rec.Label()
-	if err := sendTable(w, part, format, name, gridport.LangOf(r.Header.Get("Accept-Language"))); tooLarge(w, err) || h.failed(w, err, "export table") {
+	if err := sendTable(w, part, format, name, gridport.LangOf(h.language(r))); tooLarge(w, err) || h.failed(w, err, "export table") {
 		return
 	}
 }

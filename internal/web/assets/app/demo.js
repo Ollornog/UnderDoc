@@ -3139,7 +3139,7 @@ function edBarHtml(key,i){
 const edAPI=key=>{
   const call=async(url,init)=>{const r=await fetch(pageURL(key)+url,{...same,...init});
     if(r.status===409){const e=new Error('409');try{e.inUse=(await r.json()).inUse;}catch(x){}throw e;}
-    if(!r.ok){const e=new Error(String(r.status));try{e.detail=(await r.json()).error;}catch(x){}throw e;}return r.status===204?null:r.json();};
+    if(!r.ok){const e=new Error(String(r.status));try{e.detail=UDI18n.said((await r.json()).error);}catch(x){}throw e;}return r.status===204?null:r.json();};
   return {
     load:async()=>{const r=await fetch('/api/doc/'+pathOf(D[key].sid),{credentials:'same-origin',headers:{Accept:'application/json'}});if(!r.ok)throw new Error(String(r.status));return ((await r.json()).blocks||[]).map(b=>({id:b.id,md:b.md,usedIn:b.usedIn}));},
     edit:(id,md,ways,copied)=>call('/blocks/'+encodeURIComponent(id),{method:'PUT',body:JSON.stringify({md,...(ways?{ways}:{}),...(copied?{copied}:{})})}),
@@ -3528,9 +3528,9 @@ async function removeDivider(id){
 }
 /* A 409 of a move (N16): 'moved' where someone moved it elsewhere meanwhile, told by the code of the answer, not its
    words, else what the server says (try again, a file open over Samba). */
-async function movedAway(r){let a={};try{a=await r.json()||{};}catch(e){}return a.code==='moved_elsewhere'?'moved':a.error||'409';}
+async function movedAway(r){let a={};try{a=await r.json()||{};}catch(e){}return a.code==='moved_elsewhere'?'moved':UDI18n.said(a.error)||'409';}
 /* Why the server refused, where it says more than that others may not change it. */
-async function refusal(r){try{const m=(await r.json()).error||'';return m.includes(': ')?m.slice(m.indexOf(': ')+2):'';}catch(e){return '';}}
+async function refusal(r){try{const m=UDI18n.said((await r.json()).error||'');return m.includes(': ')?m.slice(m.indexOf(': ')+2):'';}catch(e){return '';}}
 /* from is where this view showed the entry (B-15): if someone moved it meanwhile, the server changes nothing and says so
    (409), instead of taking a reordering here for a move back. */
 async function moveObject(id,cont,after,undo,from){
@@ -3737,7 +3737,7 @@ TYPE.file=['page',TX.types.file];TYPE.fdir=['folder',TX.types.fdir];
 const fsize=n=>n<1024?n+' B':n<1<<20?Math.round(n/1024)+' KB':n<1<<30?(n/1048576).toFixed(1)+' MB':(n/1073741824).toFixed(1)+' GB';
 const fget=async url=>{const r=await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json'}});if(!r.ok)throw new Error(String(r.status));return r.json();};
 const fsend=async(url,method,body)=>{const r=await fetch(url,{...same,method,body:body===undefined?undefined:JSON.stringify(body)});
-  const a=r.status===204?{}:await r.json().catch(()=>({}));if(!r.ok)throw new Error(a.error||String(r.status));return a;};
+  const a=r.status===204?{}:await r.json().catch(()=>({}));if(!r.ok)throw new Error(UDI18n.said(a.error)||String(r.status));return a;};
 const loadRoots=()=>fbusy(async()=>{
   let a;try{const r=await fetch('/api/files'+(S.showArch?'?archive=1':''),{credentials:'same-origin',headers:{Accept:'application/json'}});if(!r.ok)return;a=await r.json();}catch(e){return;}
   FS.on=true;FS.roots=a.roots;FS.admin=a.admin;FS.chunk=a.chunk||FS.chunk;FS.text=a.text||{};
@@ -3866,7 +3866,7 @@ async function uploadOne(f,target,up){
     const end=Math.min(off+(u.chunk||FS.chunk),f.size);let r=null;
     try{r=await fetch('/api/uploads/'+encodeURIComponent(u.id),{method:'PATCH',credentials:'same-origin',headers:{'Upload-Offset':String(off),Accept:'application/json'},body:f.slice(off,end)});}catch(e){r=null;}
     if(r&&(r.ok||r.status===409)){const a=await r.json();off=a.received;up.done=off;tries=0;render();continue;}
-    if(r&&r.status!==408&&r.status<500){const a=await r.json().catch(()=>({}));keep.del(k);throw new Error(a.error||String(r.status));}
+    if(r&&r.status!==408&&r.status<500){const a=await r.json().catch(()=>({}));keep.del(k);throw new Error(UDI18n.said(a.error)||String(r.status));}
     /* A break of the network or a server that fails for a moment: a few tries, each waiting longer, then the upload
        waits for the same file to be chosen again. */
     if(++tries>5)throw new Error(TX.fv.broke);

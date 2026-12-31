@@ -128,7 +128,7 @@ func (h *handler) mcpHandler() http.Handler {
 		}
 		user, ok := account.From(r.Context())
 		if !ok || user.ID == "" {
-			h.notSignedIn(w)
+			h.notSignedIn(w, r)
 			return
 		}
 		// Every call through MCP is an agent's (ADR-34, ADR-36): the connection of each request learns it from the

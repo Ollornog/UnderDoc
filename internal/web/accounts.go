@@ -821,7 +821,7 @@ func (h *handler) approvalBack(w http.ResponseWriter, r *http.Request) {
 	back := message{Title: "Nothing deleted", Link: "To the start"}
 	if !h.approvalsOn() || !personAtWork(user) || !gateapi.ApprovalID(id) {
 		back.Text = "This way back from the gate leads nowhere."
-		h.message(w, http.StatusNotFound, back)
+		h.message(w, r, http.StatusNotFound, back)
 		return
 	}
 	cookie, err := r.Cookie(approvalCookie)
@@ -829,19 +829,19 @@ func (h *handler) approvalBack(w http.ResponseWriter, r *http.Request) {
 	if err != nil || perr != nil || state == "" || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(state)) != 1 ||
 		subtle.ConstantTimeCompare([]byte(p.Nonce), []byte(state)) != 1 || (p.Kind != db.ApprovalPurge && p.Kind != db.ApprovalEmpty) {
 		back.Text = "This confirmation was not asked for in this browser, or it is answered already."
-		h.message(w, http.StatusForbidden, back)
+		h.message(w, r, http.StatusForbidden, back)
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: approvalCookie, Value: "", Path: approvalReturn, MaxAge: -1, HttpOnly: true,
 		Secure: strings.HasPrefix(requestOrigin(r), "https://"), SameSite: http.SameSiteLaxMode})
 	if _, err := h.options.DB.TakeApproval(r.Context(), id, user.ID); err != nil {
 		back.Text = "This confirmation is answered already."
-		h.message(w, http.StatusConflict, back)
+		h.message(w, r, http.StatusConflict, back)
 		return
 	}
 	if result := q.Get("result"); result != "" {
 		back.Text = "The confirmation in the gate was not given (" + map[string]string{"rejected": "rejected", "expired": "expired"}[result] + "). Nothing was deleted."
-		h.message(w, http.StatusOK, back)
+		h.message(w, r, http.StatusOK, back)
 		return
 	}
 	a, err := h.options.Gate.Client.Approval(r.Context(), id, 5)
@@ -850,7 +850,7 @@ func (h *handler) approvalBack(w http.ResponseWriter, r *http.Request) {
 			h.log.Warn("the gate did not hand out a confirmation", slog.String("error", err.Error()))
 		}
 		back.Text = "The gate handed out no confirmation. Nothing was deleted; try again."
-		h.message(w, http.StatusConflict, back)
+		h.message(w, r, http.StatusConflict, back)
 		return
 	}
 	action, object := db.ApprovePurge, p.Object
@@ -882,7 +882,7 @@ func (h *handler) approvalBack(w http.ResponseWriter, r *http.Request) {
 		n, err := h.options.DB.EmptyTrashSigned(ctx, actor, db.TrashName, time.UnixMicro(cutoff), signed, hash)
 		if !h.purgeRefused(w, r, err, back) {
 			h.note(r, db.LogPurge, "", fmt.Sprintf("emptied the trash: %d deleted for good, confirmed in the gate", n))
-			h.message(w, http.StatusOK, message{Title: "Deleted for good", Text: strconv.Itoa(n) + " of your trash are deleted for good.", Link: "To the start"})
+			h.message(w, r, http.StatusOK, message{Title: "Deleted for good", Text: h.said(r, "%d of your trash are deleted for good.", n), Link: "To the start"})
 		}
 		return
 	}
@@ -890,31 +890,31 @@ func (h *handler) approvalBack(w http.ResponseWriter, r *http.Request) {
 	err = h.options.DB.Purge(ctx, p.Object, actor, title)
 	if !h.purgeRefused(w, r, err, back) {
 		h.note(r, db.LogPurge, "", "deleted for good "+p.Object+", confirmed in the gate")
-		h.message(w, http.StatusOK, message{Title: "Deleted for good", Text: "“" + title + "” is deleted for good.", Link: "To the start"})
+		h.message(w, r, http.StatusOK, message{Title: "Deleted for good", Text: h.said(r, "“%s” is deleted for good.", title), Link: "To the start"})
 	}
 }
 
 // purgeRefused answers a deletion for good that did not go, on the page of the way back, and reports whether it did not.
-func (h *handler) purgeRefused(w http.ResponseWriter, _ *http.Request, err error, back message) bool {
+func (h *handler) purgeRefused(w http.ResponseWriter, r *http.Request,err error, back message) bool {
 	switch {
 	case err == nil:
 		return false
 	case errors.Is(err, errApprovalRefused), errors.Is(err, errApprovalOther), errors.Is(err, db.ErrApproval):
 		back.Text = "The confirmation of the gate does not hold for this. Nothing was deleted."
-		h.message(w, http.StatusForbidden, back)
+		h.message(w, r, http.StatusForbidden, back)
 	case errors.Is(err, db.ErrNotFound):
 		back.Text = "It is no longer in the trash. Nothing was deleted."
-		h.message(w, http.StatusNotFound, back)
+		h.message(w, r, http.StatusNotFound, back)
 	case errors.Is(err, db.ErrNotAllowed), errors.Is(err, db.ErrAgent), errors.Is(err, db.ErrSession), errors.Is(err, db.ErrConfirmName):
-		back.Text = "You may not delete this for good (any more). Nothing was deleted: " + err.Error()
-		h.message(w, http.StatusForbidden, back)
+		back.Text = h.said(r, "You may not delete this for good (any more). Nothing was deleted: %s", h.said(r, err.Error()))
+		h.message(w, r, http.StatusForbidden, back)
 	case errors.Is(err, db.ErrAliveInTrash):
-		back.Text = "Nothing was deleted: " + err.Error() + "."
-		h.message(w, http.StatusConflict, back)
+		back.Text = h.said(r, "Nothing was deleted: %s.", h.said(r, err.Error()))
+		h.message(w, r, http.StatusConflict, back)
 	default:
 		h.log.Error("delete for good failed", slog.String("error", err.Error()))
 		back.Text = "Something failed. Nothing was deleted."
-		h.message(w, http.StatusInternalServerError, back)
+		h.message(w, r, http.StatusInternalServerError, back)
 	}
 	return true
 }

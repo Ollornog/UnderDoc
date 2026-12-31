@@ -28,7 +28,7 @@ func (h *handler) historyPage(w http.ResponseWriter, r *http.Request, status int
 		h.failedPage(w, err, "the history for later readers")
 		return
 	}
-	h.page(w, status, "admin-history", historyView{Version: h.assetVersion, Title: "Old versions for later readers",
+	h.page(w, r, status, "admin-history", historyView{Version: h.assetVersion, Title: "Old versions for later readers",
 		Tenant: h.tenantName(r.Context()), Notice: notice, Setting: s})
 }
 

@@ -4,52 +4,50 @@
   <main class="grid min-h-svh place-items-center p-4">
     <div class="card w-full max-w-lg">
       <header>
-        <h1 class="card-title">AI in {{.Tenant}}</h1>
-        <p class="card-description">The language model that answers questions over the documents. It reads only what the person
-          who asks may read, as their agent would, and never a password. Every use is logged, never its text. The model has to
-          be at an address the operator lets UnderDoc reach (UNDERDOC_SOURCE_TARGETS).</p>
+        <h1 class="card-title">{{t "AI in %s" .Tenant}}</h1>
+        <p class="card-description">{{t "The language model that answers questions over the documents. It reads only what the person who asks may read, as their agent would, and never a password. Every use is logged, never its text. The model has to be at an address the operator lets UnderDoc reach (UNDERDOC_SOURCE_TARGETS)."}}</p>
       </header>
       <section class="grid gap-6">
         {{template "auth-alerts" .}}
         <form class="grid gap-4" method="post" action="/admin/ai" data-ai-setup>
           <div class="field">
-            <label for="ai-url">Address of an OpenAI-compatible API</label>
+            <label for="ai-url">{{t "Address of an OpenAI-compatible API"}}</label>
             <input class="input" id="ai-url" name="url" type="url" required maxlength="500" placeholder="https://models.example.com/v1" value="{{.Model.URL}}">
           </div>
           <div class="field">
-            <label for="ai-model">Model</label>
+            <label for="ai-model">{{t "Model"}}</label>
             <input class="input" id="ai-model" name="model" required maxlength="200" value="{{.Model.Model}}">
           </div>
           <div class="field">
-            <label for="ai-key">Key{{if .Key}} (set; leave empty to keep it){{end}}</label>
+            <label for="ai-key">{{t "Key"}}{{if .Key}} {{t "(set; leave empty to keep it)"}}{{end}}</label>
             <input class="input" id="ai-key" name="key" type="password" autocomplete="off"{{if not .Vault}} disabled{{end}}>
-            {{if not .Vault}}<p class="text-sm text-muted-foreground">A key needs the vault: start UnderDoc with UNDERDOC_SECRET_KEY.</p>{{end}}
+            {{if not .Vault}}<p class="text-sm text-muted-foreground">{{t "A key needs the vault: start UnderDoc with UNDERDOC_SECRET_KEY."}}</p>{{end}}
           </div>
           <div class="field">
-            <label for="ai-timeout">Timeout in seconds</label>
+            <label for="ai-timeout">{{t "Timeout in seconds"}}</label>
             <input class="input" id="ai-timeout" name="timeout_s" type="number" required min="{{.Bounds.MinTimeout}}" max="{{.Bounds.MaxTimeout}}" value="{{.Model.Timeout}}">
           </div>
           <div class="field">
-            <label for="ai-tokens">Longest answer in tokens</label>
+            <label for="ai-tokens">{{t "Longest answer in tokens"}}</label>
             <input class="input" id="ai-tokens" name="max_tokens" type="number" required min="{{.Bounds.MinTokens}}" max="{{.Bounds.MaxTokens}}" value="{{.Model.MaxTokens}}">
           </div>
           <div class="field">
-            <label for="ai-person">Uses per person and hour</label>
+            <label for="ai-person">{{t "Uses per person and hour"}}</label>
             <input class="input" id="ai-person" name="per_person_hour" type="number" required min="1" max="{{.Bounds.MaxPerPerson}}" value="{{.Model.PerPersonHour}}">
           </div>
           <div class="field">
-            <label for="ai-tenant">Uses of the workspace per day</label>
+            <label for="ai-tenant">{{t "Uses of the workspace per day"}}</label>
             <input class="input" id="ai-tenant" name="per_tenant_day" type="number" required min="1" max="{{.Bounds.MaxPerTenant}}" value="{{.Model.PerTenantDay}}">
           </div>
-          <button class="btn" type="submit">Save</button>
+          <button class="btn" type="submit">{{t "Save"}}</button>
         </form>
         {{if .Set}}
         <div class="flex flex-wrap gap-2">
-          {{if .Key}}<form method="post" action="/admin/ai"><input type="hidden" name="action" value="remove-key"><button class="btn" data-variant="outline" type="submit">Remove the key</button></form>{{end}}
-          <form method="post" action="/admin/ai"><input type="hidden" name="action" value="remove"><button class="btn" data-variant="destructive" type="submit">Remove the model</button></form>
+          {{if .Key}}<form method="post" action="/admin/ai"><input type="hidden" name="action" value="remove-key"><button class="btn" data-variant="outline" type="submit">{{t "Remove the key"}}</button></form>{{end}}
+          <form method="post" action="/admin/ai"><input type="hidden" name="action" value="remove"><button class="btn" data-variant="destructive" type="submit">{{t "Remove the model"}}</button></form>
         </div>
         {{end}}
-        <p class="text-sm"><a class="underline" href="/profile">Back to the workspace</a></p>
+        <p class="text-sm"><a class="underline" href="/profile">{{t "Back to the workspace"}}</a></p>
       </section>
     </div>
   </main>

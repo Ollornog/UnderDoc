@@ -288,7 +288,7 @@ window.UDKinds = (() => {
             : T.stale
           : e.message === '403'
             ? T.reviewNoRight
-            : e.detail || T.doneFailed;
+            : UDI18n.said(e.detail) || T.doneFailed;
       drawReview();
       return;
     }
@@ -607,7 +607,7 @@ window.UDKinds = (() => {
       }
       pv.error = '';
     } catch (e) {
-      pv.error = e.inUse ? T.inUse : e.message === '409' || e.message === '404' ? T.propGone : e.message === '403' ? T.reviewNoRight : e.detail || T.doneFailed;
+      pv.error = e.inUse ? T.inUse : e.message === '409' || e.message === '404' ? T.propGone : e.message === '403' ? T.reviewNoRight : UDI18n.said(e.detail) || T.doneFailed;
     }
     delete RV[pv.sid];
     const key = keyOfSid(pv.sid);

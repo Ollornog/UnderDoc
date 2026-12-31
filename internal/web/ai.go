@@ -466,7 +466,7 @@ func (h *handler) aiPage(w http.ResponseWriter, r *http.Request, status int, not
 		view.Model = *typed
 	}
 	view.Key = view.Vault && h.secretStore().Has(r.Context(), ai.KeyName)
-	h.page(w, status, "admin-ai", view)
+	h.page(w, r, status, "admin-ai", view)
 }
 
 // adminAI shows the model of the tenant to its administrators.

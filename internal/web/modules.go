@@ -126,16 +126,17 @@ type apiModuleKind struct {
 	Icon string `json:"icon,omitempty"`
 }
 
-func apiModules(states []module.State) []apiModule {
+// apiModules answers the modules in the language of the browser that asks: the workspace names them in nav (T-179).
+func apiModules(states []module.State, lang string) []apiModule {
 	out := make([]apiModule, 0, len(states))
 	for _, s := range states {
-		m := apiModule{ID: s.ID, Name: s.Name, Description: s.Description, Allowed: s.Allowed, On: s.On, Hidden: s.Hidden}
+		m := apiModule{ID: s.ID, Name: translate(lang, s.Name), Description: translate(lang, s.Description), Allowed: s.Allowed, On: s.On, Hidden: s.Hidden}
 		if s.On && !s.Hidden {
 			for _, k := range s.Kinds {
-				m.Kinds = append(m.Kinds, apiModuleKind{ID: k.ID, Name: k.Name, Icon: k.Icon})
+				m.Kinds = append(m.Kinds, apiModuleKind{ID: k.ID, Name: translate(lang, k.Name), Icon: k.Icon})
 			}
 			for _, v := range s.Views {
-				m.Views = append(m.Views, apiModuleKind{ID: v.ID, Name: v.Name, Icon: v.Icon})
+				m.Views = append(m.Views, apiModuleKind{ID: v.ID, Name: translate(lang, v.Name), Icon: v.Icon})
 			}
 			m.Facts = s.Facts
 		}
@@ -157,7 +158,7 @@ type modulesView struct {
 }
 
 func (h *handler) modulesPage(w http.ResponseWriter, r *http.Request, name, title string, status int, notice string) {
-	h.page(w, status, name, modulesView{Version: h.assetVersion, Title: title, Tenant: h.tenantName(r.Context()), Notice: notice,
+	h.page(w, r, status, name, modulesView{Version: h.assetVersion, Title: title, Tenant: h.tenantName(r.Context()), Notice: notice,
 		Modules: h.moduleStates(r), Admin: h.me(r).Admin})
 }
 

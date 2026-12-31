@@ -121,7 +121,7 @@
         H.api('/api/feeds', {method: 'POST', body: JSON.stringify({url: String(data.get('url') || ''), title: String(data.get('title') || '')})})
           .then(r => r.json().then(x => ({ok: r.ok, x})))
           .then(({ok, x}) => {
-            said = ok ? T.subscribed : (x && x.error ? x.error : T.failed);
+            said = ok ? T.subscribed : (x && x.error ? UDI18n.said(x.error) : T.failed);
             if (ok) form.reset();
             loadFeeds(H);
           });

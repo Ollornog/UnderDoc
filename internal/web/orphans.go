@@ -29,7 +29,7 @@ func (h *handler) orphansPage(w http.ResponseWriter, r *http.Request, status int
 		h.failedPage(w, err, "the trash")
 		return
 	}
-	h.page(w, status, "admin-trash", orphansView{Version: h.assetVersion, Title: "The trash", Tenant: h.tenantName(r.Context()),
+	h.page(w, r, status, "admin-trash", orphansView{Version: h.assetVersion, Title: "The trash", Tenant: h.tenantName(r.Context()),
 		Notice: notice, Error: failure, Orphans: list})
 }
 

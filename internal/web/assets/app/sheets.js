@@ -48,7 +48,7 @@
   const json = async (url, opts) => {
     const r = await fetch(url, Object.assign({ credentials: 'same-origin', headers: { Accept: 'application/json' } }, opts || {}));
     const a = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(a.error || String(r.status));
+    if (!r.ok) throw new Error(UDI18n.said(a.error) || String(r.status));
     return a;
   };
   const el = (tag, cls, text) => {

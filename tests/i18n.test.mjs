@@ -211,7 +211,9 @@ test('every English table has its German words, and no German word is left over'
   const en = tables();
   const de = german();
   assert.ok(Object.keys(en).length >= 9, `only ${Object.keys(en).length} tables found`);
-  assert.deepEqual(differences(en, de, 'table'), []);
+  // said has no English table: its keys are the server's own messages, checked below.
+  const { said, ...tabled } = de;
+  assert.deepEqual(differences(en, tabled, 'table'), []);
 });
 
 test('the language is the account\'s choice, then this browser\'s, then what the browser asks for; a word German lacks stays English', () => {
@@ -238,6 +240,45 @@ test('the language is the account\'s choice, then this browser\'s, then what the
   assert.deepEqual(load({ stored: 'de', signedIn: true }).sent, [['/api/language', 'PUT', '{"language":"de"}']]);
   assert.deepEqual(load({ stored: 'de', account: 'en', signedIn: true }).sent, []);
   assert.deepEqual(load({ stored: 'de' }).sent, []);
+});
+
+// The messages the workspace can get: the words the handlers write themselves and the database errors they pass on.
+const goFiles = (dir) => readdirSync(join(root, dir)).filter((n) => n.endsWith('.go') && !n.endsWith('_test.go')).map((n) => readFileSync(join(root, dir, n), 'utf8'));
+
+function serverMessages() {
+  const web = goFiles('internal/web');
+  const db = goFiles('internal/db').join('\n');
+  const unquote = (s) => JSON.parse(`"${s}"`);
+  const out = new Set();
+  for (const source of web) for (const [, s] of source.matchAll(/"error": +"((?:[^"\\]|\\.)+)"/g)) out.add(unquote(s));
+  const used = new Set(web.flatMap((source) => [...source.matchAll(/\bdb\.(Err\w+)/g)].map((m) => m[1])));
+  for (const name of used) {
+    const found = db.match(new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:errors\\.New|fmt\\.Errorf)\\(("(?:[^"\\\\]|\\\\.)*"(?:\\s*\\+\\s*"(?:[^"\\\\]|\\\\.)*")*)`, 'm'));
+    if (found) out.add([...found[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => unquote(m[1])).join(''));
+  }
+  return [...out];
+}
+
+test('every message of the server has its German words', () => {
+  const words = german().said;
+  // A message the code goes on writing ends in a space or a bracket; the table has it with %s for the rest.
+  const like = (key) => new RegExp(`^${key.split(/%[sdw]/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s\\S]*?')}$`);
+  const has = (m) => Object.hasOwn(words, m) || Object.keys(words).some((k) => (/%[sdw]/.test(k) && like(k).test(m)) || (/[ (]$/.test(m) && k.startsWith(m)));
+  const messages = serverMessages();
+  assert.ok(messages.length > 100, `only ${messages.length} messages found: the search is broken`);
+  assert.deepEqual(messages.filter((m) => !has(m)), []);
+});
+
+test('a message of the server is said in the chosen language, what changes in it kept', () => {
+  const window = { UD_DE: { said: { 'count for 1 to %d hours': '1 bis $1 Stunden', 'no such page': 'keine solche Seite' } } };
+  const run = (language) => {
+    vm.runInNewContext(readFileSync(join(app, 'i18n.js'), 'utf8'), { window, document: { documentElement: { dataset: { language } } }, localStorage: { getItem: () => null }, navigator: { language: 'en-US' } });
+    return window.UDI18n.said;
+  };
+  assert.equal(run('de')('no such page'), 'keine solche Seite');
+  assert.equal(run('de')('count for 1 to 720 hours'), '1 bis 720 Stunden');
+  assert.equal(run('de')('something new'), 'something new');
+  assert.equal(run('en')('no such page'), 'no such page');
 });
 
 test('text outside the tables only gets less', () => {

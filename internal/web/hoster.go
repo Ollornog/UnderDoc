@@ -131,7 +131,7 @@ func (h *handler) hosterPage(w http.ResponseWriter, r *http.Request, status int,
 		}
 		name, v.Title = "hoster-tenant", v.Edit.Name
 	}
-	h.page(w, status, name, v)
+	h.page(w, r, status, name, v)
 }
 
 // hoster lists the tenants with what they use.
@@ -173,7 +173,7 @@ func (h *handler) createTenant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.log.Info("tenant made", slog.String("tenant", t.ID), slog.String("by", h.me(r).Login))
-	notice := t.Name + " is there. Its administrators are those the gate gives the role of the app at " + h.tenantAddress(r, t) + "."
+	notice := h.said(r, "%s is there. Its administrators are those the gate gives the role of the app at %s.", t.Name, h.tenantAddress(r, t))
 	h.hosterPage(w, r, http.StatusOK, "", notice, t.ID)
 }
 
@@ -219,7 +219,7 @@ func (h *handler) changeTenant(w http.ResponseWriter, r *http.Request) {
 		if err = h.options.DB.PurgeTenant(ctx, id, strings.TrimSpace(r.PostFormValue("confirm"))); err == nil {
 			h.purgeOutside(ctx, id)
 			h.log.Info("tenant deleted for good", slog.String("tenant", id), slog.String("by", h.me(r).Login))
-			h.hosterPage(w, r, http.StatusOK, "", "Deleted for good: "+id+". Its ID is free again.", "")
+			h.hosterPage(w, r, http.StatusOK, "", h.said(r, "Deleted for good: %s. Its ID is free again.", id), "")
 			return
 		}
 	case "limits":

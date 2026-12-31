@@ -3,6 +3,8 @@
 package web
 
 import (
+	"fmt"
+	"html/template"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -18,6 +20,40 @@ import (
 func (h *handler) hasAccount(r *http.Request) bool {
 	user, ok := account.From(r.Context())
 	return h.options.DB != nil && ok && user.ID != ""
+}
+
+// translate gives the words of a language for an English text, which stays as it is where there are none. With args the
+// text is a format.
+func translate(lang, en string, args ...any) string {
+	if words, ok := german[en]; ok && lang == "de" {
+		en = words
+	}
+	if len(args) == 0 {
+		return en
+	}
+	return fmt.Sprintf(en, args...)
+}
+
+// said is translate in the language of the request.
+func (h *handler) said(r *http.Request, en string, args ...any) string {
+	return translate(h.language(r), en, args...)
+}
+
+// parsePages parses the templates once for each language: {{t "text"}} and {{lang}} speak it.
+func parsePages(funcs template.FuncMap) (map[string]*template.Template, error) {
+	out := map[string]*template.Template{}
+	for _, lang := range []string{"en", "de"} {
+		spoken := template.FuncMap{
+			"lang": func() string { return lang },
+			"t":    func(en string, args ...any) string { return translate(lang, en, args...) },
+		}
+		parsed, err := template.New("").Funcs(funcs).Funcs(spoken).ParseFS(templateFiles, "templates/*.html")
+		if err != nil {
+			return nil, err
+		}
+		out[lang] = parsed
+	}
+	return out, nil
 }
 
 // chosenLanguage is the language the account of the request chose, "" when it chose none or there is no account.

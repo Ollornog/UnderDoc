@@ -33,8 +33,23 @@ window.UDI18n = (() => {
     return out;
   }
 
+  // What the server says when it refuses is English for programs; the person reads it in the chosen language.
+  let patterns;
+  function said(message) {
+    const words = lang === 'de' && window.UD_DE && window.UD_DE.said;
+    if (!words || typeof message !== 'string') return message;
+    if (Object.hasOwn(words, message)) return words[message];
+    if (!patterns) {
+      patterns = Object.entries(words).filter(([en]) => /%[sdw]/.test(en))
+        .map(([en, de]) => [new RegExp(`^${en.split(/%[sdw]/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([\\s\\S]*?)')}$`), de]);
+    }
+    for (const [match, de] of patterns) if (match.test(message)) return message.replace(match, de);
+    return message;
+  }
+
   return {
     lang,
+    said,
     // For toLocaleString and its kin, so dates and numbers follow the chosen language, not the browser's.
     locale: lang === 'de' ? 'de-DE' : 'en-US',
     table: (name, source) => (lang === 'de' ? merge(source, window.UD_DE && window.UD_DE[name]) : source),

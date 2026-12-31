@@ -291,7 +291,7 @@ func (x *readableExport) fileTable(o db.Object, a db.Address) (content, source, 
 	if view.problem != "" {
 		return "", "", view.problem
 	}
-	grid := view.wb.Grid(view.sheet, view.rect, gridport.LangOf(x.r.Header.Get("Accept-Language")), 0, exportRows)
+	grid := view.wb.Grid(view.sheet, view.rect, gridport.LangOf(x.h.language(x.r)), 0, exportRows)
 	content = mdTable(grid, func(_, _ int, text string) string { return mdEscape(text) })
 	if view.rec.Changed {
 		content = "The first row of this range changed since it was chosen.\n\n" + content

@@ -199,7 +199,7 @@ func (h *handler) apiState(w http.ResponseWriter, r *http.Request) {
 		Problems:  len(lib.Problems()),
 		Files: h.options.DB != nil && h.options.Store != nil &&
 			slices.ContainsFunc(modules, func(m module.State) bool { return m.ID == module.Files && m.On && !m.Hidden }),
-		Modules: apiModules(modules),
+		Modules: apiModules(modules, h.language(r)),
 	}
 	if _, ok := h.options.Office.(files.HTMLConverter); ok && h.options.DB != nil {
 		state.PDF = true

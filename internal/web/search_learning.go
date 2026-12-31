@@ -176,7 +176,7 @@ func (h *handler) learnedPage(w http.ResponseWriter, r *http.Request, status int
 			view.NoHits = append(view.NoHits, l)
 		}
 	}
-	h.page(w, status, "admin-search", view)
+	h.page(w, r, status, "admin-search", view)
 }
 
 // adminSearch shows the administrators of the tenant what search learned.

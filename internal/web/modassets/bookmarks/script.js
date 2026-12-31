@@ -60,7 +60,7 @@
         body: JSON.stringify({url: String(data.get('url') || ''), note: String(data.get('note') || '')})})
         .then(r => r.json().then(x => ({ok: r.ok, x})))
         .then(({ok, x}) => {
-          if (ok) { cache[d.sid] = x; said[d.sid] = T.saved; } else { said[d.sid] = x && x.error ? x.error : T.notSaved; }
+          if (ok) { cache[d.sid] = x; said[d.sid] = T.saved; } else { said[d.sid] = x && x.error ? UDI18n.said(x.error) : T.notSaved; }
           H.render();
         });
     });
@@ -86,7 +86,7 @@
     helpers.api('/api/objects/' + encodeURIComponent(into) + '/import-bookmarks', {method: 'POST', body: form, headers: {Accept: 'application/json'}})
       .then(r => r.json().then(x => ({ok: r.ok, x})))
       .then(({ok, x}) => {
-        if (!ok) { said['import:' + into] = x && x.error ? x.error : T.notImported; helpers.render(); return; }
+        if (!ok) { said['import:' + into] = x && x.error ? UDI18n.said(x.error) : T.notImported; helpers.render(); return; }
         // The folder the import made: its tree comes with the page that opens it.
         helpers.open(x.node.id);
       });

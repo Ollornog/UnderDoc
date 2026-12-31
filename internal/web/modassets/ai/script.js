@@ -150,7 +150,8 @@
       body: JSON.stringify(body),
     });
     const a = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(a.error ? a.error.charAt(0).toUpperCase() + a.error.slice(1) : TEXT.failed);
+    const why = a.error && UDI18n.said(a.error);
+      if (!r.ok) throw new Error(why ? why.charAt(0).toUpperCase() + why.slice(1) : TEXT.failed);
     return a;
   }
 
