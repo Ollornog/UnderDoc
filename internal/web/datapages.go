@@ -172,13 +172,8 @@ func rowsText(lang string, t datapage.Table) string {
 	return translate(lang, "%d rows.", t.Total)
 }
 
-// dataMarkdown writes a data table for an agent as a Markdown table of at most mcpMaxRows rows, with the total.
-func (h *handler) dataMarkdown(r *http.Request, body string) string {
-	text, _ := h.dataMarkdownRefs(r, body)
-	return text
-}
-
-// dataMarkdownRefs is dataMarkdown that also gives the addresses of the rows it shows, the pages of a query of pages.
+// dataMarkdownRefs writes a data table for an agent as a Markdown table of at most mcpMaxRows rows, with the total, and
+// gives the addresses of the rows it shows, the pages of a query of pages.
 func (h *handler) dataMarkdownRefs(r *http.Request, body string) (string, []string) {
 	spec, err := datapage.Parse(body)
 	if err != nil {

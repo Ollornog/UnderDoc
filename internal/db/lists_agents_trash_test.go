@@ -183,6 +183,9 @@ func TestWhereAgentsMayNotDeleteFromAList(t *testing.T) {
 	if err := db.DeleteListRow(agent, l.ID, r.ID, anna.ID); err != nil {
 		t.Errorf("the control: an agent deletes a row: %v", err)
 	}
+	if err := db.DeleteListField(agent, l.ID, a.ID, anna.ID); err != nil {
+		t.Errorf("the control: an agent deletes a field: %v", err)
+	}
 }
 
 // TestPeopleTakeBackWhatAgentsDeleteWhereOnlyAgentsWrite (T-185 with T-187): where only agents write, an agent deletes,
