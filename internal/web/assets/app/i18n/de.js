@@ -2055,6 +2055,8 @@ window.UD_DE = {
     'v is a version number': 'v ist eine Versionsnummer',
     'web tools need the database': 'Web-Werkzeuge brauchen die Datenbank',
     'web tools need the store of the files': 'Web-Werkzeuge brauchen den Speicher der Dateien',
+    'a release of the log needs a reason of at most 200 characters, a time span that starts before it ends, and an object and a pseudonym that are known': 'eine Freigabe des Protokolls braucht eine Begründung mit höchstens 200 Zeichen, einen Zeitraum, der vor seinem Ende beginnt, und ein Objekt und ein Pseudonym, die bekannt sind',
+    'this release was decided or withdrawn already': 'über diese Freigabe wurde schon entschieden, oder sie wurde zurückgezogen',
     'a login and a name have 1 to 200 characters and no control characters': 'Anmeldename und Name haben 1 bis 200 Zeichen ohne Steuerzeichen',
     '%w: only a person signed in in the browser does this': '$1: das tut nur eine im Browser angemeldete Person',
     'this tenant ID is taken': 'diese Mandanten-ID ist vergeben',
