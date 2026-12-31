@@ -58,6 +58,9 @@ a model it refuses and sends nothing, as the web does.
   `aiPassages`, sources with `attachment`, `name` and `page`; tests `TestAnAnswerFromAnAttachmentLinksIt`,
   `TestAHiddenAttachmentNeverShows`, `TestAnAttachmentWithTheContentOfALockedFile`, `TestPromptInjectionInAnAttachment`,
   `TestAnAnswerFromAnAttachmentThroughTheSearchService`, `TestAPlantedTextOfAnAttachmentLeaksNothing`.
+- **Summary and notes of files, 2026-12-31** (T-163): `db.AIFiles` reads them in the same query and check as the text; a
+  hit in one of the two fields (no anchor, headed *Summary* or *Notes*) gives that field as the passage, titled
+  `<file> › Notes`; tests `TestAnAnswerFromTheNotesOfAFile`, `TestHiddenNotesNeverShow`.
 - **Built on 2026-12-29** (T-138, [docs/ai.md](../docs/ai.md#for-agents-over-mcp), [docs/mcp.md](../docs/mcp.md#tools)):
   `internal/web/mcp_ai.go`, tests `TestAskAIIsAToolOfTheModuleOnly`, `TestAnAgentAsksTheAIOnlyOverWhatItMayRead`,
   `TestAnAIAnswerCountsAsReadForTheNextWrite`, `TestAnAIAnswerOverMCPStaysInsideTheBorder`.

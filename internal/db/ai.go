@@ -193,15 +193,18 @@ type AIFile struct {
 	// Text is the best text of the current content: what it says itself before what was recognised in pixels
 	// (file_text_best). A browser's text is the file's own, an attachment has the server's alone (M14).
 	Text string
+	// Summary and Notes are those of a file (T-59), whoever reads the file reads them; an attachment has none.
+	Summary, Notes string
 }
 
 // AIFiles returns of the files and attachments named those that the model may read for the viewer, in the order named,
-// each with the best text of its content (T-139, ADR-44): the current version of a file, which every reader of it reads
+// each with the best text of its content, and a file with its summary and notes (T-139, T-163, ADR-44): the current
+// version of a file, which every reader of it reads
 // (T-67), and an attachment by the rights of its page and the horizon of the viewer on it (attachmentSeen): not one
 // only versions from before it showed, also where a visible one has the same name. As for AIPages, the viewer reads
 // them as their agent would, in one query for the whole set (B-14); nothing of the trash, nothing of another tenant, and an attachment only where its page
 // holds one by that name, never a file a block of the page merely shows. Two attachments of one name are both returned.
-// Without a text, nothing is returned for it.
+// Without a text, a summary or notes, nothing is returned for it.
 func (db *DB) AIFiles(ctx context.Context, wants []AIFileWant, viewer string) ([]AIFile, error) {
 	var ids, names []string
 	seen := map[AIFileWant]bool{}
@@ -216,25 +219,27 @@ func (db *DB) AIFiles(ctx context.Context, wants []AIFileWant, viewer string) ([
 	}
 	rows, err := db.pool.Query(ctx, `WITH want AS (SELECT * FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS x(id, name, n)),
 		found AS (
-			SELECT x.n, o.id, ''::text AS attachment, o.title, ''::text AS name, v.blob, o.id AS file, ''::text AS ct
+			SELECT x.n, o.id, ''::text AS attachment, o.title, ''::text AS name, v.blob, o.id AS file, ''::text AS ct,
+				coalesce(m.summary, '') AS summary, coalesce(m.notes, '') AS notes
 			FROM want x JOIN objects o ON o.id = x.id
 			CROSS JOIN LATERAL (SELECT blob FROM file_versions WHERE file = o.id ORDER BY number DESC LIMIT 1) v
+			LEFT JOIN file_notes m ON m.file = o.id
 			WHERE o.kind = 'file' AND `+alive+` AND (object_decide(o.id, $3, 'read', true, true)).allowed
 			UNION ALL
-			SELECT x.n, o.id, a.id, o.title, a.name, a.blob, NULL::text, a.content_type
+			SELECT x.n, o.id, a.id, o.title, a.name, a.blob, NULL::text, a.content_type, '', ''
 			FROM want x JOIN objects o ON o.id = x.id JOIN attachments a ON a.page = o.id AND a.name = x.name
 			WHERE o.kind = 'page' AND `+alive+` AND (object_decide(o.id, $3, 'read', true, true)).allowed AND `+attachmentSeen3+`)
-		SELECT f.id, f.attachment, f.title, f.name, t.text
+		SELECT f.id, f.attachment, f.title, f.name, coalesce(t.text, ''), f.summary, f.notes
 		FROM found f
 		CROSS JOIN LATERAL (SELECT file_text_best(f.blob, f.file, f.ct) AS text) t
-		WHERE t.text IS NOT NULL
+		WHERE t.text IS NOT NULL OR f.summary <> '' OR f.notes <> ''
 		ORDER BY f.n, length(f.attachment), f.attachment`, ids, names, viewer)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (AIFile, error) {
 		var f AIFile
-		err := row.Scan(&f.Object, &f.Attachment, &f.Title, &f.Name, &f.Text)
+		err := row.Scan(&f.Object, &f.Attachment, &f.Title, &f.Name, &f.Text, &f.Summary, &f.Notes)
 		return f, err
 	})
 }

@@ -65,6 +65,11 @@ file is content like the text of a page, and untrusted: the server's comes from 
 browser's from whoever may change the file (review N7). Whatever it tells the model, the model is given nothing else, and a source it names that it was
 not given is taken out. Pages, boards of notes, files and attachments for now.
 
+**The summary and notes of a file are sources too** (T-163, [files.md](files.md#notes-and-a-summary)): whoever reads the
+file reads them, and the model is given them by the same check. A hit in the summary or in the notes gives that field,
+a hit in the text the text; the source is titled `<file> › Summary` or `<file> › Notes` and opens the file, whose window
+shows them. So a file without a text of its own, such as a picture, can answer through them.
+
 **Passwords never reach the model.** Before anything is cut to length, every reference to a password of the page
 (`::secret{…}`) is taken out, and every password typed as text that the rule of [docs/secrets.md](secrets.md) finds is
 replaced by `[password removed]`, inside code blocks too, as are keys in JSON or YAML, `--password` options, passwords in
@@ -136,4 +141,4 @@ Setting the model up, changing and removing it is logged in the class `audit`, t
 
 ## Not yet
 
-Other kinds of objects as sources (lists, tables of data pages), and the notes and the summary of a file.
+Other kinds of objects as sources (lists, tables of data pages).

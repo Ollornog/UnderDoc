@@ -22,6 +22,13 @@ type Section struct {
 	Text    string
 }
 
+// The headings of the records of the summary and the notes of a file (T-87): a hit in one is headed so and has no
+// anchor, unlike a sheet or a heading that happens to have the same name.
+const (
+	HeadingSummary = "Summary"
+	HeadingNotes   = "Notes"
+)
+
 // Part is one element of a page with the anchor a hit on it opens.
 type Part struct {
 	Anchor string

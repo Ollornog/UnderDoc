@@ -309,7 +309,7 @@ func (s objectSource) noteDocs(ctx context.Context, docs []search.Doc, base sear
 	if err != nil {
 		return nil, err
 	}
-	for _, field := range []struct{ heading, text string }{{"Summary", summary}, {"Notes", notes}} {
+	for _, field := range []struct{ heading, text string }{{search.HeadingSummary, summary}, {search.HeadingNotes, notes}} {
 		for _, section := range search.Sections(search.TextParts(field.text, "")) {
 			doc := base
 			doc.Heading, doc.Body, doc.Rank = field.heading, section.Text, len(docs)

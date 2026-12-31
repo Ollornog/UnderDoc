@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Notes and summaries of files as a source of an AI answer
-status: offen
+status: erledigt
 id: T-163
 milestone: M-13
 points: 2

@@ -254,6 +254,8 @@ type aiCandidate struct {
 	file bool
 	name string
 	page int
+	// field is the heading of a hit that stands in the summary or the notes of a file (T-163).
+	field string
 }
 
 // aiCandidates merges the hits of the search with those of a second search over the texts of files alone, turn about,
@@ -270,6 +272,9 @@ func aiCandidates(hits, fileHits []search.Hit) []aiCandidate {
 		key := "page " + hit.Object
 		if c.file {
 			c.name, c.page = aiTextPlace(hit)
+			if hit.Anchor == "" && (hit.Heading == search.HeadingSummary || hit.Heading == search.HeadingNotes) {
+				c.field = hit.Heading
+			}
 			key = "file " + hit.Object + " " + c.name
 		}
 		if !seen[key] {
@@ -323,7 +328,8 @@ func aiFileText(text string, page int) string {
 // aiPassages finds the passages for a question: the hits of the person's own search, merged with those of the search
 // over the texts of files (aiCandidates), and of them only what the model may read for the person, as their agent:
 // pages from their stored blocks, from the block a hit points to on (db.AIPages); files and attachments of pages from
-// the best text of their current content, from the page of the text a hit points to on (db.AIFiles, T-139).
+// the best text of their current content, from the page of the text a hit points to on (db.AIFiles, T-139); a hit in
+// the summary or the notes of a file gives that field (T-163).
 func (h *handler) aiPassages(r *http.Request, question string) ([]ai.Passage, []apiAISource, error) {
 	if h.options.Search == nil {
 		return nil, nil, nil
@@ -357,8 +363,8 @@ func (h *handler) aiPassages(r *http.Request, question string) ([]ai.Passage, []
 	}
 	var passages []ai.Passage
 	var sources []apiAISource
-	// A file is one passage, whichever of its sections the hits found.
-	sent := map[[2]string]bool{}
+	// A file is one passage for its text and one for each of its summary and notes, whichever sections the hits found.
+	sent := map[[3]string]bool{}
 	for _, c := range candidates {
 		if !c.file {
 			i := slices.IndexFunc(pages, func(p db.AIPage) bool { return p.ID == c.hit.Object })
@@ -381,12 +387,31 @@ func (h *handler) aiPassages(r *http.Request, question string) ([]ai.Passage, []
 			continue
 		}
 		for _, f := range texts {
-			if f.Object != c.hit.Object || (f.Attachment != "" && f.Name != c.name) || sent[[2]string{f.Object, f.Attachment}] {
+			if f.Object != c.hit.Object || (f.Attachment != "" && f.Name != c.name) {
 				continue
 			}
-			sent[[2]string{f.Object, f.Attachment}] = true
+			// The field the hit stands in; a field emptied since the index read it leaves the text.
+			field, text := "", ""
+			if f.Attachment == "" && c.field == search.HeadingSummary {
+				field, text = c.field, f.Summary
+			} else if f.Attachment == "" && c.field == search.HeadingNotes {
+				field, text = c.field, f.Notes
+			}
+			if text == "" {
+				field, text = "", f.Text
+				if text != "" {
+					text = aiFileText(text, c.page)
+				}
+			}
+			if key := [3]string{f.Object, f.Attachment, field}; text == "" || sent[key] {
+				continue
+			} else {
+				sent[key] = true
+			}
 			source := apiAISource{ID: f.Object, Title: f.Title, Page: c.page}
-			if f.Attachment != "" {
+			if field != "" {
+				source.Title, source.Page = f.Title+" › "+field, 0
+			} else if f.Attachment != "" {
 				// An attachment opens its page at the block that shows it, where the hit names one.
 				source.Attachment, source.Name, source.Title = f.Attachment, f.Name, f.Title+" › "+f.Name
 				if !strings.HasPrefix(c.hit.Anchor, "page=") {
@@ -395,7 +420,7 @@ func (h *handler) aiPassages(r *http.Request, question string) ([]ai.Passage, []
 			} else if c.page > 1 {
 				source.Anchor = search.PageAnchor(c.page)
 			}
-			passages = append(passages, ai.Passage{Title: source.Title, Text: aiFileText(f.Text, c.page)})
+			passages = append(passages, ai.Passage{Title: source.Title, Text: text})
 			sources = append(sources, source)
 		}
 	}

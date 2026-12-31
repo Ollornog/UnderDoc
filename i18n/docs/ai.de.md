@@ -67,6 +67,12 @@ einer Datei ist Inhalt wie der Text einer Seite und nicht vertrauenswürdig: Der
 hochgeladen haben kann, der eines Browsers von dem, der die Datei ändern darf (Prüfung N7). Was immer er dem Modell sagt, es bekommt nichts anderes, und eine Quelle,
 die es nennt, ohne sie bekommen zu haben, wird gestrichen. Vorerst Seiten, Notiz-Boards, Dateien und Anhänge.
 
+**Zusammenfassung und Notizen einer Datei sind ebenfalls Quellen** (T-163, [files.md](../../docs/files.md#notes-and-a-summary)):
+Wer die Datei liest, liest sie, und das Modell bekommt sie nach derselben Prüfung. Ein Treffer in der Zusammenfassung oder
+in den Notizen gibt dieses Feld, ein Treffer im Text den Text; die Quelle heißt `<Datei> › Summary` oder
+`<Datei> › Notes` und öffnet die Datei, deren Fenster sie zeigt. So kann auch eine Datei ohne eigenen Text, etwa ein
+Bild, darüber antworten.
+
 **Passwörter erreichen das Modell nie.** Bevor etwas gekürzt wird, fällt jeder Verweis auf ein Passwort der Seite
 (`::secret{…}`) heraus, und jedes als Text getippte Passwort, das die Regel aus [docs/secrets.md](../../docs/secrets.md)
 findet, wird durch `[password removed]` ersetzt, auch in Code-Blöcken; ebenso Schlüssel in JSON oder YAML,
@@ -142,4 +148,4 @@ Das Einrichten, Ändern und Entfernen des Modells wird in der Klasse `audit` pro
 
 ## Noch nicht
 
-Andere Objektarten als Quellen (Listen, Tabellen von Datenseiten) sowie Notizen und Zusammenfassung einer Datei.
+Andere Objektarten als Quellen (Listen, Tabellen von Datenseiten).
