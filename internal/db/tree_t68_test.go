@@ -300,13 +300,14 @@ func randomTree(t *testing.T, db *DB, ctx context.Context, rng *rand.Rand) (acco
 }
 
 // openUpEach is how mayOpenUp decided before T-81, object by object with object_may: whether an action of $3 is shut to
-// $2 on $1 or below it where the inheritance goes, and whether all of those lie in the trash.
+// $2 on $1 or below it where the inheritance goes, and whether all of those lie in the trash. What one holds to give is
+// what the rights allow (right_allowed): the mode of a place (T-187) says who writes there, it takes no right away.
 const openUpEach = `WITH RECURSIVE down AS (
 		SELECT id, deleted_at, 0 AS depth FROM objects WHERE id = $1
 		UNION ALL SELECT c.id, c.deleted_at, down.depth + 1 FROM objects c JOIN down ON c.parent = down.id
 			WHERE c.inherit AND NOT c.private AND down.depth < 200
 	), shut AS (
-		SELECT DISTINCT down.id, down.deleted_at FROM down CROSS JOIN unnest($3::text[]) a WHERE NOT object_may(down.id, $2, a)
+		SELECT DISTINCT down.id, down.deleted_at FROM down CROSS JOIN unnest($3::text[]) a WHERE NOT right_allowed(object_decide(down.id, $2, a, request_agent(), true))
 	) SELECT EXISTS (SELECT 1 FROM shut), NOT EXISTS (SELECT 1 FROM shut WHERE deleted_at IS NULL)`
 
 // TestOpeningUpIsDecidedAsForEachObject holds mayOpenUp, which decides the tree below an entry at once since T-81, to
