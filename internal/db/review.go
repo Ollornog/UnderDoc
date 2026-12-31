@@ -169,6 +169,8 @@ func (db *DB) olderThanHorizon(ctx context.Context, q execer, pageID, viewer str
 // ChangeOf returns the open change of agents of one block with its text before and now. It shows what was taken out, so
 // only whoever may change the page reads it, as the versions (ADR-29).
 func (db *DB) ChangeOf(ctx context.Context, pageID, blockID, viewer string) (Diff, error) {
+	// People review in every mode of a place (T-187).
+	ctx = reviewing(ctx)
 	o, err := db.page(ctx, pageID, viewer)
 	if err != nil {
 		return Diff{}, err
@@ -205,6 +207,8 @@ func (db *DB) review(ctx context.Context, pageID, blockID, viewer string, head i
 	if err := browserSession(ctx, viewer); err != nil {
 		return err
 	}
+	// People check and take back in every mode of a place, also where only agents write (T-187).
+	ctx = reviewing(ctx)
 	o, err := db.page(ctx, pageID, viewer)
 	if err != nil {
 		return err

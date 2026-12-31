@@ -35,11 +35,13 @@ type apiFileNotes struct {
 	By           string `json:"by,omitempty"`
 	At           string `json:"at,omitempty"`
 	CanEdit      bool   `json:"canEdit"`
+	// CanReview tells that the viewer checks an agent's notes, also where only agents write (T-187).
+	CanReview bool `json:"canReview,omitempty"`
 }
 
 func notesOut(v db.FileNotesView) apiFileNotes {
 	out := apiFileNotes{Notes: v.Notes, Summary: v.Summary, SummaryAI: v.SummaryAI, Stale: v.Stale, NotesKept: v.NotesKept,
-		SummaryKept: v.SummaryKept, By: v.ChangedByName, CanEdit: v.CanEdit}
+		SummaryKept: v.SummaryKept, By: v.ChangedByName, CanEdit: v.CanEdit, CanReview: v.CanReview}
 	if !v.Changed.IsZero() {
 		out.At = stamp(v.Changed)
 	}

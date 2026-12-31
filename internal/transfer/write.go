@@ -64,8 +64,11 @@ type dirMeta struct {
 	// Archived marks an archived space (T-34): an import makes it archived again.
 	Archived bool `yaml:"archived,omitempty"`
 	// Reviewed marks a reviewed place (T-35): an import makes it reviewed again, once its contents are in (T-122).
-	Reviewed bool          `yaml:"reviewed,omitempty"`
-	Tags     markdown.Tags `yaml:"tags,omitempty,flow"`
+	Reviewed bool `yaml:"reviewed,omitempty"`
+	// Writing is who writes it, where a mode is set on it (T-187): people, together or agents; the top of an export
+	// carries the one it holds from above.
+	Writing string        `yaml:"writing,omitempty"`
+	Tags    markdown.Tags `yaml:"tags,omitempty,flow"`
 	// Rights are the entries beyond the role of the tenant (T-15).
 	Rights []rightsEntry `yaml:"rights,omitempty"`
 	Order  []entry       `yaml:"order,omitempty"`
@@ -134,6 +137,8 @@ type pageMeta struct {
 	Contents string `yaml:"contents,omitempty"`
 	// Template tells that the page is offered as a template for new pages (M-8).
 	Template bool `yaml:"template,omitempty"`
+	// Writing is who writes the page, where a mode is set on it (T-187).
+	Writing string `yaml:"writing,omitempty"`
 	// Owner is the login of its owner where it is not the owner of what holds it, in the backup of the command line only
 	// (T-75).
 	Owner string `yaml:"owner,omitempty"`
@@ -348,7 +353,7 @@ func (w *writer) node(dir string, names *namer, n *db.Node) (entry, error) {
 			return entry{}, err
 		}
 		m := dirMeta{ID: n.ID, Kind: n.Kind, Title: n.Title, Description: n.Description, Access: n.Access, Inherit: inheritOf(n.Object), Private: n.Private,
-			Owner: owner, Archived: n.Archived && n.Parent == "", Reviewed: n.Reviewed, Tags: n.Tags, Rights: rightsOut(n.Entries), Order: order}
+			Owner: owner, Archived: n.Archived && n.Parent == "", Reviewed: n.Reviewed, Writing: n.Writing, Tags: n.Tags, Rights: rightsOut(n.Entries), Order: order}
 		if n.List != nil {
 			if err := w.list(sub, n.List); err != nil {
 				return entry{}, err
@@ -408,7 +413,7 @@ func PageMarkdown(n *db.Node) ([]byte, error) { return pageText(n, "") }
 // is the login a backup names as its owner, or "".
 func pageText(n *db.Node, owner string) ([]byte, error) {
 	m := pageMeta{ID: n.ID, Kind: kindOfPage(n.Object), Title: n.Title, Description: n.Description, Access: n.Access, Inherit: inheritOf(n.Object), Tags: n.Tags, Width: n.Width, Contents: n.Contents, Template: n.Template,
-		Owner: owner, Rights: rightsOut(n.Entries)}
+		Writing: n.Writing, Owner: owner, Rights: rightsOut(n.Entries)}
 	if !n.Fields.Empty() {
 		m.Fields = &n.Fields
 	}

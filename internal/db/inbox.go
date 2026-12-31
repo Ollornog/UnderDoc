@@ -57,6 +57,8 @@ func (db *DB) InboxOf(ctx context.Context, viewer string, off ...string) (Inbox,
 	if err := browserSession(ctx, viewer); err != nil {
 		return Inbox{}, err
 	}
+	// What waits for review shows in every mode of a place: people check and decide also where only agents write (T-187).
+	ctx = reviewing(ctx)
 	var in Inbox
 	var err error
 	if in.Notices, in.Counts.Notices, in.Counts.Unread, err = db.inboxNotices(ctx, viewer); err != nil {

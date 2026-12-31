@@ -35,6 +35,9 @@ type apiReview struct {
 	FromTitle string        `json:"fromTitle,omitempty"`
 	MaySet    bool          `json:"maySet,omitempty"`
 	Proposals []apiProposal `json:"proposals,omitempty"`
+	// Writing is who writes here, where it is not together or can be set (T-187); only in the answer of
+	// /api/objects/<id>/reviewed, which the head of a page reads.
+	Writing *apiWriting `json:"writing,omitempty"`
 }
 
 // apiProposedFile is the file a proposal brings (T-124); its bytes are at /api/proposals/<id>/content.
@@ -133,6 +136,7 @@ func (h *handler) apiReviewed(w http.ResponseWriter, r *http.Request) {
 	if review == nil {
 		review = &apiReview{}
 	}
+	review.Writing = h.writingOf(r, o)
 	writeJSON(w, http.StatusOK, review)
 }
 

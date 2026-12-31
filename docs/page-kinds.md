@@ -189,6 +189,11 @@ the place switches it, in the browser (`PUT /api/objects/<id>/reviewed`
 off applies nothing: what waits keeps waiting. The settings of the space or folder show the switch, and the head of each
 page below says **Reviewed** and, if it holds from above, from where.
 
+**Beside who writes here.** A place also says who writes it ([rights.md](rights.md#who-writes-here), T-187): people
+only, together or agents only. The two settings are separate. In a place of people only an agent's change is refused
+and does not wait as a proposal. In a place of agents only that is also reviewed, an agent's change waits, and a person
+accepts or drops it; people do not write there themselves. A switch of either applies nothing to what waits.
+
 **What waits, and what does not.** Of an agent (`account.User.Agent`: OAuth, keys, app passwords, every MCP request):
 
 | Change | In a reviewed place |

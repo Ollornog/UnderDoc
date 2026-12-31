@@ -204,6 +204,12 @@ geprüfter Bereich benennt. Nur wer den Ort verwaltet, schaltet ihn, im Browser 
 privaten Notizen. Ihn auszuschalten wendet nichts an: Was wartet, wartet weiter. Die Einstellungen des Bereichs oder
 Ordners zeigen den Schalter, und der Kopf jeder Seite darunter sagt **Reviewed** und, wenn es von oben gilt, woher.
 
+**Neben „Wer hier schreibt“.** Ein Ort sagt auch, wer ihn schreibt ([rights.md](../../docs/rights.md#who-writes-here),
+T-187): nur Menschen, gemeinsam oder nur KI. Beide Einstellungen sind getrennt. An einem Ort „nur Menschen“ wird die
+Änderung eines Agenten abgewiesen und wartet nicht als Vorschlag. An einem Ort „nur KI“, der zugleich geprüft ist,
+wartet die Änderung eines Agenten, und eine Person nimmt sie an oder verwirft sie; Menschen schreiben dort nicht selbst.
+Das Umschalten der einen oder anderen Einstellung wendet nichts auf das an, was wartet.
+
 **Was wartet und was nicht.** Von einem Agenten (`account.User.Agent`: OAuth, Schlüssel, App-Passwörter, jede
 MCP-Anfrage):
 

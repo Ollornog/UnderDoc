@@ -193,7 +193,8 @@ collections at the top as whoever runs the instance.
 - **What they write** where more people read than read what they read is marked for a person to check, and every write
   names the readers of its target ([mcp.md](mcp.md#who-reads-what-an-agent-writes), T-38). Agents offer no page as a
   template and make no page from a template fewer may read than the new page's readers.
-- **No agents** on a space is a deny on read for Agents there, set like any entry (kind `agents`).
+- **No agents** on a space is a deny on read for Agents there, set like any entry (kind `agents`). The rights dialog
+  offers it as one of the choices of [who writes here](#who-writes-here).
 - **Every person limits their own agents** (`PUT /api/me/agents`), for example to read only; only the person in a
   session changes it, never an agent.
 
@@ -212,6 +213,72 @@ A service account (`Remote-Kind: service`) comes in only with a lasting ID an ad
 - a **deny** for the tenant or for a group taken over still holds for it;
 - it **administers nothing and makes no space**, whatever roles the gate gives it (B-4): the sign-in does not read the
   roles of the app for it, and the checks of the administration and of spaces refuse it as well.
+
+## Who writes here
+
+A collection, space, folder or page says who writes it (T-187, [ADR-45](../backlog/ADR-45-places-for-ai-who-writes-a-collection-folder-or-page.md),
+migration 148). The rights dialog shows one choice, **Who writes here**:
+
+| Choice | What it does |
+|---|---|
+| As above | Nothing set here: the mode of the nearest place above holds. |
+| No agents | The deny on read for Agents ([above](#the-group-agents)). Below a place of agents only it sets people only as well, so someone still writes. |
+| People only | People write as their rights allow. Agents read at most. |
+| Together | People and agents write as their rights allow, as without a mode. |
+| Agents only | Agents write as their persons may. People read, comment, check and take back, but write nothing. |
+
+- **It is decided after the rights** and by the way of signing in (`account.User.Agent()`), in the one check
+  (`object_decide`), never as a deny on a person. It only takes away: what the rights do not allow, no mode gives.
+  The deciding entry is `people only` or `agents only`, and the place that sets it names where it comes from.
+- **The actions it touches** are comment (people only), create, write and delete (move to the trash). Read, share and
+  manage stay as the rights say. In people only an agent does not comment either. In agents only a person still
+  comments.
+- **The nearest mode wins**, on the way up from the object, independent of breaking the inheritance of roles. A root of
+  the view Files takes the mode of the space that names it as its files, where it sets none itself. Private notes have
+  no mode.
+- **Every door holds it**, because every door asks the one check: the editor, the API and MCP, pages and folders, moving
+  (both ends), copying in, the trash and restoring (where it lands), uploads, attachments, file notes, lists, page
+  secrets, the share over Samba (a person's ACL reads a place of agents only, a service account is an agent) and the
+  import in the browser. A tree going to the trash or moving is decided as a whole: what lies below in a place closed
+  to the mover does not go with it. A guard in the database (`UD148`) refuses an agent's write to a place of people only
+  past any door, and it decides again at the commit, so a switch that lands while an agent's write is open turns that
+  write away.
+- **Review stays with people.** Checking and taking back an agent's change, accepting and dropping proposals, seeing
+  versions and the inbox, checking a file's version or notes and restoring an older version run as review, which a place
+  of agents only does not refuse. They need the same rights as before: who may write there without the mode. The page
+  answers `canReview` for the buttons where `canEdit` is false.
+- **The page of rules** ([mcp.md](mcp.md#the-rules-page)) stays with people in a place of agents only: an agent never
+  writes the rules it follows.
+- **Reviewed places** ([page-kinds.md](page-kinds.md#reviewed-folders)) are a separate setting. In people only an
+  agent's change is refused, not kept as a proposal. In agents only it waits as a proposal where the place is also
+  reviewed, and a person accepts it.
+
+### Setting it
+
+- Only **who manages** the object sets it, in the browser (`PUT /api/objects/<id>/writing`,
+  `{"mode": "people" | "together" | "agents" | "none" | ""}`). Never an agent, a key or an app password, and not in
+  private notes. Each switch is in the log (`writing mode`; No agents also as `grant`).
+- A mode **other than the one from above** also needs manage where that one is set (`403`). The owner of a page manages
+  it, but does not leave a rule of the space on their own (F1 of ADR-45). The same holds when a page or a folder that
+  carries a mode of its own is **moved** into a place whose mode differs. A **copy** carries no mode: it takes the one of
+  where it lands. A mode set below **before** a mode is set above stays, since the nearest wins. Who sets the mode
+  above sees it in the dialog of the place below.
+- **A switch applies nothing.** The open hints of agents' changes and the proposals waiting there stay, and people
+  check, take back, accept or drop them in every mode. An upload begun before the switch and finished after it is
+  decided at its end.
+
+### Who sees the mode, and where it comes from
+
+- The **head of a page** shows `People only` or `Agents only` with the place it holds from, for everyone who reads it
+  (`/api/objects/<id>/reviewed`, field `writing`). Together shows nothing.
+- The **rights dialog** shows the mode that holds, the place it comes from (by title, only where the viewer may see
+  that place), and to who manages the object the choice. It warns when agents may not write or read a place of agents
+  only, because then nobody writes it.
+- The **access check** of an administrator ([below](#administrators)) names the deciding entry `people only` or
+  `agents only` and the place that sets it, as for any deny. The log names who switched it.
+- An **export** carries `writing:` on each place that sets a mode, and on the top of an exported subtree the mode it
+  holds from above. An import sets it again where the importer may (else a warning says it takes the mode from above).
+  A wiki has no mode: its export warns.
 
 ## Inheritance
 

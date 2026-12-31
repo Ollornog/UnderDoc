@@ -190,7 +190,8 @@ func (h *handler) apiList(w http.ResponseWriter, r *http.Request) {
 	}
 	h.noteOpen(r, o)
 	writeJSON(w, http.StatusOK, map[string]any{"id": o.ID, "title": o.Title, "fields": withMarks, "rows": out, "total": total,
-		"canWrite": write, "canCheck": write && !user.Agent(), "marked": marked, "trash": trashed})
+		// Checking is for whoever may change the list, also where only agents write (T-187).
+		"canWrite": write, "canCheck": !user.Agent() && (write || h.options.DB.MayReview(ctx, o, user.ID)), "marked": marked, "trash": trashed})
 }
 
 // apiListReview checks or takes back the open change of agents of a row or a field ({"version": n}, the one the person

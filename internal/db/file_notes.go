@@ -56,8 +56,9 @@ type FileNotesView struct {
 	ChangedByName string
 	// Stale tells that the summary was written for another version than the current one.
 	Stale bool
-	// CanEdit tells whether the viewer may change them.
-	CanEdit bool
+	// CanEdit tells whether the viewer may change them; CanReview whether they may check an agent's notes, also where
+	// only agents write (T-187).
+	CanEdit, CanReview bool
 }
 
 // NotesChange is a change of the notes of a file. A field left nil stays as it is.
@@ -123,6 +124,7 @@ func (db *DB) notesView(ctx context.Context, f FileInfo, n FileNotes, viewer str
 		n.Summary = ""
 	}
 	v := FileNotesView{FileNotes: n, Stale: n.Summary != "" && n.SummaryFor != "" && n.SummaryFor != f.Blob, CanEdit: db.MayEdit(ctx, f.Object, viewer)}
+	v.CanReview = v.CanEdit || db.MayReview(ctx, f.Object, viewer)
 	if n.ChangedBy != "" {
 		v.ChangedByName = db.AccountName(ctx, n.ChangedBy)
 	}
@@ -268,6 +270,8 @@ func (db *DB) CheckFileNotes(ctx context.Context, fileID, viewer string, seen ti
 	if err := browserSession(ctx, viewer); err != nil {
 		return err
 	}
+	// People check in every mode of a place (T-187).
+	ctx = reviewing(ctx)
 	f, err := db.File(ctx, fileID, viewer)
 	if err != nil {
 		return err

@@ -91,8 +91,9 @@ func (db *DB) CreateLink(ctx context.Context, objectID string, actor Actor, in N
 	if err := db.mayDo(ctx, o, actor.ID, ActShare); err != nil {
 		return Link{}, "", err
 	}
-	// A link never lends more than its maker holds (ADR-29): share alone does not make a link to edit.
-	held, err := db.ActionsOf(ctx, o.ID, actor.ID)
+	// A link never lends more than its maker holds (ADR-29): share alone does not make a link to edit. Held by the rights:
+	// the mode of the place holds for whoever acts through the link (T-187).
+	held, err := db.heldByRights(ctx, o.ID, actor.ID)
 	if err != nil {
 		return Link{}, "", err
 	}

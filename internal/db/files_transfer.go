@@ -45,6 +45,9 @@ type FileNode struct {
 	Notes *FileNotes
 	// Reviewed marks a reviewed folder of files (T-35): an import makes it reviewed again once its files are in (T-122).
 	Reviewed bool
+	// Writing is who writes a root or folder, where a mode is set on it (T-187): an import sets it again where the
+	// importer may (importWriting).
+	Writing string
 	// Waiting is how many proposals of agents wait on it (T-124: a new file, a version, notes): no backup carries them,
 	// so an export names them.
 	Waiting int
@@ -99,6 +102,21 @@ func (db *DB) AllFiles(ctx context.Context) ([]*FileNode, []AttachmentRecord, er
 		err := row.Scan(&space, &root)
 		if n := byID[root]; n != nil {
 			n.Space = space
+		}
+		return err
+	}); err != nil {
+		return nil, nil, err
+	}
+	// Who writes the roots and folders (T-187).
+	writing, err := db.pool.Query(ctx, "SELECT id, writing FROM objects WHERE writing <> '' AND area = 'files'")
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := forEach(writing, func(row pgx.CollectableRow) error {
+		var object, mode string
+		err := row.Scan(&object, &mode)
+		if n := byID[object]; n != nil && n.Kind != KindFile {
+			n.Writing = mode
 		}
 		return err
 	}); err != nil {
@@ -389,6 +407,9 @@ func importFilesIn(ctx context.Context, tx pgx.Tx, accounts map[string]string, o
 		return owner
 	}
 	var reviewed []string
+	// Who writes the roots and folders made, parents first (T-187).
+	type madeMode struct{ id, kind, mode, title string }
+	var modes []madeMode
 	{
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockRoots); err != nil {
 			return err
@@ -429,6 +450,9 @@ func importFilesIn(ctx context.Context, tx pgx.Tx, accounts map[string]string, o
 			}
 			if n.Reviewed && o.Kind != KindFile {
 				reviewed = append(reviewed, made.ID)
+			}
+			if n.Writing != "" {
+				modes = append(modes, madeMode{made.ID, o.Kind, n.Writing, o.Title})
 			}
 			if len(n.Source) > 0 {
 				if len(n.Source) > MaxSource {
@@ -619,7 +643,11 @@ func importFilesIn(ctx context.Context, tx pgx.Tx, accounts map[string]string, o
 			result.Attachments++
 		}
 		// The reviewed folders last, once their files are in (T-122).
-		_, err := tx.Exec(ctx, "UPDATE objects SET reviewed = true WHERE id = ANY($1)", reviewed)
-		return err
+		if _, err := tx.Exec(ctx, "UPDATE objects SET reviewed = true WHERE id = ANY($1)", reviewed); err != nil {
+			return err
+		}
+		return importWriting(ctx, tx, owner, modes, func(m madeMode) (string, string, string, string) {
+			return m.id, m.kind, m.mode, m.title
+		}, &result.Warnings)
 	}
 }

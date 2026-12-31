@@ -62,6 +62,9 @@ type apiRights struct {
 	// AgentMark is set for a space: whether a write of an agent after reading narrower content is marked there (T-38),
 	// as set ("on", "off") or "default", with what the default is.
 	AgentMark *apiAgentMark `json:"agentMark,omitempty"`
+	// Writing is who writes here (T-187): the mode set here, the one that holds and from where, and whether the viewer
+	// sets it.
+	Writing *apiWriting `json:"writing,omitempty"`
 }
 
 // apiAgentMark is the switch of the mark of agents' writes of a space (T-38).
@@ -143,9 +146,14 @@ func (h *handler) apiRights(w http.ResponseWriter, r *http.Request) {
 	if h.options.Share != nil && h.options.Share.On(r.Context()) {
 		out.Samba = h.sambaRights(r, r.PathValue("id"), actor.ID)
 	}
-	if o, err := h.options.DB.Object(r.Context(), r.PathValue("id"), actor.ID); err == nil && o.Parent == "" && o.Kind == db.KindCollection && !o.Private {
-		if set, def, on, err := h.options.DB.AgentMarkOf(r.Context(), o.ID); err == nil {
-			out.AgentMark = &apiAgentMark{Set: set, Default: def, On: on}
+	if o, err := h.options.DB.Object(r.Context(), r.PathValue("id"), actor.ID); err == nil {
+		if o.Parent == "" && o.Kind == db.KindCollection && !o.Private {
+			if set, def, on, err := h.options.DB.AgentMarkOf(r.Context(), o.ID); err == nil {
+				out.AgentMark = &apiAgentMark{Set: set, Default: def, On: on}
+			}
+		}
+		if !rights.Private {
+			out.Writing = h.writingOf(r, o)
 		}
 	}
 	writeJSON(w, http.StatusOK, out)

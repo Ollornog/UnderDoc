@@ -912,6 +912,8 @@ func (db *DB) CheckFileVersion(ctx context.Context, fileID, viewer string, numbe
 	if err := browserSession(ctx, viewer); err != nil {
 		return err
 	}
+	// People check in every mode of a place (T-187).
+	ctx = reviewing(ctx)
 	f, err := db.File(ctx, fileID, viewer)
 	if err != nil {
 		return err
@@ -1066,8 +1068,14 @@ func (db *DB) FileVersion(ctx context.Context, fileID, viewer string, number int
 	return FileVersion{}, ErrNotFound
 }
 
-// RestoreVersion makes an older version of a file the current one, as a new version: nothing is lost (ADR-11).
+// RestoreVersion makes an older version of a file the current one, as a new version: nothing is lost (ADR-11). It is
+// how a person takes back what an agent uploaded, so it runs as reviewing (T-187): a place of agents only does not
+// refuse it, since it brings back bytes the file had and adds none of a person's. A place of people only still keeps
+// an agent out of it.
 func (db *DB) RestoreVersion(ctx context.Context, fileID, viewer string, number int) (int, error) {
+	if !requestAgent(ctx) {
+		ctx = reviewing(ctx)
+	}
 	f, err := db.File(ctx, fileID, viewer)
 	if err != nil {
 		return 0, err

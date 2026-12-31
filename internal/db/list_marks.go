@@ -177,6 +177,9 @@ func (db *DB) ListFieldMarks(ctx context.Context, listID, viewer string) (map[st
 // reviewList runs a check or a taking back of a person in the browser who may change the list, on the open change of
 // agents that head names; any other is ErrStale, and none ErrNotFound, as is one of what lies in the trash (live).
 func (db *DB) reviewList(ctx context.Context, listID, viewer, table, column, live, item string, head int, do func(tx pgx.Tx) error) error {
+	// People check and take back in every mode of a place, also where only agents write (T-187); an agent's request
+	// stays one, and is refused below.
+	ctx = reviewing(ctx)
 	return db.listChange(ctx, listID, viewer, func(tx pgx.Tx) error {
 		// Asked after the list is found: to a stranger's agent it is not there.
 		if err := browserSession(ctx, viewer); err != nil {

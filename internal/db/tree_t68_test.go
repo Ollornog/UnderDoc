@@ -19,7 +19,10 @@ import (
 // mode (expired or not, made by makers who may or may not share), locked accounts, service accounts and their limits.
 func TestTreeIsDecidedAsForEachObject(t *testing.T) {
 	actions := []string{ActRead, ActComment, ActCreate, ActWrite, ActDelete, ActShare, ActManage}
-	var total [3]int // decisions compared, of them denied, of them allowed through a link
+	var total [3]int     // decisions compared, of them denied, of them allowed through a link
+	var modeTotal [3]int // decisions refused by the mode of a place, as a person, as an agent, reviewing (T-187)
+	// What counts as refused by the mode: reviewing, only a place of agents only (service accounts are agents anyway).
+	counted := [3][]string{{ViaPeopleOnly, ViaAgentsOnly}, {ViaPeopleOnly, ViaAgentsOnly}, {ViaAgentsOnly}}
 	for seed := range uint64(4) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			db, ctx := setup(t)
@@ -32,34 +35,48 @@ func TestTreeIsDecidedAsForEachObject(t *testing.T) {
 			}
 			// Every account and action at once per tree: the objects denied set-based and one by one, and what differs.
 			viewers := append(append([]string{}, accounts...), "nobody", "")
-			for agent, as := range []context.Context{asPerson(anna), asAgent(anna)} {
+			// A person, an agent, and a person reviewing (T-187), whom a place of agents only does not refuse.
+			for agent, as := range []context.Context{asPerson(anna), asAgent(anna), reviewing(asPerson(anna))} {
+				// With the mode, and for the person also without it (object_may_rights), as whoever gives rights asks it.
+				modes := []bool{true}
+				if agent == 0 {
+					modes = append(modes, false)
+				}
 				for _, root := range roots {
 					for _, alive := range []bool{true, false} {
-						var onlySet, onlyOne []string
-						var pairs, denied, links int
-						if err := db.pool.QueryRow(as, `WITH RECURSIVE down AS (
-								SELECT id FROM objects WHERE id = $1
-								UNION ALL SELECT c.id FROM objects c JOIN down ON c.parent = down.id WHERE NOT $4 OR c.deleted_at IS NULL
-							), va AS (
-								SELECT v, a FROM unnest($2::text[]) v CROSS JOIN unnest($3::text[]) a
-							), got AS (
-								SELECT va.v, va.a, x FROM va, LATERAL object_tree_denied($1, va.v, va.a, $4) x
-							), want AS (
-								SELECT va.v, va.a, d.id AS x FROM va, down d WHERE NOT object_may(d.id, va.v, va.a)
-							), link AS (
-								SELECT va.v, va.a, d.id AS x FROM va, down d WHERE $5 AND (object_decide(d.id, va.v, va.a, request_agent(), true)).via = 'link'
-							) SELECT
-								(SELECT coalesce(array_agg(format('%s %s %s', v, a, x) ORDER BY v, a, x), '{}') FROM (TABLE got EXCEPT TABLE want) e),
-								(SELECT coalesce(array_agg(format('%s %s %s', v, a, x) ORDER BY v, a, x), '{}') FROM (TABLE want EXCEPT TABLE got) e),
-								(SELECT count(*) FROM va CROSS JOIN down), (SELECT count(*) FROM want), (SELECT count(*) FROM link)`,
-							root, viewers, actions, alive, agent == 0 && !alive).Scan(&onlySet, &onlyOne, &pairs, &denied, &links); err != nil {
-							t.Fatal(err)
+						for _, mode := range modes {
+							var onlySet, onlyOne []string
+							var pairs, denied, links, byMode int
+							if err := db.pool.QueryRow(as, `WITH RECURSIVE down AS (
+									SELECT id FROM objects WHERE id = $1
+									UNION ALL SELECT c.id FROM objects c JOIN down ON c.parent = down.id WHERE NOT $4 OR c.deleted_at IS NULL
+								), va AS (
+									SELECT v, a FROM unnest($2::text[]) v CROSS JOIN unnest($3::text[]) a
+								), got AS (
+									SELECT va.v, va.a, x FROM va, LATERAL object_tree_denied($1, va.v, va.a, $4, $6) x
+								), want AS (
+									SELECT va.v, va.a, d.id AS x FROM va, down d
+									WHERE NOT CASE WHEN $6 THEN object_may(d.id, va.v, va.a) ELSE object_may_rights(d.id, va.v, va.a) END
+								), link AS (
+									SELECT va.v, va.a, d.id AS x FROM va, down d WHERE $5 AND (object_decide(d.id, va.v, va.a, request_agent(), true)).via = 'link'
+								), moded AS (
+									SELECT va.v, va.a, d.id AS x FROM va, down d
+									WHERE $6 AND (object_decide(d.id, va.v, va.a, request_agent(), true)).via = ANY ($7::text[])
+								) SELECT
+									(SELECT coalesce(array_agg(format('%s %s %s', v, a, x) ORDER BY v, a, x), '{}') FROM (TABLE got EXCEPT TABLE want) e),
+									(SELECT coalesce(array_agg(format('%s %s %s', v, a, x) ORDER BY v, a, x), '{}') FROM (TABLE want EXCEPT TABLE got) e),
+									(SELECT count(*) FROM va CROSS JOIN down), (SELECT count(*) FROM want), (SELECT count(*) FROM link),
+									(SELECT count(*) FROM moded)`,
+								root, viewers, actions, alive, agent == 0 && !alive && mode, mode, counted[agent]).Scan(&onlySet, &onlyOne, &pairs, &denied, &links, &byMode); err != nil {
+								t.Fatal(err)
+							}
+							if len(onlySet) > 0 || len(onlyOne) > 0 {
+								t.Errorf("the tree of %s (as %d, alive %v, mode %v): denied only set-based %v, only one by one %v",
+									root, agent, alive, mode, onlySet, onlyOne)
+							}
+							total[0], total[1], total[2] = total[0]+pairs, total[1]+denied, total[2]+links
+							modeTotal[agent] += byMode
 						}
-						if len(onlySet) > 0 || len(onlyOne) > 0 {
-							t.Errorf("the tree of %s (agent %v, alive %v): denied only set-based %v, only one by one %v",
-								root, agent == 1, alive, onlySet, onlyOne)
-						}
-						total[0], total[1], total[2] = total[0]+pairs, total[1]+denied, total[2]+links
 					}
 				}
 			}
@@ -69,7 +86,11 @@ func TestTreeIsDecidedAsForEachObject(t *testing.T) {
 	if total[1] == 0 || total[1] == total[0] || total[2] == 0 {
 		t.Errorf("of %d decisions %d denied and %d allowed through a link: the trees do not mix what decides", total[0], total[1], total[2])
 	}
-	t.Logf("%d decisions compared, %d denied, %d allowed through a link", total[0], total[1], total[2])
+	// The mode refuses people and agents somewhere, and never a person who reviews.
+	if modeTotal[0] == 0 || modeTotal[1] == 0 || modeTotal[2] != 0 {
+		t.Errorf("refused by the mode: %d as a person, %d as an agent, %d reviewing; want some, some, none", modeTotal[0], modeTotal[1], modeTotal[2])
+	}
+	t.Logf("%d decisions compared, %d denied, %d allowed through a link; by the mode %v", total[0], total[1], total[2], modeTotal)
 }
 
 // TestDeletionDecidesTheTreeAtOnce: deleting or moving away a tree goes when the viewer may delete everything alive in
@@ -219,6 +240,10 @@ func randomTree(t *testing.T, db *DB, ctx context.Context, rng *rand.Rand) (acco
 		}
 		if rng.IntN(4) == 0 {
 			exec("UPDATE objects SET inherit = false WHERE id = $1", o)
+		}
+		// Who writes here (T-187): a mode on some, the nearest decides.
+		if rng.IntN(3) == 0 {
+			exec("UPDATE objects SET writing = $2 WHERE id = $1", o, pick([]string{WritingPeople, WritingTogether, WritingAgents}))
 		}
 	}
 	for range 2 {

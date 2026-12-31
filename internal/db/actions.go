@@ -96,14 +96,26 @@ func PresetOf(entries map[string]string) string {
 // IsAction tells whether a name is one of the actions.
 func IsAction(action string) bool { return slices.Contains(Actions, action) }
 
-// agentSetting is what the connection of a request learns about it: "on" for a request of an agent (ADR-36), "off" for
-// a person at work in a session and for whatever runs without a request.
+// agentSetting is what the connection of a request learns about it: "on" for a request of an agent (ADR-36), "review"
+// for a person reviewing what agents did (reviewing, T-187), "off" for a person at work otherwise and for whatever runs
+// without a request.
 func agentSetting(ctx context.Context) string {
-	if requestAgent(ctx) {
+	switch {
+	case requestAgent(ctx):
 		return "on"
+	case ctx.Value(reviewKey{}) != nil:
+		return "review"
 	}
 	return "off"
 }
+
+type reviewKey struct{}
+
+// reviewing marks a context as a person's review of what agents did: checking and taking back a change, its diff, the
+// versions, deciding a proposal and the doors an accepted proposal replays through. A place of agents only refuses
+// people their own writing, never their review (T-187, ADR-45): its connections say so to the one check
+// (request_review). Only this package sets it, in those functions; no request does. It does nothing for an agent.
+func reviewing(ctx context.Context) context.Context { return context.WithValue(ctx, reviewKey{}, true) }
 
 // requestAgent tells whether the request a context carries is one of an agent: a signed-in user whose sign-in is not an
 // interactive session, a missing or unknown one included (account.User.Agent). A context without a user (a job, a
@@ -171,7 +183,18 @@ const (
 	ViaArchived = "archived"
 	// ViaRulesPage is the rules page, which agents only read (B-5).
 	ViaRulesPage = "rules page"
+	// ViaPeopleOnly and ViaAgentsOnly are the mode of a place (T-187): after the rights allowed, an agent in a place of
+	// people only, or a person in a place of agents only, is refused; the object is where the mode is set.
+	ViaPeopleOnly = "people only"
+	ViaAgentsOnly = "agents only"
 )
+
+// ErrPeopleOnly is what an agent may not do in a place of people only: anything but reading (T-187).
+var ErrPeopleOnly = fmt.Errorf("%w: only people write here; agents read it", ErrNotAllowed)
+
+// ErrAgentsOnly is what a person may not do in a place of agents only: make, change or delete anything; they read,
+// comment, check and take back the changes of agents (T-187).
+var ErrAgentsOnly = fmt.Errorf("%w: only agents write here; people read, comment, check and take back their changes", ErrNotAllowed)
 
 // decideColumns reads a right_decision d with the names of where it was found and of whom. mayDo makes the decision in
 // a subquery with OFFSET 0, which the planner does not pull up: pulled up, (d).object in the subquery of the title was
@@ -227,6 +250,14 @@ func (db *DB) ActionsOf(ctx context.Context, objectID, viewer string) ([]string,
 	return nonNil(held), err
 }
 
+// heldByRights returns the actions the account of the request holds on an object by its rights, before the mode of the
+// place (T-187): for what compares rights, as a link lends only what its maker holds.
+func (db *DB) heldByRights(ctx context.Context, objectID, viewer string) ([]string, error) {
+	var held []string
+	err := db.pool.QueryRow(ctx, "SELECT object_rights($1, $2, request_agent(), true)", objectID, viewer).Scan(&held)
+	return nonNil(held), err
+}
+
 // mayDo refuses an action the account of the request may not do on an object. A refusal by a deny, for Agents or for
 // the account, is logged with the deciding entry once per account, object and hour, so the log tells why (ADR-36). An
 // agent changes no human documentation and no file of a reviewed place (T-35): where that waits as a proposal, the
@@ -259,6 +290,12 @@ func (db *DB) mayDecide(ctx context.Context, o Object, viewer, action string) er
 			_ = db.Log(ctx, viewer, LogRefused, o.ID, DescribeDecision(d))
 		}
 	}
+	switch d.Via {
+	case ViaPeopleOnly:
+		return ErrPeopleOnly
+	case ViaAgentsOnly:
+		return ErrAgentsOnly
+	}
 	return ErrNotAllowed
 }
 
@@ -279,6 +316,10 @@ func DescribeDecision(d Decision) string {
 		return d.Action + ": the space " + d.Object + " is archived"
 	case ViaRulesPage:
 		return d.Action + ": agents only read the rules page"
+	case ViaPeopleOnly:
+		return d.Action + ": only people write in " + d.Object
+	case ViaAgentsOnly:
+		return d.Action + ": only agents write in " + d.Object
 	}
 	where := ""
 	if d.Object != "" {

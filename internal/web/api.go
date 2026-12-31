@@ -121,8 +121,11 @@ type apiDocument struct {
 	// Embeds lists what a page of the database embeds, for its facts panel (M-3).
 	Embeds  []apiEmbed `json:"embeds,omitempty"`
 	CanEdit bool       `json:"canEdit,omitempty"`
-	Owner   string     `json:"owner,omitempty"`
-	Created string     `json:"created,omitempty"`
+	// CanReview tells that the viewer checks and takes back what agents changed: the right to write, also where only
+	// agents write (T-187).
+	CanReview bool   `json:"canReview,omitempty"`
+	Owner     string `json:"owner,omitempty"`
+	Created   string `json:"created,omitempty"`
 	// Comments counts the open comments of a page of the database, on the whole page and on its blocks, also on blocks
 	// that are gone; CanComment tells whether the viewer may add some (ADR-20).
 	Comments   int  `json:"comments,omitempty"`

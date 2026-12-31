@@ -114,13 +114,15 @@ func IsProposed(err error) bool {
 }
 
 // Refusal is an error of the database as the application names it: the refusal of the guard of reviewed places
-// (SQLSTATE UD035) becomes ErrReviewed, a text that shows an attachment its writer does not see (UD067, migration 136)
+// (SQLSTATE UD035) becomes ErrReviewed, that of places of people only (UD148, T-187) ErrPeopleOnly, a text that shows an attachment its writer does not see (UD067, migration 136)
 // ErrAttachmentNotFound, anything else stays.
 func Refusal(err error) error {
 	var pg *pgconn.PgError
 	switch {
 	case errors.As(err, &pg) && pg.Code == "UD035":
 		return ErrReviewed
+	case errors.As(err, &pg) && pg.Code == "UD148":
+		return ErrPeopleOnly
 	case errors.As(err, &pg) && pg.Code == "UD067":
 		return ErrAttachmentNotFound
 	}
@@ -931,6 +933,8 @@ type NewPage struct {
 // new pages that go there. Only who may change the page sees them (who may create in the place for a new page), as
 // they hold text no reader has seen.
 func (db *DB) Proposals(ctx context.Context, objectID, viewer string) ([]Proposal, error) {
+	// People decide proposals in every mode of a place (T-187).
+	ctx = reviewing(ctx)
 	o, err := db.Object(ctx, objectID, viewer)
 	if err != nil {
 		return nil, err
@@ -1137,6 +1141,7 @@ func (db *DB) mayReview(ctx context.Context, id int64, viewer string) (proposalR
 	if err := browserSession(ctx, viewer); err != nil {
 		return proposalRow{}, Object{}, err
 	}
+	ctx = reviewing(ctx)
 	p, err := db.proposal(ctx, db.pool, id, false)
 	if err != nil {
 		return p, Object{}, err
@@ -1180,6 +1185,12 @@ type Accepted struct {
 
 // Accept is AcceptProposal, with what it made.
 func (db *DB) Accept(ctx context.Context, id int64, viewer string, version int64, ways map[string]Way) (Accepted, error) {
+	// Accepting is checking: people do it in every mode of a place, and the doors it replays through let the person's
+	// write through where only agents write (T-187), nowhere else.
+	if err := browserSession(ctx, viewer); err != nil {
+		return Accepted{}, err
+	}
+	ctx = reviewing(ctx)
 	p, o, err := db.mayReview(ctx, id, viewer)
 	if err != nil {
 		return Accepted{}, err

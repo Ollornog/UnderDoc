@@ -66,7 +66,7 @@ const (
 // below the 4,096 characters clients take (TestMCPInstructionsAreShort).
 const mcpInstructions = `UnderDoc is a wiki of pages and files. You act for the signed-in person, always as an agent: you may read, search, ` +
 	`create, write, comment and move to the trash what they may. You never manage rights, make share links, delete for good ` +
-	`or read passwords; a space set to "no agents" is closed to you.
+	`or read passwords; a space set to "no agents" is closed to you, and one where only people write you read only.
 
 Start with the tool context: it gives the tree, the person and the rules page of this instance. Read the rules page ` +
 	`before you write; it is the one source of the conventions, and the check at every write enforces it. Never guess ` +

@@ -267,7 +267,9 @@ func (db *DB) ResolveComment(ctx context.Context, id int64, viewer string, resol
 		return Comment{}, err
 	}
 	if c.Author != viewer {
-		if err := db.mayDo(ctx, o, viewer, ActWrite); err != nil {
+		// Resolving the comments of others asks for the right to write, not for writing: people comment in a place where
+		// only agents write, so they resolve there too (T-187).
+		if err := db.mayDo(reviewing(ctx), o, viewer, ActWrite); err != nil {
 			return Comment{}, err
 		}
 	}

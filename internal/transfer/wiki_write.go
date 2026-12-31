@@ -120,6 +120,9 @@ func WriteWiki(spaces []*db.Node, store WikiStore, put Put) (WikiWritten, error)
 			if n.Reviewed {
 				done.Warnings = append(done.Warnings, fmt.Sprintf("%s: it is reviewed, a wiki has no such mode: after an import agents change it at once, until a person switches it again", n.Title))
 			}
+			if n.Writing == db.WritingPeople || n.Writing == db.WritingAgents {
+				done.Warnings = append(done.Warnings, fmt.Sprintf("%s: only %s write it, a wiki has no such mode: after an import people and agents write it together, until a person switches it again", n.Title, n.Writing))
+			}
 			if n.Waiting > 0 {
 				done.Warnings = append(done.Warnings, fmt.Sprintf("%s: %d proposals of agents wait on it, a wiki has none, they stay out", n.Title, n.Waiting))
 			}

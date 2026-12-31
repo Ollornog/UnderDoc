@@ -612,6 +612,8 @@ func (r *reader) dir(dir, name string) (*db.Node, error) {
 	n.Archived = m.Archived && n.Kind == db.KindCollection
 	// A reviewed place comes back reviewed, set after its contents (T-122).
 	n.Reviewed = m.Reviewed
+	// Who writes it comes back where the importer may set it (T-187).
+	n.Writing = m.Writing
 	if n.Kind == db.KindList {
 		if err := r.list(dir, n); err != nil {
 			return nil, err
@@ -752,6 +754,8 @@ func (r *reader) page(file, name string) (*db.Node, error) {
 	n.Breaks = p.Meta.Inherit != nil && !*p.Meta.Inherit
 	n.Entries = r.rights(file, p.Meta.Rights)
 	n.Template = p.Meta.Template
+	// Who writes it comes back where the importer may set it (T-187).
+	n.Writing = p.Meta.Writing
 	switch p.Meta.Kind {
 	case "", db.KindPage:
 	case db.KindNotes:

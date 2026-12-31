@@ -60,7 +60,10 @@ type Node struct {
 	List *ListData
 	// Reviewed marks a reviewed place (T-35), and Proposals are what agents proposed and nobody accepted or dropped yet:
 	// only UnderDoc's own backup carries them, and only its restore takes them (T-122).
-	Reviewed  bool
+	Reviewed bool
+	// Writing is who writes a collection, folder or page, where a mode is set on it (T-187): people, together or agents.
+	// The top of an exported subtree carries the one it holds from above.
+	Writing   string
 	Proposals []ProposalOut
 	// Waiting is how many proposals of agents wait on it, for an export that does not carry them to name.
 	Waiting int
@@ -229,19 +232,20 @@ func (db *DB) fillSources(ctx context.Context, byID map[string]*Node) error {
 // so every export carries the mode and names what it leaves out. For a viewer it counts only on what the viewer may
 // change, as only they see proposals.
 func (db *DB) fillReview(ctx context.Context, byID map[string]*Node, viewer string) error {
-	rows, err := db.pool.Query(ctx, `SELECT o.id, o.reviewed, (SELECT count(*) FROM proposals p WHERE p.object = o.id)::int FROM objects o
-		WHERE o.id = ANY($1) AND (o.reviewed OR EXISTS (SELECT 1 FROM proposals p WHERE p.object = o.id))`, slices.Collect(maps.Keys(byID)))
+	rows, err := db.pool.Query(ctx, `SELECT o.id, o.reviewed, o.writing, (SELECT count(*) FROM proposals p WHERE p.object = o.id)::int FROM objects o
+		WHERE o.id = ANY($1) AND (o.reviewed OR o.writing <> '' OR EXISTS (SELECT 1 FROM proposals p WHERE p.object = o.id))`, slices.Collect(maps.Keys(byID)))
 	if err != nil {
 		return err
 	}
 	type found struct {
 		id       string
 		reviewed bool
+		writing  string
 		waiting  int
 	}
 	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (found, error) {
 		var f found
-		err := row.Scan(&f.id, &f.reviewed, &f.waiting)
+		err := row.Scan(&f.id, &f.reviewed, &f.writing, &f.waiting)
 		return f, err
 	})
 	if err != nil {
@@ -250,6 +254,7 @@ func (db *DB) fillReview(ctx context.Context, byID map[string]*Node, viewer stri
 	for _, f := range all {
 		n := byID[f.id]
 		n.Reviewed = f.reviewed && n.Kind != KindPage
+		n.Writing = f.writing
 		if f.waiting > 0 && viewer != "" {
 			write, err := db.May(ctx, f.id, viewer, ActWrite)
 			if err != nil {
@@ -400,6 +405,12 @@ func (db *DB) Subtree(ctx context.Context, objectID, viewer string) (*Node, erro
 	}
 	if !top.Reviewed && top.Kind != KindPage {
 		if err := db.pool.QueryRow(ctx, "SELECT object_reviewed($1)", top.ID).Scan(&top.Reviewed); err != nil {
+			return nil, err
+		}
+	}
+	// So does the mode of writing it holds from above (T-187).
+	if top.Writing == "" {
+		if err := db.pool.QueryRow(ctx, "SELECT (object_writing($1)).mode", top.ID).Scan(&top.Writing); err != nil {
 			return nil, err
 		}
 	}
@@ -1103,6 +1114,11 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 			}
 		}
 		if _, err := tx.Exec(ctx, "UPDATE objects SET reviewed = true WHERE id = ANY($1)", reviewed); err != nil {
+			return err
+		}
+		if err := importWriting(ctx, tx, owner, all, func(m made) (string, string, string, string) {
+			return m.id, m.n.Kind, m.n.Writing, m.n.Title
+		}, &result.Warnings); err != nil {
 			return err
 		}
 		if err := withinStorage(ctx, tx); err != nil {

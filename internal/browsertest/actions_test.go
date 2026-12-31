@@ -55,9 +55,20 @@ func TestActionsInTheRightsDialog(t *testing.T) {
 		t.Errorf("the server keeps the deny: %s", b.eval(`String(window.r)`))
 	}
 	b.shot("rights-actions")
-	// No agents here.
-	b.clickOn(`#udrights [data-ract="noagents"]`, 1)
-	if !b.waitFor(`(document.querySelector('#udrights [data-agents]')?.innerText || '').includes('No agents here') && document.querySelector('#udrights [data-ract="noagents"]')?.textContent.includes('Let agents in')`) {
+	// Who writes here (T-187): people only shows in the head of the page at once, then No agents.
+	pick := func(mode string) {
+		t.Helper()
+		b.eval(`(() => { const s = document.querySelector('#udrights select[data-writing]'); s.value = '` + mode + `'; s.dispatchEvent(new Event('change', {bubbles: true})); })()`)
+	}
+	if !b.waitFor(`!!document.querySelector('#udrights select[data-writing]')`) {
+		t.Fatalf("who writes here: %s", b.eval(`document.querySelector('#udrights [data-agents]')?.innerText`))
+	}
+	pick("people")
+	if !b.waitFor(`document.querySelector('#udrights select[data-writing]')?.value === 'people' && !!document.querySelector('[data-win="0"] [data-writing="people"]')`) {
+		t.Errorf("people only: %s | %s", b.eval(`document.querySelector('#udrights [data-agents]')?.innerText`), b.eval(`document.querySelector('[data-win="0"] [data-kind-head]')?.innerText`))
+	}
+	pick("none")
+	if !b.waitFor(`(document.querySelector('#udrights [data-agents]')?.innerText || '').includes('No agents') && document.querySelector('#udrights select[data-writing]')?.value === 'none' && !document.querySelector('[data-win="0"] [data-writing]')`) {
 		t.Errorf("no agents: %s", b.eval(`document.querySelector('#udrights [data-agents]')?.innerText`))
 	}
 	b.clickOn(`#udrights [data-ract="close"]`, 1)

@@ -91,6 +91,12 @@ window.UDKinds = (() => {
     reviewedSwitchOff: 'No longer reviewed',
     reviewedInherited: (from) => `Holds from ${from}; switch it off there.`,
     reviewedFailed: 'Only who manages this space or folder switches it, in the browser.',
+    // Who writes here (T-187, docs/rights.md#who-writes-here).
+    peopleOnly: 'People only',
+    agentsOnly: 'Agents only',
+    peopleOnlyHint: 'Only people write here: agents read it.',
+    agentsOnlyHint: 'Only agents write here: people read, comment, check and take back their changes.',
+    writingFrom: (from) => `from ${from}`,
     proposals: (n) => (n === 1 ? '1 proposal by an agent waits' : `${n} proposals by agents wait`),
     proposalsTitle: 'Proposals by agents',
     proposalsIntro: 'Nothing of this is on the page yet. Accept a proposal if it is right, or take it back; each one for itself.',
@@ -148,7 +154,8 @@ window.UDKinds = (() => {
 
   const reviewButton = (key, block, version) =>
     `<button type="button" class="btn" data-variant="outline" data-size="xs" data-ud-review="${esc(key)}" data-block-id="${esc(block)}" data-version="${esc(String(version))}">${esc(T.review)}</button>`;
-  const mayReview = (d) => d.canEdit && !(S.user && S.user.agent);
+  // Review is for whoever may change the page, also where only agents write (canReview, T-187).
+  const mayReview = (d) => (d.canReview || d.canEdit) && !(S.user && S.user.agent);
 
   /** blockHint is the hint of a block an agent changed and nobody checked, under its text; whoever may change the page
    * opens it from there. */
@@ -454,7 +461,15 @@ window.UDKinds = (() => {
     const waits = n
       ? `<button type="button" class="btn" data-variant="outline" data-size="xs" data-ud-proposals="${esc(d.sid)}">✦ ${esc(T.proposals(n))}</button>`
       : '';
-    return badge + waits;
+    return writingHead(st.writing) + badge + waits;
+  }
+
+  /** writingHead says who writes here, where it is not together (T-187): people only or agents only, and from where. */
+  function writingHead(w) {
+    if (!w || (w.mode !== 'people' && w.mode !== 'agents')) return '';
+    const word = w.mode === 'people' ? T.peopleOnly : T.agentsOnly;
+    const from = w.here || !w.fromTitle ? '' : `<small class="text-muted-foreground">${esc(T.writingFrom(w.fromTitle))}</small>`;
+    return `<span class="badge" data-variant="outline" data-writing="${esc(w.mode)}" title="${esc(w.mode === 'people' ? T.peopleOnlyHint : T.agentsOnlyHint)}">${w.mode === 'people' ? '👤' : '🤖'} ${esc(word)}</span>${from}`;
   }
 
   function reviewRow(d) {
@@ -623,5 +638,11 @@ window.UDKinds = (() => {
     else actOnProposal(a.dataset.propAct, a.dataset.propId, a.dataset.version);
   });
 
-  return { T, name, head, findingsHtml, kindRow, problemsHtml, blockHint, removedHtml, diffLines, openProposals };
+  /** forget drops every state of a place loaded so far, after a switch of who writes it (T-187): it holds below too. */
+  function forget() {
+    Object.keys(RV).forEach((k) => delete RV[k]);
+    render();
+  }
+
+  return { T, name, head, findingsHtml, kindRow, problemsHtml, blockHint, removedHtml, diffLines, openProposals, forget };
 })();

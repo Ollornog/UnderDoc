@@ -131,14 +131,17 @@
     if (d.notes_kept) out.push(el('p', 'text-muted-foreground text-sm', TEXT.notesKept));
     else out.push(d.notes ? paragraphs(d.notes, 'notesText') : el('p', 'text-muted-foreground text-sm', TEXT.noNotes));
     if (d.by && d.at) out.push(el('p', 'text-muted-foreground text-xs', TEXT.changed(d.by, when(d.at))));
-    if (d.canEdit) {
-      const b = el('button', 'btn', TEXT.edit);
-      b.type = 'button';
-      b.dataset.variant = 'outline';
-      b.dataset.size = 'sm';
-      b.dataset.notesEdit = v.id;
+    // Checking is for whoever may change the notes, also where only agents write (canReview, T-187).
+    if (d.canEdit || d.canReview) {
       const row = el('div', 'flex flex-wrap gap-1.5');
-      row.append(b);
+      if (d.canEdit) {
+        const b = el('button', 'btn', TEXT.edit);
+        b.type = 'button';
+        b.dataset.variant = 'outline';
+        b.dataset.size = 'sm';
+        b.dataset.notesEdit = v.id;
+        row.append(b);
+      }
       if (d.summary_wider || d.notes_wider) {
         const c = el('button', 'btn', TEXT.check);
         c.type = 'button';

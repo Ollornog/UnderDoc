@@ -419,6 +419,8 @@ func neighbours(ctx context.Context, tx pgx.Tx, pageID, blockID string) ([2]stri
 // the page reads them (ADR-29), and those from before it was opened up to more readers only its owner and its managers
 // (T-40).
 func (db *DB) Versions(ctx context.Context, pageID, viewer string, limit int) ([]Version, error) {
+	// The versions are part of the review, which people do in every mode of a place (T-187).
+	ctx = reviewing(ctx)
 	p, err := db.page(ctx, pageID, viewer)
 	if err != nil {
 		return nil, err
@@ -443,6 +445,15 @@ func (db *DB) Versions(ctx context.Context, pageID, viewer string, limit int) ([
 		err := row.Scan(&v.Number, &v.Block, &v.Body, &v.Deleted, &v.Author, &v.At, &v.Origin, &v.Agent)
 		return v, err
 	})
+}
+
+// MayReview tells whether the viewer may check and take back what agents changed on an object, for showing the means to
+// do so: the right to write, also where only agents write (T-187). Each check and taking back checks again.
+func (db *DB) MayReview(ctx context.Context, o Object, viewer string) bool {
+	if requestAgent(ctx) {
+		return false
+	}
+	return db.MayEdit(reviewing(ctx), o, viewer)
 }
 
 // MayEdit tells whether the viewer may change an object, for showing the means to do so. Each change checks again.

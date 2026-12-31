@@ -85,8 +85,10 @@ type apiFile struct {
 	Created    string `json:"created"`
 	CanEdit    bool   `json:"canEdit"`
 	CanComment bool   `json:"canComment"`
-	Inline     bool   `json:"inline"`
-	Content    string `json:"content"`
+	// CanReview tells that the viewer checks and restores versions, also where only agents write (T-187).
+	CanReview bool   `json:"canReview,omitempty"`
+	Inline    bool   `json:"inline"`
+	Content   string `json:"content"`
 	// Share is where the file is on a Samba share and who has it open there (ADR-30); nil when it is on none.
 	Share *share.Place `json:"share,omitempty"`
 	// Preview says how the window shows the file: image (Thumb), pdf (PDF, through pdf.js), video, text, or empty.
@@ -276,14 +278,16 @@ func (h *handler) apiFile(w http.ResponseWriter, r *http.Request) {
 	}
 	// The versions are for whoever may edit the file (ADR-29); whoever reads it gets the current one.
 	canEdit := h.options.DB.MayEdit(ctx, f.Object, user.ID)
+	// Where only agents write, whoever may edit there otherwise still checks and restores versions (T-187).
+	canReview := canEdit || h.options.DB.MayReview(ctx, f.Object, user.ID)
 	var versions []db.FileVersion
-	if canEdit {
+	if canReview {
 		if versions, err = h.options.DB.FileVersions(ctx, f.ID, user.ID); h.failed(w, err, "file") {
 			return
 		}
 	}
 	out := apiFile{apiFileEntry: fileEntry(f), Parent: f.Parent, Place: h.place(r, f.Object), Owner: h.options.DB.AccountName(ctx, f.Owner),
-		Created: stamp(f.Created), CanEdit: canEdit, CanComment: h.options.DB.MayComment(ctx, f.Object, user.ID),
+		Created: stamp(f.Created), CanEdit: canEdit, CanReview: canReview, CanComment: h.options.DB.MayComment(ctx, f.Object, user.ID),
 		Inline: files.Inline(f.ContentType), Content: db.FilePath(f.ID), History: []apiFileVersion{}}
 	switch {
 	case files.IsImage(f.ContentType):

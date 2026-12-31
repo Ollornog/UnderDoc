@@ -319,6 +319,15 @@ window.UDRights = (() => {
     p.groups.forEach((g) => (out = out.split(esc(g.id)).join(esc(g.name))));
     return out;
   }
+  // Who writes here (T-187, docs/rights.md#who-writes-here).
+  const W = UDI18n.table('writing', {
+    title: 'Who writes here',
+    above: 'As above',
+    mode: { none: 'No agents', people: 'People only', together: 'Together', agents: 'Agents only' },
+    from: (from) => `from ${from}`,
+    nobody: 'Agents may not write here either, so nobody writes here.',
+  });
+
   // keepHtml says how long each class of the log keeps an entry and whether reads are logged; administrators change it
   // (ADR-29, T-44). Reads go on only with the confirmation that their requirements are met (docs/rights.md#the-log):
   // information alone never replaces co-determination.
@@ -541,7 +550,17 @@ window.UDRights = (() => {
       const noAgents = !!(agentsHere && agentsHere.actions.read === "deny");
       const agentsAbove = (r.agents || []).filter((g) => g.actions.read === "deny");
       const agentsSub = agentsAbove.length ? "No agents from above" : agentsHere ? `Denied here: ${summary(agentsHere.actions)}` : "As their persons may, but never manage, share, delete for good or read passwords";
-      const agents = fact("data-agents", noAgents ? "No agents here" : "Agents", agentsSub, may ? small(`data-ract="noagents" data-on="${noAgents ? "0" : "1"}"`, noAgents ? "Let agents in" : "No agents here", true) : "");
+      // Who writes here (T-187): No agents (the deny on read above) and the mode of the place, one choice where it can
+      // be set; elsewhere the switch of No agents and the mode that holds.
+      const wr = r.writing || null;
+      const held = wr ? W.mode[wr.mode] || wr.mode : W.mode.together;
+      const heldFrom = wr && !wr.here && wr.fromTitle ? ` ${W.from(wr.fromTitle)}` : "";
+      const writeSub = `${noAgents || agentsAbove.length ? W.mode.none : held}${noAgents || agentsAbove.length ? "" : heldFrom}. ${agentsSub}${wr && wr.mode === "agents" && [...(r.agents || []), agentsHere || { actions: {} }].some((g) => g.actions.write === "deny" || g.actions.read === "deny") ? ` ${W.nobody}` : ""}`;
+      const current = noAgents ? "none" : wr ? wr.here : "";
+      const agents =
+        wr && wr.maySet
+          ? fact("data-agents", W.title, writeSub, `<select class="select" data-size="sm" data-writing aria-label="${esc(W.title)}">${["", "none", "people", "together", "agents"].map((v) => `<option value="${v}"${current === v ? " selected" : ""}>${esc(v === "" ? W.above : W.mode[v])}</option>`).join("")}</select>`)
+          : fact("data-agents", noAgents ? "No agents here" : W.title, writeSub, may ? small(`data-ract="noagents" data-on="${noAgents ? "0" : "1"}"`, noAgents ? "Let agents in" : "No agents here", true) : "");
       // The mark of agents' writes after reading narrower content, for a space (T-38).
       const m = r.agentMark;
       const MARKWORD = { on: "On", off: "Off", default: `Default (${m && m.default ? "on" : "off"})` };
@@ -944,6 +963,15 @@ window.UDRights = (() => {
     const mark = e.target.closest("select[data-agentmark]");
     if (mark) {
       act(() => api("PUT", objectPath("/agent-mark"), { mark: mark.value }));
+      return;
+    }
+    const writing = e.target.closest("select[data-writing]");
+    if (writing) {
+      // What is shown of the places below changes too: their heads and whether a page may be edited load again.
+      act(() => api("PUT", objectPath("/writing"), { mode: writing.value })).then(() => {
+        if (window.UDKinds && window.UDKinds.forget) window.UDKinds.forget();
+        if (window.UDReloadDocs) window.UDReloadDocs();
+      });
       return;
     }
     const sel = e.target.closest("[data-rform=role] select");

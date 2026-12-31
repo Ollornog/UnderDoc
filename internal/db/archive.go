@@ -262,7 +262,8 @@ func (db *DB) ImportGroup(ctx context.Context, name, description, parent string,
 // mayOpenUp refuses a change of entries that opens up an action the actor does not hold on the object (T-34): whoever
 // manages without delete (the preset Members) gives nobody delete, also not through the whole tenant, and takes back no
 // deny of it. Narrowing is always allowed: taking an allow back, or denying. Administrators manage rights whatever they
-// hold (ADR-36).
+// hold (ADR-36). What the actor holds is decided by the rights, not the mode of the place (T-187): a manager in a place of
+// agents only still gives Edit, which their agents and those of others use there.
 //
 // An entry holds below the object too, wherever the inheritance is not broken, so the actor must hold the action on each
 // of those as well, as mayTakeAll asks for deleting (B-6): a manager with a deny of delete on a page inside gives nobody
@@ -283,7 +284,7 @@ func (db *DB) mayOpenUp(ctx context.Context, q execer, o Object, actor Actor, op
 			UNION ALL SELECT c.id, c.deleted_at, down.depth + 1 FROM objects c JOIN down ON c.parent = down.id
 				WHERE c.inherit AND NOT c.private AND down.depth < 200
 		), denied AS (
-			SELECT DISTINCT x.id FROM unnest($3::text[]) a, LATERAL object_tree_denied($1, $2, a, false) x(id)
+			SELECT DISTINCT x.id FROM unnest($3::text[]) a, LATERAL object_tree_denied($1, $2, a, false, false) x(id)
 		), shut AS (
 			SELECT down.id, down.deleted_at FROM down JOIN denied USING (id)
 		) SELECT EXISTS (SELECT 1 FROM shut), NOT EXISTS (SELECT 1 FROM shut WHERE deleted_at IS NULL)`,

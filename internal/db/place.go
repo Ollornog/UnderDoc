@@ -204,6 +204,10 @@ func (db *DB) moveOnce(ctx context.Context, objectID, viewer string, seen *moveS
 		if err := db.agentNoWider(ctx, []string{o.ID}, parent, true); err != nil {
 			return Object{}, err
 		}
+		// Nor does anyone carry a mode of writing past the one of the place it goes to (F1 of ADR-45, T-187).
+		if err := db.writingMayMove(ctx, o.ID, viewer, parent); err != nil {
+			return Object{}, err
+		}
 	}
 	widens := map[string]bool{}
 	if parent != o.Parent {

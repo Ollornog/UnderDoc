@@ -278,6 +278,8 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	mux.HandleFunc("PUT /api/objects/{id}/archive", h.apiSetArchived)
 	// The mark of agents' writes after reading narrower content, per space (T-38).
 	mux.HandleFunc("PUT /api/objects/{id}/agent-mark", h.apiSetAgentMark)
+	// Who writes here: people only, together, agents only, or no agents (T-187).
+	mux.HandleFunc("PUT /api/objects/{id}/writing", h.apiSetWriting)
 	mux.HandleFunc("GET /api/people", h.apiPeople)
 	mux.HandleFunc("GET /api/groups", h.apiGroups)
 	mux.HandleFunc("POST /api/groups", h.apiCreateGroup)

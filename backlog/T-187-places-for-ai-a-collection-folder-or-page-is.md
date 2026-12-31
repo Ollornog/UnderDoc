@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Places for AI: a collection, folder or page is written by people, by both or by agents'
-status: offen
+status: erledigt
 id: T-187
 milestone: M-13
 points: 8
