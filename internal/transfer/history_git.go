@@ -29,8 +29,9 @@ type gitVersion struct {
 }
 
 // gitHistory is the history of the pages of one repository: for each page by its path today its states, newest first,
-// at most MaxPageVersions, and how many older ones were left out.
+// at most limit (none where it is 0 or less), and how many older ones were left out.
 type gitHistory struct {
+	limit    int
 	store    *filesystem.Storage
 	versions map[string][]gitVersion
 	dropped  map[string]int
@@ -44,14 +45,15 @@ type gitHistory struct {
 // tells whether two paths lie under the same one, review of T-109): a page that came from under other rules, `only`
 // above all, would show its readers what lay there, so its history begins where it moved, and the warnings say so. A
 // repository without `.git` has no history, and nil comes back. What cannot be read ends the history there, named, and never the import: a commit whose parent is missing (a
-// shallow clone), a repository or a commit that is broken.
-func readGitHistory(ctx context.Context, dir string, pages []string, movedFrom func(string) []string, sameRules func(a, b string) bool) (*gitHistory, error) {
+// shallow clone), a repository or a commit that is broken. A page keeps its newest limit states, all of them where limit
+// is 0 or less.
+func readGitHistory(ctx context.Context, dir string, limit int, pages []string, movedFrom func(string) []string, sameRules func(a, b string) bool) (*gitHistory, error) {
 	gitDir := filepath.Join(dir, ".git")
 	// A directory of its own, no link elsewhere and nothing read outside it.
 	if info, err := os.Lstat(gitDir); err != nil || !info.IsDir() {
 		return nil, nil
 	}
-	h := &gitHistory{store: filesystem.NewStorage(osfs.New(gitDir, osfs.WithBoundOS()), cache.NewObjectLRUDefault()),
+	h := &gitHistory{limit: limit, store: filesystem.NewStorage(osfs.New(gitDir, osfs.WithBoundOS()), cache.NewObjectLRUDefault()),
 		versions: map[string][]gitVersion{}, dropped: map[string]int{}}
 	ends := func(format string, args ...any) { h.warnings = append(h.warnings, fmt.Sprintf(format, args...)) }
 	ref, err := storer.ResolveReference(h.store, plumbing.HEAD)
@@ -143,9 +145,9 @@ func readGitHistory(ctx context.Context, dir string, pages []string, movedFrom f
 // never goes to an unrelated one.
 var renames = &object.DiffTreeOptions{DetectRenames: true, RenameScore: 50, RenameLimit: 1000}
 
-// add keeps a state of a page, while it has fewer than MaxPageVersions.
+// add keeps a state of a page, while it has fewer than the limit, if there is one.
 func (h *gitHistory) add(page string, v gitVersion) {
-	if len(h.versions[page]) < MaxPageVersions {
+	if h.limit <= 0 || len(h.versions[page]) < h.limit {
 		h.versions[page] = append(h.versions[page], v)
 	} else {
 		h.dropped[page]++

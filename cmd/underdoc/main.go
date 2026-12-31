@@ -74,6 +74,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -99,7 +100,7 @@ import (
 )
 
 const (
-	usage             = "usage: underdoc serve [folder] | underdoc export [--tenant <id>] <dir> | underdoc import [--tenant <id>] [--archived] --owner <login> <dir> <title> | underdoc import [--tenant <id>] --files --owner <login> <dir> | underdoc import [--tenant <id>] --backup --owner <login> <dir> | underdoc export [--tenant <id>] --wiki [--history --as <login>] <dir> | underdoc import [--tenant <id>] --into <object> [--plain] --owner <login> <zip> [<title>] | underdoc import [--tenant <id>] --wiki [--archived] [--dry-run] [--ref <name>] --owner <login> <dir> [<title>] | underdoc import [--tenant <id>] --wiki --compare [--archived] [--ref <name>] <dir> [<title>] | underdoc tenant add <id> <name> | underdoc account [--tenant <id>] list | underdoc account [--tenant <id>] bind <key|login> <remote-id> | underdoc account [--tenant <id>] add <remote-id> <login> <name> | underdoc account [--tenant <id>] adopt [--dry-run] | underdoc admin [--tenant <id>] grant|revoke <remote-id> | underdoc reindex [--tenant <id>] | underdoc samba-users [--tenant <id>] remove | underdoc trash [--tenant <id>] repair [--dry-run] | underdoc log [--tenant <id>] check [--head <seq>:<hash>] | underdoc rekey | underdoc probe | underdoc version"
+	usage             = "usage: underdoc serve [folder] | underdoc export [--tenant <id>] <dir> | underdoc import [--tenant <id>] [--archived] --owner <login> <dir> <title> | underdoc import [--tenant <id>] --files --owner <login> <dir> | underdoc import [--tenant <id>] --backup --owner <login> <dir> | underdoc export [--tenant <id>] --wiki [--history --as <login>] <dir> | underdoc import [--tenant <id>] --into <object> [--plain] --owner <login> <zip> [<title>] | underdoc import [--tenant <id>] --wiki [--archived] [--dry-run] [--ref <name>] [--versions <n>] --owner <login> <dir> [<title>] | underdoc import [--tenant <id>] --wiki --compare [--archived] [--ref <name>] <dir> [<title>] | underdoc tenant add <id> <name> | underdoc account [--tenant <id>] list | underdoc account [--tenant <id>] bind <key|login> <remote-id> | underdoc account [--tenant <id>] add <remote-id> <login> <name> | underdoc account [--tenant <id>] adopt [--dry-run] | underdoc admin [--tenant <id>] grant|revoke <remote-id> | underdoc reindex [--tenant <id>] | underdoc samba-users [--tenant <id>] remove | underdoc trash [--tenant <id>] repair [--dry-run] | underdoc log [--tenant <id>] check [--head <seq>:<hash>] | underdoc rekey | underdoc probe | underdoc version"
 	defaultAddr       = "127.0.0.1:8080"
 	defaultHealthAddr = "127.0.0.1:8081"
 )
@@ -175,8 +176,21 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return a == "--wiki" || a == "--archived" || a == "--dry-run"
 		}))
 		ref, rest, rok := takeFlag(rest, "ref")
+		// --versions: how many states of its Git history a page brings at most, the newest; 0 is all (T-189).
+		limit, rest, vok := takeFlag(rest, "versions")
+		versions := 2000
+		if vok && limit != "" {
+			n, err := strconv.Atoi(limit)
+			if err != nil || n < 0 {
+				vok = false
+			}
+			versions = n
+			if n == 0 {
+				versions = -1
+			}
+		}
 		owner, rest, ok := ownerFlag(rest)
-		if terr != nil || !rok || !ok || len(rest) < 1 || len(rest) > 2 {
+		if terr != nil || !rok || !vok || !ok || len(rest) < 1 || len(rest) > 2 {
 			fmt.Fprintln(stderr, usage)
 			return 2
 		}
@@ -184,7 +198,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if len(rest) == 2 {
 			title = rest[1]
 		}
-		err = importWiki(ctx, owner, rest[0], title, ref, archived, dry, stdout, stderr)
+		err = importWiki(ctx, owner, rest[0], title, ref, archived, dry, versions, stdout, stderr)
 	case args[0] == "export" && slices.Contains(args, "--wiki"):
 		// With --history the pages go out with their versions as Git commits, as the person --as may read them (T-123).
 		history := slices.Contains(args, "--history")

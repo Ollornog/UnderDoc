@@ -362,7 +362,7 @@ func tenantFlag(ctx context.Context, args []string) (context.Context, []string, 
 // manifest names, or dir as one space with the title, the name others link it by (ref) and archived as given. The spaces
 // come in visible to their owner only. Every page the export would not write back the same, and every link and
 // embedding that finds nothing, is named on stderr.
-func importWiki(ctx context.Context, owner, dir, title, ref string, archived, dry bool, stdout, stderr io.Writer) error {
+func importWiki(ctx context.Context, owner, dir, title, ref string, archived, dry bool, versions int, stdout, stderr io.Writer) error {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
@@ -392,7 +392,7 @@ func importWiki(ctx context.Context, owner, dir, title, ref string, archived, dr
 	// no git installed.
 	history := func(repo string) string { return filepath.Join(dir, filepath.FromSlash(repo)) }
 	clock := newPhases()
-	read, err := transfer.ReadWiki(root.FS(), transfer.WikiOptions{Title: title, Ref: ref, Archived: archived, Person: person, Git: history})
+	read, err := transfer.ReadWiki(root.FS(), transfer.WikiOptions{Title: title, Ref: ref, Archived: archived, Person: person, Git: history, Versions: versions})
 	if err != nil {
 		return err
 	}

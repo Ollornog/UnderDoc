@@ -410,7 +410,8 @@ underdoc export --wiki --history --as anna ./out                  # with the ver
   crosses a border of the rules of paths** (`paths:` in [the rights](#rights-of-a-wiki), `only` above all): a page that
   came from under another rule, or from under one into none, brings its history only from that move on, and the
   warnings name the commit and the old path. Its older versions would show its readers today what the rule where it lay
-  kept from them. A move within the same rule keeps the whole history. A deleted page brings nothing. At most the newest 500 states of a page come along; the warnings name how many older ones were left
+  kept from them. A move within the same rule keeps the whole history. A deleted page brings nothing. At most the newest 2000 states of a page come along, `--versions <n>` another count and
+  `--versions 0` all of them (T-189); the warnings name how many older ones were left
   out, and where a commit misses its parent (a shallow clone) that the history ends there. What of a repository cannot
   be read never stops the import: a state whose content is missing (a partial clone) is left out, a head or commit that
   is broken ends the history there, and a block whose old text is no text in UTF-8 brings its history only up to

@@ -50,6 +50,9 @@ type WikiOptions struct {
 	Git func(repo string) string
 	// Now is the time of the import, which no version from the history comes after; zero is now.
 	Now time.Time
+	// Versions is how many states of its history a page brings at most, the newest (T-189): 0 is MaxPageVersions, less
+	// than 0 all of them.
+	Versions int
 }
 
 // WikiImport is a wiki read for db.ImportAll, with what the import names: warnings, the accounts the rights lock, and the
@@ -232,9 +235,13 @@ func ReadWiki(fsys fs.FS, opts WikiOptions) (WikiImport, error) {
 		if now.IsZero() {
 			now = time.Now()
 		}
+		limit := opts.Versions
+		if limit == 0 {
+			limit = MaxPageVersions
+		}
 		for _, a := range r.areas {
 			if dir := opts.Git(a.repo); dir != "" {
-				if err := r.history(a, dir, now); err != nil {
+				if err := r.history(a, dir, now, limit); err != nil {
 					return out, fmt.Errorf("the history of %s: %w", a.meta.Dir, err)
 				}
 			}
@@ -519,7 +526,7 @@ func (r *wikiReader) pageOf(a *wikiArea, full, rel string, content []byte) *db.N
 // history reads the Git history of the repository of a space, in dir on the disk, into the versions of its pages
 // (T-109). A state of a page in a commit is read as the page is read today, with nothing named; one that is not a page
 // (larger than a page may be) is left out.
-func (r *wikiReader) history(a *wikiArea, dir string, now time.Time) error {
+func (r *wikiReader) history(a *wikiArea, dir string, now time.Time, limit int) error {
 	pages := slices.SortedFunc(maps.Values(a.pages), func(x, y *wikiPage) int { return strings.Compare(x.path, y.path) })
 	paths := make([]string, len(pages))
 	for i, p := range pages {
@@ -533,7 +540,7 @@ func (r *wikiReader) history(a *wikiArea, dir string, now time.Time) error {
 			came[strings.ToLower(to)] = append(came[strings.ToLower(to)], from)
 		}
 	}
-	h, err := readGitHistory(context.Background(), dir, paths, func(to string) []string { return came[strings.ToLower(to)] }, r.rights.sameRules(a.meta.Ref))
+	h, err := readGitHistory(context.Background(), dir, limit, paths, func(to string) []string { return came[strings.ToLower(to)] }, r.rights.sameRules(a.meta.Ref))
 	if err != nil || h == nil {
 		return err
 	}
@@ -573,7 +580,7 @@ func (r *wikiReader) history(a *wikiArea, dir string, now time.Time) error {
 		}
 		p.node.History, p.node.NextBlock = blockHistory(p.node.Blocks, raw, states, p.node.NextBlock, now)
 		if d := h.dropped[p.path]; d > 0 {
-			r.warn(p.path, fmt.Sprintf("%d older versions of its history were left out, a page brings its newest %d", d, MaxPageVersions))
+			r.warn(p.path, fmt.Sprintf("%d older versions of its history were left out, a page brings its newest %d (--versions)", d, limit))
 		}
 		if left > 0 {
 			r.warn(p.path, fmt.Sprintf("%d versions of its history were left out, larger than %d MiB", left, MaxPageBytes>>20))

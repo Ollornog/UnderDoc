@@ -403,8 +403,28 @@ func TestHistoryLimits(t *testing.T) {
 	if n := len(p.History); n != MaxPageVersions || *p.History[0].Body != "state 2" || !p.History[0].At.Equal(start.Add(2*time.Hour)) {
 		t.Errorf("%d versions, the first %+v", n, p.History[0])
 	}
-	if !slices.Contains(read.Warnings, "p.md: 2 older versions of its history were left out, a page brings its newest 500") {
+	if !slices.Contains(read.Warnings, "p.md: 2 older versions of its history were left out, a page brings its newest 500 (--versions)") {
 		t.Errorf("warnings %q", read.Warnings)
+	}
+	// Another limit (T-189: --versions), and none.
+	read, err = ReadWiki(os.DirFS(dir), WikiOptions{Title: "T", Git: func(string) string { return dir }, Versions: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = read.Set.Tops[0].Node.Kids[0]
+	if n := len(p.History); n != 3 || *p.History[0].Body != "state "+strconv.Itoa(MaxPageVersions-1) ||
+		!slices.Contains(read.Warnings, "p.md: 499 older versions of its history were left out, a page brings its newest 3 (--versions)") {
+		t.Errorf("with 3: %d versions, the first %+v, warnings %q", n, p.History[0], read.Warnings)
+	}
+	read, err = ReadWiki(os.DirFS(dir), WikiOptions{Title: "T", Git: func(string) string { return dir }, Versions: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = read.Set.Tops[0].Node.Kids[0]
+	if n := len(p.History); n != MaxPageVersions+2 || *p.History[0].Body != "state 0" || slices.ContainsFunc(read.Warnings, func(w string) bool {
+		return strings.Contains(w, "older versions")
+	}) {
+		t.Errorf("with all: %d versions, the first %+v, warnings %q", n, p.History[0], read.Warnings)
 	}
 
 	// The root commit gone, as in a shallow clone.
