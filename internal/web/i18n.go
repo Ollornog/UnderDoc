@@ -3,6 +3,7 @@
 package web
 
 import (
+	"errors"
 	"fmt"
 	"html/template"
 	"log/slog"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
+	"github.com/Ollornog/UnderDoc/internal/db"
 )
 
 // The language of the pages (T-179). English is the source; German is what an account chose, else what the browser asks
@@ -63,6 +65,9 @@ func (h *handler) chosenLanguage(r *http.Request) string {
 		return ""
 	}
 	lang, err := h.options.DB.Language(r.Context(), user.ID)
+	if errors.Is(err, db.ErrNotFound) {
+		return "" // whoever has no account here chose nothing
+	}
 	if err != nil {
 		h.log.Warn("language failed", slog.String("error", err.Error()))
 		return ""

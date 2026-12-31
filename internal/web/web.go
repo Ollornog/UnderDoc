@@ -705,7 +705,7 @@ func (h *handler) app(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out bytes.Buffer
-	if err := h.pages["en"].ExecuteTemplate(&out, "app",appView{Version: h.assetVersion, Demo: r.URL.Path == "/dev/ui", Scripts: h.scripts(r), Language: h.chosenLanguage(r), Account: h.hasAccount(r)}); err != nil {
+	if err := h.pages["en"].ExecuteTemplate(&out, "app", appView{Version: h.assetVersion, Demo: r.URL.Path == "/dev/ui", Scripts: h.scripts(r), Language: h.chosenLanguage(r), Account: h.hasAccount(r)}); err != nil {
 		h.log.Error("template failed", slog.String("template", "app"), slog.String("error", err.Error()))
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return

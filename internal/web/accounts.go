@@ -895,7 +895,7 @@ func (h *handler) approvalBack(w http.ResponseWriter, r *http.Request) {
 }
 
 // purgeRefused answers a deletion for good that did not go, on the page of the way back, and reports whether it did not.
-func (h *handler) purgeRefused(w http.ResponseWriter, r *http.Request,err error, back message) bool {
+func (h *handler) purgeRefused(w http.ResponseWriter, r *http.Request, err error, back message) bool {
 	switch {
 	case err == nil:
 		return false
