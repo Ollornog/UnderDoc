@@ -87,6 +87,29 @@ func TestWhatWasDeletedEverywhereKeepsItsHint(t *testing.T) {
 		}
 	}
 
+	// A part of an agent's text taken out everywhere comes back into its block with the hint, and taking back takes only
+	// the part out again.
+	src, use = page("Parts"), page("Use of parts")
+	whole := must(db.AddBlock(agent, src.ID, anna.ID, "", "The <!-- part t1 -->figure<!-- /part t1 --> of an agent."))
+	must(db.AddBlock(person, use.ID, anna.ID, "", `Now :embed{ref="`+src.ID+`#`+whole.ID+`.t1"}.`))
+	must(db.EditBlockWays(person, src.ID, whole.ID, anna.ID, "Nothing left.", map[string]Way{"*": {Way: WayEverywhere}}))
+	if err := db.pool.QueryRow(ctx, "SELECT id FROM removed WHERE page = $1", src.ID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.RestoreRemoved(person, id, anna.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got = changes(src); len(got) != 1 || got[0].Base == 0 {
+		t.Errorf("a part restored: %+v", got)
+	} else {
+		if err := db.TakeBack(person, src.ID, whole.ID, anna.ID, got[0].Head, map[string]Way{"*": {Way: WayEverywhere}}); err != nil {
+			t.Fatal(err)
+		}
+		if b := must(db.Blocks(person, src.ID, anna.ID)); len(b) != 1 || b[0].Body != "Nothing left." {
+			t.Errorf("the part taken back: %+v", b)
+		}
+	}
+
 	// Keeping a copy takes the hint into the block of the use.
 	_, use, _, id = gone(agent, person, "Also by an agent.")
 	if err := db.KeepCopy(person, id, use.ID, anna.ID); err != nil {
