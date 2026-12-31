@@ -41,6 +41,7 @@ var noBlobKept = map[string]string{
 	"proposals.payload":        "a change an agent proposed: text, metadata and fields; the bytes of a proposed file are in proposals.blob",
 	"proposals.was":            "what a proposal changes as it stood: text, metadata, numbers of versions",
 	"removed.blocks":           "the text of blocks taken out",
+	"removed.hints":            "who wrote blocks taken out and when",
 	"time_absences.doc":        "a record of time tracking",
 	"time_access_log.doc":      "a record of time tracking",
 	"time_entries.doc":         "a record of time tracking",

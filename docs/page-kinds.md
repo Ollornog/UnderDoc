@@ -146,6 +146,8 @@ database, never from anything a client sends. The list of versions marks such a 
   "check all".
 - The page shows **"Checked by … on …"** for its last check, and the log keeps each check and each taking back.
 - **When a person edits a block themselves, its hint goes**, since they have just read it.
+- **What was deleted everywhere keeps its hints** (T-170): restored, or kept as a copy in place of an embedding, a block
+  that nobody had checked asks to be checked again.
 - **An agent never checks**, not even on behalf of its person: checking and taking back refuse every request that is
   not a session (the ceiling of the group Agents, ADR-36). An agent also may not change the kind of a page that people
   wrote to a kind of the agent side, which would hide its hints; a page only agents wrote it may class freely.

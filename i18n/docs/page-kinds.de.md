@@ -157,6 +157,8 @@ einen Trigger in der Datenbank, nie aus etwas, das ein Client schickt. Die Liste
 - Die Seite zeigt **„Checked by … on …“** für ihre letzte Prüfung, und das Protokoll hält jede Prüfung und jedes
   Zurücknehmen fest.
 - **Wenn eine Person einen Block selbst bearbeitet, verschwindet sein Hinweis**, denn sie hat ihn gerade gelesen.
+- **Was überall gelöscht wurde, behält seine Hinweise** (T-170): Zurückgeholt oder als Kopie anstelle einer Einbettung
+  behalten, will ein Block, den noch niemand geprüft hat, wieder geprüft werden.
 - **Ein Agent prüft nie**, auch nicht im Namen seiner Person: Prüfen und Zurücknehmen lehnen jede Anfrage ab, die keine
   Sitzung ist (die Obergrenze der Gruppe Agenten, ADR-36). Ein Agent darf auch nicht die Art einer Seite, die Menschen
   geschrieben haben, auf eine Art der Agentenseite ändern, was ihre Hinweise verstecken würde; eine Seite, die nur

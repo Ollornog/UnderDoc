@@ -267,7 +267,9 @@ func keepRemoved(ctx context.Context, tx pgx.Tx, page, viewer string, l lost) er
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, "INSERT INTO removed (page, target, blocks, after, removed_by) VALUES ($1, $2, $3, $4, $5)", page, l.target, blocks, l.after, viewer)
+	// The open hints of the blocks go along (T-170), read before the change that takes them ends or extends them.
+	_, err = tx.Exec(ctx, "INSERT INTO removed (hints, page, target, blocks, after, removed_by) VALUES ("+openHints+", $1, $3, $4, $5, $6)",
+		page, blockIDs(l.blocks), l.target, blocks, l.after, viewer)
 	return err
 }
 
@@ -674,7 +676,8 @@ func (db *DB) RemovedAt(ctx context.Context, a Address, viewer string) (Removed,
 }
 
 // RestoreRemoved puts what was deleted everywhere back into its page, so every embedding shows it again: blocks with
-// their IDs where they were, a part as a paragraph of its own at the end of its block.
+// their IDs where they were, a part as a paragraph of its own at the end of its block. Open hints of changes by agents
+// the blocks had come back with them (T-170).
 func (db *DB) RestoreRemoved(ctx context.Context, id int64, viewer string) error {
 	var page string
 	if err := db.pool.QueryRow(ctx, "SELECT page FROM removed WHERE id = $1", id).Scan(&page); err != nil {
@@ -687,12 +690,30 @@ func (db *DB) RestoreRemoved(ctx context.Context, id int64, viewer string) error
 	return db.change(ctx, page, viewer, func(tx pgx.Tx) error {
 		var target, after string
 		var raw []byte
-		if err := tx.QueryRow(ctx, "DELETE FROM removed WHERE id = $1 RETURNING target, blocks, after", id).Scan(&target, &raw, &after); err != nil {
+		var hints map[string]removedHint
+		if err := tx.QueryRow(ctx, "DELETE FROM removed WHERE id = $1 RETURNING target, blocks, after, hints", id).Scan(&target, &raw, &after, &hints); err != nil {
 			return ErrNotFound
 		}
 		var blocks []Block
 		if err := json.Unmarshal(raw, &blocks); err != nil {
 			return err
+		}
+		// back keeps the hints of a block just written. An agent's restore is a write of an agent. A block that was gone
+		// loses a hint of its deletion when a person brings it back; one that only takes a part keeps its own hints. Then
+		// the hint the content had when it was deleted opens again (T-170).
+		back := func(block string, wasGone bool) error {
+			h, had := hints[block]
+			if requestAgent(ctx) || (wasGone && !had) {
+				if err := noteChange(ctx, tx, page, block, [2]string{}); err != nil {
+					return err
+				}
+			}
+			if !had {
+				return nil
+			}
+			// A part comes back as a paragraph, not as the block the hint was on.
+			part := strings.Contains(target, ".") && !strings.HasSuffix(target, "."+Section)
+			return reopenHint(ctx, tx, page, block, h, wasGone && !part)
 		}
 		have, err := pageBlocks(ctx, tx, page)
 		if err != nil {
@@ -701,9 +722,12 @@ func (db *DB) RestoreRemoved(ctx context.Context, id int64, viewer string) error
 		exists := func(id string) bool { return slices.ContainsFunc(have, func(b Block) bool { return b.ID == id }) }
 		if strings.Contains(target, ".") && !strings.HasSuffix(target, "."+Section) {
 			if exists(blocks[0].ID) {
-				return rewriteBlock(ctx, tx, page, blocks[0].ID, viewer, "restored", func(body string) string {
+				if err := rewriteBlock(ctx, tx, page, blocks[0].ID, viewer, "restored", func(body string) string {
 					return strings.TrimRight(body, "\n") + "\n\n" + blocks[0].Body
-				})
+				}); err != nil {
+					return err
+				}
+				return back(blocks[0].ID, false)
 			}
 			blocks = blocks[:1]
 		}
@@ -736,6 +760,9 @@ func (db *DB) RestoreRemoved(ctx context.Context, id int64, viewer string) error
 			if _, err := tx.Exec(ctx, "INSERT INTO block_versions (page, block, body, author, origin) VALUES ($1, $2, $3, $4, 'restored')", page, b.ID, b.Body, viewer); err != nil {
 				return err
 			}
+			if err := back(b.ID, true); err != nil {
+				return err
+			}
 			after = b.ID
 		}
 		return nil
@@ -747,9 +774,12 @@ func (db *DB) RestoreRemoved(ctx context.Context, id int64, viewer string) error
 func (db *DB) KeepCopy(ctx context.Context, id int64, page, viewer string) error {
 	var from, target string
 	var raw []byte
-	if err := db.pool.QueryRow(ctx, "SELECT page, target, blocks FROM removed WHERE id = $1", id).Scan(&from, &target, &raw); err != nil {
+	var hints map[string]removedHint
+	if err := db.pool.QueryRow(ctx, "SELECT page, target, blocks, hints FROM removed WHERE id = $1", id).Scan(&from, &target, &raw, &hints); err != nil {
 		return ErrNotFound
 	}
+	// One block takes the content of all that was removed, and with it their open hints as one (T-170).
+	hint, hinted := oneHint(hints)
 	l := lost{target: target}
 	if err := json.Unmarshal(raw, &l.blocks); err != nil {
 		return err
@@ -781,9 +811,20 @@ func (db *DB) KeepCopy(ctx context.Context, id int64, page, viewer string) error
 			return err
 		}
 		for _, b := range blocks {
-			// What was removed has no hints any more: they ended with its blocks.
-			if err := copyInto(ctx, tx, page, b, viewer, ref, "", nil, copied); err != nil {
+			// The blocks that were removed are gone with their hints; the ones kept with them open again where the copy
+			// really changed the block (T-170).
+			changed := false
+			if err := copyInto(ctx, tx, page, b, viewer, ref, "", nil, func(body string) string {
+				next := copied(body)
+				changed = next != body
+				return next
+			}); err != nil {
 				return err
+			}
+			if hinted && changed {
+				if err := reopenHint(ctx, tx, page, b, hint, false); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
