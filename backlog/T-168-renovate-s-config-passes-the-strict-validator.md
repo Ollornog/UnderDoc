@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Renovate's config passes the strict validator
-status: offen
+status: erledigt
 id: T-168
 milestone: M-30
 points: 1

@@ -76,7 +76,6 @@
       "datasourceTemplate": "docker"
     }
   ],
-  "dependencyDashboard": false,
   "prConcurrentLimit": 3,
   "commitMessagePrefix": "deps:",
   "packageRules": [
