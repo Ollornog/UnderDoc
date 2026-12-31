@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Import a team wiki of many areas with its rights, file stores and web tools in one run
-status: offen
+status: erledigt
 id: T-189
 milestone: M-31
 points: 8
