@@ -43,10 +43,10 @@ jedes Mal wird protokolliert.
   an. Der Import eines Teamwikis benennt solche Notizen und Zusammenfassungen von Dateien nach derselben Regel. Eine
   Person im Browser wird vom Editor gefragt und nicht noch einmal geprüft; die Dateien von Dateien werden nicht
   angesehen (ADR-7).
-- **Beim Lesen wie beim Schreiben** erscheint der Verweis als Maske, `••••••••`, mit **Reveal** (aufdecken), das den Wert an Ort und
-  Stelle zeigt, bis die Seite neu gezeichnet wird, und **Copy** (kopieren), das ihn in die Zwischenablage legt, ohne ihn zu
+- **Beim Lesen wie beim Schreiben** erscheint der Verweis als Maske, `••••••••`, mit **Aufdecken**, das den Wert an Ort und
+  Stelle zeigt, bis die Seite neu gezeichnet wird, und **Kopieren**, das ihn in die Zwischenablage legt, ohne ihn zu
   zeigen.
-- **Verborgen:** Wer die Seite liest, dieses Passwort aber nicht aufdecken darf, sieht „Password hidden“ (Passwort verborgen).
+- **Verborgen:** Wer die Seite liest, dieses Passwort aber nicht aufdecken darf, sieht „Passwort verborgen“.
 - **Hier nicht verfügbar:** Ein Verweis außerhalb der Seite seines Passworts, einer, dessen Passwort gelöscht wurde, und
   einer, der nichts nennt, sehen gleich aus, sodass eine kopierte oder geratene ID nichts verrät.
 - **Die Passwörter einer Seite** stehen in ihren Einstellungen, jedes mit wann und von wem es zuletzt geändert wurde, ob

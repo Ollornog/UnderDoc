@@ -158,7 +158,7 @@ func TestHTMLIsEscaped(t *testing.T) {
 		{N: 1, Cells: []gridport.Cell{text(1, `<script>alert(1)</script>`), {Col: 3, Kind: gridport.Number, Value: "7", Format: 1}}},
 		{N: 2, Cells: []gridport.Cell{text(3, "a\nb")}}}}
 	g := wb.Grid(&s, gridport.Rect{R1: 1, C1: 1, R2: 2, C2: 3}, gridport.English, 0, 0)
-	out := HTML(g, true, `<b>"x"</b>`)
+	out := HTML(g, true, `<b>"x"</b>`, "")
 	for _, bad := range []string{"<script>", "<i>", "<b>"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("markup from the file: %s", out)

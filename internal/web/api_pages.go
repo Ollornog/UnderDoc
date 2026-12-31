@@ -294,14 +294,14 @@ func (h *handler) embedded(r *http.Request, a db.Address, trail []string) (inner
 		loop = loop || slices.Contains(trail, a.Object+"#"+a.Block)
 	}
 	if loop {
-		return "", "", "This embeds itself: " + ref
+		return "", "", h.said(r, "This embeds itself: %s", ref)
 	}
 	if len(trail) > maxEmbed {
-		return "", "", "Embedded too deep: " + ref
+		return "", "", h.said(r, "Embedded too deep: %s", ref)
 	}
 	// A page frozen for a link shows only what its maker released (ADR-29).
 	if unreleased(r.Context(), a.Object) {
-		return "", "", "Not shared: " + ref
+		return "", "", h.said(r, "Not shared: %s", ref)
 	}
 	user, _ := account.From(r.Context())
 	o, err := h.options.DB.Object(r.Context(), a.Object, user.ID)
@@ -309,18 +309,18 @@ func (h *handler) embedded(r *http.Request, a db.Address, trail []string) (inner
 		return h.embeddedTable(r, o, a)
 	}
 	if err != nil || o.Kind != db.KindPage || db.IsTableID(a.Block) {
-		return "", "", "Not to be found: " + ref
+		return "", "", h.said(r, "Not to be found: %s", ref)
 	}
 	blocks, err := h.options.DB.Blocks(r.Context(), a.Object, user.ID)
 	if err != nil {
-		return "", "", "Not to be found: " + ref
+		return "", "", h.said(r, "Not to be found: %s", ref)
 	}
 	at := slices.IndexFunc(blocks, func(b db.Block) bool { return b.ID == a.Block })
 	if a.Block != "" && at < 0 {
 		if to, moved := h.options.DB.Redirect(r.Context(), a, user.ID); moved {
 			return h.embedded(r, to, trail)
 		}
-		return "", "", "Block #" + a.Block + " is no longer in " + o.Title
+		return "", "", h.said(r, "Block #%s is no longer in %s", a.Block, o.Title)
 	}
 	inside := func(b db.Block) []string { return append(slices.Clone(trail), ref, a.Object+"#"+b.ID) }
 	var out strings.Builder
@@ -343,7 +343,7 @@ func (h *handler) embedded(r *http.Request, a db.Address, trail []string) (inner
 			if to, moved := h.options.DB.Redirect(r.Context(), a, user.ID); moved {
 				return h.embedded(r, to, trail)
 			}
-			return "", "", "Block #" + a.Block + " opens no section in " + o.Title
+			return "", "", h.said(r, "Block #%s opens no section in %s", a.Block, o.Title)
 		}
 		for _, b := range blocks[at : at+n] {
 			out.WriteString(h.render(r, b.Body, inside(b)))
@@ -356,7 +356,7 @@ func (h *handler) embedded(r *http.Request, a db.Address, trail []string) (inner
 			if to, moved := h.options.DB.Redirect(r.Context(), a, user.ID); moved {
 				return h.embedded(r, to, trail)
 			}
-			return "", "", "Part #" + a.Target() + " is no longer in " + o.Title
+			return "", "", h.said(r, "Part #%s is no longer in %s", a.Target(), o.Title)
 		}
 		return part, o.Title + " · #" + a.Target(), ""
 	}

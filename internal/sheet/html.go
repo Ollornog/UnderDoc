@@ -12,8 +12,8 @@ import (
 
 // HTML writes a grid as a table of C22: every text escaped, numbers marked data-type="number" (C22 aligns them to the
 // end), with the first row as the head when head is set. caption, if any, is escaped too. C22's container scrolls a wide
-// table sideways.
-func HTML(g gridport.Grid, head bool, caption string) string {
+// table sideways. uncomputed is what a cell says whose formula was never calculated, in the reader's language.
+func HTML(g gridport.Grid, head bool, caption, uncomputed string) string {
 	var b strings.Builder
 	b.WriteString(`<div class="table-container"><table class="table">`)
 	if caption != "" {
@@ -22,19 +22,19 @@ func HTML(g gridport.Grid, head bool, caption string) string {
 	rows := g.Rows
 	if head && len(rows) > 0 {
 		b.WriteString("<thead>")
-		writeRow(&b, rows[0], "th")
+		writeRow(&b, rows[0], "th", uncomputed)
 		b.WriteString("</thead>")
 		rows = rows[1:]
 	}
 	b.WriteString("<tbody>")
 	for _, r := range rows {
-		writeRow(&b, r, "td")
+		writeRow(&b, r, "td", uncomputed)
 	}
 	b.WriteString("</tbody></table></div>")
 	return b.String()
 }
 
-func writeRow(b *strings.Builder, r gridport.GridRow, tag string) {
+func writeRow(b *strings.Builder, r gridport.GridRow, tag, uncomputed string) {
 	b.WriteString("<tr>")
 	for _, c := range r.Cells {
 		b.WriteString("<" + tag)
@@ -48,7 +48,7 @@ func writeRow(b *strings.Builder, r gridport.GridRow, tag string) {
 		case gridport.Number, gridport.ShownNumber:
 			b.WriteString(` data-type="number"`)
 		case gridport.Uncomputed:
-			b.WriteString(` title="This formula was never calculated: open and save the file in Excel or LibreOffice"`)
+			b.WriteString(` title="` + html.EscapeString(uncomputed) + `"`)
 		}
 		b.WriteString(">")
 		b.WriteString(strings.ReplaceAll(html.EscapeString(c.Text), "\n", "<br>"))

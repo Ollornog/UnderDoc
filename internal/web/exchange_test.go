@@ -275,7 +275,7 @@ func TestPrintableLoadsNothing(t *testing.T) {
 	in := `<p>a<img src="/api/files/x/content" alt="Rack &amp; plan">b<img src='//evil/x'></p><script>alert(1)</script><SCRIPT src=x></SCRIPT>` +
 		`<iframe src="https://example.org"></iframe><link rel="stylesheet" href="https://example.org/x.css"><style>@import url(x)</style>` +
 		`<video src="x"></video><object data="x"></object><embed src="x"><audio src="x"></audio>`
-	out := printable(in)
+	out := printable(in, "en")
 	for _, bad := range []string{"<img", "<script", "<SCRIPT", "<iframe", "<link", "<style", "<video", "<object", "<embed", "<audio", "src=", "href=", "@import"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("%q left in %s", bad, out)

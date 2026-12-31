@@ -103,6 +103,13 @@ func TestTheWordsOfThePages(t *testing.T) {
 				if sel, ok := n.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "said" && len(n.Args) > 1 {
 					add(n.Args[1])
 				}
+				// translate(lang, …) and the short forms of it a renderer keeps as word(…).
+				if name, ok := n.Fun.(*ast.Ident); ok && name.Name == "translate" && len(n.Args) > 1 {
+					add(n.Args[1])
+				}
+				if name, ok := n.Fun.(*ast.Ident); ok && name.Name == "word" && len(n.Args) > 0 {
+					add(n.Args[0])
+				}
 			}
 			return true
 		})

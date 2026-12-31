@@ -185,6 +185,40 @@ func TestPasswordsInTheEditorAndWhileReading(t *testing.T) {
 	b.signIn(true)
 }
 
+// TestThePasswordMarksInGerman: the marks the server puts into the text of a page follow the language of the account
+// (B-35): the buttons of a password, what they turn into, and the note of a reference that names nothing.
+func TestThePasswordMarksInGerman(t *testing.T) {
+	b, base := setupWithVault(t)
+	b.open(base + "/o/plan")
+	b.ready("Network plan")
+	team := makeTeam(b)
+	value := randomPassword(t)
+	b.eval(`window.made = null; (async () => {
+		const json = {'Content-Type': 'application/json'};
+		const post = async (url, body) => (await fetch(url, {method: 'POST', headers: json, body: JSON.stringify(body)})).json();
+		const p = await post('/api/pages', {title: 'Router', parent: '` + team + `'});
+		const s = await post('/api/pages/' + p.id + '/secrets', {value: ` + strconv.Quote(value) + `});
+		await post('/api/pages/' + p.id + '/blocks', {md: 'Admin: ' + s.ref + ' Old: ::secret{id="aaaaaaaaaa"}', after: ''});
+		await fetch('/api/language', {method: 'PUT', headers: json, body: JSON.stringify({language: 'de'})});
+		window.made = p.id;
+	})()`)
+	if !b.waitFor(`!!window.made`) {
+		t.Fatal("the page for the test was not made")
+	}
+	b.open(base + "/o/" + b.eval(`window.made`))
+	b.ready("Router")
+	marks := `[...document.querySelectorAll('[data-secret-state]')].map((x) => x.textContent.replace(/•+/, '')).join('|')`
+	if !b.waitFor(marks + ` === 'AufdeckenKopieren|Passwort hier nicht verfügbar'`) {
+		t.Fatalf("the marks: %q", b.eval(marks))
+	}
+	b.shot("password-german")
+	b.clickOn(`[data-secret-state="ok"] [data-pwact="show"]`, 1)
+	if !b.waitFor(`document.querySelector('[data-secret-value]')?.textContent === ` + strconv.Quote(value) +
+		` && document.querySelector('[data-pwact="show"]')?.textContent === 'Verbergen'`) {
+		t.Fatalf("revealed: %q", b.eval(marks))
+	}
+}
+
 // TestAPasswordTypedAsText: a line that looks like a password, typed into the editor, holds the whole page back: no
 // write leaves the browser, and the editor asks below the line. Keep it as a password makes a secret of the page from the
 // value and saves only its reference; It is not a password saves it as typed; in code nothing asks. The value is never

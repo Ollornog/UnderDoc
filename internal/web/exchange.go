@@ -270,16 +270,16 @@ var (
 // printable is rendered HTML of a block without anything that loads or runs something; a picture is named by its
 // alternative text instead. Rendered Markdown holds none of these (raw HTML is dropped), so this is the second wall,
 // with the Content Security Policy of the page and the settings of Gotenberg.
-func printable(rendered string) string {
+func printable(rendered, lang string) string {
 	for _, pair := range loaderPairs {
 		rendered = pair.ReplaceAllString(rendered, "")
 	}
 	rendered = loaderTags.ReplaceAllString(rendered, "")
 	return images.ReplaceAllStringFunc(rendered, func(img string) string {
 		if m := altOf.FindStringSubmatch(img); m != nil && m[1] != "" {
-			return `<span class="badge">Picture: ` + m[1] + `</span>`
+			return `<span class="badge">` + translate(lang, "Picture: %s", m[1]) + `</span>` // the value is escaped already
 		}
-		return `<span class="badge">Picture</span>`
+		return `<span class="badge">` + translate(lang, "Picture") + `</span>`
 	})
 }
 
@@ -290,8 +290,9 @@ func (h *handler) printHTML(r *http.Request, o db.Object, blocks []db.Block) str
 	b.WriteString(`<title>` + html.EscapeString(o.Title) + `</title><style>` + printCSS + `</style></head><body>`)
 	b.WriteString(`<h1>` + html.EscapeString(o.Title) + `</h1>`)
 	b.WriteString(`<p data-print-meta>` + html.EscapeString(route.Object(o.ID)) + ` · ` + html.EscapeString(o.Changed.In(time.UTC).Format("2006-01-02")) + `</p>`)
+	lang := h.language(r)
 	for _, blk := range blocks {
-		b.WriteString(`<div>` + printable(h.render(r, blk.Body, []string{o.ID, o.ID + "#" + blk.ID})) + `</div>`)
+		b.WriteString(`<div>` + printable(h.render(r, blk.Body, []string{o.ID, o.ID + "#" + blk.ID}), lang) + `</div>`)
 	}
 	b.WriteString(`</body></html>`)
 	return b.String()

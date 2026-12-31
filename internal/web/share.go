@@ -460,7 +460,7 @@ func (h *handler) share(w http.ResponseWriter, r *http.Request) {
 		}
 	case l.ObjectKind == db.KindPage || l.ObjectKind == db.KindNotes:
 		v.Kind = "page"
-		v.Frozen = template.HTML(frozenForLink(h.frozenTables(r, l.Frozen, l.CreatedBy), sharePath(token), l.Object)) // #nosec G203 -- rendered and sanitized by the same pipeline as every page; only addresses change
+		v.Frozen = template.HTML(frozenForLink(h.frozenTables(r, l.Frozen, l.CreatedBy), sharePath(token), l.Object, h.language(r))) // #nosec G203 -- rendered and sanitized by the same pipeline as every page; only addresses change
 		if !l.FrozenAt.IsZero() {
 			v.FrozenAt = l.FrozenAt.UTC().Format("2006-01-02 15:04 UTC")
 		}
@@ -564,7 +564,7 @@ var (
 // frozenForLink shows a frozen page through its link (ADR-29): its attachments, and those of the pages it released,
 // come through the address of the link, since whoever has the link has no account; a link to a heading of the page
 // itself stays in the page; every other link into the application becomes plain text, as it would lead to a sign-in.
-func frozenForLink(frozen, path, pageID string) string {
+func frozenForLink(frozen, path, pageID, lang string) string {
 	out := frozenAttachment.ReplaceAllString(frozen, `"`+path+`/p/${1}"`)
 	return frozenLink.ReplaceAllStringFunc(out, func(tag string) string {
 		href := frozenHref.FindStringSubmatchIndex(tag)
@@ -581,7 +581,7 @@ func frozenForLink(frozen, path, pageID string) string {
 			}
 			return tag[:href[0]] + ` href="#` + html.EscapeString(anchor) + `"` + tag[href[1]:]
 		}
-		return `<a data-not-shared title="Not part of this link">`
+		return `<a data-not-shared title="` + html.EscapeString(translate(lang, "Not part of this link")) + `">`
 	})
 }
 

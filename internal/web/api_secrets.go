@@ -44,9 +44,11 @@ func (h *handler) passwords(r *http.Request, rendered, page string) string {
 	if !strings.Contains(rendered, "data-secret=") {
 		return rendered
 	}
+	lang := h.language(r)
+	word := func(en string) string { return html.EscapeString(translate(lang, en)) }
 	if _, frozen := r.Context().Value(releaseKey{}).([]string); frozen {
 		return markdown.SecretSentinels.ReplaceAllLiteralString(rendered,
-			`<span class="badge" data-variant="muted" data-secret-state="unshared">Password not shared</span>`)
+			`<span class="badge" data-variant="muted" data-secret-state="unshared">`+word("Password not shared")+`</span>`)
 	}
 	var ids []string
 	for _, m := range markdown.SecretSentinels.FindAllStringSubmatch(rendered, -1) {
@@ -68,15 +70,15 @@ func (h *handler) passwords(r *http.Request, rendered, page string) string {
 		s, ok := states[secretID]
 		switch {
 		case !ok || s.Page != page:
-			return `<span class="badge" data-variant="muted" data-secret-state="none">Password not available here</span>`
+			return `<span class="badge" data-variant="muted" data-secret-state="none">` + word("Password not available here") + `</span>`
 		case !s.May:
-			return `<span class="badge" data-variant="outline" data-secret-state="hidden" title="You may not see this password">Password hidden</span>`
+			return `<span class="badge" data-variant="outline" data-secret-state="hidden" title="` + word("You may not see this password") + `">` + word("Password hidden") + `</span>`
 		}
 		quoted := html.EscapeString(secretID)
 		return `<span class="inline-flex items-center gap-1" data-secret="` + quoted + `" data-secret-state="ok">` +
-			`<span class="secret-key" data-secret-value aria-label="Password, hidden">••••••••</span>` +
-			`<button type="button" class="btn" data-variant="outline" data-size="xs" data-pwact="show" data-secret="` + quoted + `">Reveal</button>` +
-			`<button type="button" class="btn" data-variant="outline" data-size="xs" data-pwact="copy" data-secret="` + quoted + `">Copy</button></span>`
+			`<span class="secret-key" data-secret-value aria-label="` + word("Password, hidden") + `">••••••••</span>` +
+			`<button type="button" class="btn" data-variant="outline" data-size="xs" data-pwact="show" data-secret="` + quoted + `">` + word("Reveal") + `</button>` +
+			`<button type="button" class="btn" data-variant="outline" data-size="xs" data-pwact="copy" data-secret="` + quoted + `">` + word("Copy") + `</button></span>`
 	})
 }
 

@@ -11,7 +11,6 @@ import (
 	"path"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
@@ -235,25 +234,26 @@ func locate(rec db.FileTable, wb *gridport.Workbook, blob string) db.FileTable {
 func (h *handler) embeddedTable(r *http.Request, o db.Object, a db.Address) (inner, label, why string) {
 	view, err := h.tableOf(r, o.ID, a.Block)
 	if err != nil {
-		return "", "", "Not to be found: " + a.String()
+		return "", "", h.said(r, "Not to be found: %s", a.String())
 	}
 	if view.problem != "" {
 		return "", "", view.problem
 	}
 	label = view.title + " · " + view.rec.Label()
-	lang := gridport.LangOf(h.language(r))
-	grid := view.wb.Grid(view.sheet, view.rect, lang, 0, embedRows)
+	lang := h.language(r)
+	word := func(en string, args ...any) string { return html.EscapeString(translate(lang, en, args...)) }
+	grid := view.wb.Grid(view.sheet, view.rect, gridport.LangOf(lang), 0, embedRows)
 	var out []byte
 	if view.rec.Changed {
-		out = append(out, `<p class="text-sm text-warning" data-table-changed>The first row of this range changed since it was chosen, and it was not found elsewhere: check that it still shows what it should.</p>`...)
+		out = append(out, `<p class="text-sm text-warning" data-table-changed>`+word("The first row of this range changed since it was chosen, and it was not found elsewhere: check that it still shows what it should.")+`</p>`...)
 	}
 	if view.rec.MovedFrom != "" {
-		out = append(out, `<p class="text-sm text-muted-foreground" data-table-moved>Followed from `+html.EscapeString(view.rec.MovedFrom)+` in version `+strconv.Itoa(view.version.Number)+`.</p>`...)
+		out = append(out, `<p class="text-sm text-muted-foreground" data-table-moved>`+word("Followed from %s in version %d.", view.rec.MovedFrom, view.version.Number)+`</p>`...)
 	}
-	out = append(out, sheet.HTML(grid, view.head, "")...)
+	out = append(out, sheet.HTML(grid, view.head, "", translate(lang, "This formula was never calculated: open and save the file in Excel or LibreOffice"))...)
 	if grid.More > 0 {
 		out = append(out, `<p class="text-sm text-muted-foreground"><a href="`+html.EscapeString(route.Object(o.ID)+"#"+a.Block)+`">`+
-			strconv.Itoa(grid.More)+` more rows in `+html.EscapeString(view.title)+`</a></p>`...)
+			word("%d more rows in %s", grid.More, view.title)+`</a></p>`...)
 	}
 	return string(out), label, ""
 }
@@ -261,21 +261,21 @@ func (h *handler) embeddedTable(r *http.Request, o db.Object, a db.Address) (inn
 // inlineTable renders a table of one cell inside a paragraph, as a value (M-3): its text.
 func (h *handler) inlineTable(r *http.Request, a db.Address) (inner, label, why string) {
 	if unreleased(r.Context(), a.Object) {
-		return "", "", "Not shared: " + a.String()
+		return "", "", h.said(r, "Not shared: %s", a.String())
 	}
 	view, err := h.tableOf(r, a.Object, a.Block)
 	if err != nil {
-		return "", "", "Not to be found: " + a.String()
+		return "", "", h.said(r, "Not to be found: %s", a.String())
 	}
 	if view.problem != "" {
 		return "", "", view.problem
 	}
 	if view.rect.Cells() != 1 {
-		return "", "", view.rec.Label() + " in " + view.title + " is not a single value"
+		return "", "", h.said(r, "%s in %s is not a single value", view.rec.Label(), view.title)
 	}
 	grid := view.wb.Grid(view.sheet, view.rect, gridport.LangOf(h.language(r)), 0, 1)
 	if len(grid.Rows) == 0 || len(grid.Rows[0].Cells) == 0 {
-		return "", "", view.rec.Label() + " is hidden in " + view.title
+		return "", "", h.said(r, "%s is hidden in %s", view.rec.Label(), view.title)
 	}
 	return html.EscapeString(grid.Rows[0].Cells[0].Text), view.title + " · " + view.rec.Label(), ""
 }
@@ -514,6 +514,7 @@ func (h *handler) frozenTables(r *http.Request, frozen, maker string) string {
 	if !strings.Contains(frozen, "#x") {
 		return frozen
 	}
+	gone := html.EscapeString(h.said(r, "Not shared"))
 	reads := map[string]bool{}
 	may := func(file string) bool {
 		ok, seen := reads[file]
@@ -528,12 +529,12 @@ func (h *handler) frozenTables(r *http.Request, frozen, maker string) string {
 		if may(frozenTable.FindStringSubmatch(figure)[1]) {
 			return figure
 		}
-		return `<figure class="editor-embed" data-state="missing"><p>Not shared</p></figure>`
+		return `<figure class="editor-embed" data-state="missing"><p>` + gone + `</p></figure>`
 	})
 	return frozenTableValue.ReplaceAllStringFunc(frozen, func(span string) string {
 		if may(frozenTableValue.FindStringSubmatch(span)[1]) {
 			return span
 		}
-		return `<span class="badge" data-variant="destructive">Not shared</span>`
+		return `<span class="badge" data-variant="destructive">` + gone + `</span>`
 	})
 }

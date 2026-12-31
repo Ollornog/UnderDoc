@@ -112,16 +112,16 @@ func (h *handler) goneAt(r *http.Request, a db.Address) *gone {
 func (h *handler) placeholder(r *http.Request, a db.Address, g *gone, page string, inline bool) string {
 	user, _ := account.From(r.Context())
 	day := g.at.UTC().Format("2006-01-02")
-	text := "Removed by " + g.trashedBy + " on " + day + ", in the trash"
+	text := h.said(r, "Removed by %s on %s, in the trash", g.trashedBy, day)
 	actions := ""
 	if g.removed != nil {
-		text = "Removed by " + g.removed.ByName + " on " + day + " from " + g.removed.PageName
+		text = h.said(r, "Removed by %s on %s from %s", g.removed.ByName, day, g.removed.PageName)
 		id := strconv.FormatInt(g.removed.ID, 10)
 		if o, err := h.options.DB.Object(r.Context(), a.Object, user.ID); err == nil && h.options.DB.MayEdit(r.Context(), o, user.ID) {
-			actions += `<button type="button" class="btn" data-variant="outline" data-size="xs" data-act="restoreremoved" data-id="` + id + `">Restore</button>`
+			actions += `<button type="button" class="btn" data-variant="outline" data-size="xs" data-act="restoreremoved" data-id="` + id + `">` + html.EscapeString(h.said(r, "Restore")) + `</button>`
 		}
 		if o, err := h.options.DB.Object(r.Context(), page, user.ID); err == nil && page != a.Object && h.options.DB.MayEdit(r.Context(), o, user.ID) {
-			actions += `<button type="button" class="btn" data-variant="outline" data-size="xs" data-act="keepcopy" data-id="` + id + `" data-page="` + html.EscapeString(page) + `">Keep a copy here</button>`
+			actions += `<button type="button" class="btn" data-variant="outline" data-size="xs" data-act="keepcopy" data-id="` + id + `" data-page="` + html.EscapeString(page) + `">` + html.EscapeString(h.said(r, "Keep a copy here")) + `</button>`
 		}
 	}
 	if inline {
