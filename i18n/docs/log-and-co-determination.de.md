@@ -79,7 +79,16 @@ die Rolle, die das Konto hält, bleibt. Nach einem Jahr hat ein langjähriger Au
 die Rolle hält, gehört ins Gate und in die Betriebsvereinbarung, nicht nur ins Protokoll.
 
 **Was draußen bleibt:** Der Inhalt privater Notizen wird nie protokolliert; Öffnen und Ändern zählen einmal je Person,
-Objekt und Stunde; das Lesen des Protokolls steht nicht in seiner eigenen Antwort.
+Objekt und Stunde; das Lesen des Protokolls steht nicht in seiner eigenen Antwort. Die Details einer Sammlung oder
+eines Ordners anzusehen ist kein Öffnen: Das Panel fragt `GET /api/objects/{id}/facts`, das die Daten und wer sie
+sieht beantwortet, keinen Inhalt liefert und für keine andere Art antwortet.
+
+**Was der Arbeitsbereich abruft.** Den Inhalt einer Seite gibt es nie ohne Eintrag (oder einen der laufenden Stunde),
+deshalb ruft der Arbeitsbereich nur ab, was vor der Person steht: Einen Block in eine andere Seite zu verschieben ruft
+diese Seite nicht ab (`"end": true`), ein Tab hinter einem anderen wird beim Öffnen des Arbeitsbereichs nicht geladen,
+und ein Neuladen nach einer Änderung der Rechte oder dessen, wer schreibt, lädt allein die sichtbaren Seiten, die
+übrigen erst, wenn die Person sich ihnen zuwendet. Eine sichtbare Seite, die nach der Stunde neu lädt, wird wieder
+protokolliert, weil ihr Inhalt dann ausgeliefert wird.
 
 ## Prüfliste für den Betreiber
 
