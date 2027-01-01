@@ -2662,12 +2662,14 @@ document.addEventListener('keydown',e=>{
   /* In the places of Copy to, as in the page choice, Enter takes the chosen one only; Escape closes them. */
   if(x.dataset&&x.dataset.cfilter!==undefined&&['ArrowDown','ArrowUp','Enter'].includes(e.key)){e.preventDefault();const m=x.closest('[data-menu]');if(e.key==='Enter'){const n=m.querySelector('[role="menuitem"].active');if(n)n.click();}else{const n=stepCommand(m,e.key==='ArrowDown'?1:-1);if(n&&S.copy)S.copy.at=n.dataset.to;}return;}
   if(e.key==='Escape'&&S.copy){const id=S.copy.id;e.preventDefault();S.copy=null;render();const n=document.querySelector(`[aria-label=Nav3] [data-row="${id}"] button:not([data-toggle]),[data-act="coll"][data-id="${id}"]`);if(n)n.focus();return;}
-  /* Escape closes the menu of a handle, and the grip takes the focus back. */
-  if(e.key==='Escape'&&S.bmenu&&(x===document.body||x.closest('.editor-handle'))){const {w,id}=S.bmenu;e.preventDefault();S.bmenu=null;S.bmove=null;render();const g=document.querySelector(`.editor-handle > button[data-w="${w}"][data-id="${id}"]`);if(g)g.focus();return;}
+  /* Escape closes the menu of a handle, and the grip takes the focus back; a cursor in the text, as while writing, stays
+     where it is (B-64). */
+  if(e.key==='Escape'&&S.bmenu){const {w,id}=S.bmenu,back=x===document.body||x.closest('.editor-handle');e.preventDefault();S.bmenu=null;S.bmove=null;S.opener=null;render();const g=back&&document.querySelector(`.editor-handle > button[data-w="${w}"][data-id="${id}"]`);if(g)g.focus();return;}
   if(x.dataset&&x.dataset.cname!==undefined&&e.key==='Enter'){e.preventDefault();if(nameDone(x))render();return;}
   if(x.dataset&&x.dataset.ren!==undefined&&(e.key==='Enter'||e.key==='Escape')){e.preventDefault();if(e.key==='Escape')x.value=x.defaultValue;x.blur();return;}
   if(e.key==='Escape'&&S.ways){endWays(false);return;}
-  if(e.key==='Escape'&&(S.newAt!==null||S.ctx||S.addIn||S.tmenu||S.hist!==null||S.tlist!==null)){S.newAt=null;S.ctx=null;S.addIn=null;S.tmenu=null;S.hist=null;S.tlist=null;render();return;}
+  /* Escape closes whatever menu is open: also the dots (S.menu) and the sections of a document (a tab's fly). */
+  if(e.key==='Escape'&&(S.newAt!==null||S.ctx||S.addIn||S.tmenu||S.menu!==null||S.hist!==null||S.tlist!==null||S.wins.some(w=>w.tabs.some(t=>t.fly)))){S.newAt=null;S.ctx=null;S.addIn=null;S.tmenu=null;S.menu=null;S.hist=null;S.tlist=null;S.wins.forEach(w=>w.tabs.forEach(t=>{t.fly=false;}));render();return;}
   if(e.key==='Escape'&&S.sel&&!S.sel.soft&&!drag){S.sel=null;render();return;}
   if(e.key!=='Enter')return;
   if(x.dataset.quick!==undefined){const v=x.value.trim();if(!v)return;if(keepTyped(v))render();return;}

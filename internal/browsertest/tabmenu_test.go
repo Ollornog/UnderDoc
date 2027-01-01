@@ -355,16 +355,39 @@ func TestCopyPathPutsThePathOnTheClipboard(t *testing.T) {
 	}
 }
 
-// TestEscapeClosesTheDotsMenu: the dots open the same menu as the right click, which Escape closes.
-func TestEscapeClosesTheDotsMenu(t *testing.T) {
-	finding(t, "Escape leaves the menu of the dots open (demo.js, keydown handles S.tmenu but not S.menu)")
-	s := newTabSet(t, "G", "A")
-	s.lay("*1:G,A")
-	s.clickOn(`[data-win="0"] [data-act="menu"]`, 1)
-	s.entries(`[data-win="0"] .dropdown-menu [role="menu"]`)
-	s.press("Escape", "Escape", 27, 0)
-	if !s.waitFor(`!document.querySelector('[data-win="0"] .dropdown-menu [role="menu"]')`) {
-		t.Error("the menu of the dots stays open")
+// TestEscapeClosesTheMenusOfTheWorkspace: every menu and popover the workspace draws itself closes on Escape.
+func TestEscapeClosesTheMenusOfTheWorkspace(t *testing.T) {
+	s := folderTabSet(t)
+	const two = "*1:Start page,Network plan"
+	click := func(selector string) func() { return func() { s.clickOn(selector, 1) } }
+	for _, c := range []struct {
+		name, layout string
+		open         func()
+		shown        string // matches while the menu is open
+	}{
+		{"the dots", two, click(`[data-win="0"] [data-act="menu"]`), `[data-win="0"] [data-act="menu"] + [data-popover]`},
+		{"the sections of a document", two, click(`[data-win="0"] [data-act="fly"]`), `[data-act="fly"][aria-expanded="true"]`},
+		{"the menu of a tab", two, func() { s.rightClickOn(tabAt(0, 1)) }, tabMenu},
+		{"all tabs", two, click(`[data-win="0"] [data-act="tablist"]`), `[data-menu="tabs"]`},
+		{"a row of the list", two, func() { s.rightClickOn(`[aria-label=Nav3] [data-row]`) }, `.context-menu`},
+		{"New", two, click(`[data-act="newmenu"]`), `[data-menu="quick"]`},
+		{"the window button", "*0:Network plan", click(`.workspace-top [data-act="winmenu"]`), `.context-menu`},
+		{"the history", two, func() {
+			s.eval(`(() => { openDoc(Object.keys(D).find(k => D[k].real && D[k].t === 'page' && !['Start page', 'Network plan'].includes(D[k].n))); render(); return 1; })()`) // something opened before
+			s.clickOn(`[data-win="0"] [data-act="hist"]`, 1)
+		}, `[data-menu="hist"]`},
+		{"the search palette", two, func() { s.press("k", "KeyK", 75, 2) }, `.udpal`},
+	} {
+		s.lay(c.layout)
+		c.open()
+		query := `!!document.querySelector(` + strconv.Quote(c.shown) + `)`
+		if !s.waitFor(query) {
+			t.Fatalf("%s does not open", c.name)
+		}
+		s.press("Escape", "Escape", 27, 0)
+		if !s.waitFor(`!` + query[2:]) {
+			t.Errorf("Escape leaves %s open", c.name)
+		}
 	}
 }
 
