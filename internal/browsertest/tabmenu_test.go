@@ -117,20 +117,20 @@ func tabAt(w, k int) string { return fmt.Sprintf(`.workspace-tab[data-dw="%d"][d
 // entries are the labels of the menu that matches a selector, in their order.
 func (s *tabSet) entries(menu string) string {
 	s.t.Helper()
-	if !s.waitFor(`!!document.querySelector(` + strconv.Quote(menu+` [role="menuitem"]`) + `)`) {
+	if !s.waitFor(`!!document.querySelector(` + strconv.Quote(menu+` [role^="menuitem"]`) + `)`) {
 		s.t.Fatalf("the menu %s did not open", menu)
 	}
-	return s.eval(`[...document.querySelectorAll(` + strconv.Quote(menu+` [role="menuitem"]`) + `)].map(n => n.textContent.trim()).join('; ')`)
+	return s.eval(`[...document.querySelectorAll(` + strconv.Quote(menu+` [role^="menuitem"]`) + `)].map(n => n.textContent.trim()).join('; ')`)
 }
 
 // tabTo presses Tab until the focus is on what matches the selector.
 func (s *tabSet) tabTo(selector string) {
 	s.t.Helper()
 	for range 400 {
-		s.press("Tab", "Tab", 9, 0)
 		if s.eval(`String(!!document.activeElement?.matches(`+strconv.Quote(selector)+`))`) == "true" {
 			return
 		}
+		s.press("Tab", "Tab", 9, 0)
 	}
 	s.t.Fatalf("Tab does not reach %s", selector)
 }
@@ -143,13 +143,6 @@ func (s *tabSet) contextKey(w, k int) {
 	tab := tabAt(w, k) + ` > [role="tab"]`
 	s.exists(tab)
 	s.eval(`(() => { const t = document.querySelector(` + strconv.Quote(tab) + `); t.focus(); t.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true})); })()`)
-}
-
-// finding holds a check of T-215 that fails on a fault of the workspace, not repaired here. A skip is no pass: the line
-// comes out with the repair.
-func finding(t *testing.T, what string) {
-	t.Helper()
-	t.Skip("T-215 finding: " + what)
 }
 
 const tabMenu = `[data-menu="tab"]`
@@ -391,15 +384,144 @@ func TestEscapeClosesTheMenusOfTheWorkspace(t *testing.T) {
 	}
 }
 
-// TestTheMenuOfATabTakesTheFocus: opened by the keyboard, the next keys are in the menu.
-func TestTheMenuOfATabTakesTheFocus(t *testing.T) {
-	finding(t, "a menu of the tabs opened by the keyboard does not take the focus, the redraw drops it (demo.js, render)")
+// focused waits for the focus to be on what matches the selector.
+func (s *tabSet) focused(what, selector string) {
+	s.t.Helper()
+	if !s.waitFor(`!!document.activeElement?.matches(` + strconv.Quote(selector) + `)`) {
+		s.t.Errorf("%s: the focus is on %s", what, s.eval(`document.activeElement?.outerHTML.slice(0, 120)`))
+	}
+}
+
+// TestEscapeClosesTheMenusOfACollection: New in a collection and the places of Copy to close on Escape too.
+func TestEscapeClosesTheMenusOfACollection(t *testing.T) {
 	s := newTabSet(t, "G", "A")
+	s.lay("*0:G")
+	closes := func(name, shown string) {
+		t.Helper()
+		if !s.waitFor(`!!document.querySelector(` + strconv.Quote(shown) + `)`) {
+			t.Fatalf("%s does not open", name)
+		}
+		s.press("Escape", "Escape", 27, 0)
+		if !s.waitFor(`!document.querySelector(` + strconv.Quote(shown) + `)`) {
+			t.Errorf("Escape leaves %s open", name)
+		}
+	}
+	s.clickOn(`[aria-label=Nav3] [data-act="addmenu"]`, 1)
+	closes("New in a collection", `[data-menu="new"]`)
+	s.rightClickOn(rowNamed(s.browser, "A"))
+	s.clickOn(`[role=menu] [data-act="copyto"]`, 1)
+	closes("Copy to", `[data-menu="copyto"]`)
+}
+
+// TestAMenuOpenedByTheKeyboardTakesTheFocus: its first entry has the focus, the arrows walk through the entries, and
+// Escape gives the focus back to what opened it. Opened by the mouse, a menu takes no focus.
+func TestAMenuOpenedByTheKeyboardTakesTheFocus(t *testing.T) {
+	s := newTabSet(t, "G", "A")
+	key := func(selector string) func() {
+		return func() {
+			s.exists(selector)
+			s.eval(`document.querySelector(` + strconv.Quote(selector) + `).focus()`)
+			s.enter()
+		}
+	}
+	for _, c := range []struct {
+		name, layout, opener, menu string
+		open                       func()
+	}{
+		{"the menu of a tab", "*1:G,A", tabAt(0, 1) + ` > [role="tab"]`, tabMenu, func() { s.contextKey(0, 1) }},
+		{"the dots", "*1:G,A", `[data-win="0"] [data-act="menu"]`, `[data-win="0"] .dropdown-menu`, key(`[data-win="0"] [data-act="menu"]`)},
+		{"all tabs", "*1:G,A", `[data-win="0"] [data-act="tablist"]`, `[data-menu="tabs"]`, key(`[data-win="0"] [data-act="tablist"]`)},
+		{"the window button", "*0:G", `.workspace-top [data-act="winmenu"]`, `.context-menu`, key(`.workspace-top [data-act="winmenu"]`)},
+	} {
+		s.lay(c.layout)
+		c.open()
+		s.entries(c.menu)
+		all := `[...document.querySelector(` + strconv.Quote(c.menu) + `).querySelectorAll('[role^="menuitem"]')]`
+		at := func(what, k string) {
+			t.Helper()
+			if !s.waitFor(`document.activeElement === ` + all + `.at(` + k + `)`) {
+				t.Errorf("%s, %s: the focus is on %s", c.name, what, s.eval(`document.activeElement?.outerHTML.slice(0, 120)`))
+			}
+		}
+		at("opened", "0")
+		s.press("ArrowDown", "ArrowDown", 40, 0)
+		at("arrow down", "1")
+		s.press("ArrowUp", "ArrowUp", 38, 0)
+		s.press("ArrowUp", "ArrowUp", 38, 0)
+		at("arrow up from the first", "-1")
+		s.press("Home", "Home", 36, 0)
+		at("Home", "0")
+		s.press("Escape", "Escape", 27, 0)
+		s.focused(c.name+" closed", c.opener)
+	}
+
+	// A redraw of the page, as one of a message going, keeps the entry.
 	s.lay("*1:G,A")
 	s.contextKey(0, 1)
 	s.entries(tabMenu)
-	if !s.waitFor(`!!document.activeElement?.closest('` + tabMenu + `')`) {
-		t.Errorf("the focus is on %s", s.eval(`document.activeElement?.outerHTML.slice(0, 80)`))
+	s.press("ArrowDown", "ArrowDown", 40, 0)
+	s.eval(`render()`)
+	s.focused("after a redraw", tabMenu+` [role="menuitem"]:nth-of-type(2)`)
+	s.press("Escape", "Escape", 27, 0)
+
+	// By the mouse the focus stays out of the menu.
+	s.rightClickOn(tabAt(0, 1))
+	s.entries(tabMenu)
+	if got := s.eval(`String(!!document.activeElement?.closest('[role="menu"]'))`); got != "false" {
+		t.Error("a right click moves the focus into the menu")
+	}
+}
+
+// TestTheMenuOfABlockByTheKeyboard: the menu of the handle of a block takes the focus too, while reading and while
+// writing, and Escape gives it back to the handle.
+func TestTheMenuOfABlockByTheKeyboard(t *testing.T) {
+	s := newTabSet(t, "G")
+	s.eval(`window.written = null; (async () => { await fetch('/api/pages/` + s.ids["G"] + `/blocks', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({after: '', md: 'A paragraph.'})}); window.written = true; })()`)
+	if !s.waitFor(`!!window.written`) {
+		t.Fatal("the block was not written")
+	}
+	s.open(s.base + "/o/" + s.ids["G"])
+	s.ready("G")
+	const handle = `[data-win="0"] .editor-handle > [data-act="bmenu"]`
+	for _, mode := range []string{"reading", "writing"} {
+		if mode == "writing" {
+			s.clickOn(`[data-win="0"] [data-act="edit"]`, 1)
+		}
+		s.exists(handle)
+		s.settled()
+		// The editor notices a moment later that it has lost the focus, and draws its handles again: wait as a hand would.
+		s.eval(`window.calm = false; setTimeout(() => { window.calm = true; }, 300)`)
+		s.waitFor(`window.calm`)
+		s.eval(`document.querySelector('` + handle + `').focus()`)
+		s.enter()
+		if !s.waitFor(`!!document.querySelector('.editor-handle [role="menu"]')`) {
+			t.Fatalf("%s: Enter on the handle opens no menu, the focus is on %s", mode, s.eval(`document.activeElement?.outerHTML.slice(0, 120)`))
+		}
+		s.focused(mode+": opened", `.editor-handle [role="menuitem"]`)
+		if got := s.eval(`String(document.activeElement === document.querySelector('.editor-handle [role="menuitem"]'))`); got != "true" {
+			t.Errorf("%s: not the first entry has the focus", mode)
+		}
+		s.press("ArrowDown", "ArrowDown", 40, 0)
+		if !s.waitFor(`document.activeElement === [...document.querySelectorAll('.editor-handle [role="menuitem"]:not([disabled])')][1]`) {
+			t.Errorf("%s: arrow down reaches %s", mode, s.eval(`document.activeElement?.outerHTML.slice(0, 120)`))
+		}
+		s.press("Escape", "Escape", 27, 0)
+		if !s.waitFor(`!document.querySelector('.editor-handle [role="menu"]')`) {
+			t.Errorf("%s: the menu stays open", mode)
+		}
+		s.focused(mode+": closed", handle)
+	}
+
+	// Opened by the mouse while writing, with the cursor in the text, Escape closes it too.
+	s.clickOn(`[data-win="0"] .cm-content .cm-line`, 1)
+	s.clickOn(handle, 1)
+	if !s.waitFor(`!!document.querySelector('.editor-handle [role="menu"]')`) {
+		t.Fatal("the handle does not open its menu by the mouse")
+	}
+	focus := s.eval(`document.activeElement?.outerHTML.slice(0, 80)`)
+	s.press("Escape", "Escape", 27, 0)
+	if !s.waitFor(`!document.querySelector('.editor-handle [role="menu"]')`) {
+		t.Errorf("by the mouse while writing the menu stays open, the focus on %s", focus)
 	}
 }
 

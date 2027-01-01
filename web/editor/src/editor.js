@@ -179,7 +179,14 @@ class MarkerWidget extends WidgetType {
     box.dataset.edb = this.id;
     if (this.active) box.dataset.active = '';
     box.innerHTML = this.html;
+    box.udHtml = this.html;
     return box;
+  }
+  // The same handle, only shown or not: it stays, and with it the focus in its menu (B-65).
+  updateDOM(box) {
+    if (box.dataset.block !== this.id || box.udHtml !== this.html) return false;
+    box.toggleAttribute('data-active', this.active);
+    return true;
   }
   get estimatedHeight() {
     return 0;

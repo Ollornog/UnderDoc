@@ -2196,6 +2196,22 @@ addEventListener('pointerup',e=>{if(!e.isPrimary||!HELD.on)return;clearTimeout(H
 addEventListener('click',e=>{if(e.detail)HELD.on=false;},true);
 addEventListener('pointercancel',()=>{if(HELD.on)heldDone();},true);
 addEventListener('blur',()=>{if(HELD.on)heldDone();});
+/* Menus and the keyboard (B-65): a menu opened by a key takes the focus at its first entry, the arrows walk through its
+   entries, and Escape gives the focus back to what opened it (S.opener). A redraw keeps the entry that had the focus. */
+const entriesOf=menu=>[...menu.querySelectorAll('[role^="menuitem"]')].filter(n=>!n.disabled);
+const menuKey=menu=>(menu.closest('[data-win]')?.dataset.win||'')+'|'+menu.getAttribute('aria-label');
+function entryAt(n){
+  const menu=n&&n.matches&&n.matches('[role^="menuitem"]')&&n.closest('[role="menu"]');
+  return menu?{menu:menuKey(menu),k:entriesOf(menu).indexOf(n)}:null;
+}
+function focusMenu(was){
+  let n=null;
+  if(S.focusMenu){const m=document.querySelector(S.focusMenu);n=m&&entriesOf(m)[0];S.focusMenu=null;}
+  else if(was){const m=[...document.querySelectorAll('[role="menu"]')].find(x=>menuKey(x)===was.menu);n=m&&entriesOf(m)[was.k];}
+  if(n)n.focus({preventScroll:true});
+}
+/* The buttons that open a menu, and where the menu then is. */
+const OPENERS={menu:s=>s+' + [data-popover]',bmenu:s=>s+' + [data-popover]',hist:()=>'[data-menu="hist"]',tablist:()=>'[data-menu="tabs"]',winmenu:()=>'.context-menu'};
 function render(){
   /* The app draws only with the state of the server; until then, or without it, nothing of the mockup (B-66). */
   if(!S.real&&!isMockup())return;
@@ -2204,6 +2220,7 @@ function render(){
   if(S.booted)saveSettings();
   /* The editor of a page keeps the focus through a render; S.focusNext asks for it, at a block if it names one. */
   const ae=document.activeElement,ren=ae&&ae.dataset&&ae.dataset.ren!==undefined?{v:ae.value,a:ae.selectionStart,b:ae.selectionEnd}:null,want=S.focusNext,edFocus=Object.keys(EDS).find(k=>EDS[k].ed.hasFocus);S.focusNext=null;
+  const onEntry=entryAt(ae);
   /* A drawer scrolls on its own (C22): a redraw keeps where it stood, or the field the reader was about to click moves
      away under the pointer (TestNetworkPlanSection under load, 2026-12-29). */
   const drawerAt=a=>(a.closest('[data-win]')?.dataset.win||'')+'|'+a.getAttribute('aria-label');
@@ -2257,6 +2274,7 @@ function render(){
      the focus, and the typing or the Enter after it would go nowhere (2026-11-17). */
   kept.forEach(x=>{const n=keeping().find(m=>keyOf(m)===x.k);if(!n)return;if(x.field&&x.typed||x.pick&&x.typed&&[...n.options].some(o=>o.value===x.v&&!o.disabled))n.value=x.v;if(x.box&&x.typed)n.checked=x.v;
     if(x.f){n.focus({preventScroll:true});if(x.field&&x.a!==null)n.setSelectionRange(x.a,x.b);}});/* a number input has no selection */
+  focusMenu(onEntry);
   const tr=document.getElementById('tree');if(tr)tr.scrollTop=S.treeTop;
   drawers.forEach(([k,top])=>{const a=[...document.querySelectorAll('aside[data-drawer]')].find(x=>drawerAt(x)===k);if(a)a.scrollTop=top;});
   /* A menu with no room below its heading opens above it. */
@@ -2416,6 +2434,9 @@ document.addEventListener('click',e=>{
   if(!b){if(dirty)render();return;}
   const a=b.dataset,i=a.w!==undefined?+a.w:S.focus,w=S.wins[i],t=at(i),tk=a.t!==undefined?+a.t:w&&w.a;
   if(act!=='add')S.just=null;
+  /* A click of the keyboard counts no clicks (B-65). */
+  S.opener=null;
+  if(!e.detail&&OPENERS[act]){S.opener=`[data-act="${act}"]`+['w','id'].map(k=>a[k]===undefined?'':`[data-${k}="${a[k]}"]`).join('');S.focusMenu=OPENERS[act](S.opener);}
   if(phone()&&UDPhone.act(act,a,b,e,ctx0))return;
   switch(act){
     case 'help':S.help=!S.help;break;
@@ -2627,9 +2648,11 @@ document.addEventListener('change',e=>{
   if(x.dataset.cname!==undefined&&!rendering){nameDone(x);render();}
 });
 document.addEventListener('contextmenu',e=>{const tb=e.target.closest&&e.target.closest('.workspace-tab[data-dw]');
-  if(tb){e.preventDefault();const i=+tb.dataset.dw,z=S.scale/100,r=tb.getBoundingClientRect();S.ctx=null;S.copy=null;S.menu=null;S.newAt=null;S.hist=null;S.tlist=null;S.focus=i;S.tmenu={w:i,t:+tb.dataset.dt,x:Math.round(r.left/z),y:Math.round(r.bottom/z)+2};render();return;}
+  if(tb){e.preventDefault();const i=+tb.dataset.dw,z=S.scale/100,r=tb.getBoundingClientRect();S.ctx=null;S.copy=null;S.menu=null;S.newAt=null;S.hist=null;S.tlist=null;S.focus=i;S.tmenu={w:i,t:+tb.dataset.dt,x:Math.round(r.left/z),y:Math.round(r.bottom/z)+2};
+    /* From the menu key, not the right button: the menu takes the focus (B-65). */
+    S.opener=e.button===2?null:`.workspace-tab[data-dw="${i}"][data-dt="${tb.dataset.dt}"] > [role="tab"]`;if(S.opener)S.focusMenu='[data-menu="tab"]';render();return;}
   const el=e.target.closest?e.target:null;if(!el)return;
-  const z=S.scale/100,at0=(kind,id,more={})=>{e.preventDefault();S.copy=null;S.menu=null;S.newAt=null;S.hist=null;S.tlist=null;S.tmenu=null;S.ctx={kind,id,x:Math.round(Math.min(e.clientX/z,innerWidth/z-250)),y:Math.round(Math.min(e.clientY/z,innerHeight/z-240)),...more};render();};
+  const z=S.scale/100,at0=(kind,id,more={})=>{e.preventDefault();S.opener=null;S.copy=null;S.menu=null;S.newAt=null;S.hist=null;S.tlist=null;S.tmenu=null;S.ctx={kind,id,x:Math.round(Math.min(e.clientX/z,innerWidth/z-250)),y:Math.round(Math.min(e.clientY/z,innerHeight/z-240)),...more};render();};
   const sl=S.sel&&!S.sel.soft&&S.sel.ids.length>1&&el.closest('[aria-selected="true"]');if(sl)return at0('sel',null);
   const cl=el.closest('[data-ctx="coll"]');if(cl)return at0('coll',cl.dataset.ctxid,{n3:!!cl.closest(N3)});
   const dc=el.closest('[data-ctx="deco"]');if(dc)return at0('deco',dc.dataset.ctxid);
@@ -2668,8 +2691,9 @@ document.addEventListener('keydown',e=>{
   if(x.dataset&&x.dataset.cname!==undefined&&e.key==='Enter'){e.preventDefault();if(nameDone(x))render();return;}
   if(x.dataset&&x.dataset.ren!==undefined&&(e.key==='Enter'||e.key==='Escape')){e.preventDefault();if(e.key==='Escape')x.value=x.defaultValue;x.blur();return;}
   if(e.key==='Escape'&&S.ways){endWays(false);return;}
+  if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)&&entryAt(x)){e.preventDefault();const all=entriesOf(x.closest('[role="menu"]')),k=all.indexOf(x);all[{ArrowDown:(k+1)%all.length,ArrowUp:(k+all.length-1)%all.length,Home:0,End:all.length-1}[e.key]].focus();return;}
   /* Escape closes whatever menu is open: also the dots (S.menu) and the sections of a document (a tab's fly). */
-  if(e.key==='Escape'&&(S.newAt!==null||S.ctx||S.addIn||S.tmenu||S.menu!==null||S.hist!==null||S.tlist!==null||S.wins.some(w=>w.tabs.some(t=>t.fly)))){S.newAt=null;S.ctx=null;S.addIn=null;S.tmenu=null;S.menu=null;S.hist=null;S.tlist=null;S.wins.forEach(w=>w.tabs.forEach(t=>{t.fly=false;}));render();return;}
+  if(e.key==='Escape'&&(S.newAt!==null||S.ctx||S.addIn||S.tmenu||S.menu!==null||S.hist!==null||S.tlist!==null||S.wins.some(w=>w.tabs.some(t=>t.fly)))){S.newAt=null;S.ctx=null;S.addIn=null;S.tmenu=null;S.menu=null;S.hist=null;S.tlist=null;S.wins.forEach(w=>w.tabs.forEach(t=>{t.fly=false;}));const back=S.opener;S.opener=null;render();if(back)document.querySelector(back)?.focus();return;}
   if(e.key==='Escape'&&S.sel&&!S.sel.soft&&!drag){S.sel=null;render();return;}
   if(e.key!=='Enter')return;
   if(x.dataset.quick!==undefined){const v=x.value.trim();if(!v)return;if(keepTyped(v))render();return;}
