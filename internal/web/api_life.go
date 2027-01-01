@@ -200,12 +200,18 @@ type apiNotice struct {
 	Agent bool   `json:"agent,omitempty"`
 	At    string `json:"at"`
 	Read  bool   `json:"read,omitempty"`
+	// Times is how many replies or mentions one notice stands for, absent for one (T-217).
+	Times int `json:"times,omitempty"`
 }
 
 // noticeOf turns a notice into what the workspace reads.
 func noticeOf(n db.Notice) apiNotice {
-	return apiNotice{ID: n.ID, Kind: n.Kind, Page: n.Page, Ref: n.Ref, Text: n.String(), By: n.By, Title: n.PageTitle, Agent: n.Agent,
+	out := apiNotice{ID: n.ID, Kind: n.Kind, Page: n.Page, Ref: n.Ref, Text: n.String(), By: n.By, Title: n.PageTitle, Agent: n.Agent,
 		At: stamp(n.At), Read: n.Read}
+	if n.Times > 1 {
+		out.Times = n.Times
+	}
+	return out
 }
 
 // apiNotices lists what the viewer was told about pages of theirs; the inbox of M-16 shows them.

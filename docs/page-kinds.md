@@ -375,14 +375,22 @@ person's own answer, so they are told too, as "an agent for …".
 
 Only those who may read the page at that moment are told, each judged as the person, whatever their agents may do.
 A notice holds no title and no text, and it shows only while the page does: who loses the reading sees neither the
-notice nor its count, and while the page is in the trash nobody does (it shows again once restored). Deleting the reply
-takes its notices along.
+notice nor its count, and while the page is in the trash nobody does (it shows again once restored).
+
+While a notice is unread, a further reply on the same page counts into it: one line in the inbox, with the number
+("3 times"), the time and the writer of the last one. A flood of comments stays one line and pushes nothing else out.
+Replies and mentions are counted apart, so a person has at most one unread line of each per page. The number counts what
+was told since the notice was last read and never goes down: a notice that stands for one reply goes with that reply, one
+that stands for more stays, as which others it stands for is not kept.
 
 ## Mentions
 
 `@login` in a comment or in the text of a page (T-217) tells that person in their inbox. A login that holds signs other
-than letters, digits, `.`, `_`, `+` and `-` (or an address) is written as `@"login"`. Code mentions nobody, neither does
-an address of mail or a path. A login two accounts share mentions nobody.
+than letters, digits, `.`, `_`, `+` and `-` (or an address) is written as `@"login"`. Only running text mentions: not
+code or the line that opens a code block, not HTML, its comments or what stands in `<code>` and `<pre>`, not the address
+of a link, an address of mail or a path, and not a formula (`$…$`, `$$…$$`). A login two accounts share mentions nobody.
+
+One text tells at most 50 names; who writes in the browser hears that the others are not told.
 
 Typing `@` in a comment field of a page or in the editor offers people to choose by arrows and Enter. Offered are only
 those of the tenant who may read that page; the one writing, locked accounts and service accounts are not offered. Only
@@ -393,19 +401,26 @@ same way.
 A mention gives no right. Only those who may read at that moment are told. Saving again or changing other words tells
 nobody twice; a name cut out in one save and pasted in another, after its notice was read, can tell once more. The
 notice holds no title and no text, and it shows only while its page or file does. Taking the name out again removes the
-notice as long as nobody has read it, so a half-typed name saved on the way leaves nothing. A reply that names someone
-of its thread tells them once, as a mention. Text that is brought in (imports, pages from a template, copies, removed
+notice as long as nobody has read it and it stands for that mention alone, so a half-typed name saved on the way leaves
+nothing. Unread mentions of one person on one page are one line, counted as replies are. A reply that names someone of
+its thread tells them once, as a mention. Text that is brought in (imports, pages from a template, copies, removed
 content restored, changes taken back) tells nobody.
 
 Agents may mention, by the API or by MCP: what they may write follows their rights and their mode, and a mention opens
 nothing. The notice then says "an agent for …", and the agent's own person is told too. A change that waits in a
-reviewed place tells on acceptance, in the name of who accepted it. An agent has no list of people to choose from.
+reviewed place tells on acceptance, in the name of who accepted it. An agent has no list of people to choose from and
+cannot ask whom a text mentions. The answer to its write says only how many of the names it newly wrote were notified
+("1 of 2 notified"), and no name. A write that newly names a single person does show whether that one was notified. A
+name nobody has counts like one of somebody who may not read. The same holds for any caller that is not a person's
+browser session.
 
 | Door | What |
 |---|---|
-| `GET /api/objects/<id>/mentionable?q=` | up to 8 people to choose: `login`, `name`, `insert` |
-| `POST /api/objects/<id>/mentions` | `{"text": …}`: `mentioned` and `cannotRead`, by name |
-| `POST` and `PATCH` of a comment | the answer carries `mentioned` and `cannotRead` |
+| `GET /api/objects/<id>/mentionable?q=` | browser only: up to 8 people to choose: `login`, `name`, `insert` |
+| `POST /api/objects/<id>/mentions` | browser only: `{"text": …}`: `mentioned` and `cannotRead`, by name; `more` past 50 names |
+| `POST` and `PATCH` of a comment | browser: `mentioned`, `cannotRead`, `more`; else `notified`: `told`, `of` |
+| `POST` and `PUT` of a block | other than the browser: `notified`: `told`, `of` |
+| MCP `write`, `replace`, `create_page` | a line "Mentions: k of n notified." |
 
 ## The list of problems
 

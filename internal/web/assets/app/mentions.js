@@ -13,15 +13,20 @@
     people: 'Mention a person',
     mentioned: (names) => `Mentioned: ${names}.`,
     cannot: (names) => `${names} cannot read this and will not be told.`,
+    more: 'More than 50 names: the others are not told.',
   });
+
+  // How many names of one text the server tells (internal/db/mention_notices.go).
+  const most = 50;
+  const crowded = (text) => text.split('@').length - 1 > most;
 
   const json = { Accept: 'application/json' };
   const url = (object, rest) => `/api/objects/${encodeURIComponent(object)}/${rest}`;
 
   // The @ and what is typed after it, right before the cursor: not inside a word, an address or a path.
-  const typing = /(?:^|[^\p{L}\p{N}_.\-+/\\@])@([\p{L}\p{N}_.+-]{0,60})$/u;
+  const typing = /(?:^|[^\p{L}\p{N}_.\-+/\\@=&])@([\p{L}\p{N}_.+-]{0,60})$/u;
   // A name just finished: @login and the sign after it.
-  const finished = /(?:^|[^\p{L}\p{N}_.\-+/\\@])(@(?:"[^"\n]+"|[\p{L}\p{N}_](?:[\p{L}\p{N}_.+@-]*[\p{L}\p{N}_])?))[\s,;:!?)\]]$/u;
+  const finished = /(?:^|[^\p{L}\p{N}_.\-+/\\@=&])(@(?:"[^"\n]+"|[\p{L}\p{N}_](?:[\p{L}\p{N}_.+@-]*[\p{L}\p{N}_])?))[\s,;:!?)\]]$/u;
 
   function query(before) {
     const m = typing.exec(before);
@@ -53,16 +58,30 @@
 
   const names = (list) => list.map((p) => p.name).join(', ');
 
-  // Says whom a text mentions: who cannot read, and with told also who is told (a comment sent, a name typed into a
-  // page; while a comment is being typed that waits for the sending).
-  async function report(object, text, told) {
+  // Says whom a text mentions: who cannot read, with told also who is told (a comment sent, a name typed into a page;
+  // while a comment is being typed that waits for the sending), and that there are more names than are told. With
+  // block, text is one name just typed into it: the server reads the whole block, which alone says whether the name
+  // there mentions anybody (not in a formula, not past the names that are told), and only that name is said.
+  async function report(object, text, told, block) {
     if (!text.includes('@')) return;
-    const got = await check(object, text);
+    const got = await check(object, block ?? text);
     if (!got || typeof toast !== 'function') return;
+    const login = text.slice(1).replaceAll('"', '').toLowerCase();
+    const asked = (list) => (block == null ? list : list.filter((p) => p.login.toLowerCase() === login));
+    const mentioned = asked(got.mentioned);
+    const cannot = asked(got.cannotRead);
     const said = [];
-    if (told && got.mentioned.length) said.push(T.mentioned(names(got.mentioned)));
-    if (got.cannotRead.length) said.push(T.cannot(names(got.cannotRead)));
+    if (told && mentioned.length) said.push(T.mentioned(names(mentioned)));
+    if (cannot.length) said.push(T.cannot(names(cannot)));
+    if (told && got.more) said.push(T.more);
     if (said.length) toast(said.join(' '));
+  }
+
+  // After a name was taken from the list into block: only that there are more names than are told.
+  async function crowd(object, block) {
+    if (!crowded(block)) return;
+    const got = await check(object, block);
+    if (got && got.more && typeof toast === 'function') toast(T.more);
   }
 
   // The list of people, drawn the same for a comment field and for the editor: C22's .command, the one the arrows chose
@@ -135,7 +154,7 @@
     if (!found) {
       close();
       const done = object && finished.exec(field.value.slice(0, at_));
-      if (done) report(object, done[1], false);
+      if (done) report(object, done[1], false, field.value);
       return;
     }
     const n = ++asked;
@@ -209,5 +228,5 @@
     true,
   );
 
-  window.UDMentions = { T, query, finished, people, report, list };
+  window.UDMentions = { T, query, finished, people, report, crowd, list };
 })();

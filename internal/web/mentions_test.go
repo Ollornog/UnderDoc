@@ -4,6 +4,7 @@ package web
 
 import (
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,6 +45,45 @@ func TestAskingWhomATextMentionsIsNoChange(t *testing.T) {
 	}
 	if got := byBob(); len(got) != 1 || !strings.Contains(got[0], "blocks") {
 		t.Errorf("the change is logged: %v", got)
+	}
+}
+
+// An agent that writes through MCP hears how many of the names it newly wrote were notified, and no more; a dry run,
+// which tells nobody, says nothing of it (T-217).
+func TestMCPWritesCountWhomTheyName(t *testing.T) {
+	s, _ := adminSite(t)
+	s.send(http.MethodGet, "/api/state", "", bob)
+	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
+	session := mcpSession(t, s.http, annasAgent)
+	answer := func(tool string, args map[string]any) string {
+		t.Helper()
+		got, failed := call(t, session, tool, args)
+		if failed {
+			t.Fatalf("%s: %s", tool, got)
+		}
+		return got
+	}
+	made := answer("create_page", map[string]any{"title": "Plan", "parent": "underdoc:" + team.ID, "markdown": "@bob and @nobody"})
+	if !strings.Contains(made, "Mentions: 1 of 2 notified.") {
+		t.Errorf("create_page:\n%s", made)
+	}
+	id := regexp.MustCompile(`underdoc:([0-9a-z]+)`).FindStringSubmatch(made)[1]
+	_, v := readVersion(t, s, annasAgent, id)
+	change := map[string]any{"page": id, "base": v, "old": "@nobody", "new": "@nobody and @none", "dry_run": true}
+	if got := answer("replace", change); strings.Contains(got, "Mentions:") {
+		t.Errorf("a dry run:\n%s", got)
+	}
+	delete(change, "dry_run")
+	if got := answer("replace", change); !strings.Contains(got, "Mentions: 0 of 1 notified.") {
+		t.Errorf("replace:\n%s", got)
+	}
+	_, v = readVersion(t, s, annasAgent, id)
+	if got := answer("write", map[string]any{"page": id, "base": v, "markdown": "Nothing here."}); strings.Contains(got, "Mentions:") {
+		t.Errorf("a write that names nobody:\n%s", got)
+	}
+	_, v = readVersion(t, s, annasAgent, id)
+	if got := answer("write", map[string]any{"page": id, "base": v, "markdown": "Ask @bob."}); !strings.Contains(got, "Mentions: 1 of 1 notified.") {
+		t.Errorf("write:\n%s", got)
 	}
 }
 
@@ -116,9 +156,9 @@ func TestMentionsThroughTheAPI(t *testing.T) {
 	if code := s.getWith(picker, agent).Code; code != http.StatusForbidden {
 		t.Errorf("an agent asks for names = %d", code)
 	}
-	// The list of people of the rights is open to it: the answers of a mention tell it no name it could not read there.
-	if code := s.getWith("/api/people", agent).Code; code != http.StatusOK {
-		t.Errorf("an agent reads the people = %d", code)
+	// Nor does it ask whom a text mentions, which would say who may read.
+	if code := s.send(http.MethodPost, mentions, `{"text":"@anna @dora"}`, agent).Code; code != http.StatusForbidden {
+		t.Errorf("an agent asks whom a text mentions = %d", code)
 	}
 
 	comments := "/api/pages/" + plan.ID + "/comments"
@@ -134,5 +174,58 @@ func TestMentionsThroughTheAPI(t *testing.T) {
 	resolved := s.send(http.MethodPatch, one, `{"resolved":true}`, asBob)
 	if resolved.Code != http.StatusOK || strings.Contains(resolved.Body.String(), `"mentioned"`) || strings.Contains(resolved.Body.String(), `"cannotRead"`) {
 		t.Errorf("resolving mentions nobody: %d %s", resolved.Code, resolved.Body.String())
+	}
+
+	// An agent's write is stored once and answers counts alone: no name, and nothing of who may read.
+	before := len(decode[apiComments](t, s.getWith(comments, asBob)).Comments)
+	named := func(what, body string) {
+		t.Helper()
+		for _, word := range []string{`"mentioned"`, `"cannotRead"`, `"more"`, "Anna Berg", "Dora"} {
+			if strings.Contains(body, word) {
+				t.Errorf("%s tells an agent %s: %s", what, word, body)
+			}
+		}
+	}
+	made = s.send(http.MethodPost, comments, `{"body":"@anna, @dora and @nobody"}`, agent)
+	if c = decode[apiComment](t, made); made.Code != http.StatusCreated || c.Notified == nil || *c.Notified != (apiNotified{Told: 1, Of: 3}) {
+		t.Errorf("an agent's comment: %d %s", made.Code, made.Body.String())
+	}
+	named("the comment", strings.Replace(made.Body.String(), `"@anna, @dora and @nobody"`, "", 1))
+	if got := len(decode[apiComments](t, s.getWith(comments, asBob)).Comments); got != before+1 {
+		t.Errorf("stored %d comments", got-before)
+	}
+	changed := s.send(http.MethodPatch, "/api/comments/"+strconv.FormatInt(c.ID, 10), `{"body":"@carl and @dora"}`, agent)
+	if e := decode[apiComment](t, changed); changed.Code != http.StatusOK || e.Notified == nil || *e.Notified != (apiNotified{Told: 1, Of: 1}) {
+		t.Errorf("an agent's changed comment: %d %s", changed.Code, changed.Body.String())
+	}
+	// Anna's agent writes in the page: bob may only comment.
+	annas := merged(map[string]string{"Remote-Auth": "apikey", "Sec-Fetch-Site": "same-origin"})
+	block := s.send(http.MethodPost, "/api/pages/"+plan.ID+"/blocks", `{"md":"@anna and @dora"}`, annas)
+	b := decode[apiBlock](t, block)
+	if block.Code != http.StatusCreated || b.Notified == nil || *b.Notified != (apiNotified{Told: 1, Of: 2}) {
+		t.Fatalf("an agent's block: %d %s", block.Code, block.Body.String())
+	}
+	for _, word := range []string{`"mentioned"`, `"cannotRead"`, "Dora"} {
+		if strings.Contains(block.Body.String(), word) {
+			t.Errorf("a block tells an agent %s: %s", word, block.Body.String())
+		}
+	}
+	edited := s.send(http.MethodPut, "/api/pages/"+plan.ID+"/blocks/"+b.ID, `{"md":"@anna, @dora and @carl"}`, annas)
+	if e := decode[apiBlock](t, edited); edited.Code != http.StatusOK || e.Notified == nil || *e.Notified != (apiNotified{Told: 1, Of: 1}) {
+		t.Errorf("an agent's changed block: %d %s", edited.Code, edited.Body.String())
+	}
+	// A person's write answers no counts, and hears of more names than are told.
+	if got := s.send(http.MethodPost, "/api/pages/"+plan.ID+"/blocks", `{"md":"@bob"}`, sameSite); got.Code != http.StatusCreated || strings.Contains(got.Body.String(), `"notified"`) {
+		t.Errorf("a person's block: %d %s", got.Code, got.Body.String())
+	}
+	many := ""
+	for i := range 51 {
+		many += "@n" + strconv.Itoa(i) + " "
+	}
+	if got := decode[apiMentioned](t, s.send(http.MethodPost, mentions, `{"text":"`+many+`"}`, asBob)); !got.More {
+		t.Errorf("51 names: %+v", got)
+	}
+	if got := decode[apiComment](t, s.send(http.MethodPost, comments, `{"body":"`+many+`"}`, asBob)); !got.More {
+		t.Errorf("51 names in a comment: %+v", got)
 	}
 }

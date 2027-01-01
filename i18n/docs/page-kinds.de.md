@@ -407,14 +407,25 @@ als „ein Agent für …“.
 Benachrichtigt wird nur, wer die Seite in diesem Moment lesen darf, jeweils als Person beurteilt, unabhängig davon, was
 ihre Agenten dürfen. Ein Hinweis enthält weder Titel noch Text, und er erscheint nur, solange die Seite erscheint: Wer
 das Lesen verliert, sieht weder den Hinweis noch seine Zahl, und solange die Seite im Papierkorb liegt, sieht ihn
-niemand (wiederhergestellt erscheint er wieder). Wird die Antwort gelöscht, gehen ihre Hinweise mit.
+niemand (wiederhergestellt erscheint er wieder).
+
+Solange ein Hinweis ungelesen ist, zählt eine weitere Antwort auf derselben Seite in ihn hinein: eine Zeile im Eingang,
+mit der Anzahl („3-mal“), der Zeit und dem Verfasser der letzten. Eine Flut von Kommentaren bleibt eine Zeile und
+verdrängt nichts. Antworten und Erwähnungen werden getrennt gezählt, eine Person hat je Seite also höchstens eine
+ungelesene Zeile von jeder Art. Die Anzahl zählt, was seit dem letzten Lesen benachrichtigt wurde, und sinkt nie: Ein
+Hinweis, der für eine Antwort steht, geht mit dieser Antwort; einer, der für mehrere steht, bleibt, weil nicht
+festgehalten ist, für welche anderen er steht.
 
 ## Erwähnungen
 
 `@anmeldename` in einem Kommentar oder im Text einer Seite (T-217) benachrichtigt diese Person in ihrem Eingang. Ein
 Anmeldename mit anderen Zeichen als Buchstaben, Ziffern, `.`, `_`, `+` und `-` (oder eine Adresse) wird als
-`@"anmeldename"` geschrieben. Code erwähnt niemanden, eine Mail-Adresse oder ein Pfad ebenso wenig. Ein Anmeldename, den
-sich zwei Konten teilen, erwähnt niemanden.
+`@"anmeldename"` geschrieben. Nur Fließtext erwähnt: nicht Code oder die Zeile, die einen Codeblock öffnet, nicht HTML,
+seine Kommentare oder was in `<code>` und `<pre>` steht, nicht die Adresse eines Links, eine Mail-Adresse oder ein Pfad
+und keine Formel (`$…$`, `$$…$$`). Ein Anmeldename, den sich zwei Konten teilen, erwähnt niemanden.
+
+Ein Text benachrichtigt höchstens 50 Namen; wer im Browser schreibt, erfährt, dass die weiteren nicht benachrichtigt
+werden.
 
 Wer in einem Kommentarfeld einer Seite oder im Editor `@` tippt, bekommt Personen zur Wahl mit Pfeiltasten und Enter.
 Angeboten werden nur die des Mandanten, die diese Seite lesen dürfen; wer schreibt, gesperrte Konten und Dienstkonten
@@ -426,20 +437,27 @@ Eine Erwähnung gibt kein Recht. Benachrichtigt wird nur, wer in diesem Moment l
 Wörter ändern benachrichtigt niemanden zweimal; wird ein Name in einem Speichern ausgeschnitten und in einem anderen
 eingefügt, nachdem sein Hinweis gelesen war, kann er noch einmal benachrichtigen. Der Hinweis enthält weder Titel noch
 Text, und er erscheint nur, solange seine Seite oder Datei erscheint. Den Namen wieder herauszunehmen entfernt den
-Hinweis, solange ihn niemand gelesen hat, ein unterwegs gespeicherter halber Name hinterlässt also nichts. Eine Antwort,
-die jemanden aus ihrem Faden nennt, benachrichtigt ihn einmal, als Erwähnung. Eingebrachter Text (Importe, Seiten aus
-einer Vorlage, Kopien, wiederhergestellter entfernter Inhalt, zurückgenommene Änderungen) benachrichtigt niemanden.
+Hinweis, solange ihn niemand gelesen hat und er für diese eine Erwähnung steht, ein unterwegs gespeicherter halber Name
+hinterlässt also nichts. Ungelesene Erwähnungen einer Person auf einer Seite sind eine Zeile, gezählt wie bei Antworten.
+Eine Antwort, die jemanden aus ihrem Faden nennt, benachrichtigt ihn einmal, als Erwähnung. Eingebrachter Text (Importe,
+Seiten aus einer Vorlage, Kopien, wiederhergestellter entfernter Inhalt, zurückgenommene Änderungen) benachrichtigt
+niemanden.
 
 Agenten dürfen erwähnen, über die API oder MCP: Was sie schreiben dürfen, folgt ihren Rechten und ihrem Modus, und eine
 Erwähnung öffnet nichts. Der Hinweis sagt dann „ein Agent für …“, und die eigene Person des Agenten erfährt es auch.
 Eine Änderung, die an einem geprüften Ort wartet, benachrichtigt bei der Annahme, im Namen dessen, der angenommen hat.
-Ein Agent hat keine Liste zur Auswahl.
+Ein Agent hat keine Liste zur Auswahl und kann nicht fragen, wen ein Text erwähnt. Die Antwort auf sein Schreiben sagt
+nur, wie viele der neu geschriebenen Namen benachrichtigt wurden („1 of 2 notified“), und keinen Namen. Ein Schreiben,
+das eine einzige Person neu nennt, zeigt allerdings, ob diese benachrichtigt wurde. Ein Name, den niemand hat, zählt wie
+der von jemandem, der nicht lesen darf. Dasselbe gilt für jeden Aufrufer, der nicht die Browser-Sitzung einer Person ist.
 
 | Tür | Was |
 |---|---|
-| `GET /api/objects/<id>/mentionable?q=` | bis zu 8 Personen zur Wahl: `login`, `name`, `insert` |
-| `POST /api/objects/<id>/mentions` | `{"text": …}`: `mentioned` und `cannotRead`, nach Namen |
-| `POST` und `PATCH` eines Kommentars | die Antwort trägt `mentioned` und `cannotRead` |
+| `GET /api/objects/<id>/mentionable?q=` | nur Browser: bis zu 8 Personen zur Wahl: `login`, `name`, `insert` |
+| `POST /api/objects/<id>/mentions` | nur Browser: `{"text": …}`: `mentioned` und `cannotRead`, nach Namen; `more` ab 51 Namen |
+| `POST` und `PATCH` eines Kommentars | Browser: `mentioned`, `cannotRead`, `more`; sonst `notified`: `told`, `of` |
+| `POST` und `PUT` eines Blocks | außer dem Browser: `notified`: `told`, `of` |
+| MCP `write`, `replace`, `create_page` | eine Zeile „Mentions: k of n notified.“ |
 
 ## Die Liste der Probleme
 

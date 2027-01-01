@@ -215,6 +215,8 @@ func (db *DB) writeTx(ctx context.Context, tx pgx.Tx, pageID, viewer string, bas
 		}
 		var order []string
 		kept := map[string]bool{}
+		// The mentions of all blocks are told at once (gatherMentions).
+		ctx, tellMentions := gatherMentions(ctx, pageID)
 		for _, b := range blocks {
 			old, ok := inPart[b.ID]
 			if ok && !kept[b.ID] {
@@ -251,6 +253,9 @@ func (db *DB) writeTx(ctx context.Context, tx pgx.Tx, pageID, viewer string, bas
 				return err
 			}
 			out.Changes = append(out.Changes, BlockChange{Block: b.ID, Kind: ChangeDeleted, Before: b.Body})
+		}
+		if err := tellMentions(tx, viewer); err != nil {
+			return err
 		}
 		var ids []string
 		for _, b := range current[:start] {
@@ -403,6 +408,7 @@ func (db *DB) createPage(ctx context.Context, owner account.User, title, parent,
 				return err
 			}
 		}
+		ctx, tellMentions := gatherMentions(ctx, made.ID)
 		for _, b := range blocks {
 			id, err := db.addBlockTx(ctx, tx, made.ID, owner.ID, b.Body, b.Align)
 			if err != nil {
@@ -410,6 +416,9 @@ func (db *DB) createPage(ctx context.Context, owner account.User, title, parent,
 			}
 			out.Changes = append(out.Changes, BlockChange{Block: id, Kind: ChangeAdded, After: b.Body})
 			out.Blocks = append(out.Blocks, Block{ID: id, Body: b.Body, Align: b.Align})
+		}
+		if err := tellMentions(tx, owner.ID); err != nil {
+			return err
 		}
 		return tx.QueryRow(ctx, "SELECT coalesce(max(version), 0) FROM block_versions WHERE page = $1", made.ID).Scan(&out.Version)
 	})

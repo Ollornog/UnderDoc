@@ -27,6 +27,7 @@
     agentFor: (name) => `an agent for ${name}`,
     reply: (title, who) => `${who} replied to your comment on ${title}`,
     mention: (title, who) => `${who} mentioned you on ${title}`,
+    times: (n) => `${n} times`,
     unread: '● ',
   });
 
@@ -73,7 +74,12 @@
 
   // A notice of one person to another is said in the language of the workspace from its parts; the others come in words.
   const toPerson = { reply: true, mention: true };
-  const noticeText = (n) => (toPerson[n.kind] ? T[n.kind](n.title, n.agent ? T.agentFor(n.by) : n.by) : n.text);
+  const noticeText = (n) => {
+    if (!toPerson[n.kind]) return n.text;
+    const said = T[n.kind](n.title, n.agent ? T.agentFor(n.by) : n.by);
+    // One unread notice stands for all that came since (T-217).
+    return n.times > 1 ? `${said} (${T.times(n.times)})` : said;
+  };
 
   UDModules.register({
     id: 'inbox',

@@ -60,11 +60,12 @@ func (t *mcpTools) write(_ context.Context, _ *mcp.CallToolRequest, in writeIn) 
 		return refused, nil, nil
 	}
 	ctx, readers := t.beforeWrite(a.Object)
+	ctx, told := db.CountMentions(ctx)
 	written, err := t.h.options.DB.WriteBlocks(ctx, a.Object, t.user().ID, *in.Base, a.Block, blocks, in.DryRun)
 	if err != nil {
 		return t.conflictOr(err, a.Object, *in.Base), nil, nil
 	}
-	return text(withReaders(note+t.writtenText(a.Object, written), readers)), nil, nil
+	return text(withReaders(note+t.writtenText(a.Object, written)+notifiedLine(written, told), readers)), nil, nil
 }
 
 type replaceIn struct {
@@ -111,11 +112,12 @@ func (t *mcpTools) replace(_ context.Context, _ *mcp.CallToolRequest, in replace
 		return refused, nil, nil
 	}
 	ctx, readers := t.beforeWrite(a.Object)
+	ctx, told := db.CountMentions(ctx)
 	written, err := database.WriteBlocks(ctx, a.Object, user.ID, *in.Base, "", blocks, in.DryRun)
 	if err != nil {
 		return t.conflictOr(err, a.Object, *in.Base), nil, nil
 	}
-	return text(withReaders(t.writtenText(a.Object, written), readers)), nil, nil
+	return text(withReaders(t.writtenText(a.Object, written)+notifiedLine(written, told), readers)), nil, nil
 }
 
 type frontIn struct {
@@ -262,13 +264,23 @@ func (t *mcpTools) createPage(_ context.Context, _ *mcp.CallToolRequest, in crea
 	}
 	// The new page has the readers of its parent.
 	ctx, readers := t.beforeWrite(ref.Address.Object)
+	ctx, told := db.CountMentions(ctx)
 	made, written, err := database.CreatePageWithBlocks(ctx, user, in.Title, ref.Address.Object, in.Kind, blocks)
 	if err != nil {
 		return t.writeFailure(err), nil, nil
 	}
 	t.h.noteChange(t.r, made.ID, "made through mcp")
 	return text(fmt.Sprintf("Made %s %q in %s.\n", uri(db.Address{Object: made.ID}), made.Title, uri(db.Address{Object: ref.Address.Object})) +
-		withReaders(t.writtenText(made.ID, written), readers)), nil, nil
+		withReaders(t.writtenText(made.ID, written)+notifiedLine(written, told), readers)), nil, nil
+}
+
+// notifiedLine says how many of the names a write newly mentions were notified, as counts alone (T-217); nothing of a
+// dry run or a proposal, which told nobody.
+func notifiedLine(w db.Written, told *db.Notified) string {
+	if w.DryRun || w.Waits || told.Of == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Mentions: %d of %d notified.\n", told.Told, told.Of)
 }
 
 // plainMCP refuses a write of an agent that holds a new value looking like a password typed as text (T-49), as the

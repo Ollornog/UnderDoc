@@ -5,8 +5,11 @@ package db
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ollornog/UnderDoc/internal/account"
 	"github.com/Ollornog/UnderDoc/internal/tenant"
@@ -29,6 +32,20 @@ func TestWhatATextMentions(t *testing.T) {
 		"a line\n```sh\n@bob\n```\n@carl":          {"carl"},
 		"@ alone, @. and @@bob":                    nil,
 		"":                                         nil,
+		"@anna_berg and (@bob)":                    {"anna_berg", "bob"},
+		"| @bob |\n|---|\n| [@carl](x.md) |":       {"bob", "carl"},
+		"$5 for @bob and $6 for @carl":             {"bob", "carl"},
+		"```sh @bob\nx\n```":                       nil,
+		"<pre>\n@bob\n</pre>":                      nil,
+		"see <code>@bob</code>":                    nil,
+		"<!-- @bob -->":                            nil,
+		"text <!-- @bob --> text":                  nil,
+		"[here](/p?to=@bob)":                       nil,
+		"https://example.com/?to=@bob":             nil,
+		"?to=@bob and &@carl":                      nil,
+		"the sum $x + @bob$ is":                    nil,
+		"$$\n@bob\n$$":                             nil,
+		"a \x00@\"b\x00b\"":                        nil,
 	} {
 		if got := mentionsIn(text); !slices.Equal(got, want) {
 			t.Errorf("%q mentions %q, want %q", text, got, want)
@@ -59,12 +76,12 @@ func TestAMentionInACommentTellsAReader(t *testing.T) {
 	if _, err := db.Object(asPerson(dora), page.ID, dora.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a mention gives dora no right: %v", err)
 	}
-	readers, others, err := db.Mentioned(asPerson(anna), page.ID, anna.ID, "@bob, @dora, @anna and @nobody")
+	found, err := db.Mentioned(asPerson(anna), page.ID, anna.ID, "@bob, @dora, @anna and @nobody")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(readers) != 1 || readers[0].Login != "bob" || len(others) != 1 || others[0].Login != "dora" {
-		t.Errorf("the writer sees who is told and who cannot read: %+v %+v", readers, others)
+	if !same(logins(found.Readers), "bob") || !same(logins(found.Others), "dora") || found.More {
+		t.Errorf("the writer sees who is told and who cannot read: %+v", found)
 	}
 	in, err := db.InboxOf(asPerson(bob), bob.ID)
 	if err != nil {
@@ -364,9 +381,9 @@ func TestAMentionStaysInItsTenant(t *testing.T) {
 	if err := db.pool.QueryRow(acme, "SELECT count(*) FROM notices").Scan(&elsewhere); err != nil || elsewhere != 0 {
 		t.Errorf("nothing of it is in the other tenant: %d %v", elsewhere, err)
 	}
-	readers, others, err := db.Mentioned(asPerson(anna), page.ID, anna.ID, "@bob @erik")
-	if err != nil || len(readers) != 1 || readers[0].ID != bob.ID || len(others) != 0 {
-		t.Errorf("the other tenant's people are nobody here: %+v %+v %v", readers, others, err)
+	found, err := db.Mentioned(asPerson(anna), page.ID, anna.ID, "@bob @erik")
+	if err != nil || len(found.Readers) != 1 || found.Readers[0].ID != bob.ID || len(found.Others) != 0 {
+		t.Errorf("the other tenant's people are nobody here: %+v %v", found, err)
 	}
 	offered, err := db.Mentionable(asPerson(anna), page.ID, anna.ID, "")
 	if err != nil {
@@ -453,10 +470,180 @@ func TestWhomThePickerOffers(t *testing.T) {
 	if _, err := db.Mentionable(asPerson(erin), page.ID, erin.ID, ""); !errors.Is(err, ErrNotAllowed) {
 		t.Errorf("who only reads asks for no names: %v", err)
 	}
-	if _, _, err := db.Mentioned(asPerson(erin), page.ID, erin.ID, "@anna"); !errors.Is(err, ErrNotAllowed) {
+	if _, err := db.Mentioned(asPerson(erin), page.ID, erin.ID, "@anna"); !errors.Is(err, ErrNotAllowed) {
 		t.Errorf("nor whom a text would mention: %v", err)
 	}
 	if _, err := db.Mentionable(asAgent(anna), page.ID, anna.ID, ""); !errors.Is(err, ErrAgent) {
 		t.Errorf("an agent has no picker: %v", err)
+	}
+	if found, err := db.Mentioned(asAgent(anna), page.ID, anna.ID, "@bob @dora"); !errors.Is(err, ErrAgent) {
+		t.Errorf("an agent is not told who may read: %+v %v", found, err)
+	}
+}
+
+// TestAWriteCountsWhomItNewlyNames (T-217): a program learns of its write how many names it wrote newly and how many of
+// them are told, unknown names and those who may not read counting alike; saving the same again counts nothing.
+func TestAWriteCountsWhomItNewlyNames(t *testing.T) {
+	db, ctx := setup(t)
+	_, page := teamPage(t, db, ctx)
+	count := func(write func(ctx context.Context) error) Notified {
+		t.Helper()
+		counting, n := CountMentions(asAgent(anna))
+		if err := write(counting); err != nil {
+			t.Fatal(err)
+		}
+		return *n
+	}
+	var comment int64
+	if got := count(func(ctx context.Context) error {
+		c, err := db.AddComment(ctx, page.ID, anna.ID, "", "@bob @dora @nobody", 0)
+		comment = c.ID
+		return err
+	}); got != (Notified{Told: 1, Of: 3}) {
+		t.Errorf("a comment: %+v", got)
+	}
+	edit := func(ctx context.Context) error {
+		_, err := db.EditComment(ctx, comment, anna.ID, "@bob @dora @nobody, again.")
+		return err
+	}
+	if got := count(edit); got != (Notified{}) {
+		t.Errorf("saved again: %+v", got)
+	}
+	var block string
+	if got := count(func(ctx context.Context) error {
+		b, err := db.AddBlock(ctx, page.ID, anna.ID, "", "@carl and @dora")
+		block = b.ID
+		return err
+	}); got != (Notified{Told: 1, Of: 2}) {
+		t.Errorf("a block: %+v", got)
+	}
+	if got := count(func(ctx context.Context) error {
+		_, err := db.AddBlock(ctx, page.ID, anna.ID, block, "@carl again")
+		return err
+	}); got != (Notified{}) {
+		t.Errorf("a name the page holds: %+v", got)
+	}
+}
+
+// TestAFloodOfMentionsIsOneNotice (T-217): while a notice is unread, what comes after counts into it. It carries the
+// count and the time of the last one and pushes no other out of the inbox.
+func TestAFloodOfMentionsIsOneNotice(t *testing.T) {
+	db, ctx := setup(t)
+	space, page := teamPage(t, db, ctx)
+	other, err := db.CreatePage(ctx, anna, "Older", space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	say(t, db, other.ID, anna, 0, "@carl this first.")
+	var last time.Time
+	for i := range 300 {
+		if i == 299 {
+			if err := db.pool.QueryRow(inMain(), "SELECT clock_timestamp()").Scan(&last); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := db.AddComment(asAgent(anna), page.ID, anna.ID, "", "@carl look.", 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in, err := db.InboxOf(asPerson(carl), carl.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(in.Notices) != 2 || stored(t, db, carl) != 2 {
+		t.Fatalf("one notice for the flood, and the older one: %+v", in.Notices)
+	}
+	n := in.Notices[0]
+	if n.Page != page.ID || n.Times != 300 || n.At.Before(last) || !n.Agent || n.String() != "an agent for Anna Berg mentioned you on Plan (300 times)" {
+		t.Errorf("the notice of the flood: %+v %q", n, n.String())
+	}
+	if older := in.Notices[1]; older.Page != other.ID || older.Times != 1 {
+		t.Errorf("the older notice: %+v", older)
+	}
+	// Read, it stands; the next mention is a notice of its own.
+	if err := db.ReadNotice(asPerson(carl), n.ID, carl.ID); err != nil {
+		t.Fatal(err)
+	}
+	say(t, db, page.ID, anna, 0, "@carl one more.")
+	if got := stored(t, db, carl); got != 3 {
+		t.Errorf("after reading: %d notices", got)
+	}
+}
+
+// TestAMergedNoticeStaysWhileItMayStandForMore (T-217): which mentions a notice of several stands for is not kept, so
+// neither a deleted comment nor a name taken out of the page removes it.
+func TestAMergedNoticeStaysWhileItMayStandForMore(t *testing.T) {
+	db, ctx := setup(t)
+	_, page := teamPage(t, db, ctx)
+	b, err := db.AddBlock(asPerson(anna), page.ID, anna.ID, "", "@carl keeps the list.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.ReadNotice(asPerson(carl), unread(t, db, carl), carl.ID); err != nil {
+		t.Fatal(err)
+	}
+	say(t, db, page.ID, anna, 0, "@carl first.")
+	second := say(t, db, page.ID, anna, 0, "@carl second.")
+	if err := db.DeleteComment(asPerson(anna), second, anna.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := told(t, db, carl); !same(got, "mention Anna Berg", "mention Anna Berg") {
+		t.Fatalf("the first comment still names him: %v", got)
+	}
+	if _, err := db.EditBlock(asPerson(anna), page.ID, b.ID, anna.ID, "Nobody."); err != nil {
+		t.Fatal(err)
+	}
+	if got := stored(t, db, carl); got != 2 {
+		t.Errorf("a name taken out of the page takes no notice of comments: %d", got)
+	}
+}
+
+// TestTheLimitsOfMentions (T-217): of one text the first fifty names are told, and the writer hears that there are more;
+// the picker offers eight.
+func TestTheLimitsOfMentions(t *testing.T) {
+	db, ctx := setup(t)
+	space, page := teamPage(t, db, ctx)
+	var people []account.User
+	var text strings.Builder
+	for i := range maxMentions + 1 {
+		u := account.User{ID: fmt.Sprintf("u-p%02d", i), Login: fmt.Sprintf("p%02d", i), Name: fmt.Sprintf("Person %02d", i)}
+		if err := db.SeeAccount(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.SetGrant(ctx, space.ID, Actor{ID: anna.ID}, ToPerson, u.ID, RoleRead); err != nil {
+			t.Fatal(err)
+		}
+		people = append(people, u)
+		fmt.Fprintf(&text, "@%s ", u.Login)
+	}
+	offered, err := db.Mentionable(asPerson(anna), page.ID, anna.ID, "p")
+	if err != nil || len(offered) != 8 {
+		t.Errorf("the picker offers %d, %v", len(offered), err)
+	}
+	fifty, last := people[49], people[50]
+	found, err := db.Mentioned(asPerson(anna), page.ID, anna.ID, text.String())
+	if err != nil || len(found.Readers) != 50 || !found.More {
+		t.Errorf("the report: %d, more %v, %v", len(found.Readers), found.More, err)
+	}
+	if found, err = db.Mentioned(asPerson(anna), page.ID, anna.ID, text.String()[:50*len("@p00 ")]); err != nil || found.More {
+		t.Errorf("fifty names are not more: %v %v", found.More, err)
+	}
+	counting, n := CountMentions(asPerson(anna))
+	if _, err := db.AddComment(counting, page.ID, anna.ID, "", text.String(), 0); err != nil {
+		t.Fatal(err)
+	}
+	if *n != (Notified{Told: 50, Of: 51}) || stored(t, db, fifty) != 1 || stored(t, db, last) != 0 {
+		t.Errorf("a comment: %+v, the fiftieth %d, the next %d", *n, stored(t, db, fifty), stored(t, db, last))
+	}
+	other, err := db.CreatePage(ctx, anna, "Another", space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counting, n = CountMentions(asPerson(anna))
+	if _, err := db.AddBlock(counting, other.ID, anna.ID, "", text.String()); err != nil {
+		t.Fatal(err)
+	}
+	if *n != (Notified{Told: 50, Of: 51}) || stored(t, db, fifty) != 2 || stored(t, db, last) != 0 {
+		t.Errorf("a block: %+v, the fiftieth %d, the next %d", *n, stored(t, db, fifty), stored(t, db, last))
 	}
 }

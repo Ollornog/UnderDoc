@@ -54,6 +54,19 @@ func told(t *testing.T, db *DB, who account.User) []string {
 	return out
 }
 
+// times is what the first notice of a person's inbox stands for.
+func times(t *testing.T, db *DB, who account.User) int {
+	t.Helper()
+	in, err := db.InboxOf(asPerson(who), who.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(in.Notices) == 0 {
+		return 0
+	}
+	return in.Notices[0].Times
+}
+
 // stored counts the notices kept for an account, shown or not.
 func stored(t *testing.T, db *DB, who account.User) int {
 	t.Helper()
@@ -84,8 +97,8 @@ func TestAReplyTellsTheThread(t *testing.T) {
 	if got := told(t, db, anna); !same(got, "reply Carl") {
 		t.Errorf("who answered before is told: %v", got)
 	}
-	if got := told(t, db, bob); !same(got, "reply Carl", "reply Anna Berg") {
-		t.Errorf("the author of the thread is told again: %v", got)
+	if got := told(t, db, bob); !same(got, "reply Carl") || times(t, db, bob) != 2 {
+		t.Errorf("the second reply counts into the unread notice: %v", got)
 	}
 	if n := stored(t, db, carl); n != 0 {
 		t.Errorf("carl is not told of his own reply: %d", n)
@@ -102,7 +115,7 @@ func TestAReplyTellsTheThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := in.Notices[0]
-	if n.Page != page.ID || n.PageTitle != "Plan" || n.Agent || n.String() != "Carl replied to your comment on Plan" {
+	if n.Page != page.ID || n.PageTitle != "Plan" || n.Agent || n.String() != "Carl replied to your comment on Plan (2 times)" {
 		t.Errorf("what the notice says: %+v %q", n, n.String())
 	}
 }
@@ -127,12 +140,18 @@ func TestAReplyTellsOnlyReaders(t *testing.T) {
 	if list, err := db.Notices(asAgent(carl), carl.ID, 10); err != nil || len(list) != 0 {
 		t.Errorf("nor by the count an agent hears: %v %v", list, err)
 	}
-	kept := stored(t, db, carl)
-	say(t, db, page.ID, anna, root, "And again.")
-	if n := stored(t, db, carl); n != kept {
-		t.Errorf("a reply after the reading went tells carl nothing: %d notices more", n-kept)
+	sum := func() (n int) {
+		if err := db.pool.QueryRow(inMain(), "SELECT coalesce(sum(times), 0) FROM notices WHERE account = $1", carl.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
 	}
-	if got := told(t, db, bob); len(got) != 3 {
+	kept := sum()
+	say(t, db, page.ID, anna, root, "And again.")
+	if n := sum(); n != kept {
+		t.Errorf("a reply after the reading went tells carl nothing: %d more", n-kept)
+	}
+	if got := told(t, db, bob); len(got) != 1 || times(t, db, bob) != 3 {
 		t.Errorf("bob still reads and is told: %v", got)
 	}
 }
@@ -165,7 +184,7 @@ func TestAnAgentsReplyTellsItsPersonToo(t *testing.T) {
 	if _, err := db.AddComment(asAgent(anna), page.ID, anna.ID, "", "Checked the calendar.", root); err != nil {
 		t.Fatal(err)
 	}
-	if got := told(t, db, bob); len(got) != 2 {
+	if got := told(t, db, bob); len(got) != 1 || times(t, db, bob) != 2 {
 		t.Errorf("bob is told of the agent's reply: %v", got)
 	}
 	in, err := db.InboxOf(asPerson(anna), anna.ID)

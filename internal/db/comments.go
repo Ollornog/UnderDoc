@@ -268,6 +268,11 @@ func (db *DB) DeleteComment(ctx context.Context, id int64, viewer string) error 
 		if others {
 			return ErrHasReplies
 		}
+		// A notice that stands for more than this comment stays; one for it alone goes with it (T-217).
+		if _, err := tx.Exec(ctx, `UPDATE notices SET comment = NULL WHERE times > 1
+			AND comment IN (SELECT c.id FROM comments c WHERE c.id = $1 OR c.parent = $1)`, id); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, "DELETE FROM comments WHERE id = $1", id)
 		return err
 	})

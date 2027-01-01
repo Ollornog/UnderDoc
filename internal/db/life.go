@@ -946,13 +946,15 @@ type Notice struct {
 	Agent bool
 	At    time.Time
 	Read  bool
+	// Times is how many replies or mentions the notice stands for while it was not read; At and By are those of the last.
+	Times int
 }
 
 // Notices returns the latest notices of an account about pages it still sees (or about none), newest first: a notice
 // never names the title of a page the account lost (T-97). The list of a person is NoticesOf; an agent learns only how
 // many are unread (MCP).
 func (db *DB) Notices(ctx context.Context, account string, limit int) ([]Notice, error) {
-	rows, err := db.pool.Query(ctx, `SELECT n.id, n.kind, n.page, n.block, n.ref, coalesce(a.name, n.by), coalesce(o.title, ''), n.agent, n.at, n.read_at IS NOT NULL
+	rows, err := db.pool.Query(ctx, `SELECT n.id, n.kind, n.page, n.block, n.ref, coalesce(a.name, n.by), coalesce(o.title, ''), n.agent, n.at, n.read_at IS NOT NULL, n.times
 		FROM notices n LEFT JOIN accounts a ON a.id = n.by LEFT JOIN objects o ON o.id = n.page
 		WHERE `+noticeSeen+` ORDER BY n.at DESC, n.id DESC LIMIT $2`, account, limit)
 	if err != nil {
@@ -960,13 +962,18 @@ func (db *DB) Notices(ctx context.Context, account string, limit int) ([]Notice,
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Notice, error) {
 		var n Notice
-		err := row.Scan(&n.ID, &n.Kind, &n.Page, &n.Block, &n.Ref, &n.By, &n.PageTitle, &n.Agent, &n.At, &n.Read)
+		err := row.Scan(&n.ID, &n.Kind, &n.Page, &n.Block, &n.Ref, &n.By, &n.PageTitle, &n.Agent, &n.At, &n.Read, &n.Times)
 		return n, err
 	})
 }
 
 // String says what a notice is about, in words.
 func (n Notice) String() string {
+	if n.Times > 1 {
+		once := n
+		once.Times = 1
+		return fmt.Sprintf("%s (%d times)", once.String(), n.Times)
+	}
 	who := n.By
 	if n.Agent {
 		who = "an agent for " + n.By

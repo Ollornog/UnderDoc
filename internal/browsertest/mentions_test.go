@@ -5,6 +5,7 @@
 package browsertest
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -126,6 +127,50 @@ func TestMentionsByKeyboard(t *testing.T) {
 	// The toast drew the workspace again while the text went on: nothing of it is lost.
 	if !b.waitFor(`EDS[at(0).d].ed.text().endsWith('See @bert and @carl, done.') && document.querySelector('[data-edstatus]')?.textContent === 'Saved'`) {
 		t.Fatalf("typed and saved: %q", b.eval(`EDS[at(0).d].ed.text() + ' | ' + document.querySelector('[data-edstatus]')?.textContent`))
+	}
+	// A new paragraph at the end of the editor, with the cursor where | stands in it.
+	paragraph := func(text string) {
+		t.Helper()
+		before, after, _ := strings.Cut(text, "|")
+		if !b.waitFor(toastText + ` === ''`) {
+			t.Fatalf("the toast stays: %q", b.eval(toastText))
+		}
+		b.eval(`(() => { const v = EDS[at(0).d].ed.view; v.focus(); const from = v.state.doc.length;
+			v.dispatch({changes: {from, insert: ` + strconv.Quote("\n\n"+before+after) + `}});
+			v.dispatch({selection: {anchor: from + 2 + ` + strconv.Itoa(len(before)) + `}}); return 1; })()`)
+	}
+	// In a formula a name mentions nobody, and nothing says it does.
+	const asked = `performance.getEntriesByType('resource').filter(e => e.name.endsWith('/mentions')).length`
+	paragraph("$x | y$")
+	count := b.eval(`String(` + asked + `)`)
+	b.typeKeys("@bob ")
+	if !b.waitFor(asked + ` > ` + count) {
+		t.Fatal("the name in a formula was not asked about")
+	}
+	b.eval(`window.later = false; setTimeout(() => { window.later = true; }, 500)`)
+	if !b.waitFor(`window.later`) || b.eval(toastText) != "" {
+		t.Errorf("a name in a formula: %q", b.eval(toastText))
+	}
+	// The 51st name of one block, typed or taken from the list: the writer hears that the others are not told, and
+	// nothing says that this one is.
+	var many strings.Builder
+	for i := range 50 {
+		many.WriteString("@n" + strconv.Itoa(i) + " ")
+	}
+	const more = `'More than 50 names: the others are not told.'`
+	paragraph(many.String() + "|")
+	b.typeKeys("@bob ")
+	if !b.waitFor(toastText + ` === ` + more) {
+		t.Errorf("the 51st name, typed: %q", b.eval(toastText))
+	}
+	paragraph(many.String() + "|")
+	b.typeKeys("@be")
+	if !b.waitFor(picker + ` === '*Bert @bert'`) {
+		t.Fatalf("the picker behind 50 names: %s", b.eval(picker))
+	}
+	b.press("Enter", "Enter", 13, 0)
+	if !b.waitFor(toastText + ` === ` + more) {
+		t.Errorf("the 51st name, taken from the list: %q", b.eval(toastText))
 	}
 
 	// The ones named find it in their inbox; Carl finds nothing.

@@ -3,6 +3,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 
@@ -28,9 +29,12 @@ type apiComment struct {
 	Resolved   string `json:"resolved,omitempty"`
 	ResolvedBy string `json:"resolvedBy,omitempty"`
 	CanResolve bool   `json:"canResolve,omitempty"`
-	// Only in the answer to writing a comment: whom its text mentions, and who may not read and is not told (T-217).
+	// Only in the answer to writing a comment (T-217). To a person in the browser: whom its text mentions, who may not
+	// read and is not told, and whether it names more than are told. To any other caller the counts alone.
 	Mentioned  []apiMentionable `json:"mentioned,omitempty"`
 	CannotRead []apiMentionable `json:"cannotRead,omitempty"`
+	More       bool             `json:"more,omitempty"`
+	Notified   *apiNotified     `json:"notified,omitempty"`
 }
 
 type apiComments struct {
@@ -51,21 +55,25 @@ func commentOf(c db.Comment, viewer string, mayComment, mayEdit bool) apiComment
 	return out
 }
 
-// commentAnswer writes one comment with what the viewer may do with it, judged on its page. With mentions, its text was
-// just written, and the answer says whom it mentions.
-func (h *handler) commentAnswer(w http.ResponseWriter, r *http.Request, status int, c db.Comment, mentions bool) {
+// commentAnswer writes one comment with what the viewer may do with it, judged on its page. With told, its text was
+// just written, and the answer says whom it mentions: by name in the browser, else as counts.
+func (h *handler) commentAnswer(w http.ResponseWriter, r *http.Request, status int, c db.Comment, told *db.Notified) {
 	user, _ := account.From(r.Context())
 	o, err := h.options.DB.Object(r.Context(), c.Page, user.ID)
 	if h.failed(w, err, "comment") {
 		return
 	}
 	out := commentOf(c, user.ID, h.options.DB.MayComment(r.Context(), o, user.ID), h.options.DB.MayEdit(r.Context(), o, user.ID))
-	if mentions {
-		readers, others, err := h.options.DB.Mentioned(r.Context(), c.Page, user.ID, c.Body)
+	switch {
+	case told == nil:
+	case db.InBrowser(r.Context(), user.ID):
+		found, err := h.options.DB.Mentioned(r.Context(), c.Page, user.ID, c.Body)
 		if h.failed(w, err, "mentions") {
 			return
 		}
-		out.Mentioned, out.CannotRead = mentionables(readers), mentionables(others)
+		out.Mentioned, out.CannotRead, out.More = mentionables(found.Readers), mentionables(found.Others), found.More
+	default:
+		out.Notified = notified(r, user.ID, told)
 	}
 	writeJSON(w, status, out)
 }
@@ -105,11 +113,12 @@ func (h *handler) apiAddComment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	c, err := h.options.DB.AddComment(r.Context(), r.PathValue("id"), user.ID, in.Block, in.Body, in.Parent)
+	ctx, told := db.CountMentions(r.Context())
+	c, err := h.options.DB.AddComment(ctx, r.PathValue("id"), user.ID, in.Block, in.Body, in.Parent)
 	if h.failed(w, err, "new comment") {
 		return
 	}
-	h.commentAnswer(w, r, http.StatusCreated, c, true)
+	h.commentAnswer(w, r, http.StatusCreated, c, told)
 }
 
 // commentID reads the ID of a comment from the path; one that is no number is not found.
@@ -141,16 +150,19 @@ func (h *handler) apiChangeComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var c db.Comment
+	var told *db.Notified
 	var err error
 	if in.Body != nil {
-		c, err = h.options.DB.EditComment(r.Context(), id, user.ID, *in.Body)
+		var ctx context.Context
+		ctx, told = db.CountMentions(r.Context())
+		c, err = h.options.DB.EditComment(ctx, id, user.ID, *in.Body)
 	} else {
 		c, err = h.options.DB.ResolveComment(r.Context(), id, user.ID, *in.Resolved)
 	}
 	if h.failed(w, err, "comment") {
 		return
 	}
-	h.commentAnswer(w, r, http.StatusOK, c, in.Body != nil)
+	h.commentAnswer(w, r, http.StatusOK, c, told)
 }
 
 // apiDeleteComment takes one's own comment away.

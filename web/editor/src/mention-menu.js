@@ -6,12 +6,22 @@
 import { StateEffect, StateField, Prec } from '@codemirror/state';
 import { EditorView, ViewPlugin, showTooltip, keymap } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
+import { MARKER } from './blocks.js';
 
 function inCode(state, pos) {
   for (let node = syntaxTree(state).resolveInner(pos, 1); node; node = node.parent) {
     if (/Code/.test(node.name)) return true;
   }
   return false;
+}
+
+// The text of the block a line stands in: what lies between the marker lines around it.
+function blockAt(doc, number) {
+  let first = number;
+  let last = number;
+  while (first > 1 && !MARKER.test(doc.line(first - 1).text)) first--;
+  while (last < doc.lines && !MARKER.test(doc.line(last + 1).text)) last++;
+  return doc.sliceString(doc.line(first).from, doc.line(last).to);
 }
 
 export function mentionMenu(object) {
@@ -29,6 +39,7 @@ export function mentionMenu(object) {
       effects: set.of(null),
       userEvent: 'input.complete',
     });
+    app().crowd(object, blockAt(view.state.doc, view.state.doc.lineAt(open.from).number));
     return true;
   };
 
@@ -82,7 +93,10 @@ export function mentionMenu(object) {
           // A name typed to its end by hand: say who is told, or that they cannot read the page. Enter ends one too.
           const end = head === line.from && line.number > 1 ? u.state.doc.line(line.number - 1).text + ' ' : before;
           const done = app().finished.exec(end);
-          if (done && !inCode(u.state, Math.max(0, head - 2))) app().report(object, done[1], true);
+          if (done && !inCode(u.state, Math.max(0, head - 2))) {
+            const typed = head === line.from && line.number > 1 ? line.number - 1 : line.number;
+            app().report(object, done[1], true, blockAt(u.state.doc, typed));
+          }
           return;
         }
         const from = line.from + found.from;

@@ -48,6 +48,8 @@ type apiBlock struct {
 	// Findings are the writing rules the page breaks after a write, with how to fix each (T-20): the answer of a write
 	// carries them, so every door hears of them at once.
 	Findings []pagekind.Finding `json:"findings,omitempty"`
+	// Notified counts the mentions the write told, in the answer to a caller that is no browser session (T-217).
+	Notified *apiNotified `json:"notified,omitempty"`
 	// AI is the change of agents of this block that nobody checked yet, on human documentation (ADR-33): readers see it.
 	AI *apiAIMark `json:"ai,omitempty"`
 }
@@ -614,12 +616,14 @@ func (h *handler) apiAddBlock(w http.ResponseWriter, r *http.Request) {
 	if !ok || h.plainAPI(w, user, nil, []db.Block{{Body: in.Body}}, in.Plain) {
 		return
 	}
-	b, err := h.options.DB.AddBlockFrom(r.Context(), r.PathValue("id"), user.ID, in.After, in.Body, h.copiedFrom(r, user.ID, in.Copied))
+	ctx, told := db.CountMentions(r.Context())
+	b, err := h.options.DB.AddBlockFrom(ctx, r.PathValue("id"), user.ID, in.After, in.Body, h.copiedFrom(r, user.ID, in.Copied))
 	if h.failed(w, err, "new block") {
 		return
 	}
 	out := h.block(r, r.PathValue("id"), b, nil)
 	out.Findings = h.findings(r, r.PathValue("id"))
+	out.Notified = notified(r, user.ID, told)
 	writeJSON(w, http.StatusCreated, out)
 }
 
@@ -704,7 +708,8 @@ func (h *handler) apiEditBlock(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	b, err := h.options.DB.EditBlockFrom(r.Context(), r.PathValue("id"), r.PathValue("block"), user.ID, in.Body, in.Ways,
+	ctx, told := db.CountMentions(r.Context())
+	b, err := h.options.DB.EditBlockFrom(ctx, r.PathValue("id"), r.PathValue("block"), user.ID, in.Body, in.Ways,
 		h.copiedFrom(r, user.ID, in.Copied))
 	if h.inUse(w, r, err) || h.failed(w, err, "block") {
 		return
@@ -712,6 +717,7 @@ func (h *handler) apiEditBlock(w http.ResponseWriter, r *http.Request) {
 	used, _ := h.options.DB.UsedIn(r.Context(), r.PathValue("id"), user.ID)
 	out := h.block(r, r.PathValue("id"), b, used)
 	out.Findings = h.findings(r, r.PathValue("id"))
+	out.Notified = notified(r, user.ID, told)
 	writeJSON(w, http.StatusOK, out)
 }
 

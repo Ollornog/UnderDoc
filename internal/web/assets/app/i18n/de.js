@@ -222,12 +222,14 @@ window.UD_DE = {
     agentFor: (name) => `Ein Agent für ${name}`,
     reply: (title, who) => `${who} hat auf deinen Kommentar zu ${title} geantwortet`,
     mention: (title, who) => `${who} hat dich auf ${title} erwähnt`,
+    times: (n) => `${n}-mal`,
     unread: '● ',
   },
   mentions: {
     people: 'Person erwähnen',
     mentioned: (names) => `Erwähnt: ${names}.`,
     cannot: (names) => `${names} darf das nicht lesen und wird nicht benachrichtigt.`,
+    more: 'Mehr als 50 Namen: weitere werden nicht benachrichtigt.',
   },
   fields: {
     fields: 'Felder',
