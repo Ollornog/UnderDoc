@@ -40,6 +40,8 @@ description and default, what it brings to the shell:
 - `Kinds`: kinds of objects, each with its ID, name and icon. A kind of a module is a leaf: it holds no children (v1).
 - `Views`: entries of nav1, each with its ID, name and icon.
 - `Facts`: the IDs of its sections in the drawer of the gear.
+- `Groups` (added 2027-01-01, T-218): its groups in the view Resources (M-14), each with its ID, name and icon; the
+  script gives their entries (`resources(group, H)`), and a group without an entry does not show.
 
 `module.ParsePolicy(value, extra...)` takes the modules of the instance besides the built-in ones; the policy carries
 its list, so a test module needs no global that tests change. The core kinds (collection, folder, page, line, space,

@@ -160,7 +160,8 @@ nichts.
 - **Schnipsel:** `GET /api/snippets` listet die Teile ohne Namen, Abschnitte und Blöcke, die für sie sichtbare Seiten
   einbetten, mit kurzem Text und derselben Zahl. Seiten, die sie nicht sehen darf, werden weder gezählt noch genannt.
 - **Der Tab Ressourcen** (ADR-15) zeigt beide mit einer Datenbank: Werte und Schnipsel listen sie, und jeder öffnet mit
-  seiner Seite. Datenbanken und externe Quellen sind noch nicht gebaut (M-4); ihre erfundenen Gruppen erscheinen nur
+  seiner Seite. Eine Gruppe ohne Inhalt erscheint nicht; Module können eigene Gruppen hinzufügen
+  ([modules.de.md](modules.de.md#gruppen-in-den-ressourcen)). Datenbanken und externe Quellen sind noch nicht gebaut (M-4); ihre erfundenen Gruppen erscheinen nur
   unter `/dev/ui` (T-106).
 - **Das Faktenfeld** einer Seite nennt, was sie einbettet, in einer eigenen Liste, jeden Eintrag mit seiner Art davor:
   Wert, Teil, Abschnitt, Block oder ganze Seite (`embeds` von `GET /api/doc/{id}`). Werte stehen zuerst, dann die

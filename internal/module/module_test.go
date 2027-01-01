@@ -89,10 +89,13 @@ func TestModulesOfTheBinary(t *testing.T) {
 		t.Error("unknown without the binary adding it")
 	}
 	for name, bad := range map[string]Module{
-		"an ID taken":        {ID: Documents},
-		"a kind of the core": {ID: "other", Kinds: []Kind{{ID: "page"}}},
-		"a kind of a form":   {ID: "other", Kinds: []Kind{{ID: "Card!"}}},
-		"a bad ID":           {ID: "X"},
+		"an ID taken":         {ID: Documents},
+		"a kind of the core":  {ID: "other", Kinds: []Kind{{ID: "page"}}},
+		"a kind of a form":    {ID: "other", Kinds: []Kind{{ID: "Card!"}}},
+		"a group of a form":   {ID: "other", Groups: []Group{{ID: "Shelf!"}}},
+		"a group of the core": {ID: "other", Groups: []Group{{ID: "values"}}},
+		"a group twice":       {ID: "other", Groups: []Group{{ID: "shelf"}, {ID: "shelf"}}},
+		"a bad ID":            {ID: "X"},
 	} {
 		if _, err := ParsePolicy("", bad); err == nil {
 			t.Errorf("%s is refused", name)
@@ -100,5 +103,9 @@ func TestModulesOfTheBinary(t *testing.T) {
 	}
 	if _, err := ParsePolicy("", sample, Module{ID: "other", Kinds: []Kind{{ID: "card"}}}); err == nil {
 		t.Error("a kind taken twice")
+	}
+	shelf := []Group{{ID: "shelf"}}
+	if _, err := ParsePolicy("", Module{ID: "one", Groups: shelf}, Module{ID: "two", Groups: shelf}); err == nil {
+		t.Error("a group taken twice")
 	}
 }

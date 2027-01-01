@@ -146,6 +146,7 @@ for: the change answers 409 *try again* and keeps nothing.
 - **Snippets:** `GET /api/snippets` lists the parts without a name, sections and blocks that pages the viewer sees embed,
   with a short text and the same count. Pages the viewer may not see are neither counted nor named.
 - **The Resources tab** (ADR-15) shows both with a database: Values and Snippets list them, and each opens with its page.
+  A group with nothing in it does not show; modules can add groups of their own ([modules.md](modules.md#groups-in-resources)).
   Databases and external sources are not built yet (M-4); their made-up groups show only under `/dev/ui` (T-106).
 - **The facts panel** of a page names what it embeds in a list of its own, each entry headed by its kind: value, part,
   section, block or whole page (`embeds` of `GET /api/doc/{id}`). Values come first, then the others in the order of

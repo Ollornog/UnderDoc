@@ -66,8 +66,8 @@ Ein Modul steckt sich über eine kleine Schnittstelle ein ([ADR-38](../../backlo
 ohne `objects_kind_check`, `web.go`, `app.html` oder `demo.js` zu ändern:
 
 1. Ein `module.Module` (Paket `internal/module`) mit ID, Name, Beschreibung und Vorgabe und dem, was es in die Hülle
-   bringt: seine `Kinds` von Objekten (jedes ein Blatt, nichts liegt darin), seine `Views` in Nav1 und seine `Facts`,
-   die Abschnitte in der Schublade des Zahnrads.
+   bringt: seine `Kinds` von Objekten (jedes ein Blatt, nichts liegt darin), seine `Views` in Nav1, seine `Groups` in der
+   Ansicht [Ressourcen](#gruppen-in-den-ressourcen) und seine `Facts`, die Abschnitte in der Schublade des Zahnrads.
 2. Ein `web.Plugin` mit diesem Modul, seinen `Routes(r web.Router, h web.Host)` und seinen `Assets` mit einem
    `script.js`. Die Hülle schützt jede Route mit dem Modul; `web.Host` gibt die Person der Anfrage und die Objekte nur so
    weit, wie die Rechteprüfung diese Person sie sehen und ändern lässt (`Object`, `Children`, `Objects`, `May`,
@@ -76,7 +76,7 @@ ohne `objects_kind_check`, `web.go`, `app.html` oder `demo.js` zu ändern:
 4. Sein Skript meldet sich beim Register des Browsers an, siehe [Das Skript eines Moduls](#das-skript-eines-moduls).
 5. Ein eingebautes Modul (Dokumente, Dateien, Zeiterfassung, Quellen, Suche lernt und die kommenden) liegt im Paket
    `web` oder in einem eigenen Paket mit eigenen Dateien und Tabellen und kommt mit einem Eintrag in `module.All` (ID,
-   Name, Beschreibung, Vorgabe und die `Kinds`, `Views` und `Facts`, die die Hülle zeichnen soll). Seine Routen kommen
+   Name, Beschreibung, Vorgabe und die `Kinds`, `Views`, `Groups` und `Facts`, die die Hülle zeichnen soll). Seine Routen kommen
    in einer Zeile von `web.go`, `h.<its>Routes(routes(module.<ID>))`: `routes` schützt jede mit dem Modul, und wo die
    Instanz es nicht erlaubt, antworten seine Pfade unter jeder Methode mit 404. Sein Skript liegt in
    `internal/web/modassets/<id>/script.js`, ohne Zeile in `app.html`; seine Jobs fragen
@@ -96,6 +96,7 @@ UDModules.register({
   id: 'cards',
   sections: (view, H) => [{id: 'all', name: 'All cards', icon: 'list'}],     // nav2 of its view
   list: (view, sec, H) => cards.map(node => ({node})),                       // nav3: nodes, or {act, arg, name, icon}
+  resources: (group, H) => cards.map(node => ({node})),                      // the entries of its group in Resources
   body: (d, H) => '<p>' + d.n + '</p>',                                      // the window of one of its objects (d.n is escaped)
   mounted: (el, d, H) => {},                                                 // after every draw, per window body
   badge: (view, H) => 0,                                                     // the count at its view in nav1
@@ -129,6 +130,22 @@ UDModules.register({
 - Ein Teil des Kerns, der über das Register zeichnet, etwa der Posteingang, registriert sich mit `core: true` und bringt
   seine Ansichten selbst mit (`views: [{id, name, icon}]`); sein Skript steht in der Seite wie die anderen Skripte des
   Kerns.
+
+## Gruppen in den Ressourcen
+
+Die Ansicht Ressourcen hält, was keinen Platz in einem Ordner hat (M-14). Ein Modul fügt ihr Gruppen hinzu, indem es sie
+in `Groups` nennt (ID, Name, Symbol); die ID ist in der Instanz einmalig und ist keine von `values`, `snippets`, `dbs` und
+`ext`, die dem Kern gehören. Sein Skript beantwortet `resources(group, H)` mit den Einträgen einer Gruppe, in derselben
+Form wie `list`: Objekte als Knoten von `/api/state` oder Aktionen. Der Haken läuft bei jedem Zeichnen der Ressourcen,
+antwortet also aus dem Speicher: Er fragt einmal seine eigene Route und ruft `H.render()`, wenn die Antwort da ist.
+
+- **Rechte:** Die Route hinter den Einträgen liest über `web.Host` (`Objects`, `Node`), sodass ein Objekt, das die Person
+  nicht lesen darf, kein Eintrag ist.
+- **Leer oder aus:** Eine Gruppe ohne Eintrag erscheint nicht. Ist das Modul aus oder für die Person ausgeblendet, sind
+  weder Gruppe noch Skript da, und seine Route antwortet mit 404, solange es aus ist.
+- **Werte und Snippets** sind die zwei Gruppen des Kerns. Sie gehören zu Dokumente und öffnen sich als Tabellen mit dem,
+  was jeder Wert oder jedes Snippet sagt und wo er verwendet wird, was mehr ist als eine Liste von Einträgen, deshalb nutzen
+  sie den Haken nicht.
 
 ## Objekte von Modulen in Exporten
 

@@ -64,8 +64,8 @@ A module plugs in through one small interface ([ADR-38](../backlog/ADR-38-one-sm
 an edit of `objects_kind_check`, `web.go`, `app.html` or `demo.js`:
 
 1. A `module.Module` (package `internal/module`) with its ID, name, description and default, and what it brings to the
-   shell: its `Kinds` of objects (each a leaf, nothing goes inside), its `Views` in nav1 and its `Facts`, the sections in
-   the drawer of the gear.
+   shell: its `Kinds` of objects (each a leaf, nothing goes inside), its `Views` in nav1, its `Groups` in the view
+   [Resources](#groups-in-resources) and its `Facts`, the sections in the drawer of the gear.
 2. A `web.Plugin` with that module, its `Routes(r web.Router, h web.Host)` and its `Assets` with a `script.js`. The
    shell guards each route with the module; `web.Host` gives the person of the request and the objects only as the
    check of the rights lets that person see and change them (`Object`, `Children`, `Objects`, `May`, `Create`), never
@@ -74,7 +74,7 @@ an edit of `objects_kind_check`, `web.go`, `app.html` or `demo.js`:
 4. Its script registers with the register of the browser, see [the script of a module](#the-script-of-a-module).
 5. A built-in module (Documents, Files, Time tracking, Sources, Search learning, and those to come) lives in the package
    `web` or a package of its own with its own files and tables, and joins with one entry in `module.All` (ID, name,
-   description, default, and the `Kinds`, `Views` and `Facts` it wants the shell to draw). Its routes come in one line
+   description, default, and the `Kinds`, `Views`, `Groups` and `Facts` it wants the shell to draw). Its routes come in one line
    of `web.go`, `h.<its>Routes(routes(module.<ID>))`: `routes` guards each with the module, and where the instance does
    not allow it its paths answer 404 under every method. Its script lies in `internal/web/modassets/<id>/script.js`,
    with no line in `app.html`; its jobs ask `web.ModuleOn(database, policy, id)` per tenant. It needs no `web.Plugin`.
@@ -93,6 +93,7 @@ UDModules.register({
   id: 'cards',
   sections: (view, H) => [{id: 'all', name: 'All cards', icon: 'list'}],     // nav2 of its view
   list: (view, sec, H) => cards.map(node => ({node})),                       // nav3: nodes, or {act, arg, name, icon}
+  resources: (group, H) => cards.map(node => ({node})),                      // the entries of its group in Resources
   body: (d, H) => '<p>' + d.n + '</p>',                                      // the window of one of its objects (d.n is escaped)
   mounted: (el, d, H) => {},                                                 // after every draw, per window body
   badge: (view, H) => 0,                                                     // the count at its view in nav1
@@ -123,6 +124,21 @@ UDModules.register({
   (fetch with the headers of the page). Every text from the server goes through `H.esc`.
 - A part of the core that draws through the register, such as the inbox, registers with `core: true` and brings its views
   itself (`views: [{id, name, icon}]`); its script is named in the page like the other scripts of the core.
+
+## Groups in Resources
+
+The view Resources holds what has no place in a folder (M-14). A module adds groups to it by naming them in `Groups`
+(ID, name, icon); the ID is unique in the instance and is none of `values`, `snippets`, `dbs` and `ext`, which belong to
+the core. Its script answers `resources(group, H)` with the entries of a group, in the same form as `list`: objects as
+nodes of `/api/state`, or actions. The hook runs with every draw of Resources, so it answers from memory: it asks its
+own route once and calls `H.render()` when the answer is there.
+
+- **Rights:** the route behind the entries reads through `web.Host` (`Objects`, `Node`), so an object the person may not
+  read is no entry.
+- **Empty or off:** a group without an entry does not show. With the module off or hidden for the person, neither the
+  group nor the script is there, and its route answers 404 while it is off.
+- **Values and snippets** are the two groups of the core. They belong to Documents and open as tables with what each
+  value or snippet says and where it is used, which is more than a list of entries, so they do not use the hook.
 
 ## Objects of modules in exports
 

@@ -27,7 +27,7 @@ func cardsPlugin() Plugin {
 	return Plugin{
 		Module: module.Module{ID: "cards", Name: "Cards", Description: "Cards, for tests.", On: true,
 			Kinds: []module.Kind{{ID: "card", Name: "Card", Icon: "page"}}, Views: []module.View{{ID: "cards", Name: "Cards", Icon: "list"}},
-			Facts: []string{"card-facts"}},
+			Groups: []module.Group{{ID: "decks", Name: "Decks", Icon: "box"}}, Facts: []string{"card-facts"}},
 		Routes: func(r Router, h Host) {
 			r.HandleFunc("GET /api/cards/{id}", func(w http.ResponseWriter, req *http.Request) {
 				o, err := h.Object(req, req.PathValue("id"))
@@ -99,7 +99,8 @@ func TestAModuleAddsAKindAndAView(t *testing.T) {
 	card := decode[apiNode](t, made)
 	st := stateOf(t, anna)
 	m := moduleOf(st.Modules, "cards")
-	if !m.On || len(m.Kinds) != 1 || m.Kinds[0].ID != "card" || len(m.Views) != 1 || m.Views[0].ID != "cards" || len(m.Facts) != 1 {
+	if !m.On || len(m.Kinds) != 1 || m.Kinds[0].ID != "card" || len(m.Views) != 1 || m.Views[0].ID != "cards" || len(m.Facts) != 1 ||
+		len(m.Groups) != 1 || m.Groups[0] != (apiModuleKind{ID: "decks", Name: "Decks", Icon: "box"}) {
 		t.Errorf("the state names what the module brings: %+v", m)
 	}
 	if n := findNode(st.Collections, card.ID); n == nil || n.Kind != "card" {
@@ -156,7 +157,7 @@ func TestAModuleAddsAKindAndAView(t *testing.T) {
 		t.Fatal(err)
 	}
 	st = stateOf(t, anna)
-	if m := moduleOf(st.Modules, "cards"); m.On || len(m.Kinds)+len(m.Views)+len(m.Facts) != 0 {
+	if m := moduleOf(st.Modules, "cards"); m.On || len(m.Kinds)+len(m.Views)+len(m.Groups)+len(m.Facts) != 0 {
 		t.Errorf("off, the state names nothing of it: %+v", m)
 	}
 	if n := findNode(st.Collections, card.ID); n != nil {
@@ -202,7 +203,7 @@ func TestAModuleHiddenOrNotAllowed(t *testing.T) {
 	card := decode[apiNode](t, anna.post("/api/objects", `{"kind":"card","title":"Card","parent":"`+team.ID+`"}`))
 	anna.form("/account/modules", map[string][]string{"hide": {"cards"}})
 	st := stateOf(t, anna)
-	if m := moduleOf(st.Modules, "cards"); !m.Hidden || len(m.Views) != 0 {
+	if m := moduleOf(st.Modules, "cards"); !m.Hidden || len(m.Views)+len(m.Groups) != 0 {
 		t.Errorf("hidden: %+v", m)
 	}
 	if findNode(st.Collections, card.ID) != nil || strings.Contains(anna.get("/").Body.String(), "/assets/m/cards/") {

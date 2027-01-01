@@ -117,13 +117,15 @@ type apiModule struct {
 	Allowed     bool   `json:"allowed"`
 	On          bool   `json:"on"`
 	Hidden      bool   `json:"hidden"`
-	// Kinds, Views and Facts are what the module brings to the shell (ADR-38), named only while it is on and not hidden.
-	Kinds []apiModuleKind `json:"kinds,omitempty"`
-	Views []apiModuleKind `json:"views,omitempty"`
-	Facts []string        `json:"facts,omitempty"`
+	// Kinds, Views, Groups and Facts are what the module brings to the shell (ADR-38), named only while it is on and not
+	// hidden.
+	Kinds  []apiModuleKind `json:"kinds,omitempty"`
+	Views  []apiModuleKind `json:"views,omitempty"`
+	Groups []apiModuleKind `json:"groups,omitempty"`
+	Facts  []string        `json:"facts,omitempty"`
 }
 
-// apiModuleKind is a kind or a view of a module: its ID, name and icon.
+// apiModuleKind is a kind, a view or a group of Resources of a module: its ID, name and icon.
 type apiModuleKind struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -141,6 +143,9 @@ func apiModules(states []module.State, lang string) []apiModule {
 			}
 			for _, v := range s.Views {
 				m.Views = append(m.Views, apiModuleKind{ID: v.ID, Name: translate(lang, v.Name), Icon: v.Icon})
+			}
+			for _, g := range s.Groups {
+				m.Groups = append(m.Groups, apiModuleKind{ID: g.ID, Name: translate(lang, g.Name), Icon: g.Icon})
 			}
 			m.Facts = s.Facts
 		}

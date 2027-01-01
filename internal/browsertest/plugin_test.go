@@ -27,6 +27,7 @@ const cardScript = `(function(){
     id: 'cards',
     sections: () => [{id: 'all', name: 'All cards', icon: 'list'}],
     list: (view, sec, H) => { load(H); return (nodes || []).map(node => ({node})); },
+    resources: (group, H) => { load(H); return (nodes || []).map(node => ({node})); },
     body: (d, H) => '<p data-card-body>Card: ' + d.n + '</p>',
     facts: (d, H) => d.t === 'card' ? '<h3 data-card-facts>Card facts</h3>' : '',
   });
@@ -163,6 +164,81 @@ func TestAModuleOfItsOwnWithTheMouse(t *testing.T) {
 	}
 	if !b.waitFor(`!!document.querySelector('[data-act="view"][data-id="cards"]')`) {
 		t.Error("on again, the view is back")
+	}
+}
+
+// A module adds a group to Resources (M-14): it shows once it has an entry, its entry opens in the window, and with the
+// module off it is gone while Resources still draws, also without Documents and so without values and snippets.
+func TestAModuleAddsAGroupToResourcesWithTheMouse(t *testing.T) {
+	database, err := db.Open(context.Background(), pgtest.URL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(database.Close)
+	p := cardsModule()
+	p.Module.Groups = []module.Group{{ID: "decks", Name: "Decks", Icon: "box"}}
+	policy, err := module.ParsePolicy("", p.Module)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, base := setupWith(t, web.Options{DB: database, Plugins: []web.Plugin{p}, Modules: policy, GateClient: gateWithRole(t, "ops")}, nil)
+	clean(t, "workspace with a module", b.open(base+"/"))
+	resources := `[aria-label=Nav1] [data-act="view"][data-id="resources"]`
+	nav2 := `[...document.querySelectorAll('[aria-label=Nav2] [data-act="sec"]')].map(x => x.textContent.trim()).join(', ')`
+	nav3 := `(document.querySelector('[aria-label=Nav3]')?.textContent || '')`
+	open := func(what string) {
+		t.Helper()
+		clean(t, what, b.open(base+"/"))
+		if !b.waitFor(`!!document.querySelector('` + resources + `')`) {
+			t.Fatalf("%s: no Resources in nav1", what)
+		}
+		b.clickOn(resources, 1)
+	}
+	open("no card yet")
+	if !b.waitFor(nav3 + `.includes('Nothing') && ` + nav2 + ` === ''`) {
+		t.Fatalf("a group without an entry does not show: %s | %s", b.eval(nav2), b.eval(nav3))
+	}
+	team := makeTeam(b)
+	b.eval(`window.card = null; fetch('/api/objects', {method: 'POST', headers: {'Content-Type': 'application/json'},
+		body: JSON.stringify({kind: 'card', title: 'Blue card', parent: '` + team + `'})}).then(r => r.json()).then(x => { window.card = x.id; })`)
+	if !b.waitFor(`!!window.card`) {
+		t.Fatal("a card")
+	}
+	open("a card")
+	if !b.waitFor(nav2 + ` === 'Decks' && ` + nav3 + `.includes('Blue card')`) {
+		t.Fatalf("the group and its entry: %s | %s", b.eval(nav2), b.eval(nav3))
+	}
+	b.shot("resources-module-group")
+	b.clickOn(`[aria-label=Nav3] button[data-act="open"][title="Blue card"]`, 1)
+	if !b.waitFor(`(document.querySelector('[data-card-body]')?.textContent || '') === 'Card: Blue card'`) {
+		t.Fatalf("the entry opens: %s", b.eval(`document.querySelector('.workspace-main')?.textContent`))
+	}
+
+	main := tenant.With(context.Background(), tenant.Main)
+	if err := database.SetTenantModules(main, []string{"cards"}); err != nil {
+		t.Fatal(err)
+	}
+	// Without clean: the shell asks for the templates of Documents here too and gets a 404 for them.
+	b.open(base + "/")
+	if !b.waitFor(`!!document.querySelector('` + resources + `')`) {
+		t.Fatal("without Documents: no Resources in nav1")
+	}
+	b.clickOn(resources, 1)
+	if !b.waitFor(nav2 + ` === 'Decks'`) {
+		t.Fatalf("the group stands without the core's: %s", b.eval(nav2))
+	}
+	if got := b.eval(`String(` + nav3 + `.includes('tower.height'))`); got != "false" {
+		t.Error("nothing made up stands in nav3")
+	}
+	if err := database.SetTenantModules(main, []string{module.Documents}); err != nil {
+		t.Fatal(err)
+	}
+	open("without the module")
+	if !b.waitFor(nav3 + `.includes('Nothing') && ` + nav2 + ` === ''`) {
+		t.Fatalf("off, no group: %s | %s", b.eval(nav2), b.eval(nav3))
+	}
+	if got := b.eval(`String(!!document.querySelector('script[src*="/assets/m/cards/"]'))`); got != "false" {
+		t.Error("off, no script of it")
 	}
 }
 

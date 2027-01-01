@@ -9,6 +9,9 @@
                                                       // body, opened by H.addNode + H.open, not offered by New
        sections(view, H)  -> [{id, name, icon, act}]  // nav2 of one of its views; act: an entry that acts (import, new)
        list(view, sec, H) -> [{node} | {act, arg, name, icon}]  // nav3: objects as nodes of /api/state, or actions
+       resources(group, H) -> [{node} | {act, arg, name, icon}]  // the entries of one of its groups in Resources, as
+                                                      // list; it runs with every draw of Resources, so it answers
+                                                      // from memory: it fetches once and calls H.render()
        body(d, H, view)   -> HTML                     // the window of an object of one of its kinds; view is a key
                                                       // of the tab it is drawn in, so one object open in two windows
                                                       // can keep two states (T-142)
@@ -99,6 +102,12 @@
     return v ? call(v.module, 'list', [], viewID, sec) : [];
   }
 
+  /* The groups modules add to Resources (M-14): those of the modules on that have an entry, as /api/state names them. */
+  function groups() {
+    return on.flatMap(m => (m.groups || []).map(g => ({ id: g.id, name: g.name, icon: g.icon || 'list', module: m.id, rows: call(m.id, 'resources', [], g.id) })))
+      .filter(g => Array.isArray(g.rows) && g.rows.length);
+  }
+
   function body(d, view) {
     const k = kind(d.t);
     return k ? callWith(k.module, 'body', '', [d], [view]) : '';
@@ -144,5 +153,5 @@
     return true;
   }
 
-  window.UDModules = { register, setup, kinds, views, kind, view, sections, list, body, facts, resolve, badge, mounted, act };
+  window.UDModules = { register, setup, kinds, views, kind, view, sections, list, groups, body, facts, resolve, badge, mounted, act };
 })();

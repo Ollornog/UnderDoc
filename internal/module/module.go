@@ -13,8 +13,9 @@ import (
 	"strings"
 )
 
-// Module is one module, with what it brings to the shell (ADR-38): its kinds of objects, its views in nav1 and its
-// sections of the facts behind the gear. Its routes, scripts and search sources are the web's (web.Plugin).
+// Module is one module, with what it brings to the shell (ADR-38): its kinds of objects, its views in nav1, its groups
+// in the view Resources and its sections of the facts behind the gear. Its routes, scripts and search sources are the
+// web's (web.Plugin).
 type Module struct {
 	ID          string
 	Name        string
@@ -25,6 +26,9 @@ type Module struct {
 	Kinds []Kind
 	// Views are its entries in nav1.
 	Views []View
+	// Groups are its groups in the view Resources (M-14). The script of the module gives the entries of each; a group
+	// without entries does not show.
+	Groups []Group
 	// Facts are the IDs of its sections in the drawer of the gear, drawn by its script.
 	Facts []string
 }
@@ -44,6 +48,17 @@ type View struct {
 	Name string
 	Icon string
 }
+
+// Group is a group a module adds to the view Resources: nav2 names it, nav3 lists its entries (M-14, ADR-38).
+type Group struct {
+	// ID is 2 to 31 lower case letters, digits and -, starting with a letter, and the only one of its instance.
+	ID   string
+	Name string
+	Icon string
+}
+
+// CoreGroups are the groups of Resources the core has or will have, which no module may take.
+var CoreGroups = []string{"values", "snippets", "dbs", "ext"}
 
 // CoreKinds are the kinds of the core, which no module may take.
 var CoreKinds = []string{"collection", "folder", "page", "line", "space", "notes", "file"}
@@ -163,9 +178,16 @@ func join(extra []Module) ([]Module, error) {
 	for _, k := range CoreKinds {
 		kinds[k] = "the core"
 	}
+	groups := map[string]string{}
+	for _, g := range CoreGroups {
+		groups[g] = "the core"
+	}
 	for _, m := range All {
 		for _, k := range m.Kinds {
 			kinds[k.ID] = m.ID
+		}
+		for _, g := range m.Groups {
+			groups[g.ID] = m.ID
 		}
 	}
 	for _, m := range extra {
@@ -183,6 +205,15 @@ func join(extra []Module) ([]Module, error) {
 				return nil, fmt.Errorf("module %q: the kind %q belongs to %s", m.ID, k.ID, by)
 			}
 			kinds[k.ID] = m.ID
+		}
+		for _, g := range m.Groups {
+			if !validKind.MatchString(g.ID) {
+				return nil, fmt.Errorf("module %q: the group %q is not 2 to 31 lower case letters, digits and -", m.ID, g.ID)
+			}
+			if by, ok := groups[g.ID]; ok {
+				return nil, fmt.Errorf("module %q: the group %q belongs to %s", m.ID, g.ID, by)
+			}
+			groups[g.ID] = m.ID
 		}
 		list = append(list, m)
 	}

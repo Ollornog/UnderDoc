@@ -1521,7 +1521,7 @@ const SECTIONS={
   vac:()=>timeReal('vac')?[['tl',TX.nav.leave,'sun']]:[['y26','2026','sun'],['y27','2027','sun'],['plan',TX.nav.planVacation,'plus',1]],
   notes:()=>[...BOARDS.map(b=>[b.id,b.n,b.i]),['newboard',TX.nav.newBoard,'plus',1]],
   /* The real app lists only what is built (T-106); the made-up groups stay for /dev/ui. */
-  resources:()=>RES.filter(g=>!S.real||g.real).map(g=>[g.id,g.n,g.i]),
+  resources:()=>{const gs=resGroups(),g=resGroup(gs);if(g)S.sec.resources=g.id;return gs.map(x=>[x.id,x.n,x.i]);},
   /* The tab Rights (ADR-29) is drawn by rights.js. */
   rights:()=>window.UDRights?UDRights.SECTIONS:[],
   mail:()=>[['inbox',TX.nav.inbox,'mail'],['sent',TX.nav.sent,'send'],['archive',TX.nav.archive,'box']],
@@ -2073,12 +2073,19 @@ const msgList=rows=>{const t=at(S.focus);return `<div class="item-group" role="l
 const modViews=()=>S.real&&window.UDModules?UDModules.views():[];
 const modView=v=>modViews().some(x=>x.id===v);
 const modSections=()=>window.UDModules?UDModules.sections(S.view).map(x=>[x.id,esc(x.name),x.icon||'list',x.act?1:0]):[];
+/* An entry a module m lists: an object as a node of /api/state, or an action. */
+function modRow(m,e){
+  if(e.node){const k=keyOf(e.node.id),id=D[k]?k:addNode(e.node);return listRow(id,D[id].i||TYPE[D[id].t][0],D[id].n);}
+  return `<li><div><span data-toggle aria-hidden="true"></span><button type="button" data-act="modact" data-id="${esc(m)}" data-name="${esc(e.act||'')}" data-arg="${esc(e.arg||'')}">${icon(e.icon||'plus')}<span>${esc(e.name||'')}</span></button></div></li>`;
+}
+/* The groups of Resources: those of the core (in the real app only what is real and not empty) and those modules fill
+   (M-14). The section shown is the chosen one where it is among them, else the first. */
+const resGroups=()=>[...RES.filter(g=>!S.real||g.real&&g.rows.length),
+  ...(S.real&&window.UDModules?UDModules.groups().map(g=>({id:g.id,n:esc(g.name),i:g.icon,module:g.module,entries:g.rows})):[])];
+const resGroup=gs=>gs.find(g=>g.id===S.sec.resources)||gs[0];
 function modNav3(v){
   const secs=UDModules.sections(v),sec=S.sec[v]||(secs[0]&&secs[0].id),head=secs.find(x=>x.id===sec);
-  const rows=UDModules.list(v,sec).map(e=>{
-    if(e.node){const k=keyOf(e.node.id),id=D[k]?k:addNode(e.node);return listRow(id,D[id].i||TYPE[D[id].t][0],D[id].n);}
-    const m=UDModules.view(v).module;
-    return `<li><div><span data-toggle aria-hidden="true"></span><button type="button" data-act="modact" data-id="${esc(m)}" data-name="${esc(e.act||'')}" data-arg="${esc(e.arg||'')}">${icon(e.icon||'plus')}<span>${esc(e.name||'')}</span></button></div></li>`;});
+  const rows=UDModules.list(v,sec).map(e=>modRow(UDModules.view(v).module,e));
   return `<div id="tree">${head?colLabel(esc(head.name)):''}<ul class="workspace-tree">${rows.join('')}</ul>${rows.length?'':hint(TX.lists.nothingYet)}</div>`;
 }
 /* What a module opens (H.open): a key of the workspace, or the ID of an object; one not loaded yet opens by its address,
@@ -2118,7 +2125,9 @@ function nav3Html(){
   if(v==='news'){
     if(sec==='sub') return `<div id="tree">${colLabel(N.subscribe)}<ul class="workspace-tree">${listRow('news:sub','plus',N.addFeed)}</ul></div>`;
     const t=at(S.focus),its=NEWS.filter(n=>sec==='all'||n.f===sec);return `<div id="tree">${colLabel(FEEDS.find(x=>x.id===sec).n)}${msgList(its.map(n=>['news:'+n.id,FEEDS.find(x=>x.id===n.f).n,n.date,n.h,n.unread]))}${hint(N.newsHint)}</div>`;}
-  if(v==='resources'){const g=RES.find(x=>x.id===sec);return `<div id="tree">${colLabel(g.n)}<ul class="workspace-tree">${listRow('res:'+g.id,'list',N.allOf(g.n))}${g.rows.map(r=>listRow(resTarget(g,r),g.i,r[0])).join('')}</ul></div>`;}
+  if(v==='resources'){const g=resGroup(resGroups());if(!g)return `<div id="tree">${hint(TX.lists.nothingYet)}</div>`;
+    const rows=g.entries?g.entries.map(e=>modRow(g.module,e)):[listRow('res:'+g.id,'list',N.allOf(g.n)),...g.rows.map(r=>listRow(resTarget(g,r),g.i,r[0]))];
+    return `<div id="tree">${colLabel(g.n)}<ul class="workspace-tree">${rows.join('')}</ul></div>`;}
   if(v==='mail'){const t=at(S.focus),ms=MAILS.filter(m=>m.box===sec);return `<div id="tree">${colLabel(sec)}${(ms.length?msgList(ms.map(m=>['mail:'+m.id,m.from,m.date,m.subj,m.unread])):hint(N.nothingHere))}${hint(N.mailHint)}</div>`;}
   return '';
 }
