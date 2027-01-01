@@ -132,6 +132,101 @@ func TestNoMockContentInTheRealApp(t *testing.T) {
 	}
 }
 
+// The real app has no made-up part of a module (B-61): no button and drawer of the AI that answers from the mockup, no
+// "Also ask AI", no recent searches of the mockup, and of bookmarks nothing while the module is off; on, only what the
+// module itself brings. The AI of a module that is on answers in the search (docs/ai.md), never in a drawer.
+func TestNoMadeUpModulesInTheRealApp(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		name, modules := "modules off", "documents,files"
+		if on {
+			name, modules = "modules on", "documents,files,ai,bookmarks"
+		}
+		t.Run(name, func(t *testing.T) { noMadeUpModules(t, modules, on) })
+	}
+}
+
+func noMadeUpModules(t *testing.T, modules string, on bool) {
+	b, base, _ := withModules(t, modules, "")
+	clean(t, "workspace", b.open(base+"/"))
+	team := makeTeam(b)
+	if on {
+		b.eval(`window.mark = null; fetch('/api/objects', {method: 'POST', headers: {'Content-Type': 'application/json'},
+			body: JSON.stringify({kind: 'bookmark', title: 'Handbook', parent: '` + team + `'})}).then(r => { window.mark = r.status; })`)
+		if !b.waitFor(`window.mark === 201`) {
+			t.Fatalf("a bookmark: %s", b.eval(`String(window.mark)`))
+		}
+	}
+	clean(t, "workspace with a collection", b.open(base+"/"))
+	b.clickOn(`[aria-label=Nav2] [data-act="coll"][data-id="`+team+`"]`, 1)
+	// A bookmark of a module that is on stays in the tree.
+	if on && !b.waitFor(`[...document.querySelectorAll('[aria-label=Nav3] [data-row]')].some(n => n.textContent.includes('Handbook'))`) {
+		t.Errorf("the bookmark in the tree: %s", b.eval(`document.querySelector('[aria-label=Nav3]').textContent`))
+	}
+	b.clickOn(probe(b, `[aria-label=Nav3] button[data-act="open"]`, "A"), 1)
+	b.ready("A")
+	page := b.eval(`D[at(S.focus).d].sid`)
+	count := func(selector string) string {
+		return b.eval(`String(document.querySelectorAll(` + strconv.Quote(selector) + `).length)`)
+	}
+	// The head of the last window carries the button once there is more than one window.
+	b.eval(`S.wins.push({tabs: [newTab(null, true)], a: 0, hist: []}); render()`)
+	if !b.waitFor(`document.querySelectorAll('[data-win]').length === 2`) {
+		t.Fatal("a second window")
+	}
+	if got := count(`[data-act="aid"]`); got != "0" {
+		t.Errorf("the button of the made-up AI drawer shows %s times", got)
+	}
+	b.eval(`S.wins.pop(); render()`)
+	b.eval(`S.ctx = {kind: 'win', x: 10, y: 10}; render()`)
+	if !b.waitFor(`!!document.querySelector('[role=menu] [data-act]')`) {
+		t.Fatal("the menu of the window")
+	}
+	if got := count(`[role=menu] [data-act="aid"]`); got != "0" {
+		t.Errorf("the menu of the window offers the made-up AI: %s", got)
+	}
+	b.eval(`S.ctx = null; openNew(SID['` + team + `'] || '` + team + `', document.querySelector('[aria-label=Nav3]')); render()`)
+	if !b.waitFor(`!!document.querySelector('[data-menu="new"] [data-act="add"][data-id="page"]')`) {
+		t.Fatal("New in Team")
+	}
+	made := "0"
+	if on {
+		made = "1"
+	}
+	for selector, want := range map[string]string{
+		`[data-menu="new"] [data-act="addmod"][data-id="bookmark"]`: made,
+		`[data-menu="new"] [data-act="add"][data-id="bookmark"]`:    "0",
+		`[data-menu="new"] [data-act="open"][data-id="bm:import"]`:  "0",
+	} {
+		if got := count(selector); got != want {
+			t.Errorf("%s: %s, want %s", selector, got, want)
+		}
+	}
+	b.eval(`S.addIn = null; render()`)
+	b.clickOn(`[aria-label=Nav1] [data-act="view"][data-id="search"]`, 1)
+	if !b.waitFor(`!!document.querySelector('[aria-label=Nav2] [data-act="strat"]')`) {
+		t.Fatal("the search")
+	}
+	for _, selector := range []string{`[data-act="ai"]`, `[data-act="recent"]`} {
+		if got := count(selector); got != "0" {
+			t.Errorf("the search shows %s %s times", selector, got)
+		}
+	}
+	if got := b.eval(`document.getElementById('root').innerText`); strings.Contains(got, "radio link") || strings.Contains(got, "on-call") {
+		t.Errorf("the search shows recent searches of the mockup: %s", got)
+	}
+	// The sheet behind More on a phone offers no drawer either.
+	b.phone(360, 740)
+	b.open(base + "/o/" + page)
+	b.ready("A")
+	b.clickOn(`[data-act="phsheet"][data-id="more"]`, 1)
+	if !b.waitFor(`!!document.querySelector('[role=menu] [data-act="copypath"]')`) {
+		t.Fatal("the sheet of the window on a phone")
+	}
+	if got := count(`[data-act="aid"]`); got != "0" {
+		t.Errorf("the phone offers the made-up AI: %s", got)
+	}
+}
+
 // An entry of a person's own feed is not "visible to everyone", and the details have no row without a value (B-54).
 func TestTheDetailsOfAFeedEntry(t *testing.T) {
 	b, base, database := withModules(t, "documents,files,news", "news.example.com")

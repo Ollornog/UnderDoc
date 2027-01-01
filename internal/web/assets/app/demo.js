@@ -1350,7 +1350,8 @@ const setEdit=(t,v)=>{t.edit=!!v;t.editOf=t.d;};
 const noEdit=id=>{const d=D[id];return d.blocks?TX.tree.noEdit(accOf(id)==='comment'?TX.tree.commentOn:TX.tree.read)
   :d.real?TX.tree.fromSource:TX.tree.madeUp;};
 const off=(kind,id)=>later(kind,id)?' disabled data-later="1"':'';
-const addTypes=()=>ADDTYPES.filter(k=>!MODTYPE[k]||S.mods[MODTYPE[k]]);
+/* In the real app a module that is on brings its kind itself (New › Modules), never the made-up one beside it (B-61). */
+const addTypes=()=>ADDTYPES.filter(k=>(!MODTYPE[k]||S.mods[MODTYPE[k]])&&!(S.real&&k==='bookmark'));
 function treeHtml(){
   /* On a phone each collection is a screen of its own (T-105): nav3 shows the one picked in nav2. */
   const one=phone()&&S.phc&&C.find(c=>c.id===S.phc&&!isDeco(c.id)),open=one?[one]:openColls();
@@ -1385,7 +1386,7 @@ function addPop(){
       /* The kinds of the modules on (ADR-38), only in a collection of the database. */
       c.db&&window.UDModules&&UDModules.kinds().some(k=>k.stored)?grp(TX.add.modules,UDModules.kinds().filter(k=>k.stored).map(k=>it('addmod',esc(k.id),esc(k.name),k.icon,`data-c="${S.addIn}"`+(madeHere(S.addIn)?` disabled title="${madeHere(S.addIn)}"`:''))).join('')):'',
       grp(TX.add.setApart,it('lineend',S.addIn,TX.add.line,'hr',place)+it('spaceend',S.addIn,TX.add.space,'gap',place)),
-      grp(TX.add.bringIn,it('none','',TX.add.import,'down',SOON)+it('none','',TX.add.link,'link',SOON)+(S.mods.bookmarks?it('open','bm:import',TX.add.importBookmarks,'down',off('add','bookmark')):''))];
+      grp(TX.add.bringIn,it('none','',TX.add.import,'down',SOON)+it('none','',TX.add.link,'link',SOON)+(S.mods.bookmarks&&!S.real?it('open','bm:import',TX.add.importBookmarks,'down',off('add','bookmark')):''))];
   /* C22's command menu, fixed below the head it belongs to (data-style, kept inside the window after a render). */
   return `<div class="command fixed z-50 w-64 border shadow-md" data-menu="new" data-style="left:${S.addAt.x}px;top:${S.addAt.y}px" aria-label="${n2?TX.add.newInNav2:TX.add.newInColl(c.n)}"><header>${icon('search')}<input data-nfilter value="${esc(S.addQ)}" placeholder="${TX.add.typeToFilter}" aria-label="${TX.add.filter}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true"></header><div role="menu" class="scrollbar-sm" data-empty="${TX.add.nothing}">${groups.join('<hr role="separator">')}</div></div>`;
 }
@@ -1504,7 +1505,7 @@ function nav2Html(){
     const arch=S.real?`<hr><button type="button" class="btn" data-variant="ghost" data-size="xs" data-act="showarch" aria-pressed="${!!S.showArch}" data-archive-toggle>${icon('box')}<span>${S.showArch?TA.hide:TA.show}</span></button>${S.showArch?`<div data-archive-list>${ARCH.length?ARCH.map(id=>navItem('coll',id,D[id].n,'box',!!S.open[id],`data-ctx="coll" data-ctxid="${id}" data-archived="1"`,false,TA.readOnly)).join(''):`<p class="text-muted-foreground text-xs">${TA.none}</p>`}</div>`:''}`:'';
     return `<header><span>${TX.nav.collections}</span>${newBtn(`data-act="addmenu" data-id="n2" aria-expanded="${S.addIn==='n2'}" aria-label="${TX.nav.newInNav2}" title="${TX.nav.newThing}"`)}</header><div id="clist">${C.filter(c=>!c.arch).map(row).join('')}</div>${arch}`;
   }
-  if(S.view==='search') return '<div>'+[['exact',TX.nav.exact,'quote'],['full',TX.nav.full,'search'],['meaning',TX.nav.meaning,'spark']].map(x=>navItem('strat',x[0],x[1],x[2],S.strat===x[0])).join('')+'<hr>'+navItem('ai','ai',TX.nav.askAI,'ai',S.ai)+'</div>';
+  if(S.view==='search') return '<div>'+[['exact',TX.nav.exact,'quote'],['full',TX.nav.full,'search'],['meaning',TX.nav.meaning,'spark']].map(x=>navItem('strat',x[0],x[1],x[2],S.strat===x[0])).join('')+(S.mods.ai?'<hr>'+navItem('ai','ai',TX.nav.askAI,'ai',S.ai):'')+'</div>';
   if(S.view==='profile') return '<div>'+PROFSET.map(x=>navItem('sec',x[0],x[1],x[2],S.sec.profile===x[0])).join('')+'<hr>'+navLabel('shield',TX.nav.admin)+PROFADM.map(x=>navItem('sec',x[0],x[1],x[2],S.sec.profile===x[0])).join('')+'</div>';
   /* Lists that belong to the user can be sorted by dragging. Entries that act, such as import, sit apart below them. */
   const mv=modView(S.view),all=(mv?modSections:SECTIONS[S.view]||modSections)(),srt=!mv&&!!SORT[S.view],items=all.filter(x=>!x[3]),acts=all.filter(x=>x[3]);
@@ -4019,6 +4020,9 @@ async function boot(){
   if(!document.getElementById('root').hasAttribute('data-demo'))try{const r=await fetch('/api/state',{credentials:'same-origin',headers:{Accept:'application/json'}});if(r.ok)st=await r.json();}catch(e){}
   if(st){
     S.user=st.user;S.modules=st.modules||[];S.real=true;
+    /* The switches of the mockup follow the server's modules (B-61). The AI drawer answers from the mockup only (M-13): a
+       module AI that is on answers in the search (modassets/ai), so the drawer and its buttons stay away. */
+    S.modules.forEach(m=>{if(m.id in S.mods)S.mods[m.id]=m.on&&!m.hidden;});S.mods.ai=false;
     /* The register of modules (ADR-38): what the server lists as on, with the helpers of the shell. */
     if(window.UDModules){UDModules.setup(S.modules,{esc,icon,render,open:openByID,addNode,api:(url,opt)=>fetch(url,{...same,...(opt||{})})});UDModules.kinds().forEach(k=>{TYPE[k.id]=[k.icon,esc(k.name)];});}if(window.UDRights)UDRights.setup(render,S.user);S.timeOn=S.modules.some(m=>m.id==='time'&&m.on&&!m.hidden);if(S.timeOn)timePseudos();S.canCreate=st.canCreate;S.canSpaces=!!st.canSpaces;S.files=!!st.files;S.pdf=!!st.pdf;loadTemplates();if(st.canCreate)loadResources();
     /* The made-up collections of the mockup stay out of the real app (T-106). */
