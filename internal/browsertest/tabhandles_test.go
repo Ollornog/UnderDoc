@@ -84,12 +84,12 @@ func TestADoubleClickOnTheEmptyTabRowOpensNew(t *testing.T) {
 const statusOf = `[...document.querySelectorAll('[data-win="0"] footer > span')].map(n => n.textContent.trim()).filter(Boolean).join(' / ')`
 
 // TestTheStatusLineCounts: words, characters and lines of a real page, and again after a change in the editor. The
-// lines are those of the page's source: four of front matter, then each block and the empty line after it.
+// lines are those one sees: no front matter, no empty lines, no markers of Markdown (B-72).
 func TestTheStatusLineCounts(t *testing.T) { statusAfterAChange(t, false) }
 
-// TestTheStatusLineCountsWhileWriting: the line counts what is there, also before the page is read again.
+// TestTheStatusLineCountsWhileWriting: the line counts what is there, also before the page is read again (B-71).
 func TestTheStatusLineCountsWhileWriting(t *testing.T) {
-	t.Skip("B-?: in the editor the status line keeps the counts from before the change until the window is drawn again")
+	t.Skip("B-71: in the editor the status line keeps the counts from before the change until the window is drawn again")
 	statusAfterAChange(t, true)
 }
 
@@ -100,8 +100,7 @@ func statusAfterAChange(t *testing.T, whileEditing bool) {
 	s.write("Counted", "alpha beta gamma", "delta epsilon")
 	s.open(s.base + "/o/" + s.ids["Counted"])
 	s.ready("Counted")
-	// counts waits for the words and lines and gives the characters. Their absolute number is one too high (the test
-	// below), so here only what a change adds to them is held.
+	// counts waits for the words and lines and gives the characters.
 	counts := func(what string, words, lines int) int {
 		t.Helper()
 		shown := fmt.Sprintf(`(() => { const m = (`+statusOf+`).match(/^(\d+) words \/ (\d+) characters \/ (\d+) lines \//); return m && m[1] === '%d' && m[3] === '%d' ? m[2] : ''; })()`, words, lines)
@@ -114,9 +113,9 @@ func statusAfterAChange(t *testing.T, whileEditing bool) {
 		}
 		return n
 	}
-	// 3 + 2 words; 4 + 2 + 2 lines.
-	before := counts("the page as written", 5, 8)
-	if before < 29 { // 16 + 13 characters of text
+	// 3 + 2 words in two lines.
+	before := counts("the page as written", 5, 2)
+	if before != 30 { // 16 + 13 characters of text and a line break
 		t.Errorf("the characters of the text are counted: %d", before)
 	}
 
@@ -133,7 +132,7 @@ func statusAfterAChange(t *testing.T, whileEditing bool) {
 	s.settled()
 	// Saved, and still in the editor.
 	if whileEditing {
-		if after := counts("after the change, while editing", 7, 10); after != before+9 {
+		if after := counts("after the change, while editing", 7, 3); after != before+9 {
 			t.Errorf("while editing the change adds nine characters: %d before, %d after", before, after)
 		}
 	}
@@ -141,19 +140,18 @@ func statusAfterAChange(t *testing.T, whileEditing bool) {
 	if !s.waitFor(`!document.querySelector('.cm-editor') && document.querySelector('[data-win="0"] article.typeset')?.textContent.includes('zeta eta')`) {
 		t.Fatal("reading does not show the change")
 	}
-	// Two more words, eight characters and a line break, one more block of two lines.
-	if after := counts("after the change", 7, 10); after != before+9 {
+	// Two more words, eight characters and a line break, one more line.
+	if after := counts("after the change", 7, 3);after != before+9 {
 		t.Errorf("the change adds nine characters: %d before, %d after", before, after)
 	}
 }
 
 // TestTheStatusLineOfAnEmptyPage: nothing written is nothing counted.
 func TestTheStatusLineOfAnEmptyPage(t *testing.T) {
-	t.Skip(`B-?: the status line counts one character too many, an empty page reads "1 characters" (statusHtml in demo.js)`)
 	s := newTabSet(t, "Blank")
 	s.open(s.base + "/o/" + s.ids["Blank"])
 	s.ready("Blank")
-	if !s.waitFor(`(` + statusOf + `).startsWith('0 words / 0 characters / ')`) {
+	if !s.waitFor(`(` + statusOf + `).startsWith('0 words / 0 characters / 0 lines / ')`) {
 		t.Errorf("an empty page has no words and no characters: %q", s.eval(statusOf))
 	}
 }

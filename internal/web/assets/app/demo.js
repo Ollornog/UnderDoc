@@ -1717,11 +1717,22 @@ function sourceOf(d){
   d.doc.secs.forEach(s=>body.push('## '+s[0],'',plain(s[1]),''));
   return front.concat(body);
 }
+/* The words of Markdown as one sees them (B-72): no front matter, no markers, no syntax; its lines are those with
+   something to see, so reading and writing count the same. */
+function seenLines(md){
+  return md.replace(/<!--[\s\S]*?-->/g,'').split('\n').map(l=>/^\s*(```|~~~|::)/.test(l)||/^\s*\|?[\s:|-]*-[\s:|-]*$/.test(l)?'':
+    l.replace(/^\s*(?:(?:#{1,6}|[-*+]|\d+[.)]|>)\s+)+/,'').replace(/^\[[ xX]\]\s+/,'').replace(/!\[[^\]]*\]\([^)]*\)/g,'')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\[\[([^\]]*)\]\]/g,'$1').replace(/\*\*|__|~~|`|(^|\s)[*_](?=\S)|(\S)[*_](?=\s|$)/g,'$1$2')
+      .replace(/\|/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
+}
 function statusHtml(d){
   let left;
-  if(d.doc){const x=sourceOf(d),txt=plain(d.doc.intro)+' '+d.doc.secs.map(s=>s[0]+' '+plain(s[1])).join(' '),w=(txt.match(/\S+/g)||[]).length;
+  if(d.doc){const e=Object.values(EDS).find(x=>D[x.key]===d);
+    const lines=e?seenLines(e.ed.text()):d.blocks?seenLines(d.blocks.map(b=>b.raw).join('\n\n'))
+      :[plain(d.doc.intro),...d.doc.secs.flatMap(s=>[s[0],plain(s[1])])].join('\n').split('\n').map(l=>l.trim()).filter(Boolean);
+    const txt=lines.join('\n'),w=(txt.match(/\S+/g)||[]).length;
     /* On a phone the status line keeps to one row (C22's window there is narrow): the words and the format. */
-    left=`<span>${TX.status.words(w)}</span>`+(phone()?'':`<span>${TX.status.characters(txt.length)}</span><span>${TX.status.lines(x.length)}</span><span>${TX.status.minRead(Math.max(1,Math.ceil(w/200)))}</span>`);}
+    left=`<span>${TX.status.words(w)}</span>`+(phone()?'':`<span>${TX.status.characters(txt.length)}</span><span>${TX.status.lines(lines.length)}</span><span>${TX.status.minRead(Math.max(1,Math.ceil(w/200)))}</span>`);}
   else if(d.tab) left=`<span>${TX.status.rows(d.tab.rows.length)}</span><span>${TX.status.columns(d.tab.head.length)}</span>`;
   else if(d.t==='images') left=`<span>${TX.status.images}</span>`;
   else if(d.html) left=`<span>${d.stat||''}</span>`;
