@@ -117,8 +117,7 @@ window.UDFields = (() => {
       d.fields = Object.keys(a).length ? a : null;
       toast(T.saved);
       // The section of a network plan follows the files: the page is read again.
-      d.loaded = false;
-      if (typeof loadDoc === 'function') loadDoc(key);
+      if (typeof reloadDoc === 'function') reloadDoc(key);
     } catch (e) {
       toast(e.message === '403' ? T.notAllowed : T.failed);
     }

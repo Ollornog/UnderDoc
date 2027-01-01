@@ -76,6 +76,12 @@ and hour; a reading of the log is not in its own answer. Looking at the details 
 opening: the panel asks `GET /api/objects/{id}/facts`, which answers the dates and who sees it, no content, and for no
 other kind.
 
+**What the workspace fetches.** The content of a page is never had without an entry (or one of the running hour), so
+the workspace fetches only what stands before the person: moving a block to another page does not fetch that page
+(`"end": true`), a tab behind another one is not loaded when the workspace opens, and a reload after a change of the
+rights or of who writes loads the pages in view alone, the others once the person turns to them. A page in view that
+loads again after the hour is logged again, as its content is delivered then.
+
 ## Checklist for the operator
 
 1. Name the purposes of each class (security, traceability of rights, the history of the content) and the legal

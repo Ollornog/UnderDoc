@@ -292,9 +292,7 @@ window.UDKinds = (() => {
       drawReview();
       return;
     }
-    const d = D[rv.key];
-    d.loaded = false;
-    await loadDoc(rv.key);
+    reloadDoc(rv.key);
     inboxAgain();
   }
 
@@ -614,10 +612,7 @@ window.UDKinds = (() => {
     }
     delete RV[pv.sid];
     const key = keyOfSid(pv.sid);
-    if (key && D[key].blocks) {
-      D[key].loaded = false;
-      await loadDoc(key);
-    }
+    if (key && D[key].blocks) reloadDoc(key);
     fetchReview(pv.sid);
     inboxAgain();
   }

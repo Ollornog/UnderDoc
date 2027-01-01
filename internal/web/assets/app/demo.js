@@ -2237,6 +2237,7 @@ function render(){
       else{el.classList.add('comment-anchor');el.append(b);}
       if(t.cmt&&t.cb===id)commentFocus(anchor);});});
   syncLayout();
+  loadStale();
   /* A table made in a page gets its ID right away. Its address can be pasted into another page, where it shows live. */
   document.querySelectorAll('[data-art]').forEach(art=>{const t=at(+art.dataset.art);if(!t||!t.d||t.src||D[t.d].tool)return;
     if(D[t.d].blocks)return;
@@ -2870,7 +2871,7 @@ C.forEach(c=>{D[c.id].demo=true;S.fav[c.id]=false;});
 S.open={};S.pin={};
 
 async function loadDoc(id){
-  const d=D[id];if(!d||d.loading||(d.t!=='page'&&!(d.t==='notes'&&d.real)))return;d.loading=true;d.html=`<p class="text-muted-foreground text-sm">${TX.ed.loading}</p>`;
+  const d=D[id];if(!d||d.loading||(d.t!=='page'&&!(d.t==='notes'&&d.real)))return;d.loading=true;d.stale=false;d.html=`<p class="text-muted-foreground text-sm">${TX.ed.loading}</p>`;
   try{
     const r=await fetch('/api/doc/'+pathOf(d.sid||id),{credentials:'same-origin',headers:{Accept:'application/json'}});
     if(!r.ok)throw new Error(String(r.status));
@@ -3129,7 +3130,7 @@ async function moveToPage(i,key,block,target){
   /* The block leaves the page here too, at once: an editor made again before the page is loaded starts from d.blocks. */
   if(d.blocks)d.blocks=d.blocks.filter(x=>x.id!==block);
   if(EDS[key]===e&&e){delete EDS[key];e.ed.discard();}
-  d.loaded=false;to.loaded=false;loadDoc(key);if(S.wins.some(w=>w.tabs.some(x=>x.d===target)))loadDoc(target);
+  reloadDoc(key,target);
   toast(TX.msg.movedTo(to.n));
 }
 function blocksHtml(d,w,i){
@@ -3137,6 +3138,8 @@ function blocksHtml(d,w,i){
   if(d.t==='notes'&&!(editing(w)&&d.canEdit))return notesHtml(d,w,i);
   /* Each block is C22's wrapper in the typeset flow: div[data-block] with its handle, then what the block renders. */
   if(!(editing(w)&&d.canEdit))return d.blocks.length?d.blocks.map(b=>`<div id="w${i}${b.id}" data-block="${b.id}"${d.db&&d.sid?` data-page="${esc(d.sid)}"`:''}${b.align?` class="text-${b.align}"`:''}${b.parts&&b.parts.length?` data-parts="${esc(JSON.stringify(b.parts))}"`:''}>${handleHtml(d,w,i,b)}${d.db&&d.sid&&window.UDExchange?UDExchange.blockHtml(d.sid,b):b.html}${window.UDKinds?UDKinds.blockHint(d,b,key):''}</div>`).join('')+(window.UDKinds?UDKinds.removedHtml(d,key):''):`<p class="text-muted-foreground">${TX.ed.empty}${d.canEdit?' '+TX.ed.clickToWrite:''}</p>${window.UDKinds?UDKinds.removedHtml(d,key):''}`;
+  /* A new editor starts from the blocks: not while they are stale or on their way (B-57). One that runs is not touched. */
+  if(!EDS[key]&&(d.stale||d.loading))return `<p class="text-muted-foreground text-sm">${TX.ed.loading}</p>`;
   return edHtml(d,i,key);
 }
 
@@ -3236,7 +3239,7 @@ function makeEditor(key){
       upload:f=>uploadAttachment(key,f),
       /* A text that breaks a blocking writing rule (T-20) says which and how to fix it. */
       error:err=>toast(err&&err.message==='403'?TX.msg.mayNotChangePage:err&&err.message==='400'&&err.detail?TX.msg.stays(UDI18n.said(err.detail)):TX.msg.saveFailed),
-      conflict:text=>{S.edNote=S.edNote||{};S.edNote[key]=text;if(EDS[key]===e){delete EDS[key];e.ed.discard();}d.loaded=false;loadDoc(key);},
+      conflict:text=>{S.edNote=S.edNote||{};S.edNote[key]=text;if(EDS[key]===e){delete EDS[key];e.ed.discard();}reloadDoc(key);},
       saved:edSaved(key),
       inUse:q=>askWays(q.inUse).then(m=>m&&Object.fromEntries(Object.entries(m).map(([ref,w])=>[ref.split('#')[1],w]))),
     },
@@ -3385,12 +3388,32 @@ async function removedAct(id,what,page){
   try{const r=await fetch('/api/removed/'+encodeURIComponent(id)+'/'+what,{...same,method:'POST',...(page?{body:JSON.stringify({page})}:{})});if(!r.ok)throw new Error(String(r.status));
     toast(what==='restore'?TX.msg.backEverywhere:TX.msg.copyHere);}
   catch(e){toast(e.message==='403'?TX.msg.mayNotChangePage:TX.msg.didNotWork);return;}
-  for(const k of Object.keys(D))if(D[k].db&&D[k].loaded&&!EDS[k]){D[k].loaded=false;loadDoc(k);}
+  reloadDoc(...openDocs());
 }
 function toast(text){S.toast=text;render();setTimeout(()=>{S.toast='';render();},2600);}
 window.UDToast=toast;
 /* After a switch of who writes a place (T-187) every open page of the database loads again: what holds below changed too. */
-window.UDReloadDocs=()=>{for(const k of Object.keys(D))if(D[k].db&&D[k].loaded&&!EDS[k]){D[k].loaded=false;loadDoc(k);}render();};
+window.UDReloadDocs=()=>{reloadDoc(...openDocs());render();};
+/* The pages of the database loaded so far, but those in the editor. */
+const openDocs=()=>Object.keys(D).filter(k=>D[k].db&&D[k].loaded&&!EDS[k]);
+/* A fetch of a page is an opening in the log of access, so a reload fetches nothing by itself (B-57): it marks what is
+   stale, and the render loads what stands before the person. The rest loads when they turn to it. */
+function reloadDoc(...keys){
+  for(const k of keys)if(D[k]){D[k].stale=true;D[k].loaded=false;}
+  /* What is in view loads at once and draws itself when it is there. */
+  loadStale();
+}
+/* The stale documents that stand before the person: the active tab of each window drawn, and the overview of a space. */
+function staleInView(){
+  if(document.hidden)return [];
+  const shown=[...document.querySelectorAll('[data-overview]')].map(n=>n.dataset.overview);
+  for(const n of document.querySelectorAll('#root [data-win]')){const w=n.getClientRects().length&&S.wins[+n.dataset.win];if(w&&w.tabs[w.a])shown.push(w.tabs[w.a].d);}
+  return [...new Set(shown)].filter(k=>D[k]&&D[k].stale&&!D[k].loading);
+}
+/* The load starts at once: between the mark going and the load standing as under way, a second redraw would take the old
+   blocks for the current ones. A load that failed is not asked again, as its mark is gone. */
+function loadStale(){for(const k of staleInView())loadDoc(k);}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadStale();});
 const pageURL=id=>'/api/pages/'+encodeURIComponent(D[id].sid);
 async function loadVersions(id){
   if(!D[id].canEdit)return;
@@ -3896,7 +3919,7 @@ async function moveAttachment(key,att){
     if(top){const l=await fget('/api/spaces/'+encodeURIComponent(top)+'/files');if(l.root)parent=l.root.id;}
     if(!parent){const a=await fget('/api/files');parent=(a.roots.find(r=>r.role==='user')||{}).id;}
     const f=await fsend('/api/pages/'+encodeURIComponent(sid)+'/attachments/'+encodeURIComponent(att)+'/move','POST',{parent});
-    toast(TX.msg.movedToFiles(f.n));D[key].loaded=false;loadDoc(key);}
+    toast(TX.msg.movedToFiles(f.n));reloadDoc(key);}
   catch(e){toast(e.message);}
 }
 /* Uploads go in chunks, and a broken one resumes where the server says it stands: the browser keeps the ID of each
@@ -4018,7 +4041,8 @@ async function boot(){
   /* The windows of the address, with the document of the path in the active one. */
   const lay=S.real&&layoutFrom(location.search);
   if(lay){S.wins=lay.wins;S.focus=lay.focus;if(start&&D[start]&&at(S.focus).d!==start)openDoc(start);
-    S.wins.forEach(w=>w.tabs.forEach(t=>{if(t.d&&D[t.d].real&&!D[t.d].loaded)loadDoc(t.d);}));}
+    /* A tab behind another one is not opened yet: its page loads once it is turned to (B-57). */
+    S.wins.forEach(w=>w.tabs.forEach(t=>{if(t.d&&D[t.d].real&&!D[t.d].loaded)D[t.d].stale=true;}));}
   fileStarting=!!fileStart;S.booted=true;render();
   if(!fileStart&&start&&location.hash)goAnchor(start,anchorOf(location.hash));
   /* An address of a file opens the view Files with the file in the window. */
