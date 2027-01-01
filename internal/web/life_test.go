@@ -257,6 +257,21 @@ func TestTheEndOfSomethingInUse(t *testing.T) {
 		t.Errorf("Bob's page no longer embeds anything: %s", got)
 	}
 
+	// A page one embedded block of which went everywhere before still goes: only what is left is asked about (B-84).
+	twice := newPage(team.ID, sameSite, "Twice", "One.", "Two.")
+	newPage(team.ID, sameSite, "Users of two", "::embed{ref=\""+twice+"#b1\"}", "::embed{ref=\""+twice+"#b2\"}")
+	if got := s.send(http.MethodDelete, "/api/pages/"+twice+"/blocks/b1", `{"ways":{"*":{"way":"everywhere"}}}`, sameSite).Code; got != http.StatusNoContent {
+		t.Fatalf("delete a block everywhere = %d", got)
+	}
+	res = s.send(http.MethodDelete, "/api/objects/"+twice, "", sameSite)
+	_ = json.Unmarshal(res.Body.Bytes(), &asked)
+	if res.Code != http.StatusConflict || len(asked.InUse) != 1 || asked.InUse[0].Ref != twice+"#b2" {
+		t.Fatalf("deleting a page after one of its blocks went = %d %s", res.Code, res.Body.String())
+	}
+	if got := s.send(http.MethodDelete, "/api/objects/"+twice, `{"ways":{"*":{"way":"copies"}}}`, sameSite).Code; got != http.StatusNoContent {
+		t.Fatalf("delete it with copies = %d", got)
+	}
+
 	// Of a page Bob may not see, he learns nothing when it goes into the trash: not who, not that it was there.
 	notes := ""
 	for _, c := range decode[apiState](t, s.get("/api/state")).Collections {

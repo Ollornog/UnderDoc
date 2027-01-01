@@ -1167,6 +1167,10 @@ func (db *DB) DeleteWays(ctx context.Context, objectID, viewer string, ways map[
 			moving := map[string]bool{}
 			movingParts := map[string][]string{}
 			for _, t := range byPage[page] {
+				// A block deleted everywhere before is still referred to, and nothing of it is left to settle (B-84).
+				if t != "" && !slices.ContainsFunc(all, func(b Block) bool { return b.ID == BlockOf(t) }) {
+					continue
+				}
 				ref := Address{Object: page, Block: BlockOf(t), Sub: subOf(t)}.String()
 				w, ok := ways[ref]
 				if !ok {
