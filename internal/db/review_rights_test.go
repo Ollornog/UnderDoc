@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: MIT
+
+package db
+
+import (
+	"context"
+	"testing"
+)
+
+// TestAMoveByATakingBackIsToldAsByItsPerson (B-83): who is told of a move depends on what the person may write, not on
+// what the review lets them do: the owner of a page in a place of agents is told, though the person holds a right there.
+func TestAMoveByATakingBackIsToldAsByItsPerson(t *testing.T) {
+	db, ctx := setup(t)
+	space, src, _, _ := source(t, db, ctx)
+	added, err := db.AddBlock(asAgent(anna), src.ID, anna.ID, "", "agent text")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := src.ID + "#" + added.ID
+	bots := embedding(t, db, ctx, bob, ref)
+	if err := db.SetGrant(ctx, bots.Parent, Actor{ID: bob.ID}, ToPerson, anna.ID, RoleEdit); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetWriting(asPerson(bob), bots.Parent, Actor{ID: bob.ID}, WritingAgents); err != nil {
+		t.Fatal(err)
+	}
+	master, err := db.CreatePage(ctx, anna, "Master", space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at, err := db.AddBlock(ctx, master.ID, anna.ID, "", `::embed{ref="`+ref+`"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changes, err := db.AIChanges(asPerson(anna), src.ID, anna.ID)
+	if err != nil || len(changes) != 1 {
+		t.Fatalf("changes: %+v %v", changes, err)
+	}
+	ways := map[string]Way{"*": {Way: WayMaster, Master: master.ID + "#" + at.ID}}
+	if err := db.TakeBack(asPerson(anna), src.ID, added.ID, anna.ID, changes[0].Head, ways); err != nil {
+		t.Fatal(err)
+	}
+	if got := hintsOf(t, db, bob); len(got) != 1 || got[0].Kind != "moved" || got[0].Page != bots.ID {
+		t.Errorf("bob: want to be told of the move, got %+v", got)
+	}
+}
+
+// TestAcceptingWritesNowhereItsPersonMayNot (B-83): the same holds for the ways of an accepted proposal of an agent.
+func TestAcceptingWritesNowhereItsPersonMayNot(t *testing.T) {
+	db, ctx := setup(t)
+	space, src, _, second := source(t, db, ctx)
+	embed := `::embed{ref="` + src.ID + "#" + second.ID + `"}`
+	bots, err := db.CreateCollection(ctx, anna, "Bots", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := db.CreatePage(ctx, anna, "E", bots.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at, err := db.AddBlock(ctx, page.ID, anna.ID, "", embed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetWriting(asPerson(anna), bots.ID, Actor{ID: anna.ID}, WritingAgents); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetReviewed(asPerson(anna), space.ID, Actor{ID: anna.ID}, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.DeleteBlock(asAgent(anna), src.ID, second.ID, anna.ID); !IsProposed(err) {
+		t.Fatalf("want a proposal, got %v", err)
+	}
+	list, err := db.Proposals(asPerson(anna), src.ID, anna.ID)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("proposals: %+v %v", list, err)
+	}
+	if _, err := db.AcceptProposal(asPerson(anna), list[0].ID, anna.ID, list[0].Version, map[string]Way{"*": {Way: WayCopies}}); err != nil {
+		t.Fatal(err)
+	}
+	var body string
+	if err := asOwner(t, db).QueryRow(context.Background(), "SELECT body FROM blocks WHERE page = $1 AND id = $2", page.ID, at.ID).Scan(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body != embed {
+		t.Errorf("a page only agents write holds %q", body)
+	}
+}
+
+// TestTakingBackWritesNowhereItsPersonMayNot (B-83): a review lets a person act where only agents write, on what they
+// review; the copies or the new master its ways write into other pages are judged as the person's own writing.
+func TestTakingBackWritesNowhereItsPersonMayNot(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		way  func(use string) Way
+		want error
+	}{
+		{"copies", func(string) Way { return Way{Way: WayCopies} }, nil},
+		{"a new master", func(use string) Way { return Way{Way: WayMaster, Master: use} }, ErrWay},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			db, ctx := setup(t)
+			_, src, _, _ := source(t, db, ctx)
+			added, err := db.AddBlock(asAgent(anna), src.ID, anna.ID, "", "agent text")
+			if err != nil {
+				t.Fatal(err)
+			}
+			bots, err := db.CreateCollection(ctx, anna, "Bots", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			page, err := db.CreatePage(ctx, anna, "E", bots.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			embed := `::embed{ref="` + src.ID + "#" + added.ID + `"}`
+			at, err := db.AddBlock(ctx, page.ID, anna.ID, "", embed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := db.SetWriting(asPerson(anna), bots.ID, Actor{ID: anna.ID}, WritingAgents); err != nil {
+				t.Fatal(err)
+			}
+			changes, err := db.AIChanges(asPerson(anna), src.ID, anna.ID)
+			if err != nil || len(changes) != 1 {
+				t.Fatalf("changes: %+v %v", changes, err)
+			}
+			err = db.TakeBack(asPerson(anna), src.ID, added.ID, anna.ID, changes[0].Head, map[string]Way{"*": c.way(page.ID + "#" + at.ID)})
+			if err != c.want {
+				t.Errorf("want %v, got %v", c.want, err)
+			}
+			var body string
+			if err := asOwner(t, db).QueryRow(context.Background(), "SELECT body FROM blocks WHERE page = $1 AND id = $2", page.ID, at.ID).Scan(&body); err != nil {
+				t.Fatal(err)
+			}
+			if body != embed {
+				t.Errorf("a page only agents write holds %q", body)
+			}
+		})
+	}
+}

@@ -460,9 +460,39 @@ func (db *DB) copyEverywhere(ctx context.Context, tx pgx.Tx, page, viewer string
 // pool would wait for a connection while this one holds locks. An error is an error, not a "no".
 func mayEditIn(ctx context.Context, tx pgx.Tx, page, viewer string) (bool, error) {
 	var may bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM objects o WHERE o.id = $2 AND `+alive+` AND `+visible+`
-		AND object_may(o.id, $1, 'write'))`, viewer, page).Scan(&may)
+	err := asCaller(ctx, tx, func() error {
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM objects o WHERE o.id = $2 AND `+alive+` AND `+visible+`
+			AND object_may(o.id, $1, 'write'))`, viewer, page).Scan(&may)
+	})
 	return may, err
+}
+
+// asCaller runs ask in tx as the caller of ctx, a review set aside (B-83). The transaction of a review is taken as a
+// review, which lets a person write where only agents write (T-187): that holds for what they review, never for the
+// other pages a change of it reaches. Taking back and accepting a proposal alike, rights on those are decided by who
+// called, an agent staying an agent.
+func asCaller(ctx context.Context, tx pgx.Tx, ask func() error) error {
+	var had string
+	if err := tx.QueryRow(ctx, "SELECT coalesce(current_setting('underdoc.agent', true), '')").Scan(&had); err != nil {
+		return err
+	}
+	want := agentSetting(context.WithValue(ctx, reviewKey{}, nil))
+	if had == want {
+		return ask()
+	}
+	set := func(state string) error {
+		_, err := tx.Exec(ctx, "SELECT set_config('underdoc.agent', $1, true)", state)
+		return err
+	}
+	if err := set(want); err != nil {
+		return err
+	}
+	err := ask()
+	// A failed statement has ended the transaction and the setting with it: then the error of ask stands.
+	if back := set(had); err == nil {
+		err = back
+	}
+	return err
 }
 
 // tellNoCopy tells the owner of a page that a copy could not be written there. The address of what went is kept only if

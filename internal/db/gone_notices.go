@@ -142,22 +142,26 @@ func tellTrashed(ctx context.Context, tx pgx.Tx, objectID, viewer string, things
 func tellMoved(ctx context.Context, tx pgx.Tx, page, viewer string, targets []string, moved map[string]Address) error {
 	// The pages the mover may change are left out here, in the transaction: a look through the pool would wait for a
 	// connection while this one holds locks (B-77).
-	rows, err := tx.Query(ctx, `SELECT DISTINCT r.page, r.block, o.owner, r.target_block FROM refs r JOIN objects o ON o.id = r.page
-		WHERE r.target = $2 AND r.target_block = ANY ($3) AND `+alive+`
-			AND NOT (`+visible+` AND object_may(o.id, $1, 'write'))
-			AND NOT object_archived(r.page) AND r.page IS DISTINCT FROM (SELECT rules_page FROM agent_settings) ORDER BY 1, 2, 4`,
-		viewer, page, targets)
-	if err != nil {
-		return err
-	}
 	type place struct {
 		use
 		target string
 	}
-	places, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (place, error) {
-		var p place
-		err := row.Scan(&p.page, &p.block, &p.owner, &p.target)
-		return p, err
+	var places []place
+	err := asCaller(ctx, tx, func() error {
+		rows, err := tx.Query(ctx, `SELECT DISTINCT r.page, r.block, o.owner, r.target_block FROM refs r JOIN objects o ON o.id = r.page
+			WHERE r.target = $2 AND r.target_block = ANY ($3) AND `+alive+`
+				AND NOT (`+visible+` AND object_may(o.id, $1, 'write'))
+				AND NOT object_archived(r.page) AND r.page IS DISTINCT FROM (SELECT rules_page FROM agent_settings) ORDER BY 1, 2, 4`,
+			viewer, page, targets)
+		if err != nil {
+			return err
+		}
+		places, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (place, error) {
+			var p place
+			err := row.Scan(&p.page, &p.block, &p.owner, &p.target)
+			return p, err
+		})
+		return err
 	})
 	if err != nil {
 		return err
