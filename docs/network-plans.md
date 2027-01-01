@@ -113,7 +113,7 @@ standorte:
         dns: [192.0.2.53]
         kunde: false
         zweite_ip_auf: fw-hq
-        geraete: [printer-1, {name: nas-1, ip: 192.0.2.20}]
+        geraete: [printer-1, {name: nas-1, ip: 192.0.2.20, hinweis: second shelf}]
     weiterleitungen: [{name: web, wan: wan1, router: rt-hq, ziel: 192.0.2.30, port: 443}]
     zugriffe: [{name: support, von: vendor, ziel: nas-1, port: 22, weg: nat, aussen: yes}]
     physisch:
@@ -128,7 +128,7 @@ standorte:
 | site | `id`, `name`, `rolle`, `hinweis`, `extern`, `vpn_dns`, `internet` (`leitung`, `wan`), `router`, `firewall`, `wan`, `netze`, `weiterleitungen`, `zugriffe`, `physisch` (`geraete`, `kabel`), `entfaellt` |
 | WAN | `name` (the port, such as `wan1`), `leitung`, `ip` (`fix <address>` or `dynamisch`), `gw`, `dyndns`, `rolle`, `netz`, `bridge`, `hinweis`, `router` (a box), `ueber` (boxes), `entfaellt` |
 | network | `name`, `an`, `vlan` (a number), `ip`, `gw`, `dns` (list), `kunde`, `zweite_ip_auf`, `hinweis`, `geraete`, `entfaellt` |
-| device in a network | its name alone, or `name`, `ip`, `entfaellt` |
+| device in a network | its name alone, or `name`, `ip`, `hinweis` (shown in the column Note of the devices, as the one of a network), `entfaellt` |
 | box | `name`, `rolle`, `modell`, `hinweis`, `kunde`, `dns` (list), `ports`, `portforwarding` |
 | cable | `a`, `b`, `ports`, `netze` (list), `untagged`, `geraete` (list of names), `hinweis` |
 | forwarding | `name`, `wan`, `router`, `ziel`, `port` |

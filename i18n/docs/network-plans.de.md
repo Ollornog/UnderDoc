@@ -73,7 +73,8 @@ the key "farbe" is not part of the form`). Der Abschnitt zeigt dann diesen Satz 
 Plan, höchstens 1 MiB. Das vollständige Beispiel und die Tabelle aller Schlüssel stehen in der
 [englischen Fassung](../../docs/network-plans.md#the-yaml-form).
 
-**Kurzformen:** Ein Gerät ist nur sein Name oder ein Objekt. `ports` ist eine Zahl (`8` = Ports 1 bis 8), eine Liste von
+**Kurzformen:** Ein Gerät in einem Netz ist nur sein Name oder ein Objekt mit `name`, `ip`, `hinweis` und `entfaellt`; sein
+`hinweis` steht in der Spalte Notiz der Gerätetabelle, wie der eines Netzes in der Netztabelle. `ports` ist eine Zahl (`8` = Ports 1 bis 8), eine Liste von
 Namen oder ein Name. `portforwarding` ist `keine`, eine Weiterleitung oder eine Liste. `port` und `aussen` nehmen jeden
 einzelnen Wert so, wie er geschrieben ist. Adressen gehören zum Netz (`ip`, `gw`, `dns`). Ein Port nennt nur das Netz, ein
 Uplink sein Gateway (`wan.gw`). Standort-IDs und die Namen von WANs, Netzen, Geräten in einem Netz und Tunneln gibt es

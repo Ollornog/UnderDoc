@@ -153,10 +153,11 @@ type Box struct {
 	PortForwarding Forwards `yaml:"portforwarding"`
 }
 
-// Device is a device in a network: a name, or a name with an address. Gone takes it out in a target plan.
+// Device is a device in a network: a name, or a name with an address and a note. Gone takes it out in a target plan.
 type Device struct {
 	Name string `yaml:"name"`
 	IP   string `yaml:"ip"`
+	Note string `yaml:"hinweis"`
 	Gone bool   `yaml:"entfaellt"`
 }
 

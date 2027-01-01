@@ -11,7 +11,7 @@ import (
 // Plans for the tests: made-up names, addresses from RFC 5737.
 const (
 	webActualPlan = "titel: Test\nstandorte:\n  - id: hq\n    name: Head <b>office</b>\n    firewall: {name: fw-hq}\n" +
-		"    netze:\n      - {name: office, vlan: 10, ip: 192.0.2.0/24, gw: 192.0.2.1, geraete: [printer-1]}\n      - {name: guests, ip: 198.51.100.0/24}\n" +
+		"    netze:\n      - {name: office, vlan: 10, ip: 192.0.2.0/24, gw: 192.0.2.1, geraete: [printer-1, {name: nas-1, ip: 192.0.2.20, hinweis: in the <i>cupboard</i>}]}\n      - {name: guests, ip: 198.51.100.0/24}\n" +
 		"    physisch:\n      geraete: [{name: sw-hq, ports: 8}]\n      kabel: [{a: fw-hq, b: sw-hq, ports: lan1}]\n"
 	webTargetPlan = "basis: ist.yaml\nstandorte:\n  - id: hq\n    netze:\n      - {name: office, gw: 192.0.2.2}\n      - {name: guests, entfaellt: true}\n" +
 		"  - id: lab\n    name: Lab\n"
@@ -57,7 +57,9 @@ func TestNetworkPlan(t *testing.T) {
 	for _, want := range []string{"<figure data-mermaid data-netdiagram", "flowchart LR", "Head &lt;b&gt;office&lt;/b&gt;", "The target plan holds the changes on ist.yaml.",
 		"Target against actual: 1 added, 1 removed, 1 changed.", `<tr data-change="changed"><td>~ changed</td><td>hq</td><td>office</td><td>10</td><td>192.0.2.0/24</td><td><s>192.0.2.1</s> → 192.0.2.2</td>`,
 		`<tr data-change="removed"><td>− removed</td><td>hq</td><td>guests</td>`, `<tr data-change="added"><td>+ added</td><td>lab</td><td>Lab</td>`,
-		"<td>fw-hq</td><td>sw-hq</td><td>lan1</td>"} {
+		"<td>fw-hq</td><td>sw-hq</td><td>lan1</td>",
+		// The note of a device shows in its row as the note of a network does (B-50).
+		`<th>Device</th><th>Address</th><th>Note</th>`, "<td>nas-1</td><td>192.0.2.20</td><td>in the &lt;i&gt;cupboard&lt;/i&gt;</td>"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the section lacks %q:\n%s", want, html)
 		}
@@ -76,7 +78,8 @@ func TestNetworkPlan(t *testing.T) {
 		t.Errorf("read counts the plan:\n%s", got)
 	}
 	got, _ = call(t, session, "read", map[string]any{"pages": []string{page}, "automatic": true})
-	if !strings.Contains(got, "### Network plan (automatic)") || !strings.Contains(got, "| ~ changed | hq | office | 10 | 192.0.2.0/24 | 192.0.2.1 → 192.0.2.2 |") {
+	if !strings.Contains(got, "### Network plan (automatic)") || !strings.Contains(got, "| ~ changed | hq | office | 10 | 192.0.2.0/24 | 192.0.2.1 → 192.0.2.2 |") ||
+		!strings.Contains(got, "| hq | office | nas-1 | 192.0.2.20 | in the <i>cupboard</i> |") {
 		t.Errorf("read with the plan:\n%s", got)
 	}
 

@@ -89,7 +89,7 @@ func Tables(p *Plan) []Table {
 			nets = append(nets, row(s.ID+"\x00"+n.Name, s.ID, n.Name, vlan, n.IP, n.GW, strings.Join(n.DNS, ", "), on, yes(n.Customer), n.SecondIPOn, n.Note))
 			for _, d := range n.Devices {
 				if !d.Gone {
-					devices = append(devices, row(s.ID+"\x00"+n.Name+"\x00"+d.Name, s.ID, n.Name, d.Name, d.IP))
+					devices = append(devices, row(s.ID+"\x00"+n.Name+"\x00"+d.Name, s.ID, n.Name, d.Name, d.IP, d.Note))
 				}
 			}
 		}
@@ -136,7 +136,7 @@ func Tables(p *Plan) []Table {
 	}
 	add(TableSites, []string{"Site", "Name", "Role", "External", "Internet", "VPN DNS", "Note"}, sites)
 	add(TableNets, []string{"Site", "Network", "VLAN", "Address", "Gateway", "DNS", "On", "Customer", "Second address on", "Note"}, nets)
-	add(TableDevices, []string{"Site", "Network", "Device", "Address"}, devices)
+	add(TableDevices, []string{"Site", "Network", "Device", "Address", "Note"}, devices)
 	add(TableBoxes, []string{"Site", "Box", "Place", "Role", "Model", "Ports", "Port forwarding", "DNS", "Customer", "Note"}, boxes)
 	add(TableCables, []string{"Site", "A", "B", "Ports", "Networks", "Untagged", "Devices", "Note"}, cables)
 	add(TableTunnels, []string{"Tunnel", "A", "B", "Networks"}, tunnels)

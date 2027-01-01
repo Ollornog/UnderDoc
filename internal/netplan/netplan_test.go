@@ -48,7 +48,7 @@ standorte:
         ip: 192.0.2.0/25
         gw: 192.0.2.1
         dns: [192.0.2.53]
-        geraete: [printer-1, {name: nas-1, ip: 192.0.2.20}]
+        geraete: [printer-1, {name: nas-1, ip: 192.0.2.20, hinweis: second shelf}]
       - name: guests
         an: router
         vlan: 20
@@ -118,7 +118,7 @@ func TestTheWholeFormReads(t *testing.T) {
 		t.Errorf("wan: %+v", w)
 	}
 	office, guests := hq.Nets[0], hq.Nets[1]
-	if *office.VLAN != 10 || office.Devices[0] != (Device{Name: "printer-1"}) || office.Devices[1] != (Device{Name: "nas-1", IP: "192.0.2.20"}) ||
+	if *office.VLAN != 10 || office.Devices[0] != (Device{Name: "printer-1"}) || office.Devices[1] != (Device{Name: "nas-1", IP: "192.0.2.20", Note: "second shelf"}) ||
 		guests.On != "router" || !guests.Customer || guests.SecondIPOn != "fw-hq" {
 		t.Errorf("nets: %+v %+v", office, guests)
 	}
@@ -140,6 +140,8 @@ func TestAnUnknownKeyIsAnErrorWithItsLine(t *testing.T) {
 		{"vpn:\n  typ: x\n  tunnel:\n    - {name: t, a: a, b: b, farbe: rot}\n", "line 4:"},
 		{"standorte:\n  - id: a\n    router: {name: r, ports: {a: 1}}\n", "line 3:"},
 		{"standorte:\n  - id: a\n    zugriffe: [{name: z, port: [1, 2]}]\n", "line 3:"},
+		// A device takes a note (B-50), no other new key.
+		{"standorte:\n  - id: a\n    netze:\n      - name: n\n        geraete: [{name: d, farbe: rot}]\n", "line 5: the key \"farbe\" is not part of the form"},
 	} {
 		_, err := Parse([]byte(c.text))
 		var e *Error
@@ -206,7 +208,33 @@ func rowsOf(tables []Table, key string) map[string]Row {
 	return out
 }
 
-// TestActualAndTargetCompare: each row is marked added, removed or changed, with the old cells beside a change.
+// TestADeviceKeepsItsNote: a device takes `hinweis` as a network does (B-50), the short form has none; the note is the
+// last cell of its row, a target plan that changes the address keeps it, and one that changes the note marks the row.
+func TestADeviceKeepsItsNote(t *testing.T) {
+	const site = "standorte:\n  - id: a\n    netze:\n      - name: n\n        geraete: "
+	actual := mustParse(t, site+`[{name: x, ip: 192.0.2.1, hinweis: "in the cupboard"}, y]`+"\n")
+	if d := actual.Sites[0].Nets[0].Devices; d[0].Note != "in the cupboard" || d[1] != (Device{Name: "y"}) {
+		t.Fatalf("devices: %+v", d)
+	}
+	rows := rowsOf(Tables(actual), TableDevices)
+	if c := rows["a/n/x"].Cells; c[len(c)-1] != "in the cupboard" {
+		t.Errorf("row of x: %v", c)
+	}
+	for _, c := range []struct{ change, ip, note string }{
+		{`[{name: x, ip: 192.0.2.2}]`, "192.0.2.2", "in the cupboard"},
+		{`[{name: x, hinweis: "on the desk"}]`, "192.0.2.1", "on the desk"},
+	} {
+		merged := Merge(actual, mustParse(t, site+c.change+"\n"))
+		if d := merged.Sites[0].Nets[0].Devices[0]; d.IP != c.ip || d.Note != c.note {
+			t.Errorf("%s: %+v", c.change, d)
+		}
+		if r := rowsOf(Compare(actual, merged), TableDevices)["a/n/x"]; r.Change != Changed {
+			t.Errorf("%s: %q", c.change, r.Change)
+		}
+	}
+}
+
+// TestActualAndTargetCompare:each row is marked added, removed or changed, with the old cells beside a change.
 func TestActualAndTargetCompare(t *testing.T) {
 	actual := mustParse(t, actualPlan)
 	tables := Compare(actual, Merge(actual, mustParse(t, targetPlan)))

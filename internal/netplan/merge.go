@@ -39,7 +39,7 @@ func mergeSite(b, c Site) Site {
 		n := Net{Name: b.Name, On: or(c.On, b.On), VLAN: orPtr(c.VLAN, b.VLAN), IP: or(c.IP, b.IP), GW: or(c.GW, b.GW),
 			DNS: orList(c.DNS, b.DNS), Customer: b.Customer || c.Customer, SecondIPOn: or(c.SecondIPOn, b.SecondIPOn), Note: or(c.Note, b.Note)}
 		n.Devices = mergeKeyed(b.Devices, c.Devices, func(d Device) string { return d.Name }, func(d Device) bool { return d.Gone },
-			func(b, c Device) Device { return Device{Name: b.Name, IP: or(c.IP, b.IP)} })
+			func(b, c Device) Device { return Device{Name: b.Name, IP: or(c.IP, b.IP), Note: or(c.Note, b.Note)} })
 		return n
 	})
 	return s
