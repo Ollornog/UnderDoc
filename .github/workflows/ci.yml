@@ -21,7 +21,9 @@ jobs:
   check:
     name: Tests and hygiene
     runs-on: ubuntu-latest   # public repository, so never self-hosted (fork pull requests)
-    timeout-minutes: 40   # check.sh takes about 20 minutes, the image, Samba and the services a few more
+    # Green runs took 31 to 39 minutes in December 2026 (the Go packages about 27, the browser test in six parts about
+    # 15); one run was cancelled at 40 with every test passed and only the services and Samba left.
+    timeout-minutes: 55
     # The search engines the tests run against (ADR-24) are started by scripts/check.sh (scripts/search-engines.sh) from
     # the pins of deploy/compose.yml, the one place Dependabot moves.
     steps:
