@@ -129,8 +129,13 @@ func laterReader(ctx context.Context, tx pgx.Tx, value func(d readerDecision) (*
 // and where no row holds (T-67). It is version_horizon of the database (migration 136), which decides in SQL as well,
 // such as which attachments of a page the viewer sees (attachmentSeen).
 func (db *DB) Horizon(ctx context.Context, objectID, viewer string) (time.Time, error) {
+	return horizonOf(ctx, db.pool, objectID, viewer)
+}
+
+// horizonOf is Horizon asked with q, such as an open transaction.
+func horizonOf(ctx context.Context, q execer, objectID, viewer string) (time.Time, error) {
 	var since *time.Time
-	err := db.pool.QueryRow(ctx, `SELECT version_horizon($1, $2)`, objectID, viewer).Scan(&since)
+	err := q.QueryRow(ctx, `SELECT version_horizon($1, $2)`, objectID, viewer).Scan(&since)
 	if err != nil || since == nil {
 		return time.Time{}, err
 	}

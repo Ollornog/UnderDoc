@@ -157,7 +157,8 @@ func (db *DB) olderThanHorizon(ctx context.Context, q execer, pageID, viewer str
 	if base == 0 {
 		return false, nil
 	}
-	horizon, err := db.Horizon(ctx, pageID, viewer)
+	// Asked with q: inside a transaction nothing of the pool is asked (B-81).
+	horizon, err := horizonOf(ctx, q, pageID, viewer)
 	if err != nil || horizon.IsZero() {
 		return false, err
 	}
