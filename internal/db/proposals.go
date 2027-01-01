@@ -115,10 +115,13 @@ func IsProposed(err error) bool {
 
 // Refusal is an error of the database as the application names it: the refusal of the guard of reviewed places
 // (SQLSTATE UD035) becomes ErrReviewed, that of places of people only (UD148, T-187) ErrPeopleOnly, a text that shows an attachment its writer does not see (UD067, migration 136)
-// ErrAttachmentNotFound, anything else stays.
+// ErrAttachmentNotFound, anything else stays. A transaction PostgreSQL gave up for a deadlock (40P01) is ErrTryAgain,
+// on whatever way it came (B-86): every answer of the browser's interface and of an agent's tools passes here.
 func Refusal(err error) error {
 	var pg *pgconn.PgError
 	switch {
+	case isDeadlock(err):
+		return ErrTryAgain
 	case errors.As(err, &pg) && pg.Code == "UD035":
 		return ErrReviewed
 	case errors.As(err, &pg) && pg.Code == "UD148":

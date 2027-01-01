@@ -921,7 +921,11 @@ func (h *handler) purgeRefused(w http.ResponseWriter, r *http.Request, err error
 	default:
 		h.log.Error("delete for good failed", slog.String("error", err.Error()))
 		back.Text = "Something failed. Nothing was deleted."
-		h.message(w, r, http.StatusInternalServerError, back)
+		status := http.StatusInternalServerError
+		if gaveWay(w, err) {
+			status = http.StatusConflict
+		}
+		h.message(w, r, status, back)
 	}
 	return true
 }

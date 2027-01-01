@@ -238,6 +238,10 @@ func (h *handler) failedPage(w http.ResponseWriter, err error, what string) {
 	if requestGaveUp(w) {
 		return
 	}
+	if gaveWay(w, err) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": db.ErrTryAgain.Error()})
+		return
+	}
 	h.log.Error(what+" failed", slog.String("error", err.Error()))
 	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 }

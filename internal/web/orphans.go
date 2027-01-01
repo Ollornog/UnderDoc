@@ -3,7 +3,6 @@
 package web
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -47,7 +46,7 @@ func (h *handler) repairTrash(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	repaired, err := h.options.DB.RepairOrphans(r.Context(), h.me(r).ID)
-	if errors.Is(err, db.ErrTryAgain) {
+	if gaveWay(w, err) {
 		h.orphansPage(w, r, http.StatusConflict, "", "Someone changed something there at the same moment: nothing was changed, try again.")
 		return
 	}

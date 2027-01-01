@@ -420,6 +420,10 @@ func (h *handler) takeLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.options.DB.UseLink(r.Context(), l.ID, user.ID); err != nil {
+		if gaveWay(w, err) {
+			http.Error(w, db.ErrTryAgain.Error(), http.StatusConflict)
+			return
+		}
 		h.log.Error("link not used", slog.String("error", err.Error()))
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -538,6 +542,10 @@ func (h *handler) sharePassword(w http.ResponseWriter, r *http.Request) {
 	h.throttle.Succeeded(key)
 	value, err := h.options.DB.GivePass(r.Context(), l.ID)
 	if err != nil {
+		if gaveWay(w, err) {
+			http.Error(w, db.ErrTryAgain.Error(), http.StatusConflict)
+			return
+		}
 		h.log.Error("pass failed", slog.String("error", err.Error()))
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -677,7 +685,11 @@ func (h *handler) shareUpload(w http.ResponseWriter, r *http.Request) {
 		case err != nil:
 			h.log.Error("upload through a link failed", slog.String("error", err.Error()))
 			v.Problem = "The file did not arrive. Try again."
-			h.sharePage(w, r, http.StatusInternalServerError, v)
+			status := http.StatusInternalServerError
+			if gaveWay(w, err) {
+				status = http.StatusConflict
+			}
+			h.sharePage(w, r, status, v)
 		default:
 			h.note(r, db.LogLinkUpload, l.Object, l.ID+" "+part.FileName())
 			http.Redirect(w, r, sharePath(token)+"?sent=1", http.StatusSeeOther)

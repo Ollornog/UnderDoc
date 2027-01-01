@@ -275,6 +275,10 @@ func (h *handler) apiSourceSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := store.Put(r.Context(), secret, vault.Secret(in.Value)); err != nil {
+		if gaveWay(w, err) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": db.ErrTryAgain.Error()})
+			return
+		}
 		h.log.Error("credential not kept", slog.String("source", name), slog.String("error", err.Error()))
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 		return

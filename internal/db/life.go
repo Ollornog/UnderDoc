@@ -468,9 +468,9 @@ func mayEditIn(ctx context.Context, tx pgx.Tx, page, viewer string) (bool, error
 }
 
 // asCaller runs ask in tx as the caller of ctx, a review set aside (B-83). The transaction of a review is taken as a
-// review, which lets a person write where only agents write (T-187): that holds for what they review, never for the
-// other pages a change of it reaches. Taking back and accepting a proposal alike, rights on those are decided by who
-// called, an agent staying an agent.
+// review, which lets a person write where only agents write (T-187): that lets them take back or accept the change,
+// and no more. Where its copies and a new master may be written, and who is told of a move, is decided by who called,
+// on whatever page, the reviewed one included; an agent stays an agent.
 func asCaller(ctx context.Context, tx pgx.Tx, ask func() error) error {
 	var had string
 	if err := tx.QueryRow(ctx, "SELECT coalesce(current_setting('underdoc.agent', true), '')").Scan(&had); err != nil {

@@ -73,6 +73,10 @@ func (h *handler) mapTenant(next http.Handler) http.Handler {
 		mu.Unlock()
 		if !ok || time.Since(last) > 5*time.Minute {
 			if err := h.options.DB.MapTenant(r.Context(), user.ID, user.Admin); err != nil {
+				if gaveWay(w, err) {
+					http.Error(w, db.ErrTryAgain.Error(), http.StatusConflict)
+					return
+				}
 				h.log.Error("time tracking: tenant not mapped", slog.String("error", err.Error()))
 				http.Error(w, "internal error", http.StatusInternalServerError)
 				return
