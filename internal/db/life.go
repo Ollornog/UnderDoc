@@ -467,16 +467,17 @@ func mayEditIn(ctx context.Context, tx pgx.Tx, page, viewer string) (bool, error
 	return may, err
 }
 
-// asCaller runs ask in tx as the caller of ctx, a review set aside (B-83). The transaction of a review is taken as a
-// review, which lets a person write where only agents write (T-187): that lets them take back or accept the change,
-// and no more. Where its copies and a new master may be written, and who is told of a move, is decided by who called,
-// on whatever page, the reviewed one included; an agent stays an agent.
+// asCaller runs ask in tx with the standing of ctx, not with that of the connection the transaction was taken on
+// (B-83, B-87). Accepting a proposal carries the review in its context, so everything it writes holds the rights and
+// not the mode of the place (ADR-45), copies and a new master included. A taking back does not: review() marks only its
+// own context and the one of the transaction, while the ways run with the context TakeBack was called with, so they are
+// judged as the person's own writing although the connection is one of a review.
 func asCaller(ctx context.Context, tx pgx.Tx, ask func() error) error {
 	var had string
 	if err := tx.QueryRow(ctx, "SELECT coalesce(current_setting('underdoc.agent', true), '')").Scan(&had); err != nil {
 		return err
 	}
-	want := agentSetting(context.WithValue(ctx, reviewKey{}, nil))
+	want := agentSetting(ctx)
 	if had == want {
 		return ask()
 	}

@@ -77,6 +77,10 @@ someone who embeds an address they cannot read that it is gone. What an agent di
 person is told of a deletion or a move by their agent, also for a page of their own (B-77), and of a new master their
 agent chose (B-82).
 
+Who is told of a move is judged as the ways are (ADR-45): accepting an agent's proposed move is a review, so an owner
+whose page the accepting person may write in that review, also in a place of agents only, gets no notice of the move
+(B-87). The person may change that page, as with any other page they may edit.
+
 ## Consequences
 
 - The editor shows the boundaries of blocks in use now (M-8). Parts, sections, values and the full delete dialog come with M-3;

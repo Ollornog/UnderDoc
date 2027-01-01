@@ -208,7 +208,9 @@ func (db *DB) review(ctx context.Context, pageID, blockID, viewer string, head i
 	if err := browserSession(ctx, viewer); err != nil {
 		return err
 	}
-	// People check and take back in every mode of a place, also where only agents write (T-187).
+	// People check and take back in every mode of a place, also where only agents write (T-187). The mark stays here and
+	// with the transaction: do runs the ways of a taking back with its caller's own context, so what they write into
+	// other pages is not a review's (asCaller, B-83).
 	ctx = reviewing(ctx)
 	o, err := db.page(ctx, pageID, viewer)
 	if err != nil {
