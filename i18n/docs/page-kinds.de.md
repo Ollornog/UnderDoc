@@ -24,8 +24,8 @@ Die Regeln stehen einmal, in `internal/pagekind`; die Datenbank führt sie beim 
 - Ein Board mit schnellen Notizen hat keine Art und keine Regeln.
 - Arten werden auf Englisch geschrieben. Die Einstellungen einer Seite bieten sie in drei Gruppen an, und
   `PUT /api/pages/<id>/kind` `{"kind": "how-to"}` setzt eine (leer für keine). Eine neue Seite nimmt `kind` in
-  `POST /api/pages`, oder die Art ihrer Vorlage: How-to und Runbook sind how-tos (Anleitungen), Decision eine
-  explanation (Erklärung), Meeting notes ein record (Datensatz).
+  `POST /api/pages`, oder die Art ihrer Vorlage: Anleitung und Runbook sind how-tos (Anleitungen), Entscheidung
+  eine explanation (Erklärung), Besprechungsnotizen ein record (Datensatz).
 - Die Art steht als `kind:` im Front Matter eines Exports, so wie ein Board mit schnellen Notizen `kind: notes` sagt,
   und ein Import liest sie zurück ([export.md](export.de.md)).
 

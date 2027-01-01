@@ -107,8 +107,8 @@ mit den Blöcken der Vorlage, ab b1 nummeriert, jeder mit einer Version von der 
 
 - **Von UnderDoc:** Besprechungsnotizen, Anleitung, Runbook, Entscheidung und Regeln für Agenten
   (`internal/db/templates.go`). Name und Blöcke stehen in der Sprache dessen, der die Seite anlegt (die Wahl des Kontos,
-  sonst die des Browsers): Englisch oder Deutsch (`internal/web/i18n_templates.go`). `GET /api/templates` und MCP nennen
-  und listen sie auf Englisch.
+  sonst die des Browsers): Englisch oder Deutsch (`internal/web/i18n_templates.go`). `GET /api/templates` nennt und
+  listet sie auf Englisch.
 - **Eigene:** jede Seite der Datenbank wird über ihr Zahnrad als Vorlage angeboten (Vorlage: aus, angeboten), von wer sie
   ändern darf; sie bleibt, wo sie geschrieben wurde, und wer sie sieht, kann mit ihr beginnen, eine private Seite bietet
   sich also nur ihrem Eigentümer an. Eine daraus gemachte Seite ist eine eigene Seite, keine Vorlage, und behält keine
