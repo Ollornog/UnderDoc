@@ -368,7 +368,8 @@ are.
 A notice is `{"id", "kind", "page", "ref", "text", "by", "title", "agent", "at", "read"}`: `text` says it in words,
 `by` and `title` name who and which page, and `agent` says that an agent wrote what it is about, for `by`. A notice of
 something [deleted or moved](parts.md#when-something-in-use-goes) has `source`, the title of the page it was in or lies in
-now, and lacks `ref`, `by` and `source` for who could not read it.
+now, and lacks `ref`, `by` and `source` for who could not read it. The notice of a copy that could not be written
+(`copy`) lacks `ref` and `by` for them the same way.
 
 ## Replies
 

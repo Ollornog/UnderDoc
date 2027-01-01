@@ -435,7 +435,7 @@ func (db *DB) copyEverywhere(ctx context.Context, tx pgx.Tx, page, viewer string
 		}
 		if !may {
 			kept = true
-			if err := notify(ctx, tx, u.owner, "copy", u.page, u.block, ref, viewer); err != nil {
+			if err := tellNoCopy(ctx, tx, page, u, ref, viewer); err != nil {
 				return err
 			}
 			continue
@@ -463,6 +463,24 @@ func mayEditIn(ctx context.Context, tx pgx.Tx, page, viewer string) (bool, error
 	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM objects o WHERE o.id = $2 AND `+alive+` AND `+visible+`
 		AND object_may(o.id, $1, 'write'))`, viewer, page).Scan(&may)
 	return may, err
+}
+
+// tellNoCopy tells the owner of a page that a copy could not be written there. The address of what went is kept only if
+// that owner may read the page it was in, as with what is deleted everywhere (B-79, T-223); what an agent did for a
+// person is not their own.
+func tellNoCopy(ctx context.Context, tx pgx.Tx, source string, u use, ref, by string) error {
+	agent := requestAgent(ctx)
+	if u.owner == by && !agent {
+		return nil
+	}
+	readers, err := peopleWhoRead(ctx, tx, source, []string{u.owner})
+	if err != nil {
+		return err
+	}
+	if len(readers) == 0 {
+		ref = ""
+	}
+	return queueNotice(ctx, tx, pendingNotice{account: u.owner, kind: "copy", page: u.page, block: u.block, ref: ref, by: by, agent: agent})
 }
 
 func notify(ctx context.Context, tx pgx.Tx, account, kind, page, block, ref, by string) error {
@@ -990,7 +1008,7 @@ func (db *DB) Notices(ctx context.Context, account string, limit int) ([]Notice,
 		var n Notice
 		err := row.Scan(&n.ID, &n.Kind, &n.Page, &n.Block, &n.Ref, &n.By, &n.PageTitle, &n.Agent, &n.At, &n.Read, &n.Times, &n.SourceTitle)
 		// Without an address the owner could not read what went or moved: nor is who did it said (T-223).
-		if (n.Kind == "removed" || n.Kind == "moved") && n.Ref == "" {
+		if (n.Kind == "removed" || n.Kind == "moved" || n.Kind == "copy") && n.Ref == "" {
 			n.By, n.Agent = "", false
 		}
 		return n, err
@@ -1038,7 +1056,10 @@ func (n Notice) String() string {
 	case "master":
 		return fmt.Sprintf("%s moved %s into %s, which you own", n.By, n.Ref, n.PageTitle)
 	default:
-		return fmt.Sprintf("%s deleted %s, which %s embeds; keep a copy there or remove the embedding", n.By, n.Ref, n.PageTitle)
+		if n.Ref == "" {
+			return fmt.Sprintf("something %s embeds was deleted", n.PageTitle)
+		}
+		return fmt.Sprintf("%s deleted %s, which %s embeds; keep a copy there or remove the embedding", who, n.Ref, n.PageTitle)
 	}
 }
 

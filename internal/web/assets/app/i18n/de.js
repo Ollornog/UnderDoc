@@ -225,6 +225,7 @@ window.UD_DE = {
     times: (n) => `${n}-mal`,
     master: (title, who, ref) => `${who} hat ${ref} nach ${title} verschoben, das dir gehört`,
     copy: (title, who, ref) => `${who} hat ${ref} gelöscht, das ${title} einbettet; behalte dort eine Kopie oder entferne die Einbettung`,
+    copyUnnamed: (title) => `Etwas, das ${title} einbettet, wurde gelöscht`,
     removed: (title, who, ref) => `${who} hat ${ref} gelöscht, das ${title} einbettet`,
     removedUnnamed: (title) => `Etwas, das ${title} einbettet, wurde gelöscht`,
     moved: (title, who, ref) => `${who} hat etwas, das ${title} einbettet, nach ${ref} verschoben`,

@@ -30,6 +30,7 @@
     times: (n) => `${n} times`,
     master: (title, who, ref) => `${who} moved ${ref} into ${title}, which you own`,
     copy: (title, who, ref) => `${who} deleted ${ref}, which ${title} embeds; keep a copy there or remove the embedding`,
+    copyUnnamed: (title) => `Something ${title} embeds was deleted`,
     removed: (title, who, ref) => `${who} deleted ${ref}, which ${title} embeds`,
     removedUnnamed: (title) => `Something ${title} embeds was deleted`,
     moved: (title, who, ref) => `${who} moved something ${title} embeds to ${ref}`,
@@ -83,7 +84,7 @@
   const noticeText = (n) => {
     if (!T[n.kind]) return n.text;
     const who = n.agent ? T.agentFor(n.by) : n.by;
-    const unnamed = !n.ref && { removed: T.removedUnnamed, moved: T.movedUnnamed }[n.kind];
+    const unnamed = !n.ref && { copy: T.copyUnnamed, removed: T.removedUnnamed, moved: T.movedUnnamed }[n.kind];
     // What went or moved is named as an embedding shows it, "Errors · #b2", where its title came along.
     const hash = (n.ref || '').indexOf('#');
     const what = n.source ? [n.source, hash < 0 ? '' : n.ref.slice(hash)].filter(Boolean).join(' · ') : n.ref;

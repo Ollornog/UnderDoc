@@ -120,7 +120,8 @@ und Erwähnungen:
 
 Die Meldung nennt, was gelöscht wurde (beim Verschieben, wo es jetzt liegt), so wie eine Einbettung es zeigt,
 „Errors · #b2“, und wer es war, nur dort, wo die Eigentümerin es in diesem Moment lesen durfte: Beim Verschieben zählt
-die Seite, die es verlässt, nicht die, auf der es landet. Der Titel wird beim
+die Seite, die es verlässt, nicht die, auf der es landet. Für die Meldung der Art `copy`, wo keine Kopie
+geschrieben werden konnte, gilt dieselbe Regel. Der Titel wird beim
 Anzeigen nachgeschlagen: Darf sie die Seite nicht mehr lesen oder ist diese endgültig weg, steht nur die Adresse da. Sonst sagt sie nicht mehr, als dass etwas Eingebettetes gelöscht oder
 verschoben wurde. Je Art steht je Eigentümerin und Seite höchstens eine ungelesene Meldung; Weiteres zählt hinein
 („3-mal“).

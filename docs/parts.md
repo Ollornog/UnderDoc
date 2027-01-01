@@ -110,7 +110,7 @@ themselves; what an agent did for them is not their own doing, so they are told 
 
 The notice names what was deleted (for a move, where it lies now) as an embedding shows it, "Errors · #b2", and who did
 it, only where the owner could read it at that moment: for a move that is the page it leaves, not the one it lands in.
-The title is looked up when the notice is shown: once the owner may
+The notice of the kind `copy`, where a copy could not be written, follows the same rule. The title is looked up when the notice is shown: once the owner may
 no longer read the page, or it is gone for good, the notice names the address alone. Otherwise it says no more than that something their page embeds was deleted or moved. One
 unread notice of each kind stands per owner and page; what comes after counts into it ("3 times").
 The pages that get a copy or the new master are locked before anything changes, in the order of their IDs, also all of

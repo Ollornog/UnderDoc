@@ -397,7 +397,8 @@ Eintrag. Jede Liste zeigt höchstens 200 Einträge; die Zahlen sagen, wie viele 
 Ein Hinweis ist `{"id", "kind", "page", "ref", "text", "by", "title", "agent", "at", "read"}`: `text` sagt ihn in
 Worten, `by` und `title` nennen, wer und welche Seite, und `agent` sagt, dass ein Agent das, worum es geht, für `by`
 geschrieben hat. Ein Hinweis auf etwas [Gelöschtes oder Verschobenes](parts.de.md) hat `source`, den Titel der Seite, auf
-der es war oder jetzt liegt; wer es nicht lesen durfte, bekommt ihn ohne `ref`, `by` und `source`.
+der es war oder jetzt liegt; wer es nicht lesen durfte, bekommt ihn ohne `ref`, `by` und `source`. Der Hinweis auf
+eine Kopie, die nicht geschrieben werden konnte (`copy`), kommt für solche Personen ebenso ohne `ref` und `by`.
 
 ## Antworten
 
