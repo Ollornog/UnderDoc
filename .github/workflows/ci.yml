@@ -17,13 +17,21 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# The suite is split into jobs that run side by side: as one job it took 44 minutes (2027-01-01). The required check is
+# `Tests and hygiene`, the job at the end that is green only if every other job was. tests/test_acceptance.py holds the
+# parts of scripts/check.sh, the jobs and that check together.
 jobs:
   check:
-    name: Tests and hygiene
+    name: Check (${{ matrix.part }})
     runs-on: ubuntu-latest   # public repository, so never self-hosted (fork pull requests)
-    # Green runs took 31 to 39 minutes in December 2026 (the Go packages about 27, the browser test in six parts about
-    # 15); one run was cancelled at 40 with every test passed and only the services and Samba left.
-    timeout-minutes: 55
+    # Measured 2027-01-01 as parts of the one job: go about 21 minutes (internal/db alone 16), browser about 17 in six
+    # parts, hygiene about 2.
+    timeout-minutes: 35
+    strategy:
+      # Every part reports: one red part does not hide another.
+      fail-fast: false
+      matrix:
+        part: [hygiene, go, browser]
     # The search engines the tests run against (ADR-24) are started by scripts/check.sh (scripts/search-engines.sh) from
     # the pins of deploy/compose.yml, the one place Dependabot moves.
     steps:
@@ -63,7 +71,8 @@ jobs:
       - name: check.sh
         env:
           BROWSER_FAILURES: ${{ runner.temp }}/browser-failures
-        run: scripts/check.sh
+          PART: ${{ matrix.part }}
+        run: scripts/check.sh --part "$PART"
       # nightly-repeat calls this workflow twice in one run, so the artifact name carries the moment it was made.
       - name: Name the trail
         id: trail
@@ -77,6 +86,27 @@ jobs:
           path: ${{ runner.temp }}/browser-failures
           if-no-files-found: ignore
           retention-days: 14
+
+  images:
+    name: Images and services
+    runs-on: ubuntu-latest
+    # Measured 2027-01-01 as steps of the one job: about 6 minutes.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Prove that nothing gets skipped silently
+        run: |
+          set -e
+          go version
+          python3 --version
+          docker info --format '{{.ServerVersion}}'
       - name: Container image
         run: scripts/check-image.sh
       # The working copy against real Samba (ADR-30): two companions, built from deploy/samba/Dockerfile.
@@ -94,3 +124,20 @@ jobs:
       # Gotenberg converts a spreadsheet. The acceptance test for updates of these images.
       - name: Services
         run: scripts/check-services.sh
+
+  # The required check of the branch protection, under its old name. It runs always and is green only if every job above
+  # succeeded: a failed, skipped or cancelled one would otherwise leave it skipped, and a skipped check counts as green.
+  required:
+    name: Tests and hygiene
+    needs: [check, images]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          test -n "$RESULTS"
+          for result in $RESULTS; do test "$result" = success || exit 1; done
