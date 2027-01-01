@@ -13,7 +13,6 @@ import (
 	"github.com/Ollornog/UnderDoc/internal/datapage"
 	"github.com/Ollornog/UnderDoc/internal/db"
 	"github.com/Ollornog/UnderDoc/internal/document"
-	"github.com/Ollornog/UnderDoc/internal/id"
 	"github.com/Ollornog/UnderDoc/internal/markdown"
 )
 
@@ -40,9 +39,10 @@ func (h *handler) pageLinks(r *http.Request, page string, blocks []db.Block) (in
 		}
 	}
 	lib := h.library(ctx)
-	// folder adds a page of the folder source; the IDs of the database are named above.
+	// folder adds a page of the folder source, whatever the form of its ID; the objects of the database, which the
+	// folder source does not hold, are named above.
 	folder := func(docID string) {
-		if d, ok := lib.Document(document.ID(docID)); ok && !id.Valid(docID) {
+		if d, ok := lib.Document(document.ID(docID)); ok {
 			add(&internal, d.Title)
 		}
 	}
