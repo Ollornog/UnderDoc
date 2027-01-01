@@ -5,7 +5,7 @@
 #     has to get healthy with the documents still there. A database belongs to the version that wrote it; without the
 #     upgrade the new version refuses to start, and so would the search of every installation after an update.
 #   - Gotenberg (profile office): a real spreadsheet becomes a PDF through the client of the preview, and a page saved as
-#     PDF through its Chromium (internal/files, tag office, ADR-37).
+#     PDF through its Chromium (internal/files, tag office, ADR-37), and the pages of a folder one sheet each (T-209).
 #   - TinySesam: UnderDoc with its own gate, deploy/gate/compose.yml as it is shipped (scripts/check-gate.sh, T-39): the
 #     sign-in through it with local accounts and a provider, and the account API and the approvals of the real gate
 #     against the client of UnderDoc (internal/account, internal/gateapi, tag gate, T-33).
@@ -89,7 +89,7 @@ echo "  ✓ healthy, the three documents are there"
 echo "▸ Gotenberg: a spreadsheet and a page become PDFs"
 compose up -d --wait --wait-timeout 120 gotenberg >/dev/null 2>&1 || { compose logs --no-color --tail 20 gotenberg >&2 || true; fail "Gotenberg does not get healthy"; }
 port="$(compose port gotenberg 3000 | sed 's/.*://')"
-UNDERDOC_TEST_OFFICE_URL="http://127.0.0.1:$port" go test -count=1 -tags office -run '^TestTheOfficeModule(Converts|PrintsAPage)$' -v ./internal/files/ ||
+UNDERDOC_TEST_OFFICE_URL="http://127.0.0.1:$port" go test -count=1 -tags office -run '^TestTheOfficeModule(Converts|PrintsAPage|PrintsAFolder)$' -v ./internal/files/ ||
     fail "the office module does not convert or print through Gotenberg"
 
 echo "▸ Mailpit: a mail goes in over SMTP and comes out of the API"

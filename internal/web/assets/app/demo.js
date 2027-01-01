@@ -170,6 +170,7 @@ const TX=UDI18n.table('shell', {
     importTable: 'Import a table…',
     importZip: 'Import Markdown or HTML…',
     pdf: 'Save as PDF',
+    folderPdf: 'Save with its pages as PDF',
     duplicate: 'Duplicate',
     sortAZ: 'Sort its children A to Z',
     sortZA: 'Sort its children Z to A',
@@ -1447,7 +1448,9 @@ function exchangeItems(id){
   const may=accOf(id)==='edit';
   return `<button type="button" role="menuitem" data-act="importtable" data-id="${id}"${may?'':` disabled title="${ACC[accOf(id)]}"`}>${mi('importtable')}${TX.item.importTable}</button>`+
     `<button type="button" role="menuitem" data-act="importzip" data-id="${id}"${may?'':` disabled title="${ACC[accOf(id)]}"`}>${mi('importzip')}${TX.item.importZip}</button>`+
-    (S.pdf&&d.t==='page'?`<button type="button" role="menuitem" data-act="pdf" data-id="${id}">${mi('pdf')}${TX.item.pdf}</button>`:'');
+    (S.pdf&&d.t==='page'?`<button type="button" role="menuitem" data-act="pdf" data-id="${id}">${mi('pdf')}${TX.item.pdf}</button>`:'')+
+    /* A folder or collection with its pages as one PDF, in the order of the tree (T-209). */
+    (S.pdf&&['coll','collection','folder'].includes(d.t)?`<button type="button" role="menuitem" data-act="folderpdf" data-id="${id}">${mi('pdf')}${TX.item.folderPdf}</button>`:'');
 }
 function dupSort(id){
   const cont=contOf(id),may=cont?canPlace(cont):(D[id].db?S.canCreate:!D[id].real),kids=D[id].kids.filter(x=>!isDeco(x)).length,sorts=kids>1&&(D[id].db?accOf(id)==='edit':!D[id].real);
@@ -2412,6 +2415,7 @@ document.addEventListener('click',e=>{
     case 'importtable':if(D[a.id]&&D[a.id].db&&window.UDExchange)UDExchange.importAsk(a.id,D[a.id].sid);break;
     case 'importzip':if(D[a.id]&&D[a.id].db&&window.UDExchange)UDExchange.importZip(a.id,D[a.id].sid);break;
     case 'pdf':if(D[a.id]&&D[a.id].db)location.href='/api/pages/'+encodeURIComponent(D[a.id].sid)+'/pdf';break;
+    case 'folderpdf':if(D[a.id]&&D[a.id].db)location.href='/api/objects/'+encodeURIComponent(D[a.id].sid)+'/pdf';break;
     case 'tokind':convertKind(a.id,a.k);break;
     case 'show':if(!aliasOf(a.id))C.push(asAlias(a.id));break;
     case 'unshow':{const k=C.findIndex(c=>c.alias&&c.id===a.id);if(k>=0)C.splice(k,1);delete S.pin[a.id];delete S.open[a.id];break;}

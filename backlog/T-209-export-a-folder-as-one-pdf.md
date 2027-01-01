@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Export a folder as one PDF
-status: offen
+status: erledigt
 id: T-209
 milestone: M-17
 points: 3

@@ -9,6 +9,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -77,3 +78,44 @@ func TestTheOfficeModulePrintsAPage(t *testing.T) {
 		}
 	}
 }
+
+// TestTheOfficeModulePrintsAFolder sends the pages of a folder as one HTML document the way a folder is saved as PDF
+// (T-209): each page an article that begins a new sheet. The PDF shows them in their order, one sheet each.
+func TestTheOfficeModulePrintsAFolder(t *testing.T) {
+	url := os.Getenv("UNDERDOC_TEST_OFFICE_URL")
+	if url == "" {
+		t.Fatal("UNDERDOC_TEST_OFFICE_URL is not set: run scripts/check-services.sh")
+	}
+	var page strings.Builder
+	page.WriteString(`<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">` +
+		`<style>[data-print-page]+[data-print-page]{break-before:page}</style></head><body>`)
+	words := []string{"Charlie", "Inner", "Alpha"}
+	for _, w := range words {
+		page.WriteString(`<article data-print-page><h1>` + w + `</h1><p>` + w + `body</p></article>`)
+	}
+	page.WriteString(`</body></html>`)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	var out bytes.Buffer
+	if err := (Gotenberg{URL: url}).HTMLToPDF(ctx, []byte(page.String()), &out); err != nil {
+		t.Fatalf("the office module does not print: %v", err)
+	}
+	if n := len(sheet.FindAll(out.Bytes(), -1)); n != len(words) {
+		t.Errorf("the PDF has %d sheets, want %d", n, len(words))
+	}
+	text, err := ServerText(ctx, bytes.NewReader(out.Bytes()), int64(out.Len()), "application/pdf")
+	if err != nil {
+		t.Fatalf("the PDF has no text: %v", err)
+	}
+	last := -1
+	for _, w := range words {
+		at := strings.Index(text, w+"body")
+		if at <= last {
+			t.Errorf("%s is not in its place: %.300q", w, text)
+		}
+		last = at
+	}
+}
+
+// sheet finds the page objects of a PDF as Chromium writes them.
+var sheet = regexp.MustCompile(`/Type\s*/Page\b[^s]`)

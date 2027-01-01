@@ -246,7 +246,7 @@ table{border-collapse:collapse;margin:3mm 0;width:auto;max-width:100%}th,td{bord
 th{background:#eee}td[data-type=number],th[data-type=number]{text-align:right}pre,code{font-family:"DejaVu Sans Mono",monospace;font-size:9pt}
 pre{white-space:pre-wrap;border:0.5pt solid #ccc;padding:2mm}figure{margin:3mm 0}figcaption{font-size:9pt;color:#444}
 .badge{border:0.5pt solid #777;border-radius:2mm;padding:0 1.5mm;font-size:8.5pt}.text-muted-foreground{color:#444}
-[data-print-meta]{color:#444;font-size:9pt;margin-bottom:6mm}img{display:none}`
+[data-print-meta]{color:#444;font-size:9pt;margin-bottom:6mm}img{display:none}[data-print-page]+[data-print-page]{break-before:page}`
 
 // noLoad keeps a printed page from loading anything: it holds no script and no address of a stylesheet or a picture,
 // and Chromium is told so as well.
@@ -388,6 +388,70 @@ func (h *handler) apiPagePDF(w http.ResponseWriter, r *http.Request) {
 	header := w.Header()
 	header.Set("Content-Type", "application/pdf")
 	header.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": fileName(o.Title) + ".pdf"}))
+	header.Set("Content-Security-Policy", fileCSP)
+	header.Set("Cache-Control", "private, no-cache")
+	header.Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(out.Bytes())
+}
+
+// --- A folder as PDF
+
+// folderPDFBytes is the most HTML a folder sends to the converter; folderPDFTime how long the converter may take.
+var folderPDFBytes = 16 << 20
+
+const folderPDFTime = 3 * pdfTime
+
+// apiFolderPDF answers a collection, folder or page with everything below it as one PDF, in the order of the tree
+// (T-209): each page as its PDF shows it, on a new sheet. It reads the tree as the reader sees it, so a page they may
+// not read is not in it and not named; objects of modules and dividers are left out.
+func (h *handler) apiFolderPDF(w http.ResponseWriter, r *http.Request) {
+	conv, ok := h.options.Office.(files.HTMLConverter)
+	if h.options.DB == nil || !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "a folder saves as PDF with the Office module"})
+		return
+	}
+	user, _ := account.From(r.Context())
+	tree, err := h.options.DB.Subtree(r.Context(), r.PathValue("id"), user.ID)
+	if err == nil && (db.IsDivider(tree.Kind) || !db.IsCoreKind(tree.Kind)) {
+		err = db.ErrNotFound
+	}
+	if h.failed(w, err, "pdf") {
+		return
+	}
+	day := time.Now().UTC().Format("2006-01-02")
+	var body strings.Builder
+	var walk func(n *db.Node) bool
+	walk = func(n *db.Node) bool {
+		if db.IsDivider(n.Kind) || !db.IsCoreKind(n.Kind) {
+			return true
+		}
+		body.WriteString(`<article data-print-page>` + h.printPage(r, n.Object, n.Blocks, day) + `</article>`)
+		if body.Len() > folderPDFBytes {
+			return false
+		}
+		for _, k := range n.Kids {
+			if !walk(k) {
+				return false
+			}
+		}
+		return true
+	}
+	if !walk(tree) {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "this folder is too large for one PDF: save a folder below it"})
+		return
+	}
+	h.noteOpen(r, tree.Object)
+	cctx, cancel := context.WithTimeout(r.Context(), folderPDFTime)
+	defer cancel()
+	var out bytes.Buffer
+	if err := conv.HTMLToPDF(cctx, []byte(printDocument(tree.Title, body.String())), &out); err != nil {
+		h.log.Warn("folder not printed", "error", err.Error())
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "the Office module could not make the PDF now"})
+		return
+	}
+	header := w.Header()
+	header.Set("Content-Type", "application/pdf")
+	header.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": fileName(tree.Title) + ".pdf"}))
 	header.Set("Content-Security-Policy", fileCSP)
 	header.Set("Cache-Control", "private, no-cache")
 	header.Set("X-Content-Type-Options", "nosniff")

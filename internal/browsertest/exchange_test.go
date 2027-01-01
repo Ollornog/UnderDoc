@@ -169,7 +169,8 @@ func TestTablesInAndOut(t *testing.T) {
 	}
 }
 
-// With the Office module a page offers Save as PDF, which downloads what the module printed; a collection does not.
+// With the Office module a page offers Save as PDF, which downloads what the module printed; a collection offers to save
+// itself with its pages as one PDF (T-209), not Save as PDF of a page.
 func TestSaveAPageAsPDF(t *testing.T) {
 	b, base := setupExchange(t, true)
 	b.open(base + "/o/plan")
@@ -203,10 +204,22 @@ func TestSaveAPageAsPDF(t *testing.T) {
 	}
 	b.rightClickOn(`[aria-label=Nav3] section > header[data-cdrop="` + team + `"] > a`)
 	probe(b, `[data-cm-panel] button`, "Import a table…")
-	if got := b.eval(`String([...document.querySelectorAll('[data-cm-panel] button')].some(n => n.textContent.includes('PDF')))`); got != "false" {
-		t.Error("a collection offers a PDF")
+	if got := b.eval(`String([...document.querySelectorAll('[data-cm-panel] button')].some(n => n.textContent.trim() === 'Save as PDF'))`); got != "false" {
+		t.Error("a collection offers the PDF of a page")
 	}
-	b.press("Escape", "Escape", 27, 0)
+	b.clickOn(probe(b, `[data-cm-panel] button`, "Save with its pages as PDF"), 1)
+	file = filepath.Join(downloads, "Team.pdf")
+	deadline = time.Now().Add(15 * time.Second)
+	for {
+		if got, err := os.ReadFile(file); err == nil && strings.HasPrefix(string(got), "%PDF-1.7 printed ") {
+			break
+		}
+		if time.Now().After(deadline) {
+			entries, _ := os.ReadDir(downloads)
+			t.Fatalf("the collection downloaded no Team.pdf: %v", entries)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 	// Where the person only reads, Import a table is greyed out and says why.
 	b.eval(`D[keyOf('` + team + `')].role = 'read'; render(); 'read'`)
 	b.rightClickOn(`[aria-label=Nav3] section > header[data-cdrop="` + team + `"] > a`)

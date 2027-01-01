@@ -405,6 +405,11 @@ Im Arbeitsbereich:
   Vor der Antwort wird nichts importiert.
 - **Als PDF speichern** im Menü einer Seite, nur wo das Office-Modul druckt; ohne es fehlt der Eintrag, und der Browser
   druckt.
+- **Mit seinen Seiten als PDF speichern** im Menü einer Sammlung oder eines Ordners, ebenfalls nur mit dem Office-Modul
+  (T-209): ein PDF davon und von allem darunter in der Reihenfolge des Baums, jede Seite auf einem eigenen Blatt, wie
+  ihr eigenes PDF sie zeigt. Es enthält nur, was die speichernde Person lesen darf; eine Seite, die sie nicht lesen
+  darf, fehlt und wird nicht genannt. Linien, Abstände und Objekte von Modulen bleiben draußen; über 16 MiB HTML ist
+  die Antwort 413, dann einen Ordner darunter speichern.
 
 | Aufruf | Was er tut |
 |---|---|
@@ -412,6 +417,7 @@ Im Arbeitsbereich:
 | `GET /api/files/{id}/sheets/export?sheet=&range=&format=` | ein Bereich eines Blatts einer Tabellendatei ([tables.md](tables.de.md)), nur die sichtbaren Zellen, Zahlenformate in XLSX erhalten |
 | `GET /api/files/{id}/tables/{table}/export?format=` | eine Tabelle einer Tabellendatei nach ihrer ID (`x3`, [tables.md](tables.de.md)), wo sie in der aktuellen Version steht; 409 mit der Begründung, wenn sie sich nicht mehr zeigt |
 | `GET /api/pages/{id}/pdf` | die Seite als PDF, wie ihre lesende Person sie sieht, erzeugt vom Office-Modul (Chromium von Gotenberg); 404 ohne das Modul, dann druckt der Browser |
+| `GET /api/objects/{id}/pdf` | eine Sammlung, ein Ordner oder eine Seite mit allem darunter als ein PDF in der Reihenfolge des Baums, wie die lesende Person es sieht (T-209); 404 ohne das Modul, 413, wenn es zu groß ist |
 | `POST /api/objects/{id}/import-table` | eine CSV-, TSV-, XLSX-, XLSM- oder ODS-Datei (Formularfeld `file`, höchstens 20 MiB; `title`, `keep`, `plain`) wird eine neue Seite unter der Sammlung, dem Ordner oder der Seite |
 
 - **Ein Passwort** einer Seite (ADR-7) geht nie hinaus: Eine Zelle, die eines enthält, wird als `(password)`

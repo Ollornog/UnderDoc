@@ -367,6 +367,10 @@ In the workspace:
   takes them as text. Nothing is imported before the answer.
 - **Save as PDF** in the menu of a page, only where the Office module prints; without it the entry is not there and the
   browser prints.
+- **Save with its pages as PDF** in the menu of a collection or folder, also only with the Office module (T-209): one
+  PDF of it and everything below it in the order of the tree, each page on a sheet of its own as its own PDF shows it.
+  It holds only what the person who saves it may read; a page they may not read is not in it and not named. Lines,
+  spaces and objects of modules are left out; past 16 MiB of HTML the answer is 413, save a folder below instead.
 
 | Call | What it does |
 |---|---|
@@ -374,6 +378,7 @@ In the workspace:
 | `GET /api/files/{id}/sheets/export?sheet=&range=&format=` | a range of a sheet of a spreadsheet file ([tables.md](tables.md)), the visible cells only, number formats kept in XLSX |
 | `GET /api/files/{id}/tables/{table}/export?format=` | a table of a spreadsheet file by its ID (`x3`, [tables.md](tables.md)) where it stands in the current version; 409 with the reason when it no longer shows |
 | `GET /api/pages/{id}/pdf` | the page as PDF, as its reader sees it, made by the Office module (Gotenberg's Chromium); 404 without the module, then the browser prints |
+| `GET /api/objects/{id}/pdf` | a collection, folder or page with everything below it as one PDF in the order of the tree, as its reader sees it (T-209); 404 without the module, 413 when it is too large |
 | `POST /api/objects/{id}/import-table` | a CSV, TSV, XLSX, XLSM or ODS file (form field `file`, at most 20 MiB; `title`, `keep`, `plain`) becomes a new page under the collection, folder or page |
 
 - **A password** of a page (ADR-7) never leaves: a cell that holds one is written as `(password)`, and the PDF shows the
