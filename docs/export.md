@@ -33,7 +33,7 @@ takes no argument, analyzes the four tables it names and no other, and only the 
 import into a place, as the zip of the web, does not.
 
 The web offers the same files for one collection, folder or page as a zip: "Export as files" in the right click menu of a
-collection, or `GET /api/objects/{id}/export`. It holds only what the viewer sees, and at most 5000 objects.
+collection, folder or page (T-222), also for whoever may only read it, or `GET /api/objects/{id}/export`. It holds only what the viewer sees, and at most 5000 objects.
 
 ## A folder as plain Markdown
 

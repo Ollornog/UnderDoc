@@ -1489,7 +1489,8 @@ async function loadUses(id){
   catch(e){}
 }
 /* Export as files: a zip of the collection as normal files, what the viewer sees (docs/export.md). */
-function exportItem(id){return D[id]&&D[id].db?`<button type="button" role="menuitem" data-act="export" data-id="${id}">${mi('export')}${TX.item.exportFiles}</button><button type="button" role="menuitem" data-act="exportmd" data-id="${id}">${mi('export')}${TX.item.exportMarkdown}</button>`:'';}
+/* Only what the server writes as files: not the objects of modules (ADR-38). The server decides who reads what. */
+function exportItem(id){return D[id]&&D[id].db&&['coll','collection','folder','page'].includes(D[id].t)?`<button type="button" role="menuitem" data-act="export" data-id="${id}">${mi('export')}${TX.item.exportFiles}</button><button type="button" role="menuitem" data-act="exportmd" data-id="${id}">${mi('export')}${TX.item.exportMarkdown}</button>`:'';}
 /* Data exchange (ADR-37, exchange.js): a foreign table becomes a page below, where one may create; a page saves as PDF
    only when the server prints (the Office module), otherwise the browser prints. */
 function exchangeItems(id){
@@ -1546,7 +1547,7 @@ function ctxHtml(){
   if(c.kind==='deco'){title=D[c.id].n;items=B('decodel',K.remove);}
   if(c.kind==='win'){const w=S.wins[0],older=olderOf(w);title=K.window;items=tabMenuHtml(0,w.a)+(older.length?'<hr role="separator">'+older.map(x=>`<button type="button" role="menuitem" data-act="open" data-id="${x}">${icon(TYPE[D[x].t][0])}${D[x].n}</button>`).join(''):'')+(S.mods.ai?'<hr role="separator">'+B('aid',K.ai,'',off('tool','aid')):'');}
   if(c.kind==='sel'&&S.sel){const z=S.sel.z;title=K.selected(S.sel.ids.length);items=(z==='n3'?B('selopen',K.openTabs):z==='n2'?B('selopen',K.openNav3)+B('selpin',K.keepThem):'')+'<hr role="separator">'+B('selclear',K.clearSel);}
-  if(c.kind==='row'){const d=D[c.id];title=d.n;items=B('open',K.open)+B('opentab',K.ownTab)+(S.wins.length<4&&!phone()?B('opencol',K.newColumn,c.id,off('tool','opencol')):'')+(phone()?UDPhone.rowItems(c.id):'')+star(c.id)+'<hr role="separator">'+(COLL[c.id]?B('addchild',K.newBelow,c.id,madeHere(c.id)?'disabled title="'+madeHere(c.id)+'"':accOf(c.id)==='edit'?'':'disabled title="'+ACC[accOf(c.id)]+'"'):'')+divItems('after',c.id)+B('copylink',K.copyLink)+showItem(c.id)+dupSort(c.id)+exchangeItems(c.id)+kindItem(c.id)+B('opengear',K.settingsMeta)+delItem(c.id);}
+  if(c.kind==='row'){const d=D[c.id];title=d.n;items=B('open',K.open)+B('opentab',K.ownTab)+(S.wins.length<4&&!phone()?B('opencol',K.newColumn,c.id,off('tool','opencol')):'')+(phone()?UDPhone.rowItems(c.id):'')+star(c.id)+'<hr role="separator">'+(COLL[c.id]?B('addchild',K.newBelow,c.id,madeHere(c.id)?'disabled title="'+madeHere(c.id)+'"':accOf(c.id)==='edit'?'':'disabled title="'+ACC[accOf(c.id)]+'"'):'')+divItems('after',c.id)+B('copylink',K.copyLink)+showItem(c.id)+dupSort(c.id)+exportItem(c.id)+exchangeItems(c.id)+kindItem(c.id)+B('opengear',K.settingsMeta)+delItem(c.id);}
   if(c.kind==='row'&&isDeco(c.id)){title=D[c.id].n;items=B('decodel',K.remove,c.id,canPlace(contOf(c.id))?'':'disabled title="'+placeWhy(contOf(c.id))+'"');}
   if(c.kind==='sec'){title=c.label;items=B('sec',K.open)+(S.so[S.view]&&S.so[S.view][c.id]?B('secclose',K.close):'')+(c.sort?B('secup',K.moveUp)+B('secdown',K.moveDown):'')+'<hr role="separator">'+B('none',K.rename,'',`disabled title="${K.withEditing}"`);}
   if(c.kind==='free'){title=K.newLabel;items=c.acts.map(x=>{if(x[0]==='-')return '<hr role="separator">';const [act,id]=x[0].split(':');return B(act,x[1],id||'');}).join('');}
@@ -2641,8 +2642,8 @@ document.addEventListener('click',e=>{
     /* Copy to (T-214): the choice of places takes the place of the menu. */
     case 'copyto':S.copy={id:a.id,q:'',at:'',fresh:true,x:ctx0?ctx0.x:8,y:ctx0?ctx0.y:8};break;
     case 'copygo':copyInto(a.id,a.to);break;
-    case 'export':location.href='/api/objects/'+encodeURIComponent(a.id)+'/export';break;
-    case 'exportmd':location.href='/api/objects/'+encodeURIComponent(a.id)+'/export?format=markdown';break;
+    case 'export':if(D[a.id]&&D[a.id].db)location.href='/api/objects/'+encodeURIComponent(D[a.id].sid)+'/export';break;
+    case 'exportmd':if(D[a.id]&&D[a.id].db)location.href='/api/objects/'+encodeURIComponent(D[a.id].sid)+'/export?format=markdown';break;
     case 'importtable':if(D[a.id]&&D[a.id].db&&window.UDExchange)UDExchange.importAsk(a.id,D[a.id].sid);break;
     case 'importzip':if(D[a.id]&&D[a.id].db&&window.UDExchange)UDExchange.importZip(a.id,D[a.id].sid);break;
     case 'pdf':if(D[a.id]&&D[a.id].db)location.href='/api/pages/'+encodeURIComponent(D[a.id].sid)+'/pdf';break;

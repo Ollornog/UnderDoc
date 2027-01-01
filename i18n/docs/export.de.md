@@ -35,7 +35,7 @@ Argument, analysiert die vier Tabellen, die sie nennt, und keine andere, und nur
 aufrufen. Ein Import an eine Stelle, wie das Zip der Weboberfläche, tut das nicht.
 
 Die Weboberfläche bietet dieselben Dateien für eine Sammlung, einen Ordner oder eine Seite als Zip an: „Als Dateien
-exportieren“ im Rechtsklickmenü einer Sammlung, oder `GET /api/objects/{id}/export`. Es enthält nur, was die
+exportieren“ im Rechtsklickmenü einer Sammlung, eines Ordners oder einer Seite (T-222), auch für alle, die nur lesen, oder `GET /api/objects/{id}/export`. Es enthält nur, was die
 betrachtende Person sieht, und höchstens 5000 Objekte.
 
 ## Ein Ordner als reines Markdown
