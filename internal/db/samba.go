@@ -237,9 +237,12 @@ func (db *DB) SetSambaPassword(ctx context.Context, accountID, name string, seal
 	return a, db.Log(ctx, accountID, "app password", "", "Samba user "+a.Name)
 }
 
-// RemoveSambaAccount removes the Samba user of an account: the account itself or an administrator. The log keeps who
-// did it.
+// RemoveSambaAccount removes the Samba user of an account: the account itself or an administrator, never an agent,
+// which makes none either (B-60). The log keeps who did it.
 func (db *DB) RemoveSambaAccount(ctx context.Context, actor Actor, accountID string) error {
+	if err := noAgent(ctx); err != nil {
+		return err
+	}
 	if actor.ID != accountID && !actor.Admin {
 		return ErrNotAllowed
 	}

@@ -54,6 +54,7 @@ jeder Schreibweise), wird abgelehnt: Sein `[homes]` würde die Freigabe verdrän
 trotzdem, sollte es einen solchen Benutzer geben. UnderDoc behält nur seinen NT-Hash, versiegelt mit
 `UNDERDOC_SECRET_KEY`; Samba braucht also einen Tresorschlüssel. Ein neues App-Passwort ersetzt das alte und beendet
 dessen Sitzungen; Entfernen beendet den Samba-Benutzer. Administratoren listen die Samba-Benutzer und entfernen jeden.
+Beides braucht eine Person: Ein Schlüssel oder ein Agent erzeugt weder ein App-Passwort noch entfernt er eines (B-60).
 
 ```text
 GET    /api/samba                       an, Server, der Samba-Benutzer des Betrachters und die Freigaben, die er erreicht

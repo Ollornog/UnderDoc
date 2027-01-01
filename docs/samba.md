@@ -47,7 +47,7 @@ digits, `.`, `_`, `-`, up to 32), otherwise one chosen there, and it stays. The 
 five) is shown once. A name that is the name of a share (`company` next to `\\files\Company`, in any case) is refused:
 its `[homes]` would push the share aside. A share keeps its name anyway, should such a user exist. UnderDoc keeps only its NT hash, sealed by `UNDERDOC_SECRET_KEY`, so Samba needs a vault key. A new
 app password replaces the old one and ends its sessions; removing it ends the Samba user. Administrators list the Samba
-users and remove any.
+users and remove any. Both take a person: a key or an agent neither makes an app password nor removes one (B-60).
 
 ```text
 GET    /api/samba                       on, server, the viewer's Samba user and the shares it reaches

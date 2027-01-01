@@ -101,6 +101,33 @@ func (s *sambaSite) sync() {
 	}
 }
 
+// A program neither makes an app password nor removes the one its person has (B-60), with or without an origin.
+func TestAProgramLeavesTheAppPasswordAlone(t *testing.T) {
+	s := withSamba(t)
+	if made := s.send(http.MethodPost, "/api/samba/password", `{}`, merged2(bobOnly, sameSite)); made.Code != http.StatusOK {
+		t.Fatalf("make: %d %s", made.Code, made.Body)
+	}
+	for _, auth := range []string{"apikey", "oauth", "app-password"} {
+		for _, origin := range []map[string]string{{}, sameSite} {
+			headers := merged2(merged2(bobOnly, origin), map[string]string{"Remote-Auth": auth})
+			for _, target := range []string{"/api/samba/password", "/api/samba/accounts/1002"} {
+				if got := s.send(http.MethodDelete, target, ``, headers); got.Code != http.StatusForbidden {
+					t.Errorf("%s removes %s (%v) = %d %s", auth, target, origin, got.Code, got.Body)
+				}
+			}
+			if got := s.send(http.MethodPost, "/api/samba/password", `{}`, headers); got.Code != http.StatusForbidden {
+				t.Errorf("%s makes one (%v) = %d %s", auth, origin, got.Code, got.Body)
+			}
+		}
+	}
+	if _, err := s.db.SambaAccountOf(tenant.With(context.Background(), tenant.Main), "1002"); err != nil {
+		t.Fatalf("Bob's Samba user after the programs: %v", err)
+	}
+	if got := s.send(http.MethodDelete, "/api/samba/password", ``, merged2(bobOnly, sameSite)); got.Code != http.StatusNoContent {
+		t.Errorf("Bob in his browser removes it: %d %s", got.Code, got.Body)
+	}
+}
+
 // An account makes an app password in its profile: shown once, in groups to type, its NT hash given to the companion and
 // sealed in the database, the password itself kept nowhere. A new one replaces it; removing it ends the Samba user.
 func TestAppPassword(t *testing.T) {
