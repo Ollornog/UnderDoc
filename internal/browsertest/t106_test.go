@@ -111,6 +111,17 @@ func TestTheMockupKeepsItsViews(t *testing.T) {
 		t.Errorf("the frames of the demo: %q", got)
 	}
 	b.shot("demo-mark")
+	// On a phone the badge of nav2 keeps the width of its word, not that of the row.
+	b.phone(360, 740)
+	b.open(base + "/dev/ui")
+	b.clickOn(`[aria-label=Nav1] [data-act="view"][data-id="workspace"]`, 1)
+	if !b.waitFor(`document.querySelector('` + entry + ` > .badge')?.getBoundingClientRect().width > 0`) {
+		t.Fatalf("no nav2 on the phone: %s", b.eval(`document.querySelector('#root .workspace')?.dataset.screen`))
+	}
+	if got := b.eval(`(() => { const n = document.querySelector('` + entry + `'), w = e => Math.round(e.getBoundingClientRect().width); const badge = w(n.querySelector(':scope > .badge')); return badge < w(n) / 4 ? 'own width' : badge + ' of ' + w(n); })()`); got != "own width" {
+		t.Errorf("the demo badge on a phone: %s", got)
+	}
+	b.shot("demo-phone")
 }
 
 // What is typed into the tag and description fields of a page stays when the workspace draws anew, as in the fields of
