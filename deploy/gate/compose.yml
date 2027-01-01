@@ -27,7 +27,7 @@ services:
   # token of its first administrator live in the volume.
   tinysesam:
     <<: *hardening
-    image: ghcr.io/ollornog/tinysesam:v0.40.0@sha256:17d4aa918c6670bf77ad272c422bb7a08b8fcdabca60755038fb003c13ad96a1
+    image: ghcr.io/ollornog/tinysesam:v0.41.0@sha256:a28c96c32ff734985e6c72faad322acbe82df48a09ab37efda48baf5e01c8a90
     environment:
       TINYSESAM_CONFIG: /etc/tinysesam.toml
       TINYSESAM_BASE_URL: https://${TS_AUTH_HOST:?set TS_AUTH_HOST in deploy/gate/.env}
