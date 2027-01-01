@@ -172,6 +172,10 @@ const TX=UDI18n.table('shell', {
     importZip: 'Import Markdown or HTML…',
     pdf: 'Save as PDF',
     folderPdf: 'Save with its pages as PDF',
+    copyTo: 'Copy to…',
+    copyOf: (name) => `Copy “${name}” to`,
+    searchPlace: 'Search places …',
+    noTarget: 'No place to copy to.',
     duplicate: 'Duplicate',
     sortAZ: 'Sort its children A to Z',
     sortZA: 'Sort its children Z to A',
@@ -651,6 +655,7 @@ const TX=UDI18n.table('shell', {
     movedMeanwhile: 'Someone moved it meanwhile: nothing was changed. Reload to see where it lies now.',
     notMovedThere: 'It could not be moved there.',
     notCopied: 'It could not be copied.',
+    copiedTo: (name) => `Copied to ${name}.`,
     nothingDeleted: 'Nothing was deleted.',
     mayNotDelete: 'Others may not delete this.',
     notDeleted: 'It could not be deleted.',
@@ -1410,7 +1415,7 @@ Object.assign(I,{trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 1
   sort:'<path d="M7 4v16M4 17l3 3 3-3M14 6h6M14 12h4M14 18h2"/>',win:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>'});
 const CTXI={copen:'eye',cpin:'pin',collhead:'x',open:'eye',addmenu2:'plus',newcoll:'grid',n2line:'hr',n2space:'gap',linefirst:'hr',lineafter:'hr',lineend:'hr',spacefirst:'gap',spaceafter:'gap',spaceend:'gap',
   cgear:'gear',opengear:'gear',decodel:'trash',opentab:'layout',opencol:'split',addchild:'plus',copylink:'link',sec:'eye',secclose:'x',secup:'up',secdown:'down',none:'pencil',view:'eye',
-  selopen:'layout',selpin:'pin',selclear:'x',dupl:'copy',sortaz:'sort',sortza:'sort',close:'x',closeothers:'x',closeright:'x',closeleft:'x',closeall:'x',keep:'pin',dup:'copy',copypath:'link',
+  selopen:'layout',selpin:'pin',selclear:'x',dupl:'copy',copyto:'copy',sortaz:'sort',sortza:'sort',close:'x',closeothers:'x',closeright:'x',closeleft:'x',closeall:'x',keep:'pin',dup:'copy',copypath:'link',
   newwin:'split',move:'split',closewin:'x',aid:'ai',split:'split',delobj:'trash',trash:'trash',export:'down',importtable:'excel',importzip:'folder',pdf:'down',problems:'info'};
 const mi=act=>icon(CTXI[act]||'more');
 /* A right click opens the menu of what is under it, everywhere: tab, collection, list entry, section, view. */
@@ -1459,7 +1464,35 @@ function exchangeItems(id){
 }
 function dupSort(id){
   const cont=contOf(id),may=cont?canPlace(cont):(D[id].db?S.canCreate:!D[id].real),kids=D[id].kids.filter(x=>!isDeco(x)).length,sorts=kids>1&&(D[id].db?accOf(id)==='edit':!D[id].real);
-  return `<hr role="separator"><button type="button" role="menuitem" data-act="dupl" data-id="${id}"${may?'':' disabled'}>${mi('dupl')}${TX.item.duplicate}</button>`+(sorts?`<button type="button" role="menuitem" data-act="sortaz" data-id="${id}">${mi('sortaz')}${TX.item.sortAZ}</button><button type="button" role="menuitem" data-act="sortza" data-id="${id}">${mi('sortza')}${TX.item.sortZA}</button>`:'');
+  /* Copy to (T-214): what the server copies, for pages, folders and collections; a private one only duplicates. */
+  const copies=S.real&&D[id].db&&D[id].sid&&!D[id].private&&COPYTYPES.includes(D[id].t);
+  return `<hr role="separator"><button type="button" role="menuitem" data-act="dupl" data-id="${id}"${may?'':' disabled'}>${mi('dupl')}${TX.item.duplicate}</button>`+(copies?`<button type="button" role="menuitem" data-act="copyto" data-id="${id}">${mi('copyto')}${TX.item.copyTo}</button>`:'')+(sorts?`<button type="button" role="menuitem" data-act="sortaz" data-id="${id}">${mi('sortaz')}${TX.item.sortAZ}</button><button type="button" role="menuitem" data-act="sortza" data-id="${id}">${mi('sortza')}${TX.item.sortZA}</button>`:'');
+}
+/* Where "Copy to…" may put an entry (T-214): every collection, folder and page of the database the viewer may change, in
+   the order of the tree, but never the entry itself or what lies below it. The server decides again. */
+const COPYTYPES=['coll','folder','page'];
+function copyTargets(id){
+  const out=[],seen=new Set();
+  const walk=x=>{const d=D[x];if(!d||x===id||isDeco(x)||seen.has(x))return;seen.add(x);
+    if(d.real&&d.db&&d.sid&&!d.gone&&COPYTYPES.includes(d.t)&&canPlace(x))out.push(x);(d.kids||[]).forEach(walk);};
+  C.filter(c=>!c.arch&&!c.alias&&!isDeco(c.id)).forEach(c=>walk(c.id));
+  /* A collection that lies in something may go to the top again; one at the top is duplicated there. */
+  if(D[id].t==='coll'&&contOf(id)&&S.canSpaces)out.unshift('');
+  return out;
+}
+/* The choice of the place is C22's .command where the menu was: a search over the places, each with its path as the
+   second line. Names and paths are escaped already. */
+function copyPop(){
+  const p=S.copy;if(!p||!D[p.id])return '';
+  const T=TX.item,items=copyTargets(p.id).map(k=>{const name=k?D[k].n:TX.tree.workspace,place=k?placeOf(k):'';
+    return `<button type="button" role="menuitem" class="text-start" data-act="copygo" data-id="${p.id}" data-to="${k}" data-filter="${name}" data-keywords="${place}">${icon(k?TYPE[D[k].t][0]:'grid')}<div><span>${name}</span><small>${place}</small></div></button>`;}).join('');
+  return `<div class="command fixed z-50 w-72 border shadow-md" data-menu="copyto" data-style="left:${p.x}px;top:${p.y}px" aria-label="${T.copyTo}"><header>${icon('search')}<input data-cfilter value="${esc(p.q)}" placeholder="${T.searchPlace}" aria-label="${T.searchPlace}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true"></header><div role="menu" class="scrollbar-sm" data-empty="${T.noTarget}"><div role="group" aria-labelledby="copy-h"><span role="heading" id="copy-h">${T.copyOf(D[p.id].n)}</span>${items}</div></div></div>`;
+}
+/* The copy goes to the end of its new place, as a drop with Ctrl does. */
+async function copyInto(id,to){
+  if(!D[id]||to&&!D[to])return;
+  const tops=C.filter(c=>D[c.id]&&D[c.id].db&&!c.alias&&!c.arch),kids=to?D[to].kids:tops.map(c=>c.id);
+  if(await copyTo([id],to,kids[kids.length-1]||''))toast(TX.msg.copiedTo(plain(to?D[to].n:TX.tree.workspace)));
 }
 function ctxHtml(){
   const c=S.ctx;if(!c)return '';
@@ -2193,7 +2226,7 @@ function render(){
   const vs=ph?UDPhone.views(strip):null,bar=ph?UDPhone.head(vs):bar0;
   const rail=S.rail?`<nav class="workspace-nav" data-level="2" data-step="${ph?1:S.s2}" aria-label="Nav2">${nav2Html()}${grip(2,W1.width2,W1.snaps)}</nav><nav class="workspace-nav" data-level="3" aria-label="Nav3">${nav3Html()}${grip(3,W1.width3,W1.drag)}</nav>`:'';
   /* A short message is C22's toast in its toaster; it hangs in the workspace like the menus. */
-  const pops=`${S.toast?`<div class="toaster" data-align="center"><div class="toast" role="status" aria-atomic="true"><div class="toast-content"><section><h2>${esc(S.toast)}</h2></section></div></div></div>`:''}${ctxHtml()}${addPop()}${waysHtml()}${udSearch.palHtml()}`;
+  const pops=`${S.toast?`<div class="toaster" data-align="center"><div class="toast" role="status" aria-atomic="true"><div class="toast-content"><section><h2>${esc(S.toast)}</h2></section></div></div></div>`:''}${ctxHtml()}${addPop()}${copyPop()}${waysHtml()}${udSearch.palHtml()}`;
   const toast0=document.querySelector('.workspace > .toaster');
   rendering=true;document.getElementById('root').innerHTML=`<div class="workspace" data-behaviour="app"${S.resizing?' data-resizing':''}${ph?` data-form="phone" data-screen="${UDPhone.screen()}"`:S.rail?'':' data-nav-hidden'}>${bar}${ph?'':strip}${rail}<div class="workspace-windows">${S.wins.map(winHtml).join('')}</div>${ph?UDPhone.bottom(vs):''}${pops}</div>`;
   /* A toast that stays through a render is the same node, so it does not come in again. */
@@ -2233,6 +2266,9 @@ function render(){
      and keeps it from then on. */
   const mv=document.querySelector('[data-menu="move"]');if(mv&&S.bmove){filterCommand(mv,S.bmove.q,S.bmove.at);const on=mv.querySelector('[role="menuitem"].active');if(on)on.scrollIntoView({block:'nearest'});
     if(S.bmove.fresh||ae&&ae.closest&&ae.closest('[data-menu="move"]')){const f=mv.querySelector('[data-mfilter]');f.focus({preventScroll:true});f.setSelectionRange(f.value.length,f.value.length);S.bmove.fresh=false;}}
+  /* The places of Copy to keep inside the window and keep query, choice and focus through a redraw (T-214). */
+  const cp=document.querySelector('[data-menu="copyto"]');if(cp&&S.copy){stay(cp);filterCommand(cp,S.copy.q,S.copy.at);const on=cp.querySelector('[role="menuitem"].active');if(on)on.scrollIntoView({block:'nearest'});
+    if(S.copy.fresh||ae&&ae.closest&&ae.closest('[data-menu="copyto"]')){const f=cp.querySelector('[data-cfilter]');f.focus({preventScroll:true});f.setSelectionRange(f.value.length,f.value.length);S.copy.fresh=false;}}
   /* Every element of a page has its ID, and a speech bubble beside it holds its comments. */
   document.querySelectorAll('[data-art]').forEach(art=>{const i=+art.dataset.art,t=at(i);if(!t||!t.d||t.src||D[t.d].tool)return;if(D[t.d].blocks){dbBubbles(art,i,t);return;}if(accOf(t.d)==='read'||fromSource(t.d))return;const doc=art.matches('article.typeset')?art:null;if(!doc)return;
     const cs=D[t.d].comments||[],n={p:0,h:0,t:0,l:0,c:0};
@@ -2363,8 +2399,8 @@ document.addEventListener('click',e=>{
   const hadMenu=S.menu,hadT=S.tmenu,hadHist=S.hist,hadTl=S.tlist,hadAdd=S.addIn,hadNew=S.newAt,hadCtx=S.ctx&&S.ctx.kind,ctx0=S.ctx,hadAsk=S.trashAsk;
   if(hadAsk){S.trashAsk=null;dirty=true;}
   if(win&&+win.dataset.win!==S.focus){S.focus=+win.dataset.win;dirty=true;}
-  const hadBm=S.bmenu;if(S.bmenu)dirty=true;
-  S.menu=null;S.tmenu=null;S.hist=null;S.tlist=null;S.addIn=null;S.ctx=null;S.newAt=null;S.bmenu=null;
+  const hadBm=S.bmenu;if(S.bmenu||S.copy)dirty=true;
+  S.menu=null;S.tmenu=null;S.hist=null;S.tlist=null;S.addIn=null;S.ctx=null;S.newAt=null;S.bmenu=null;S.copy=null;
   if(!b){if(dirty)render();return;}
   const a=b.dataset,i=a.w!==undefined?+a.w:S.focus,w=S.wins[i],t=at(i),tk=a.t!==undefined?+a.t:w&&w.a;
   if(act!=='add')S.just=null;
@@ -2457,6 +2493,9 @@ document.addEventListener('click',e=>{
     case 'trempty':if(hadAsk!=='all'){S.trashAsk='all';break;}emptyTrash();break;
     case 'winmenu':{if(hadCtx==='win')break;const z=S.scale/100,r=b.getBoundingClientRect();S.ctx={kind:'win',x:Math.round(r.left/z),y:Math.round(r.bottom/z)+2};break;}
     case 'dupl':copyTo([a.id],contOf(a.id)||'',a.id);break;
+    /* Copy to (T-214): the choice of places takes the place of the menu. */
+    case 'copyto':S.copy={id:a.id,q:'',at:'',fresh:true,x:ctx0?ctx0.x:8,y:ctx0?ctx0.y:8};break;
+    case 'copygo':copyInto(a.id,a.to);break;
     case 'export':location.href='/api/objects/'+encodeURIComponent(a.id)+'/export';break;
     case 'exportmd':location.href='/api/objects/'+encodeURIComponent(a.id)+'/export?format=markdown';break;
     case 'importtable':if(D[a.id]&&D[a.id].db&&window.UDExchange)UDExchange.importAsk(a.id,D[a.id].sid);break;
@@ -2550,6 +2589,7 @@ function refreshHits(){const r=document.getElementById('sres');if(r)r.innerHTML=
 document.addEventListener('input',e=>{
   if(e.target.dataset&&e.target.dataset.nfilter!==undefined){S.addQ=e.target.value;filterCommand(e.target.closest('[data-menu]'),S.addQ);return;}
   if(e.target.dataset&&e.target.dataset.mfilter!==undefined){if(S.bmove){S.bmove.q=e.target.value;const m=e.target.closest('[data-menu]');filterCommand(m,S.bmove.q);const on=m.querySelector('[role="menuitem"].active');S.bmove.at=on?on.dataset.to:'';}return;}
+  if(e.target.dataset&&e.target.dataset.cfilter!==undefined){if(S.copy){S.copy.q=e.target.value;const m=e.target.closest('[data-menu]');filterCommand(m,S.copy.q);const on=m.querySelector('[role="menuitem"].active');S.copy.at=on?on.dataset.to:'';}return;}
   const x=e.target;
   if(x.id==='search'){S.sq=x.value;searchServer();if(S.view!=='search'){S.prev=S.view;S.view='search';S.rail=true;render();const f=document.getElementById('search');f.focus();f.setSelectionRange(f.value.length,f.value.length);}else refreshHits();}
   if(x.id==='cq'){S.cq=x.value;render();const f=document.getElementById('cq');if(f){f.focus();f.setSelectionRange(f.value.length,f.value.length);}}
@@ -2575,9 +2615,9 @@ document.addEventListener('change',e=>{
   if(x.dataset.cname!==undefined&&!rendering){nameDone(x);render();}
 });
 document.addEventListener('contextmenu',e=>{const tb=e.target.closest&&e.target.closest('.workspace-tab[data-dw]');
-  if(tb){e.preventDefault();const i=+tb.dataset.dw,z=S.scale/100,r=tb.getBoundingClientRect();S.ctx=null;S.menu=null;S.newAt=null;S.hist=null;S.tlist=null;S.focus=i;S.tmenu={w:i,t:+tb.dataset.dt,x:Math.round(r.left/z),y:Math.round(r.bottom/z)+2};render();return;}
+  if(tb){e.preventDefault();const i=+tb.dataset.dw,z=S.scale/100,r=tb.getBoundingClientRect();S.ctx=null;S.copy=null;S.menu=null;S.newAt=null;S.hist=null;S.tlist=null;S.focus=i;S.tmenu={w:i,t:+tb.dataset.dt,x:Math.round(r.left/z),y:Math.round(r.bottom/z)+2};render();return;}
   const el=e.target.closest?e.target:null;if(!el)return;
-  const z=S.scale/100,at0=(kind,id,more={})=>{e.preventDefault();S.menu=null;S.newAt=null;S.hist=null;S.tlist=null;S.tmenu=null;S.ctx={kind,id,x:Math.round(Math.min(e.clientX/z,innerWidth/z-250)),y:Math.round(Math.min(e.clientY/z,innerHeight/z-240)),...more};render();};
+  const z=S.scale/100,at0=(kind,id,more={})=>{e.preventDefault();S.copy=null;S.menu=null;S.newAt=null;S.hist=null;S.tlist=null;S.tmenu=null;S.ctx={kind,id,x:Math.round(Math.min(e.clientX/z,innerWidth/z-250)),y:Math.round(Math.min(e.clientY/z,innerHeight/z-240)),...more};render();};
   const sl=S.sel&&!S.sel.soft&&S.sel.ids.length>1&&el.closest('[aria-selected="true"]');if(sl)return at0('sel',null);
   const cl=el.closest('[data-ctx="coll"]');if(cl)return at0('coll',cl.dataset.ctxid,{n3:!!cl.closest(N3)});
   const dc=el.closest('[data-ctx="deco"]');if(dc)return at0('deco',dc.dataset.ctxid);
@@ -2605,6 +2645,9 @@ document.addEventListener('keydown',e=>{
   if(x.dataset&&x.dataset.nfilter!==undefined&&['ArrowDown','ArrowUp','Enter'].includes(e.key)){e.preventDefault();if(e.key==='Enter'){const n=document.querySelector('[data-menu="new"] [role="menuitem"].active')||[...document.querySelectorAll('[data-menu="new"] [role="menuitem"]')].find(n=>n.getAttribute('aria-hidden')!=='true'&&!n.disabled);if(n)n.click();}else stepCommand(x.closest('[data-menu]'),e.key==='ArrowDown'?1:-1);return;}
   /* In the page choice Enter takes the chosen page only: a block never moves to a page nobody picked. */
   if(x.dataset&&x.dataset.mfilter!==undefined&&['ArrowDown','ArrowUp','Enter'].includes(e.key)){e.preventDefault();const m=x.closest('[data-menu]');if(e.key==='Enter'){const n=m.querySelector('[role="menuitem"].active');if(n)n.click();}else{const n=stepCommand(m,e.key==='ArrowDown'?1:-1);if(n&&S.bmove)S.bmove.at=n.dataset.to;}return;}
+  /* In the places of Copy to, as in the page choice, Enter takes the chosen one only; Escape closes them. */
+  if(x.dataset&&x.dataset.cfilter!==undefined&&['ArrowDown','ArrowUp','Enter'].includes(e.key)){e.preventDefault();const m=x.closest('[data-menu]');if(e.key==='Enter'){const n=m.querySelector('[role="menuitem"].active');if(n)n.click();}else{const n=stepCommand(m,e.key==='ArrowDown'?1:-1);if(n&&S.copy)S.copy.at=n.dataset.to;}return;}
+  if(e.key==='Escape'&&S.copy){const id=S.copy.id;e.preventDefault();S.copy=null;render();const n=document.querySelector(`[aria-label=Nav3] [data-row="${id}"] button:not([data-toggle]),[data-act="coll"][data-id="${id}"]`);if(n)n.focus();return;}
   /* Escape closes the menu of a handle, and the grip takes the focus back. */
   if(e.key==='Escape'&&S.bmenu&&(x===document.body||x.closest('.editor-handle'))){const {w,id}=S.bmenu;e.preventDefault();S.bmenu=null;S.bmove=null;render();const g=document.querySelector(`.editor-handle > button[data-w="${w}"][data-id="${id}"]`);if(g)g.focus();return;}
   if(x.dataset&&x.dataset.cname!==undefined&&e.key==='Enter'){e.preventDefault();if(nameDone(x))render();return;}
@@ -3624,17 +3667,17 @@ function copyLocal(id){const n='k'+(++S.newN),d=D[id];D[n]={...d,kids:d.kids.map
 /* After what is being placed already (inOrder), so the copy lands after the entry where it is shown. */
 function copyTo(ids,p,after){return inOrder(()=>copyNow(ids,p,after));}
 async function copyNow(ids,p,after){
-  let prev=after;
+  let prev=after,done=true;
   for(const id of ids){
     let n;
     if(D[id].db){try{const r=await fetch('/api/objects/'+encodeURIComponent(D[id].sid)+'/copy',{...same,method:'POST',body:JSON.stringify({parent:p?D[p].sid:'',after:prev?D[prev].sid:''})});if(!r.ok)throw new Error(String(r.status));n=addNode(await r.json());}
-      catch(e){toast(e.message==='403'?TX.msg.mayNotAdd:TX.msg.notCopied);break;}}
+      catch(e){toast(e.message==='403'?TX.msg.mayNotAdd:TX.msg.notCopied);done=false;break;}}
     else{n=copyLocal(id);D[n].n=D[id].n+' (copy)';}
     if(p){const L=D[p].kids;L.splice(prev?L.indexOf(prev)+1:0,0,n);S.tog[p]=true;}
     else C.splice(prev?C.findIndex(c=>c.id===prev)+1:0,0,asTop({id:n,i:D[n].private?'lock':D[n].i||'folder'}));
     prev=n;S.just=n;
   }
-  rebuildPlaces();render();
+  rebuildPlaces();render();return done;
 }
 /* Deleting takes an entry out of every list, and every window showing it or something below it lets go of it. Its data
    stay, marked, so the made-up content that points at it does not break, and a restore draws it anew. */

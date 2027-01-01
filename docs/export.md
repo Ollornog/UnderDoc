@@ -374,6 +374,11 @@ In the workspace:
   whose first head names a password (`Password | hunter2`), which then also heads its column. The dialog asks
   as the editor does: **Keep it as a password** makes each value a password of the new page, **It is not a password**
   takes them as text. Nothing is imported before the answer.
+- **Copy to…** in the menu of a page, folder or collection (right click, on a phone a long press) copies it with
+  everything below it into another place, as a drag with Ctrl held does (T-214). A search over the places opens, each with
+  its path: every collection, folder and page you may change, never the entry itself or what lies below it; a collection
+  that lies inside something may also go to the top of the workspace, where you may make one. The copy goes to the end of
+  its new place and is marked "(copy)". Only what you may read is copied; an entry you only read can be copied too.
 - **Save as PDF** in the menu of a page, only where the Office module prints; without it the entry is not there and the
   browser prints.
 - **Save with its pages as PDF** in the menu of a collection or folder, also only with the Office module (T-209): one

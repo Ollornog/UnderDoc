@@ -413,6 +413,12 @@ Im Arbeitsbereich:
   (`Password | hunter2`), als Werte, und führt dann auch ihre Spalte an. Der Dialog fragt wie der Editor: **Als
   Passwort behalten** macht jeden Wert zu einem Passwort der neuen Seite, **Es ist kein Passwort** nimmt sie als Text.
   Vor der Antwort wird nichts importiert.
+- **Kopieren nach …** im Menü einer Seite, eines Ordners oder einer Sammlung (Rechtsklick, auf dem Handy langes Drücken) kopiert
+  sie mit allem darunter an einen anderen Ort, wie ein Ziehen mit gehaltenem Strg (T-214). Eine Suche über die Orte
+  öffnet sich, jeder mit seinem Pfad: jede Sammlung, jeder Ordner und jede Seite, die du ändern darfst, nie der Eintrag
+  selbst oder etwas darunter; eine Sammlung, die in etwas liegt, kann auch an die oberste Ebene des Arbeitsbereichs, wo
+  du dort eine anlegen darfst. Die Kopie landet am Ende des neuen Orts und trägt „(copy)“. Kopiert wird nur, was du
+  lesen darfst; auch ein Eintrag, den du nur liest, lässt sich kopieren.
 - **Als PDF speichern** im Menü einer Seite, nur wo das Office-Modul druckt; ohne es fehlt der Eintrag, und der Browser
   druckt.
 - **Mit seinen Seiten als PDF speichern** im Menü einer Sammlung oder eines Ordners, ebenfalls nur mit dem Office-Modul
