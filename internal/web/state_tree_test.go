@@ -261,6 +261,7 @@ func readers() []reader {
 		{name: "reader with rules on paths", headers: at(mainHost, bobOnly), hidden: []string{db.KindBookmark}},
 		{name: "agent", headers: at(mainHost, map[string]string{"Remote-Auth": "oauth"})},
 		{name: "another tenant", headers: at(acmeHost)},
+		{name: "owner who does not administer", headers: at(mainHost, ivoOnly)},
 	}
 }
 
@@ -394,6 +395,10 @@ func TestTheTreeIsTheWalkObjectByObject(t *testing.T) {
 			if len(got) == 0 || findNode(got, ti.spaces[0].ID) != nil {
 				t.Errorf("another tenant: %d collections", len(got))
 			}
+		case "owner who does not administer":
+			if n := findNode(got, ti.spaces[0].ID); n == nil || n.Role != db.RoleOwner || !n.Mine || !n.Archive {
+				t.Errorf("a space for its owner: %+v", n)
+			}
 		}
 	}
 	if trees["administrator"] == trees["reader with rules on paths"] || trees["administrator"] == trees["agent"] {
@@ -439,9 +444,13 @@ func TestTheTreeOfALargeImportTakesFewQueries(t *testing.T) {
 		}
 		t.Logf("%s: %d nodes, %d statements, %v per request", r.name, countNodes(state.Collections), queries, time.Since(start)/3)
 	}
+	// Each count comes right after a request that fills what the handler keeps, so a cache that ran out in between
+	// does not count.
+	ti.state(t, readers()[0])
 	_, before, _ := ti.state(t, readers()[0])
 	more := ti.grow(t, 14, 40, 190)
 	ti.share(t, more[:5], true)
+	ti.state(t, readers()[0])
 	state, after, _ := ti.state(t, readers()[0])
 	t.Logf("after growing: %d nodes, %d statements", countNodes(state.Collections), after)
 	if before != after {
