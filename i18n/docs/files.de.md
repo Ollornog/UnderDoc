@@ -68,6 +68,13 @@ Eine Datei oder ein Ordner, in eine andere Wurzel verschoben, muss mit jeder Ver
 eingeschlossen, in das Kontingent dieser Wurzel passen, wie ein Hochladen dorthin; sonst wird das Verschieben abgelehnt
 (`409`, T-172). Innerhalb einer Wurzel wird immer verschoben.
 
+## Ein Ordner im Fenster
+
+Ein Klick auf den Namen eines Ordners in der Liste oder auf den Pfad darüber öffnet den Ordner im Fenster als Tabelle:
+Name, Größe, wann und von wem zuletzt geändert, und Schlagwörter, darüber der Pfad in der Ansicht Dateien (T-221). Der
+Pfeil eines Ordners bewegt nur die Liste. Die Namen der Tabelle öffnen sich mit Klick oder Eingabetaste. Ein schmaler
+Bildschirm lässt „Von“ und die Schlagwörter weg.
+
 ## Hochladen
 
 Ein Upload kommt in Stücken von bis zu 8 MiB und kann nach einer Unterbrechung fortgesetzt werden:

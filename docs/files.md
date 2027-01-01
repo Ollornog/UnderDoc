@@ -64,6 +64,12 @@ folder of the tenant and the folders of users are never deleted or moved. Files 
 refused. A file or folder moved into another root must fit the quota of that root with every version below it, the trash
 included, as an upload there would; otherwise the move is refused (`409`, T-172). Within one root it always moves.
 
+## A folder in the window
+
+A click on the name of a folder in the list, or on the path above it, opens the folder in the window as a table: name,
+size, when and by whom it last changed, and tags, with the path in the view Files above it (T-221). The arrow of a folder
+only moves the list. The names in the table open with a click or Enter. A narrow screen leaves out who and the tags.
+
 ## Uploads
 
 An upload comes in chunks of up to 8 MiB and can resume after a break:

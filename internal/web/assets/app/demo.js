@@ -997,6 +997,15 @@ const TX=UDI18n.table('shell', {
     waiting: (n) => `waiting to resume (${n})`,
     finishing: 'finishing',
     uploading: 'uploading',
+    folderLoading: 'Loading the folder…',
+    folderFailed: 'This folder could not be loaded.',
+    folderTable: (n) => `Content of ${n}`,
+    path: (p) => `In Files: ${p}`,
+    name: 'Name',
+    changed: 'Changed',
+    by: 'By',
+    tags: 'Tags',
+    entries: (n) => `${n} ${n === 1 ? 'entry' : 'entries'}`,
   },
   refused: (x, more) => `Not saved from the share: ${x.library}/${x.path}, ${x.why}${more ? `, and ${more} more` : ''}. It stays there without a version; see Profile.`,
   /* The controls and notes of the made-up documents; their content stays English. */
@@ -2395,7 +2404,7 @@ function render(){
   const cp=document.querySelector('[data-menu="copyto"]');if(cp&&S.copy){stay(cp);filterCommand(cp,S.copy.q,S.copy.at);const on=cp.querySelector('[role="menuitem"].active');if(on)on.scrollIntoView({block:'nearest'});
     if(S.copy.fresh||ae&&ae.closest&&ae.closest('[data-menu="copyto"]')){const f=cp.querySelector('[data-cfilter]');f.focus({preventScroll:true});f.setSelectionRange(f.value.length,f.value.length);S.copy.fresh=false;}}
   /* Every element of a page has its ID, and a speech bubble beside it holds its comments. */
-  document.querySelectorAll('[data-art]').forEach(art=>{const i=+art.dataset.art,t=at(i);if(!t||!t.d||t.src||D[t.d].tool)return;if(D[t.d].blocks){dbBubbles(art,i,t);return;}if(accOf(t.d)==='read'||fromSource(t.d))return;const doc=art.matches('article.typeset')?art:null;if(!doc)return;
+  document.querySelectorAll('[data-art]').forEach(art=>{const i=+art.dataset.art,t=at(i);if(!t||!t.d||t.src||D[t.d].tool||D[t.d].folder)return;if(D[t.d].blocks){dbBubbles(art,i,t);return;}if(accOf(t.d)==='read'||fromSource(t.d))return;const doc=art.matches('article.typeset')?art:null;if(!doc)return;
     const cs=D[t.d].comments||[],n={p:0,h:0,t:0,l:0,c:0};
     doc.querySelectorAll('p,h2,h3,ul,ol,pre,.table-container').forEach(el=>{if(el.parentElement.closest('.editor-embed,[role=list],.table-container,ul,ol,[data-notes],[data-tools],.board,[data-facts],.alert,.empty,figure,dl')||el.matches('.text-muted-foreground')||el.closest('.editor-embed, [data-mod-body]'))return;
       const k=el.matches('.table-container')?'t':el.matches('h2,h3')?'h':el.matches('ul,ol')?'l':el.matches('pre')?'c':'p',id=k+(++n[k]),cnt=cs.filter(c=>c.b===id).length;
@@ -2410,7 +2419,7 @@ function render(){
   syncLayout();
   loadStale();
   /* A table made in a page gets its ID right away. Its address can be pasted into another page, where it shows live. */
-  document.querySelectorAll('[data-art]').forEach(art=>{const t=at(+art.dataset.art);if(!t||!t.d||t.src||D[t.d].tool)return;
+  document.querySelectorAll('[data-art]').forEach(art=>{const t=at(+art.dataset.art);if(!t||!t.d||t.src||D[t.d].tool||D[t.d].folder)return;
     if(D[t.d].blocks)return;
     (art.matches('article.typeset')?art:document.createElement('div')).querySelectorAll('table').forEach((tb,k)=>{if(tb.closest('.editor-embed, [data-mod-body]'))return;const own=tb.closest('[data-block]'),part=own?own.dataset.block:'t'+(k+1),b=document.createElement('button');b.type='button';b.className='btn';b.dataset.variant='ghost';b.dataset.size='xs';b.dataset.act='blocklink';b.dataset.id=t.d+'#'+part;b.title=TX.page.copyTable;b.innerHTML=icon('opennew')+'<span>#'+part+'</span>';(tb.closest('.table-container')||tb).before(b);});});
 }
@@ -2593,7 +2602,7 @@ document.addEventListener('click',e=>{
     case 'aid':S.aid=!S.aid;break;
     case 'aiask':S.chat.push({q:a.id,a:aiAnswer()});break;
     case 'focus':S.focus=+a.id;break;
-    case 'fdir':case 'fopen':case 'fnewdir':case 'fup':case 'frestore':case 'fcheck':case 'ftrash':if(!filesAct(act,a))return;break;
+    case 'fdir':case 'fshow':case 'fopen':case 'fnewdir':case 'fup':case 'frestore':case 'fcheck':case 'ftrash':if(!filesAct(act,a))return;break;
     case 'fatt':moveAttachment(a.id,a.att);break;
     case 'acheck':fsend('/api/pages/'+encodeURIComponent(D[a.id].sid)+'/attachments/'+encodeURIComponent(a.att)+'/check','POST').then(()=>{toast(TX.msg.checked);loadAttachments(a.id);}).catch(e=>toast(e.message));break;
     case 'sambanew':case 'sambadel':case 'sambadomain':sambaAct(act);return;
@@ -3659,7 +3668,7 @@ async function createPage(parent,title,template){
 /* Pages of the folder source keep no comments: they are files, read only. Their speech bubble is greyed and says so,
    instead of taking comments that are never kept (2026-11-09). */
 const fromSource=id=>{const d=D[id];return !!(d&&d.real&&!d.db&&!d.blocks);};
-const cmtShown=id=>{const d=D[id];return d.blocks?!!d.canComment||cmtCount(d)>0:accOf(id)!=='read'&&!d.tool&&!fromSource(id);};
+const cmtShown=id=>{const d=D[id];return d.blocks?!!d.canComment||cmtCount(d)>0:accOf(id)!=='read'&&!d.tool&&!d.folder&&!fromSource(id);};
 const cmtCount=d=>d.blocks?d.ncmt||0:(d.comments||[]).length;
 const cmtURL=id=>'/api/comments/'+encodeURIComponent(id);
 function blockLabel(b){const s=(b.draft!==undefined?b.draft:b.raw||'').replace(/::embed\{ref="([^"]+)"\}/g,(m,ref)=>TX.cm.embedded(ref)).replace(/[#>*_`|~\[\]()-]+/g,' ').replace(/\s+/g,' ').trim();return s.slice(0,60)||TX.cm.emptyBlock;}
@@ -4023,12 +4032,34 @@ const loadDir=id=>fbusy(async()=>{
   FS.dirs[id]=FS.dirs[id]||{loading:true,entries:[]};
   try{const a=await fget('/api/files/'+encodeURIComponent(id)+'/list');FS.dirs[id]={...a,loading:false};}
   catch(e){FS.dirs[id]={failed:true,entries:[]};}
-  render();
+  drawDir(id);render();
 });
+/* A folder opens in the window as a table of what lies in it (T-221): size, date and who, above it the way to it in the
+   view Files. The entries come with the list of the folder, and every load draws the table again. */
+const dirKey=id=>'folder:'+id;
+function showDir(id){
+  const key=dirKey(id);
+  if(!D[key])pseudo(key,{t:'fdir',n:'…',path:'',place:TX.fv.files,vis:'',stat:'',folder:id,html:`<p class="text-muted-foreground text-sm">${TX.fv.folderLoading}</p>`});
+  D[key].root=S.sec.files;drawDir(id);openDoc(key);
+}
+function drawDir(id){
+  const doc=D[dirKey(id)],d=FS.dirs[id];if(!doc||!d||d.loading)return;
+  const F_=TX.fv;
+  if(d.failed){doc.html=`<p class="text-muted-foreground text-sm">${F_.folderFailed}</p>`;return;}
+  const path=[d.place,d.n].filter(Boolean).join(' › '),name=esc(d.n),tags=e=>(e.tags||[]).map(x=>'#'+esc(x)).join(' ');
+  /* Who changed and the tags give way on a narrow screen. */
+  const rows=d.entries.map(e=>{const file=e.t==='file';
+    return `<tr data-frow="${e.id}"><td><button type="button" class="btn" data-variant="link" data-size="sm" data-act="${file?'fopen':'fdir'}" data-id="${e.id}"${file?'':` data-show="1" data-root="${doc.root}"`} data-keep="fv:${e.id}">${icon(file?'page':'folder')}<span>${esc(e.n)}</span></button></td><td>${file?fsize(e.size):'–'}</td><td>${when(e.ch)}</td><td class="hidden sm:table-cell">${esc(e.by||'')}</td><td class="hidden sm:table-cell">${tags(e)}</td></tr>`;}).join('');
+  Object.assign(doc,{n:name,path:esc(path),place:esc(d.place||F_.files),stat:F_.entries(d.entries.length),
+    html:`<p class="text-muted-foreground text-sm" data-fplace>${F_.path(esc(path))}</p>`+(d.entries.length
+      ?`<div class="table-container"><table class="table" aria-label="${F_.folderTable(name)}"><thead><tr><th>${F_.name}</th><th>${F_.size}</th><th>${F_.changed}</th><th class="hidden sm:table-cell">${F_.by}</th><th class="hidden sm:table-cell">${F_.tags}</th></tr></thead><tbody>${rows}</tbody></table></div>`
+      :`<p class="text-muted-foreground text-sm">${F_.emptyFolder}</p>`)});
+}
 const froot=()=>FS.roots.find(x=>x.id===S.sec.files);
 /* The path from the root to the folder shown: each step was opened from the one before, so all of them are known. */
 function fcrumbs(root,cur){const out=[];for(let x=cur;x;x=FS.dirs[x]&&FS.dirs[x].parent){out.unshift(x);if(x===root)break;}
-  return out.map((x,k)=>k===out.length-1?`<span>${esc(FS.dirs[x]&&FS.dirs[x].n||'')}</span>`:`<a href="#" data-act="fdir" data-id="${x}">${esc(FS.dirs[x].n)}</a>`).join(' › ');}
+  /* The last step is the folder shown: its name only opens its table. */
+  return out.map((x,k)=>`<a href="#" ${k===out.length-1?'data-act="fshow" aria-current="location"':'data-act="fdir" data-show="1"'} data-id="${x}">${esc(FS.dirs[x]&&FS.dirs[x].n||'')}</a>`).join(' › ');}
 function filesNav3(){
   const sec=S.sec.files;
   /* A small form of a panel: C22's small field and outline button side by side. */
@@ -4041,7 +4072,7 @@ function filesNav3(){
   const room=r.limit>0?F_.roomOf(fsize(r.used),fsize(r.limit)):F_.used(fsize(r.used));
   const rows=d.entries.map(e=>{const t=at(S.focus),key=SID[e.id],sel=t&&key&&t.d===key;
     return e.t==='file'?`<li><div data-frow="${e.id}"><span data-toggle aria-hidden="true"></span><button type="button" data-act="fopen" data-id="${e.id}" title="${esc(e.n)}"${sel?' aria-current="page"':''}>${icon('page')}<span>${esc(e.n)}</span></button><small title="${F_.versions(e.versions)}">${fsize(e.size)}</small></div></li>`
-      :`<li><div data-frow="${e.id}"><button type="button" data-toggle data-act="fdir" data-id="${e.id}" aria-expanded="false" aria-label="${F_.open(esc(e.n))}">${icon('chev')}</button><button type="button" data-act="fdir" data-id="${e.id}" title="${esc(e.n)}">${icon('folder')}<span>${esc(e.n)}</span></button></div></li>`;}).join('');
+      :`<li><div data-frow="${e.id}"><button type="button" data-toggle data-act="fdir" data-id="${e.id}" aria-expanded="false" aria-label="${F_.open(esc(e.n))}">${icon('chev')}</button><button type="button" data-act="fdir" data-id="${e.id}" data-show="1" title="${esc(e.n)}">${icon('folder')}<span>${esc(e.n)}</span></button></div></li>`;}).join('');
   /* An upload under way: its name, C22's progress bar, its state. */
   const ups=FS.ups.filter(u=>u.dir===cur).map(u=>`<div class="flex flex-col gap-1" data-fup="${esc(u.name)}"><span class="text-xs">${esc(u.name)}</span><progress class="progress" max="${u.size||1}" value="${u.done}" aria-label="${esc(u.name)}"></progress><span class="text-muted-foreground text-xs">${u.err?esc(u.err):u.state}</span></div>`).join('');
   const tools=d.canEdit?`<div class="flex flex-wrap gap-1.5">${pbtn(`data-act="fup" data-id="${cur}"`,F_.upload,'plus')}${pbtn(`data-act="fnewdir" data-id="${cur}"`,F_.newFolder,'folder')}</div>
@@ -4184,11 +4215,13 @@ async function uploadFiles(files,target,dir){
 }
 function filesAct(act,a){
   switch(act){
-    case 'fdir':FS.cur[S.sec.files]=a.id;FS.form=null;if(!FS.dirs[a.id]||!FS.dirs[a.id].loading)loadDir(a.id);break;
+    /* The arrow only moves the list; the name also opens the table of the folder, from the list or from another table. */
+    case 'fdir':if(a.root)S.sec.files=a.root;FS.cur[S.sec.files]=a.id;FS.form=null;if(a.show)showDir(a.id);if(!FS.dirs[a.id]||!FS.dirs[a.id].loading)loadDir(a.id);break;
     case 'fopen':openFile(a.id);break;
+    case 'fshow':showDir(a.id);loadDir(a.id);break;
     case 'fnewdir':FS.form=FS.form===a.id?null:a.id;break;
     case 'fup':{const pick=a.file?document.querySelector(`[data-fpick-file="${a.file}"]`):document.querySelector(`[data-fpick="${a.id}"]`);if(pick)pick.click();return false;}
-    case 'frestore':fsend('/api/files/'+encodeURIComponent(a.id)+'/versions/'+encodeURIComponent(a.n)+'/restore','POST').then(()=>{toast(TX.msg.restoredVersion);openFile(a.id);}).catch(e=>toast(e.message));break;
+    case 'frestore':fsend('/api/files/'+encodeURIComponent(a.id)+'/versions/'+encodeURIComponent(a.n)+'/restore','POST').then(()=>{toast(TX.msg.restoredVersion);openFile(a.id);const p=D[SID[a.id]]&&D[SID[a.id]].fparent;if(p)loadDir(p);}).catch(e=>toast(e.message));break;
     case 'fcheck':fsend('/api/files/'+encodeURIComponent(a.id)+'/versions/'+encodeURIComponent(a.n)+'/check','POST').then(()=>{toast(TX.msg.checked);openFile(a.id);}).catch(e=>toast(e.message));break;
     case 'ftrash':{const key=SID[a.id],parent=D[key]&&D[key].fparent;fsend('/api/objects/'+encodeURIComponent(a.id),'DELETE').then(()=>{toast(TX.msg.toTrash);const w=S.wins[S.focus];if(w.tabs[0].d===key)fallback(w);if(parent)loadDir(parent);loadRoots();}).catch(e=>toast(e.message));break;}
   }
