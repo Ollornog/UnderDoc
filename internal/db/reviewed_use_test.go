@@ -8,6 +8,39 @@ import (
 	"testing"
 )
 
+// TestAnAgentIsRefusedAMoveThatRewritesAReviewedPage (B-89): moving a block rewrites its address where it is embedded;
+// an agent is told that a reviewed place holds one, and nothing moves.
+func TestAnAgentIsRefusedAMoveThatRewritesAReviewedPage(t *testing.T) {
+	db, ctx := setup(t)
+	space, src, _, second := source(t, db, ctx)
+	embed := `::embed{ref="` + src.ID + "#" + second.ID + `"}`
+	checked, err := db.CreateCollection(ctx, anna, "Checked", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := db.CreatePage(ctx, anna, "E", checked.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AddBlock(ctx, page.ID, anna.ID, "", embed); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetReviewed(asPerson(anna), checked.ID, Actor{ID: anna.ID}, true); err != nil {
+		t.Fatal(err)
+	}
+	target, err := db.CreatePage(ctx, anna, "Target", space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.MoveBlockTo(asAgent(anna), src.ID, second.ID, anna.ID, target.ID, ""); !errors.Is(err, ErrReviewedUse) {
+		t.Fatalf("want ErrReviewedUse, got %v", err)
+	}
+	var stayed int
+	if err := asOwner(t, db).QueryRow(context.Background(), "SELECT count(*) FROM blocks WHERE page = $1 AND id = $2", src.ID, second.ID).Scan(&stayed); err != nil || stayed != 1 {
+		t.Errorf("want the block where it was, got %d %v", stayed, err)
+	}
+}
+
 // TestAnAgentMovesToANewMasterPastAnArchivedReviewedPage (B-88): an archived page keeps its text, so the address in it
 // is not rewritten and its reviewed place is no reason to refuse.
 func TestAnAgentMovesToANewMasterPastAnArchivedReviewedPage(t *testing.T) {

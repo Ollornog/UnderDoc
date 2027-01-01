@@ -4,6 +4,7 @@ package db
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -101,6 +102,44 @@ func TestAcceptingWritesItsWaysWhereOnlyAgentsWrite(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestAcceptingAMoveTellsNoOwnerWhosePageTheReviewMayWrite (B-89, ADR-22): accepting is a review, so the person may
+// write the page of an owner also where only agents write, and that owner gets no notice of the move.
+func TestAcceptingAMoveTellsNoOwnerWhosePageTheReviewMayWrite(t *testing.T) {
+	db, ctx := setup(t)
+	space, src, _, second := source(t, db, ctx)
+	theirs := embedding(t, db, ctx, bob, src.ID+"#"+second.ID)
+	if err := db.SetGrant(ctx, theirs.Parent, Actor{ID: bob.ID}, ToPerson, anna.ID, RoleEdit); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetWriting(asPerson(bob), theirs.Parent, Actor{ID: bob.ID}, WritingAgents); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetReviewed(asPerson(anna), space.ID, Actor{ID: anna.ID}, true); err != nil {
+		t.Fatal(err)
+	}
+	target, err := db.CreatePage(ctx, anna, "Target", space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.MoveBlockTo(asAgent(anna), src.ID, second.ID, anna.ID, target.ID, ""); !IsProposed(err) {
+		t.Fatalf("want a proposal, got %v", err)
+	}
+	list, err := db.Proposals(asPerson(anna), src.ID, anna.ID)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("proposals: %+v %v", list, err)
+	}
+	if _, err := db.AcceptProposal(asPerson(anna), list[0].ID, anna.ID, list[0].Version, nil); err != nil {
+		t.Fatal(err)
+	}
+	var body string
+	if err := asOwner(t, db).QueryRow(context.Background(), "SELECT body FROM blocks WHERE page = $1", theirs.ID).Scan(&body); err != nil || !strings.Contains(body, target.ID) {
+		t.Fatalf("want the address rewritten, got %q %v", body, err)
+	}
+	if got := hintsOf(t, db, bob); len(got) != 0 {
+		t.Errorf("bob: want no notice, got %+v", got)
 	}
 }
 

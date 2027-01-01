@@ -109,8 +109,8 @@ einer anderen, ihre eigenen Einbettungen bekommen also „überall“ oder Kopie
 die Seite nichts über sie.
 
 Eine Kopie oder ein neuer Master eines Agenten, die in Dokumentation an einem geprüften Ort schreiben würden, werden
-abgelehnt, auch wo dort nur eine Adresse umgeschrieben würde: Nichts ändert sich, und die Antwort sagt, überall zu
-löschen oder einen Menschen zu bitten. Ein Vorschlag kann dafür nicht stehen, weil das Original schon weg wäre, während
+abgelehnt, auch wo dort nur eine Adresse umgeschrieben würde, ebenso das Verschieben eines dort eingebetteten Blocks:
+Nichts ändert sich, und die Antwort sagt, einen Menschen zu bitten oder überall zu löschen. Ein Vorschlag kann dafür nicht stehen, weil das Original schon weg wäre, während
 die andere Seite wartet.
 
 **Die Eigentümerin einer einbettenden Seite erfährt es** (T-223) in ihrem [Posteingang](page-kinds.de.md), nie von dem,

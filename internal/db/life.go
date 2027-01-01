@@ -789,6 +789,14 @@ func (db *DB) redirectAll(ctx context.Context, tx pgx.Tx, page, viewer string, m
 	if err != nil {
 		return err
 	}
+	// A move of an agent that would rewrite an address in a reviewed place says so, as its other ways do (B-89).
+	referring := make([]string, len(places))
+	for i, x := range places {
+		referring[i] = x.page
+	}
+	if err := refuseReviewed(ctx, tx, referring); err != nil {
+		return err
+	}
 	replacer := make([]string, 0, 2*len(moved))
 	for _, t := range targets {
 		old := Address{Object: page, Block: BlockOf(t), Sub: subOf(t)}
