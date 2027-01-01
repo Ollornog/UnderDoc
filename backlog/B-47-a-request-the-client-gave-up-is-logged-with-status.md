@@ -1,7 +1,7 @@
 ---
 type: Bug
 title: A request the client gave up is logged with status 200
-status: offen
+status: erledigt
 id: B-47
 milestone: M-14
 points: 1

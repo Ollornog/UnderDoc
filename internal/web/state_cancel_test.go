@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -56,9 +58,38 @@ func errorsIn(lines []map[string]any) int {
 	return n
 }
 
+// TestAGivenUpRequestIsLoggedWith499: the line of a request the client gave up before anything was sent carries 499, not
+// the 200 no response said (B-47); one that was answered before the client went keeps the status it was sent with, and
+// one that wrote a body without a header keeps 200.
+func TestAGivenUpRequestIsLoggedWith499(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		giveUp  bool
+		handler http.HandlerFunc
+		want    float64
+	}{
+		{"given up, nothing sent", true, func(http.ResponseWriter, *http.Request) {}, 499},
+		{"given up after the answer", true, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) }, 404},
+		{"given up after a body", true, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("{}")) }, 200},
+		{"not given up, nothing sent", false, func(http.ResponseWriter, *http.Request) {}, 200},
+	} {
+		logged := &logLines{}
+		ctx, cancel := context.WithCancel(context.Background())
+		if c.giveUp {
+			cancel()
+		}
+		accessLog(slog.New(slog.NewJSONHandler(logged, nil)), c.handler).ServeHTTP(httptest.NewRecorder(),
+			httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/state", nil))
+		cancel()
+		if lines := logged.take(); len(lines) != 1 || lines[0]["status"] != c.want || (lines[0]["given_up"] == true) != c.giveUp {
+			t.Errorf("%s: %v", c.name, lines)
+		}
+	}
+}
+
 // TestAStateGivenUpLogsOneLine: when the client gives GET /api/state up, as a reload of the page does, at any statement,
-// the walk stops and the log holds one line, the line of the request below ERROR, which says so; a deadline that passes
-// in the middle stays an error (B-45).
+// the walk stops and the log holds one line, the line of the request below ERROR, which says so with the status 499
+// (B-47); a deadline that passes in the middle stays an error (B-45).
 func TestAStateGivenUpLogsOneLine(t *testing.T) {
 	ti := withImport(t, 6, 14, 40, 4)
 	logged := &logLines{}
@@ -73,7 +104,7 @@ func TestAStateGivenUpLogsOneLine(t *testing.T) {
 	logged.take()
 	_, total, _ := ti.state(t, admin)
 	// Every request has its line.
-	if lines := logged.take(); len(lines) != 1 || lines[0]["msg"] != "request" || lines[0]["given_up"] != nil || total < 10 {
+	if lines := logged.take(); len(lines) != 1 || lines[0]["msg"] != "request" || lines[0]["given_up"] != nil || lines[0]["status"] != float64(200) || total < 10 {
 		t.Fatalf("a whole request: %d statements, logged %v", total, lines)
 	}
 	for stop := 1; stop <= total; stop++ {
@@ -82,7 +113,7 @@ func TestAStateGivenUpLogsOneLine(t *testing.T) {
 		ti.s.serve(db.WithQueryHook(ctx, probe.hook), "/api/state", admin.headers)
 		cancel()
 		lines := logged.take()
-		if errorsIn(lines) > 0 || len(lines) != 1 || lines[0]["given_up"] != true {
+		if errorsIn(lines) > 0 || len(lines) != 1 || lines[0]["given_up"] != true || lines[0]["status"] != float64(499) {
 			t.Errorf("given up before statement %d of %d: %d statements, logged %v", stop, total, probe.queries, lines)
 		}
 		if probe.queries > stop {

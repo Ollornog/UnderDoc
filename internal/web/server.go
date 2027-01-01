@@ -73,9 +73,15 @@ func secure(next http.Handler) http.Handler {
 	})
 }
 
+// statusClientClosed is what the line of a request says when the client gave it up before anything was sent (B-47): the
+// status nginx logs for a client that closed the request, which no response carries.
+const statusClientClosed = 499
+
 type statusWriter struct {
 	http.ResponseWriter
 	status int
+	// wrote tells that a body went out, with or without a header set before it (then 200).
+	wrote bool
 }
 
 func (s *statusWriter) WriteHeader(code int) {
@@ -83,6 +89,11 @@ func (s *statusWriter) WriteHeader(code int) {
 		s.status = code
 	}
 	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusWriter) Write(p []byte) (int, error) {
+	s.wrote = true
+	return s.ResponseWriter.Write(p)
 }
 
 func (s *statusWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }
@@ -93,6 +104,10 @@ func accessLog(log *slog.Logger, next http.Handler) http.Handler {
 		start := time.Now()
 		writer := &statusWriter{ResponseWriter: w}
 		next.ServeHTTP(writer, r)
+		// Nothing went out for a request the client gave up (B-45): no status was sent, and 200 would say one was.
+		if writer.status == 0 && !writer.wrote && gaveUp(r.Context()) {
+			writer.status = statusClientClosed
+		}
 		if writer.status == 0 {
 			writer.status = http.StatusOK
 		}

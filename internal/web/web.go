@@ -554,7 +554,10 @@ func (h *handler) tenanted(next http.Handler) http.Handler {
 			return
 		case err != nil:
 			h.queryFailed(r.Context(), "tenant not found", err)
-			http.Error(w, "internal error", http.StatusInternalServerError)
+			// A request the client gave up gets no answer (B-45), and so its line says 499 (B-47).
+			if !gaveUp(r.Context()) {
+				http.Error(w, "internal error", http.StatusInternalServerError)
+			}
 			return
 		case t.State == db.TenantLocked:
 			h.message(w, r, http.StatusForbidden, message{

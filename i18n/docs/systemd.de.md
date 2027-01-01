@@ -91,8 +91,9 @@ journalctl -u underdoc                  # warum es nicht startete
   können.
 - **Das Journal** hält eine Zeile je Anfrage (`request`, auf INFO, ohne die Abfrage und die Adresse des Clients) und
   ein ERROR für das, was auf dem Server fehlschlug. Eine Anfrage, die der Client aufgab, wie es ein Neuladen der Seite
-  tut, ist ihre Zeile mit `given_up=true` und sonst nichts: Was deshalb fehlschlug, ist kein Fehler (B-45). Eine
-  abgelaufene Frist ist einer.
+  tut, ist ihre Zeile mit `given_up=true` und sonst nichts: Was deshalb fehlschlug, ist kein Fehler (B-45). Ihr Status
+  ist 499 (Client hat die Anfrage geschlossen), wenn noch nichts gesendet war, sonst der gesendete (B-47). Eine
+  abgelaufene Frist ist ein Fehler.
 - **Die Unit** führt UnderDoc als eigenen Nutzer aus, ohne neue Rechte oder Capabilities, mit dem System nur lesend und
   versteckten Home-Ordnern. Geschrieben wird nur der Inhaltsspeicher, `/var/lib/underdoc` (`ReadWritePaths`); für einen
   Speicher an anderer Stelle ändere `ReadWritePaths` zusammen mit `UNDERDOC_STORE_DIR`.
