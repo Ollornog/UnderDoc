@@ -24,6 +24,8 @@
     stale: ' (the page changed since)',
     change: (title, by) => `${title}: changed by an agent for ${by}`,
     deleted: (title, by) => `${title}: a block deleted by an agent for ${by}`,
+    agentFor: (name) => `an agent for ${name}`,
+    reply: (title, who) => `${who} replied to your comment on ${title}`,
     unread: '● ',
   });
 
@@ -68,6 +70,10 @@
 
   const count = (n, total) => (total > n.length ? `${n.length} of ${total}` : String(total));
 
+  // A notice of one person to another is said in the language of the workspace from its parts; the others come in words.
+  const toPerson = { reply: true };
+  const noticeText = (n) => (toPerson[n.kind] ? T[n.kind](n.title, n.agent ? T.agentFor(n.by) : n.by) : n.text);
+
   UDModules.register({
     id: 'inbox',
     core: true,
@@ -92,7 +98,7 @@
         return box.toCheck.map((c) => ({ act: 'open', arg: c.page, icon: 'ai', name: (c.deleted ? T.deleted : T.change)(c.title, c.by) }));
       }
       if (sec === 'notices') {
-        return box.notices.map((n) => ({ act: 'notice', arg: `${n.id}/${n.page}`, icon: 'flag', name: (n.read ? '' : T.unread) + n.text }));
+        return box.notices.map((n) => ({ act: 'notice', arg: `${n.id}/${n.page}`, icon: 'flag', name: (n.read ? '' : T.unread) + noticeText(n) }));
       }
       const label = { page: T.newPage, file: T.newFile, restore: T.restore };
       return box.proposals.map((p) => ({

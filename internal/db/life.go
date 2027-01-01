@@ -937,20 +937,22 @@ func (db *DB) KeepCopy(ctx context.Context, id int64, page, viewer string) error
 	})
 }
 
-// Notice is something the owner of a page is told (M-16 shows them in the inbox).
+// Notice is something a person is told about a page (M-16 shows them in the inbox).
 type Notice struct {
 	ID                     int64
 	Kind, Page, Block, Ref string
 	By, PageTitle          string
-	At                     time.Time
-	Read                   bool
+	// Agent tells that an agent wrote what the notice is about, for the account in By.
+	Agent bool
+	At    time.Time
+	Read  bool
 }
 
 // Notices returns the latest notices of an account about pages it still sees (or about none), newest first: a notice
 // never names the title of a page the account lost (T-97). The list of a person is NoticesOf; an agent learns only how
 // many are unread (MCP).
 func (db *DB) Notices(ctx context.Context, account string, limit int) ([]Notice, error) {
-	rows, err := db.pool.Query(ctx, `SELECT n.id, n.kind, n.page, n.block, n.ref, coalesce(a.name, n.by), coalesce(o.title, ''), n.at, n.read_at IS NOT NULL
+	rows, err := db.pool.Query(ctx, `SELECT n.id, n.kind, n.page, n.block, n.ref, coalesce(a.name, n.by), coalesce(o.title, ''), n.agent, n.at, n.read_at IS NOT NULL
 		FROM notices n LEFT JOIN accounts a ON a.id = n.by LEFT JOIN objects o ON o.id = n.page
 		WHERE `+noticeSeen+` ORDER BY n.at DESC, n.id DESC LIMIT $2`, account, limit)
 	if err != nil {
@@ -958,14 +960,20 @@ func (db *DB) Notices(ctx context.Context, account string, limit int) ([]Notice,
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Notice, error) {
 		var n Notice
-		err := row.Scan(&n.ID, &n.Kind, &n.Page, &n.Block, &n.Ref, &n.By, &n.PageTitle, &n.At, &n.Read)
+		err := row.Scan(&n.ID, &n.Kind, &n.Page, &n.Block, &n.Ref, &n.By, &n.PageTitle, &n.Agent, &n.At, &n.Read)
 		return n, err
 	})
 }
 
 // String says what a notice is about, in words.
 func (n Notice) String() string {
+	who := n.By
+	if n.Agent {
+		who = "an agent for " + n.By
+	}
 	switch n.Kind {
+	case "reply":
+		return fmt.Sprintf("%s replied to your comment on %s", who, n.PageTitle)
 	case "master":
 		return fmt.Sprintf("%s moved %s into %s, which you own", n.By, n.Ref, n.PageTitle)
 	default:

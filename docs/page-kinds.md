@@ -349,8 +349,8 @@ the changes of agents to check and the unread notices. It has three sections, ne
   block: human documentation, or a page of agents marked as written after reading narrower content (T-38). A
   [list](lists.md#changes-by-agents) the person may change with a hint on a row or field is one entry, while the module
   Lists is on (T-169).
-- **Notices**: what was told to the person about pages of theirs (a page moved into theirs, an embedded block gone),
-  only of pages they still see. Opening one marks it read.
+- **Notices**: what was told to the person (a page moved into theirs, an embedded block gone, a
+  [reply](#replies) to their comment), only of pages they still see. Opening one marks it read.
 
 Each entry opens its page; the decision happens there, as always. The workspace reads the list when it starts, every
 minute after, and after the person checks, takes back, accepts or drops something or opens a notice. The inbox is the
@@ -363,6 +363,19 @@ are.
 |---|---|
 | `GET /api/inbox` | `{"notices", "toCheck", "proposals", "counts": {"notices", "unread", "toCheck", "proposals"}}` |
 | `POST /api/inbox/notices/<id>/read` | marks a notice of the person read |
+
+A notice is `{"id", "kind", "page", "ref", "text", "by", "title", "agent", "at", "read"}`: `text` says it in words,
+`by` and `title` name who and which page, and `agent` says that an agent wrote what it is about, for `by`.
+
+## Replies
+
+A reply to a comment (T-216) tells everyone who wrote in that thread: the author of the first comment and those who
+answered before, on a page or a file. Nobody is told of their own reply. What an agent writes for a person is not that
+person's own answer, so they are told too, as "an agent for …".
+
+Only those who may read the page at that moment are told, each judged as the person, whatever their agents may do.
+A notice holds no title and no text, and it shows only while the page does: who loses the reading sees neither the
+notice nor its count. Deleting the reply takes its notices along.
 
 ## The list of problems
 

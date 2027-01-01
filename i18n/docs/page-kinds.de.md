@@ -378,8 +378,8 @@ zuerst:
   Lesen engeren Inhalts geschrieben markiert ist (T-38). Eine [Liste](lists.de.md#änderungen-durch-agenten), die die
   Person ändern darf und die einen Hinweis an einer Zeile oder einem Feld hat, ist ein Eintrag, solange das Modul Lists an
   ist (T-169).
-- **Notices** (Hinweise): was der Person über ihre Seiten mitgeteilt wurde (eine Seite in ihre verschoben, ein
-  eingebetteter Block weg), nur zu Seiten, die sie noch sieht. Öffnen markiert ihn als gelesen.
+- **Notices** (Hinweise): was der Person mitgeteilt wurde (eine Seite in ihre verschoben, ein eingebetteter Block weg,
+  eine [Antwort](#antworten) auf ihren Kommentar), nur zu Seiten, die sie noch sieht. Öffnen markiert ihn als gelesen.
 
 Jeder Eintrag öffnet seine Seite; entschieden wird dort, wie immer. Der Arbeitsbereich liest die Liste beim Start,
 danach jede Minute und nachdem die Person etwas geprüft, zurückgenommen, angenommen oder verworfen oder einen Hinweis
@@ -392,6 +392,21 @@ Eintrag. Jede Liste zeigt höchstens 200 Einträge; die Zahlen sagen, wie viele 
 |---|---|
 | `GET /api/inbox` | `{"notices", "toCheck", "proposals", "counts": {"notices", "unread", "toCheck", "proposals"}}` |
 | `POST /api/inbox/notices/<id>/read` | markiert einen Hinweis der Person als gelesen |
+
+Ein Hinweis ist `{"id", "kind", "page", "ref", "text", "by", "title", "agent", "at", "read"}`: `text` sagt ihn in
+Worten, `by` und `title` nennen, wer und welche Seite, und `agent` sagt, dass ein Agent das, worum es geht, für `by`
+geschrieben hat.
+
+## Antworten
+
+Eine Antwort auf einen Kommentar (T-216) benachrichtigt alle, die in diesem Faden geschrieben haben: wer den ersten
+Kommentar verfasst und wer vorher geantwortet hat, auf einer Seite oder einer Datei. Über die eigene Antwort wird
+niemand benachrichtigt. Was ein Agent für eine Person schreibt, ist nicht ihre eigene Antwort, also erfährt sie es auch,
+als „ein Agent für …“.
+
+Benachrichtigt wird nur, wer die Seite in diesem Moment lesen darf, jeweils als Person beurteilt, unabhängig davon, was
+ihre Agenten dürfen. Ein Hinweis enthält weder Titel noch Text, und er erscheint nur, solange die Seite erscheint: Wer
+das Lesen verliert, sieht weder den Hinweis noch seine Zahl. Wird die Antwort gelöscht, gehen ihre Hinweise mit.
 
 ## Die Liste der Probleme
 

@@ -193,9 +193,19 @@ type apiNotice struct {
 	Kind string `json:"kind"`
 	Page string `json:"page"`
 	Ref  string `json:"ref"`
-	Text string `json:"text"`
-	At   string `json:"at"`
-	Read bool   `json:"read,omitempty"`
+	// Text is the notice in words; By, Title and Agent are its parts, for the workspace to say them in its language.
+	Text  string `json:"text"`
+	By    string `json:"by,omitempty"`
+	Title string `json:"title,omitempty"`
+	Agent bool   `json:"agent,omitempty"`
+	At    string `json:"at"`
+	Read  bool   `json:"read,omitempty"`
+}
+
+// noticeOf turns a notice into what the workspace reads.
+func noticeOf(n db.Notice) apiNotice {
+	return apiNotice{ID: n.ID, Kind: n.Kind, Page: n.Page, Ref: n.Ref, Text: n.String(), By: n.By, Title: n.PageTitle, Agent: n.Agent,
+		At: stamp(n.At), Read: n.Read}
 }
 
 // apiNotices lists what the viewer was told about pages of theirs; the inbox of M-16 shows them.
@@ -211,7 +221,7 @@ func (h *handler) apiNotices(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []apiNotice{}
 	for _, n := range notices {
-		out = append(out, apiNotice{ID: n.ID, Kind: n.Kind, Page: n.Page, Ref: n.Ref, Text: n.String(), At: stamp(n.At), Read: n.Read})
+		out = append(out, noticeOf(n))
 	}
 	writeJSON(w, http.StatusOK, out)
 }

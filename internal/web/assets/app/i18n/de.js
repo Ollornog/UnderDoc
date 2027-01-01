@@ -219,6 +219,8 @@ window.UD_DE = {
     stale: ' (die Seite hat sich seitdem geändert)',
     change: (title, by) => `${title}: von einem Agenten für ${by} geändert`,
     deleted: (title, by) => `${title}: ein Block von einem Agenten für ${by} gelöscht`,
+    agentFor: (name) => `Ein Agent für ${name}`,
+    reply: (title, who) => `${who} hat auf deinen Kommentar zu ${title} geantwortet`,
     unread: '● ',
   },
   fields: {

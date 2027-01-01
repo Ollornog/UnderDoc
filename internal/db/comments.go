@@ -167,8 +167,13 @@ func (db *DB) AddComment(ctx context.Context, pageID, viewer, block, body string
 		}
 	}
 	var id int64
-	if err := db.pool.QueryRow(ctx, "INSERT INTO comments (page, block, parent, author, body) VALUES ($1, $2, nullif($3, 0), $4, $5) RETURNING id",
-		pageID, block, parent, viewer, body).Scan(&id); err != nil {
+	if err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, "INSERT INTO comments (page, block, parent, author, body) VALUES ($1, $2, nullif($3, 0), $4, $5) RETURNING id",
+			pageID, block, parent, viewer, body).Scan(&id); err != nil || parent == 0 {
+			return err
+		}
+		return tellReply(ctx, tx, pageID, block, parent, id, viewer)
+	}); err != nil {
 		return Comment{}, err
 	}
 	return db.comment(ctx, id)

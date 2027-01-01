@@ -70,7 +70,7 @@ func (h *handler) apiInbox(w http.ResponseWriter, r *http.Request) {
 	out := apiInbox{Notices: []apiNotice{}, ToCheck: []apiInboxChange{}, Proposals: []apiInboxProposal{},
 		Counts: apiInboxCounts{Notices: in.Counts.Notices, Unread: in.Counts.Unread, ToCheck: in.Counts.ToCheck, Proposals: in.Counts.Proposals}}
 	for _, n := range in.Notices {
-		out.Notices = append(out.Notices, apiNotice{ID: n.ID, Kind: n.Kind, Page: n.Page, Ref: n.Ref, Text: n.String(), At: stamp(n.At), Read: n.Read})
+		out.Notices = append(out.Notices, noticeOf(n))
 	}
 	for _, c := range in.ToCheck {
 		out.ToCheck = append(out.ToCheck, apiInboxChange{Page: c.Page, Title: c.Title, Block: c.Block, By: c.By, At: stamp(c.At), Deleted: c.Deleted, Wider: c.Wider})

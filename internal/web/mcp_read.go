@@ -69,7 +69,7 @@ func (t *mcpTools) context(_ context.Context, _ *mcp.CallToolRequest, in context
 			}
 		}
 		if unread > 0 {
-			fmt.Fprintf(&b, "Open hints: %d unread notices of your person about embedded content that moved or went.\n", unread)
+			fmt.Fprintf(&b, "Open hints: %d unread notices of your person (replies to their comments, embedded content that moved or went).\n", unread)
 		}
 	}
 	tree := &treeWriter{t: t, b: &b, depth: depth}
