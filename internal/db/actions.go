@@ -271,32 +271,53 @@ func (db *DB) mayDo(ctx context.Context, o Object, viewer, action string) error 
 
 // mayDecide is mayDo without the guard of reviewed places: what the rights alone allow.
 func (db *DB) mayDecide(ctx context.Context, o Object, viewer, action string) error {
-	d, err := scanDecision(db.pool.QueryRow(ctx, `SELECT `+decideColumns+` FROM (SELECT object_decide($1, $2, $3, request_agent(), true) AS d OFFSET 0) x`,
+	record, err := decide(ctx, db.pool, o, viewer, action)
+	if record != nil {
+		db.logRefused(ctx, record)
+	}
+	return err
+}
+
+// refusal is a refusal by a deny that is still to be logged.
+type refusal struct {
+	viewer, object, detail string
+}
+
+// decide is mayDecide asked with q, which in an open transaction is that transaction (B-80): a look through the pool
+// would wait for a connection while this one holds locks. It logs nothing; a refusal by a deny comes back, and the
+// caller logs it (logRefused) once the transaction is over, as one written in it would be undone with it.
+func decide(ctx context.Context, q execer, o Object, viewer, action string) (*refusal, error) {
+	d, err := scanDecision(q.QueryRow(ctx, `SELECT `+decideColumns+` FROM (SELECT object_decide($1, $2, $3, request_agent(), true) AS d OFFSET 0) x`,
 		o.ID, viewer, action), action)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if d.Allowed {
-		return nil
+		return nil, nil
 	}
 	if d.Via == ViaArchived {
-		return ErrArchived
+		return nil, ErrArchived
 	}
 	if d.Via == ViaRulesPage {
-		return ErrRulesPageAgents
+		return nil, ErrRulesPageAgents
 	}
+	var record *refusal
 	if d.Value == Deny && viewer != "" {
-		if private, err := isPrivate(ctx, db.pool, o.ID); err == nil && !private {
-			_ = db.Log(ctx, viewer, LogRefused, o.ID, DescribeDecision(d))
+		if private, err := isPrivate(ctx, q, o.ID); err == nil && !private {
+			record = &refusal{viewer: viewer, object: o.ID, detail: DescribeDecision(d)}
 		}
 	}
 	switch d.Via {
 	case ViaPeopleOnly:
-		return ErrPeopleOnly
+		return record, ErrPeopleOnly
 	case ViaAgentsOnly:
-		return ErrAgentsOnly
+		return record, ErrAgentsOnly
 	}
-	return ErrNotAllowed
+	return record, ErrNotAllowed
+}
+
+func (db *DB) logRefused(ctx context.Context, r *refusal) {
+	_ = db.Log(ctx, r.viewer, LogRefused, r.object, r.detail)
 }
 
 // DescribeDecision says in words what decided, for the log.

@@ -70,7 +70,7 @@ func uploadWaits(ctx context.Context, tx pgx.Tx, u Upload, target Object) (bool,
 // transaction of the upload: the upload ends, its bytes go into the store (adopt) and the proposal names them. It
 // answers nil where the upload does not wait, and the caller goes on. A new file with the name of a file in its folder
 // becomes a proposal of a new version of that file, as an upload of a person does, unless it only adds (asNew).
-func (db *DB) proposeUpload(ctx context.Context, tx pgx.Tx, u Upload, target Object, viewer, sha string, size int64, contentType string, asNew bool, adopt func() error) (*Proposed, error) {
+func (db *DB) proposeUpload(ctx context.Context, tx pgx.Tx, u Upload, target Object, viewer, sha string, size int64, contentType string, asNew bool, checks *uploadChecks, adopt func() error) (*Proposed, error) {
 	wait, err := uploadWaits(ctx, tx, u, target)
 	if err != nil || !wait {
 		return nil, err
@@ -97,10 +97,10 @@ func (db *DB) proposeUpload(ctx context.Context, tx pgx.Tx, u Upload, target Obj
 			return nil, fmt.Errorf("%w: a %s has this name", ErrPlace, existing.Kind)
 		case err == nil:
 			// The same name: a new version of that file, which the agent must be allowed to change.
-			if err := db.mayDecide(ctx, existing, viewer, ActWrite); err != nil {
+			if checks.refused, err = decide(ctx, tx, existing, viewer, ActWrite); err != nil {
 				return nil, err
 			}
-			if err := db.guardFile(ctx, existing); err != nil {
+			if err := db.openInShare(ctx, checks, existing); err != nil {
 				return nil, err
 			}
 			object, op, name = existing.ID, ProposeVersion, existing.Title

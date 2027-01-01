@@ -762,7 +762,19 @@ func (db *DB) FinishUploadAsNew(ctx context.Context, uploadID, viewer, sha strin
 	return db.finishUpload(ctx, uploadID, viewer, sha, size, contentType, adopt, true)
 }
 
+// finishUpload goes again where a file of the name came up while the share was asked (B-80): nothing of the upload was
+// taken then.
 func (db *DB) finishUpload(ctx context.Context, uploadID, viewer, sha string, size int64, contentType string, adopt func() error, asNew bool) (Finished, error) {
+	for range 3 {
+		done, err := db.finishOnce(ctx, uploadID, viewer, sha, size, contentType, adopt, asNew)
+		if !errors.Is(err, errNotAsked) {
+			return done, err
+		}
+	}
+	return Finished{}, ErrTryAgain
+}
+
+func (db *DB) finishOnce(ctx context.Context, uploadID, viewer, sha string, size int64, contentType string, adopt func() error, asNew bool) (Finished, error) {
 	u, err := db.GetUpload(ctx, uploadID, viewer)
 	if err != nil {
 		return Finished{}, err
@@ -801,6 +813,12 @@ func (db *DB) finishUpload(ctx context.Context, uploadID, viewer, sha string, si
 	}
 	var done Finished
 	var proposed *Proposed
+	var checks uploadChecks
+	if u.Parent != "" && !asNew {
+		if checks, err = db.askShare(ctx, u.Parent, u.Name); err != nil {
+			return Finished{}, err
+		}
+	}
 	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1)", lockBlobs); err != nil {
 			return err
@@ -814,7 +832,7 @@ func (db *DB) finishUpload(ctx context.Context, uploadID, viewer, sha string, si
 				return err
 			}
 			var err error
-			if proposed, err = db.proposeUpload(ctx, tx, u, target, viewer, sha, size, contentType, asNew, adopt); err != nil || proposed != nil {
+			if proposed, err = db.proposeUpload(ctx, tx, u, target, viewer, sha, size, contentType, asNew, &checks, adopt); err != nil || proposed != nil {
 				return err
 			}
 		}
@@ -831,6 +849,18 @@ func (db *DB) finishUpload(ctx context.Context, uploadID, viewer, sha string, si
 		if place != "" {
 			if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR NO KEY UPDATE", place); err != nil {
 				return err
+			}
+		}
+		// A file of the name that came since the share was asked: try again, before the bytes are taken.
+		if u.Parent != "" && !asNew && db.guard != nil {
+			switch existing, err := fileNamed(ctx, tx, u.Parent, u.Name); {
+			case errors.Is(err, pgx.ErrNoRows):
+			case err != nil:
+				return err
+			case existing.Kind == KindFile:
+				if err := db.asked(ctx, &checks, existing); err != nil {
+					return err
+				}
 			}
 		}
 		tag, err := tx.Exec(ctx, "DELETE FROM uploads WHERE id = $1 AND owner = $2 AND received = size", uploadID, viewer)
@@ -880,10 +910,13 @@ func (db *DB) finishUpload(ctx context.Context, uploadID, viewer, sha string, si
 		case err == nil && existing.Kind != KindFile:
 			return fmt.Errorf("%w: a %s has this name", ErrPlace, existing.Kind)
 		case err == nil:
-			if err := db.mayDo(ctx, existing, viewer, ActWrite); err != nil {
+			if checks.refused, err = decide(ctx, tx, existing, viewer, ActWrite); err != nil {
 				return err
 			}
-			if err := db.guardFile(ctx, existing); err != nil {
+			if err := reviewedGuard(ctx, tx, existing, ActWrite); err != nil {
+				return err
+			}
+			if err := db.openInShare(ctx, &checks, existing); err != nil {
 				return err
 			}
 			done.File = existing
@@ -898,6 +931,9 @@ func (db *DB) finishUpload(ctx context.Context, uploadID, viewer, sha string, si
 		done.Version, err = addVersion(ctx, tx, done.File.ID, viewer, sha, size, u.Name, contentType)
 		return err
 	})
+	if checks.refused != nil {
+		db.logRefused(ctx, checks.refused)
+	}
 	if err == nil && proposed != nil {
 		// The mark is a hint, not a guard (T-38): what cannot be told leaves the proposal unmarked, and says why.
 		done.Unmarked = db.markProposedUpload(ctx, viewer, sha, proposed)

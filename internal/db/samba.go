@@ -147,10 +147,15 @@ func FromShare(ctx context.Context) context.Context {
 
 // guardFile asks the guard about an object of the view Files.
 func (db *DB) guardFile(ctx context.Context, o Object) error {
-	if db.guard == nil || o.Area != AreaFiles || ctx.Value(fromShareKey{}) != nil {
+	if !db.guarded(ctx, o) {
 		return nil
 	}
 	return db.guard(ctx, o.ID)
+}
+
+// guarded tells whether guardFile asks the share about the object.
+func (db *DB) guarded(ctx context.Context, o Object) bool {
+	return db.guard != nil && o.Area == AreaFiles && ctx.Value(fromShareKey{}) == nil
 }
 
 // AsWriter is the context in which the working copy makes a change of an account (T-125): a person's change goes through
