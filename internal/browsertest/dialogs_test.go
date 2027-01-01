@@ -128,22 +128,6 @@ func TestC22JSLeavesTheWorkspaceToTheApp(t *testing.T) {
 	b.press("Escape", "Escape", 27, 0)
 }
 
-// TestTheFilterBarOfASavedSearchIsNotToggled: the values of a saved search are shown pressed and cannot be changed
-// before M-8; c22.js, which toggles the buttons of a filter bar, leaves them as they are.
-func TestTheFilterBarOfASavedSearchIsNotToggled(t *testing.T) {
-	b, base := setup(t)
-	b.open(base + "/dev/ui")
-	b.eval(`openDoc('ss1'); render()`)
-	button := `.workspace-main .filter-bar button`
-	if !b.waitFor(`!!document.querySelector('` + button + `')`) {
-		t.Fatal("no filter bar")
-	}
-	b.clickOn(button, 1)
-	if got := b.eval(`[...document.querySelectorAll('` + button + `')].every(n => n.getAttribute('aria-pressed') === 'true' && n.disabled)`); got != "true" {
-		t.Errorf("a value of the saved search changed: %s", b.eval(`document.querySelector('.filter-bar').outerHTML.slice(0, 300)`))
-	}
-}
-
 // TestBasecoatTakesOnlyTheCombobox: the workspace loads Basecoat's core and its combobox alone (C22's recipe for an app
 // that draws its own menus), so its observer takes over the grouped combobox of the rights dialogs and nothing else: the
 // menus, popovers and context menus UnderDoc draws open and closed itself are never Basecoat's (T-12).

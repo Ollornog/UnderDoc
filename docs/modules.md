@@ -3,15 +3,16 @@
 <p><b>English</b> · <a href="../i18n/docs/modules.de.md">Deutsch</a></p>
 
 Every module of UnderDoc can be switched on and off ([ADR-25](../backlog/ADR-25-modules-and-profiles.md)). Today there
-are nine: **Documents** (collections, folders and pages with comments, embeddings, tags, attachments, the trash and the
+are ten: **Documents** (collections, folders and pages with comments, embeddings, tags, attachments, the trash and the
 folder source), **Files** (the view Files of [docs/files.md](files.md): its roots, files with versions, uploads),
 **Time tracking** (EightPerDay below `/time/`, [docs/time-tracking.md](time-tracking.md)), **Sources** (outside
 systems searched and read through connectors, [docs/connectors.md](connectors.md)), **Lists** (native tables with typed
 fields, [docs/lists.md](lists.md)), **Search learning**
 (`search-learning`, synonyms and related searches learned from use, [docs/search.md](search.md#learning-from-use)),
 **Bookmarks** (the kind bookmark, with an import and an export for browsers, [docs/bookmarks.md](bookmarks.md)),
-**News** (feeds each person subscribes to, [docs/news.md](news.md)) and **AI** (`ai`, answers with their sources from a
-model the administrators set up, [docs/ai.md](ai.md)). All but the first two are off by default. The modules of the
+**News** (feeds each person subscribes to, [docs/news.md](news.md)), **AI** (`ai`, answers with their sources from a
+model the administrators set up, [docs/ai.md](ai.md)) and **Saved searches** (`saved-searches`, the kind saved search,
+a query that runs again with the rights of who opens it, [docs/search.md](search.md#saved-searches)). All but the first two are off by default. The modules of the
 later milestones join them; a new built-in module is off by default, and an administrator switches it on.
 
 ## Who switches what

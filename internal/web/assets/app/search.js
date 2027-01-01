@@ -125,8 +125,27 @@ const udSearch=(()=>{
   function pageHtml(){
     if(asked!==key())results();
     const n=['type','collection','author','from','to','check','archive'].filter(k=>F[k]).length+F.tags.length;
-    return `<div class="flex flex-col gap-2"><div>${pbtn(`data-act="filters" aria-expanded="${S.filters}"`,T.filter(n),'view')}</div>
+    /* The module Saved searches (modassets/saved-searches/script.js) saves what is asked here, beside Filter; its script
+       is in the page only while the module is on and not hidden (ADR-38), so its presence is the switch. */
+    const save=window.UDSavedSearches?UDSavedSearches.bar(current()):'';
+    return `<div class="flex flex-col gap-2"><div class="flex flex-wrap items-center gap-1">${pbtn(`data-act="filters" aria-expanded="${S.filters}"`,T.filter(n),'view')}${save}</div>
       ${S.filters?filtersHtml():''}<div id="sres" class="flex flex-col gap-2">${resultsHtml()}</div></div>`;
+  }
+  /* --- What the results page asks, for a saved search (T-207, ADR-50): the words, the strategy and every filter. */
+  const current=()=>({q:S.sq.trim(),strategy:S.strat||'full',type:F.type,collection:F.collection,author:F.author,from:F.from,to:F.to,tags:[...F.tags],check:!!F.check,archive:!!F.archive});
+  /* A saved search opened in the search: its words, strategy and filters replace what was asked, every filter it does not
+     name is cleared. */
+  function apply(q){
+    q=q||{};S.sq=String(q.q||'');S.strat=['exact','full','meaning'].includes(q.strategy)?q.strategy:'full';
+    Object.assign(F,{type:q.type||'',collection:q.collection||'',author:q.author||'',from:q.from||'',to:q.to||'',tags:Array.isArray(q.tags)?[...q.tags]:[],check:!!q.check,archive:!!q.archive});
+    S.filters=filtered()||F.archive;if(S.view!=='search')S.prev=S.view;S.view='search';S.rail=true;results();render();
+  }
+  /* The collections of the database one may make something in, for where a search is saved. */
+  const places=()=>C.filter(c=>!c.arch&&!isDeco(c.id)&&D[c.id]&&D[c.id].db&&canPlace(c.id)).map(c=>({key:c.id,id:D[c.id].sid||c.id,name:c.n}));
+  /* A saved search the server made lands in its collection and opens, as a new object of a module does. */
+  function placed(node,key){
+    const id=addNode({...node,t:node.t||node.kind||'search',n:node.n||node.title,owner:S.user.name,mine:true});
+    if(D[key]&&!D[key].kids.includes(id))D[key].kids.push(id);rebuildPlaces();openDoc(id);render();
   }
 
   /* --- The palette (Ctrl+K): pages and folders by their title at once, the full text as the server answers. */
@@ -246,7 +265,7 @@ const udSearch=(()=>{
     }
   },true);
 
-  return {real,results,resultsHtml,pageHtml,palHtml,after,open:openPalette,
+  return {real,results,resultsHtml,pageHtml,palHtml,after,open:openPalette,current,apply,places,placed,
     /* The first hit, for Enter in the search field. */
     first:()=>result&&asked===key()&&result.hits[0]?result.hits[0]:null,openHit,
     /* A tag chip of a page searches for its tag. */

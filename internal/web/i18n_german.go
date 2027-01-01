@@ -91,8 +91,11 @@ var german = map[string]string{
 	"Feeds (RSS and Atom) each person subscribes to for themselves; the server fetches them only from the addresses the hoster allows.": "Feeds (RSS und Atom), die jede Person für sich abonniert; der Server holt sie nur von den Adressen, die der Hoster erlaubt.",
 	"AI": "KI",
 	"Answers with their sources from a language model the administrators set up, over what each person may read; nothing leaves the server without it.": "Antworten mit ihren Quellen von einem Sprachmodell, das die Administratoren einrichten, über das, was jede Person lesen darf; ohne es verlässt nichts den Server.",
-	"List":     "Liste",
-	"Bookmark": "Lesezeichen",
+	"Saved searches": "Gespeicherte Suchen",
+	"Searches saved under a name in a collection, shared as pages are; only the query is kept, and it runs again with the rights of whoever opens it.": "Unter einem Namen in einer Sammlung gespeicherte Suchen, geteilt wie Seiten; behalten wird nur die Anfrage, und sie läuft mit den Rechten dessen neu, der sie öffnet.",
+	"List":         "Liste",
+	"Bookmark":     "Lesezeichen",
+	"Saved search": "Gespeicherte Suche",
 
 	// The administration of modules.
 	"Modules":       "Module",

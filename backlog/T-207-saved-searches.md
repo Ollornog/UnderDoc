@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Saved searches
-status: offen
+status: erledigt
 id: T-207
 milestone: M-12
 points: 8

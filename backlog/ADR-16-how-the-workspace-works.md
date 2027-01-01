@@ -171,7 +171,8 @@ examples of the principles in [ADR-17](ADR-17-guiding-principles.md).
   tags stay behind a button. Hits come with the matching text, and Enter opens the first.
 - Every object can carry tags, and a click on a tag lists what carries it.
 - A saved search is a document type: a query with strategy, filters and sources, placed in a collection like any document. It runs
-  again each time it opens.
+  again each time it opens. Built on 2027-01-01 in T-207 as the module Saved searches; what it keeps and how it runs
+  again with the rights of who opens it is [ADR-50](ADR-50-the-query-of-a-saved-search.md).
 
 **Files, bookmarks and news**
 

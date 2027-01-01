@@ -234,6 +234,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	h.listRoutes(routes(module.Lists))
 	h.bookmarkRoutes(routes(module.Bookmarks))
 	h.newsRoutes(routes(module.News))
+	h.savedSearchRoutes(routes(module.SavedSearches))
 	for _, pattern := range []string{"GET /{$}", "GET /profile"} {
 		mux.HandleFunc(pattern, h.app)
 	}

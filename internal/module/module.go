@@ -75,6 +75,9 @@ const (
 	News = "news"
 	// AI asks the model the tenant set up, over what the person may read (ADR-39, docs/ai.md).
 	AI = "ai"
+	// SavedSearches adds the kind search to the tree: a query with its strategy and filters, placed and shared as any
+	// document, that runs again with the rights of whoever opens it (ADR-16, ADR-50, T-207, docs/search.md).
+	SavedSearches = "saved-searches"
 )
 
 // All lists the built-in modules, in the order the settings show them; the modules the binary adds follow them
@@ -93,6 +96,8 @@ var All = []Module{
 	{ID: News, Name: "News", Description: "Feeds (RSS and Atom) each person subscribes to for themselves; the server fetches them only from the addresses the hoster allows.", On: false,
 		Views: []View{{ID: "news", Name: "News", Icon: "list"}}},
 	{ID: AI, Name: "AI", Description: "Answers with their sources from a language model the administrators set up, over what each person may read; nothing leaves the server without it.", On: false},
+	{ID: SavedSearches, Name: "Saved searches", Description: "Searches saved under a name in a collection, shared as pages are; only the query is kept, and it runs again with the rights of whoever opens it.", On: false,
+		Kinds: []Kind{{ID: "search", Name: "Saved search", Icon: "search"}}},
 }
 
 // Find returns a built-in module by its ID; Policy.Find knows the modules of the instance as well.

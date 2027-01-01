@@ -205,6 +205,9 @@ func Write(t Tree, put Put) ([]string, error) {
 			if err := w.writeBookmarks(e.Name, n); err != nil {
 				return nil, err
 			}
+			if err := w.writeSavedSearches(e.Name, n); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if err := w.meta("", root); err != nil {
@@ -254,6 +257,9 @@ func Write(t Tree, put Put) ([]string, error) {
 					return nil, err
 				}
 				if err := w.writeBookmarks(path.Join(dir, order[i].Name), n); err != nil {
+					return nil, err
+				}
+				if err := w.writeSavedSearches(path.Join(dir, order[i].Name), n); err != nil {
 					return nil, err
 				}
 			}

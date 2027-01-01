@@ -44,6 +44,8 @@ type Backup struct {
 	Feeds []db.FeedOut
 	// Bookmarks are the addresses of the bookmarks by the ID of their objects (T-118, BookmarksFile).
 	Bookmarks map[string]db.BookmarkOut
+	// SavedSearches are the queries of the saved searches by the ID of their objects (T-207, SavedSearchesFile).
+	SavedSearches map[string]db.SavedSearchOut
 }
 
 // BackupOf reads what only the backup of the command line carries from the database of ctx: the accounts by login and
@@ -67,6 +69,9 @@ func BackupOf(ctx context.Context, database *db.DB) (*Backup, error) {
 		return nil, err
 	}
 	if b.Bookmarks, err = database.BookmarksOut(ctx); err != nil {
+		return nil, err
+	}
+	if b.SavedSearches, err = database.SavedSearchesOut(ctx); err != nil {
 		return nil, err
 	}
 	if b.Proposals, err = database.ProposalsOut(ctx); err != nil {

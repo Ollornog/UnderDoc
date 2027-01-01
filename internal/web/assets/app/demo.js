@@ -65,7 +65,7 @@ const TX=UDI18n.table('shell', {
     folder: 'Folder', page: 'Page', table: 'Table', excel: 'Excel file', images: 'Image collection', view: 'Database view', db: 'Database',
     coll: 'Collection', line: 'Line', space: 'Space', dir: 'Folder on disk', res: 'Resource', mail: 'Mail', todo: 'To-do list',
     kanban: 'Kanban board', video: 'Video', slides: 'PowerPoint', notes: 'Quick notes', ipnet: 'IP range', devices: 'Device list',
-    cal: 'Calendar', time: 'Time', vacation: 'Vacation', search: 'Saved search', bookmark: 'Bookmark', news: 'News entry', file: 'File', fdir: 'Folder', epd: 'Time tracking', trash: 'Trash', problems: 'Problems',
+    cal: 'Calendar', time: 'Time', vacation: 'Vacation', bookmark: 'Bookmark', news: 'News entry', file: 'File', fdir: 'Folder', epd: 'Time tracking', trash: 'Trash', problems: 'Problems',
   },
   acc: { edit: 'Can edit', comment: 'Can comment', read: 'Read only', none: 'Nobody else' },
   coll: {
@@ -1021,15 +1021,6 @@ const TX=UDI18n.table('shell', {
     netNote: ['The page', 'Network plan', 'can embed this range, and a value can come from an address.'],
     netCols: ['Address', 'Name', 'Kind', 'Note'],
     used: (s) => `${s} used`,
-    searchPath: 'not a file, a saved search',
-    searchFor: 'What it searches for',
-    query: 'Query',
-    anyText: 'any text',
-    strategy: 'Strategy',
-    filter: 'Filter',
-    sources: 'Sources',
-    hits: (n) => `${n} hits`,
-    searchNote: 'Runs again each time it opens. Changing the query comes with editing (M-8), and the strategies with M-12.',
     bookmarkPath: 'not a file, a bookmark',
     thirdParty: 'Nothing is loaded from the site, so no preview and no icon reach a third party. The link opens in a new browser tab.',
     importBm: 'Import bookmarks',
@@ -1052,7 +1043,6 @@ const TX=UDI18n.table('shell', {
     teamInherited: 'Project team, inherited',
     novDay: (d) => `Nov ${d}, 2026`,
     collectionPath: 'not a file, a collection',
-    fullText: 'Full text',
     workspace: 'Workspace',
     embedded: 'Embedded',
     folderSource: 'A folder of the folder source.',
@@ -1338,7 +1328,7 @@ function rowHtml(id){
     :`<button type="button" data-act="open" data-id="${id}" title="${d.n}"${cur?' aria-current="page"':''}>${icon(d.i||TYPE[d.t][0])}<span>${d.n}</span></button>${S.phSort?UDPhone.arrows(id):waitsInside(id,open)||(cur?`<small>${TX.tree.open}</small>`:'')}`}</div>
     ${d.kids.length&&open?`<ul>${d.kids.map(rowHtml).join('')}</ul>`:''}</li>`;
 }
-const ADDTYPES=['page','folder','bookmark','search','table','todo','kanban','notes','excel','slides','video','images','view','db','ipnet','devices'];
+const ADDTYPES=['page','folder','bookmark','table','todo','kanban','notes','excel','slides','video','images','view','db','ipnet','devices'];
 /* The first build: switched-off modules disappear, but what is not built yet stays in sight, greyed out. */
 const LATER={view:['files','resources','bookmarks','news','mail','todo','cal','time','vac','notes'],add:ADDTYPES.filter(k=>!['page','folder'].includes(k)),prof:['notif','src','store'],tool:['split','opencol','newwin','aid','qn']};
 /* A view a module on brings is built, whatever the mockup had under that name (News, Bookmarks): modView, below. */
@@ -1377,7 +1367,7 @@ const SOON=` disabled data-later="1" title="${TX.tree.comesLater}"`;
 /* New in a collection: what is needed most comes first, a page, then tables, databases, single records, and boards and
    lists (the maintainer, 2026-11-09); within a block the same order of need. Right after the page come the templates a
    page can start from (M-8). */
-const NEWGROUPS=[['',['page']],[TX.add.groups.tables,['table','excel']],[TX.add.groups.databases,['db','view']],[TX.add.groups.records,['ipnet','devices','bookmark']],[TX.add.groups.boards,['kanban','todo','notes']],[TX.add.groups.media,['images','slides','video']],[TX.add.groups.organize,['folder','search']]];
+const NEWGROUPS=[['',['page']],[TX.add.groups.tables,['table','excel']],[TX.add.groups.databases,['db','view']],[TX.add.groups.records,['ipnet','devices','bookmark']],[TX.add.groups.boards,['kanban','todo','notes']],[TX.add.groups.media,['images','slides','video']],[TX.add.groups.organize,['folder']]];
 function addPop(){
   if(!S.addIn)return '';
   const n2=S.addIn==='n2',c=!n2&&D[S.addIn];if(!n2&&!c)return '';
@@ -2798,21 +2788,6 @@ D.ip2=netDoc('198.51.100.0/24','2 of 254',[['198.51.100.5','camera gate','Camera
 /* i18n:mock */
 D.devs=fill({t:'devices',n:'Network devices',w:'wide',path:'not a file, lives in the database',by:'A. Keller',ch:'Oct 28',vis:'Group ops, inherited',tags:['hardware'],stat:'3 devices',html:tableHtml(['Name','Kind','Room','Ports','Address'],[['router','Router','Server room','8','192.0.2.1'],['core-a','Switch','Server room','48','192.0.2.2'],['core-b','Switch','Workshop','48','192.0.2.3']])});
 D.net.kids=[...D.net.kids,'ip1','ip2','devs'];
-TYPE.search=['search',TX.types.search];
-const savedHits=o=>Object.keys(D).filter(id=>{const d=D[id];if(id.includes(':')||d.t==='search'||d.gone)return false;if(o.type&&d.t!==o.type)return false;if(!o.ftags.every(t=>(d.tags||[]).includes(t)))return false;return !o.q||docText(d).toLowerCase().includes(o.q.toLowerCase());});
-/* A saved search is a document: a query with filters and sources that runs again each time it opens. */
-/* i18n:mock */
-const SS1={n:'Everything on the network',desc:'All documents tagged network, wherever they are.',src:['Workspace','Share','Ticket system']};
-D.ss1=fill({t:'search',n:SS1.n,w:'wide',path:DM.searchPath,by:'A. Keller',ch:'Oct 30',vis:DM.opsInherited,desc:SS1.desc,q:'',ftags:['network'],type:'',strat:DM.fullText,src:SS1.src,
-  get stat(){return DM.hits(savedHits(this).length);},
-  /* What it searches for is C22's filter bar (a part per section, its values pressed), the hits C22's entries with
-     their place. The values cannot be changed before M-8, so they are disabled: c22.js would toggle a filter bar's
-     buttons by itself otherwise. */
-  view:true,get html(){const h=savedHits(this),part=(name,vals)=>`<section aria-label="${name}"><h3>${name}</h3><div>${vals.map(v=>`<button type="button" aria-pressed="true" disabled><span>${v}</span></button>`).join('')}</div></section>`;
-    return `<div class="filter-bar" role="group" aria-label="${DM.searchFor}">${part(DM.query,[this.q?esc(this.q):DM.anyText])}${part(DM.strategy,[this.strat])}${part(DM.filter,[...this.ftags.map(t=>'#'+t),...(this.type?[TYPE[this.type][1]]:[])])}${part(DM.sources,this.src)}</div>
-    <p class="text-muted-foreground mt-3 mb-1 text-xs">${DM.searchNote}</p>
-    <div class="item-group" role="list">${h.map(x=>`<a href="#" class="item" data-size="sm" role="listitem" data-act="open" data-id="${x}"><figure>${icon(TYPE[D[x].t][0])}</figure><section><h4>${D[x].n}</h4><p>${placeOf(x)}</p></section></a>`).join('')}</div>`;}});
-C.find(c=>c.id==='ops').top.push('ss1');
 TYPE.bookmark=['globe',TX.types.bookmark];TYPE.news=['globe',TX.types.news];
 BM.forEach(f=>f.items.forEach((b,k)=>{D[`bm:${f.id}/${k}`]=fill({t:'bookmark',n:b.n,path:DM.bookmarkPath,place:'Bookmarks › '+f.n,by:'you',ch:'Oct 20',stat:DM.oneLink,tags:f.id==='work'?['hardware']:[],
   html:`<p><a href="${b.u}" target="_blank" rel="noopener noreferrer">${b.u}</a></p><p>${b.d}</p><div class="alert"><section>${DM.thirdParty}</section></div>`});}));
@@ -2829,7 +2804,7 @@ D.links=fill({t:'folder',n:'Links',kids:['bk1','bk2','bk3'],path:'not a file, a 
 const LINKS=[['bk1','Ticket system','https://tickets.example.com','Open tickets of the team.'],['bk2','Supplier portal','https://supplier.example.net','Orders and licenses.'],['bk3','Switch manual','https://docs.example.com/switch','Firmware 9, chapter on VLANs.']];
 LINKS.forEach(([id,n,u,dsc])=>{D[id]=fill({t:'bookmark',n,path:DM.bookmarkPath,by:'A. Keller',ch:'Oct 20',vis:DM.everyone,desc:dsc,stat:DM.oneLink,
   html:`<p><a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a></p><div class="alert"><section>${DM.thirdParty}</section></div>`});});
-D.ops.kids.splice(D.ops.kids.indexOf('ss1'),0,'links');D['bm:import'].place=DM.workspace;
+D.ops.kids.push('links');D['bm:import'].place=DM.workspace;
 /* i18n:mock */
 D.rack=fill({t:'page',n:'Rack overview',w:'wide',path:'operations/network/rack.md',by:'A. Keller',ch:'Nov 03',vis:'Everyone signed in',tags:['hardware'],stat:'1 embedded table',desc:'What sits in the rack, with the switch table of the network plan.',
   get html(){const sec=D.plan.doc.secs.find(x=>x[0]==='Core switches'),tb=(sec[1].match(/<div class="table-container">[\s\S]*?<\/table><\/div>/)||[''])[0];

@@ -69,6 +69,8 @@ type Node struct {
 	Waiting int
 	// Bookmark is the address of a bookmark in UnderDoc's own backup (T-118), nil for anything else.
 	Bookmark *BookmarkOut
+	// SavedSearch is the query of a saved search in UnderDoc's own backup (T-207), nil for anything else.
+	SavedSearch *SavedSearchOut
 }
 
 // ProposalOut is a proposal of an agent as UnderDoc's own backup carries it (T-35, T-122): Base is the place of the
@@ -1069,6 +1071,18 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 		// The addresses of the bookmarks, on their objects as they are here now (T-118).
 		for _, a := range all {
 			if err := importBookmark(ctx, tx, a.id, a.n, &result); err != nil {
+				return err
+			}
+		}
+		// The queries of the saved searches, on their objects as they are here now (T-207).
+		searchers := byLogin
+		for _, a := range all {
+			if a.n.SavedSearch != nil && searchers == nil {
+				if searchers, err = logins(tx); err != nil {
+					return err
+				}
+			}
+			if err := importSavedSearch(ctx, tx, a.id, a.n, ids, searchers, &result); err != nil {
 				return err
 			}
 		}

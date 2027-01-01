@@ -154,6 +154,31 @@ Volltext.
   einer archivierten Gruppe, kommen sie aus den noch einmal in der Datenbank geprüften Treffern, weil der Index zählen
   könnte, was sie nicht finden darf (B-4). Diese Prüfung ist eine Abfrage für alle Treffer.
 
+## Gespeicherte Suchen
+
+Mit dem Modul **Gespeicherte Suchen** (`saved-searches`, standardmäßig aus, [modules.md](modules.de.md)) ist eine
+Suche ein Dokument der Art *Gespeicherte Suche*
+([ADR-16](../../backlog/ADR-16-how-the-workspace-works.md), [ADR-50](../../backlog/ADR-50-the-query-of-a-saved-search.md),
+T-207):
+
+- **Suche speichern** neben Filter auf der Ergebnisseite behält, was dort gefragt ist, die Wörter, die Strategie und
+  jeden Filter, unter einem Namen in einer Sammlung, in der man anlegen darf. Neu in einer Sammlung legt eine leere an.
+- Sie liegt im Baum wie jedes Dokument: Sie öffnet aus nav3, *Umbenennen* in ihr schreibt ihren Namen im Baum, und sie
+  wird verschoben, geteilt und gelöscht (in den Papierkorb) wie jedes Objekt; ihre Rechte sind die ihres Orts. Wer eine nur für sich will, legt sie in eine
+  Sammlung, die nur er liest.
+- **Behalten wird nur die Anfrage, nie ein Treffer.** Geöffnet zeigt sie, wonach sie sucht, und läuft neu, mit den
+  Rechten dessen, der sie öffnet: Zwei Personen sehen zwei Treffermengen, und eine Seite, die jemand nicht mehr lesen
+  darf, fällt sofort heraus. *In der Suche ändern* holt ihre Anfrage zurück auf die Ergebnisseite, egal was dort vorher
+  gefragt war, und *In „…“ speichern* speichert, was dann gefragt ist.
+- Die API: `POST /api/saved-searches` (`{"parent","title","query"}`), `GET` und `PUT /api/saved-searches/{id}` (die
+  Anfrage) und `GET /api/saved-searches/{id}/hits` (die Antwort von `/api/search` für die Person, die fragt). Die Anfrage
+  ist `{"q","strategy","type","collection","author","from","to","tags","check","archive"}`; `strategy` ist `exact`,
+  `full` oder `meaning`, Daten sind `JJJJ-MM-TT`, `collection` und `author` sind IDs. Ein Agent liest und ändert sie wie
+  jedes Objekt, so wie der Modus ihres Orts es erlaubt (T-187).
+- Das eigene Backup von UnderDoc trägt die Anfragen in `.underdoc-saved-searches.json` an der Wurzel jeder Sammlung,
+  die Person eines Filters nach Login; eine Wiederherstellung legt jede auf ihr Objekt und prüft sie wie jede Anfrage
+  ([export.md](export.de.md)).
+
 ## Lernen aus der Nutzung
 
 Das Modul **Suche lernt** (`search-learning`, [modules.de.md](modules.de.md), T-25) lässt die Suche von selbst besser

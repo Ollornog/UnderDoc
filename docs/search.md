@@ -144,6 +144,29 @@ errors. **Similar meaning** comes with AI (M-13) as a hybrid search of the same 
   they come from the hits checked once more in the database, since the index could count what such a reader may not
   find (B-4). That check is one query for all hits.
 
+## Saved searches
+
+With the module **Saved searches** (`saved-searches`, off by default, [modules.md](modules.md)), a search is a document
+of the kind *Saved search* ([ADR-16](../backlog/ADR-16-how-the-workspace-works.md),
+[ADR-50](../backlog/ADR-50-the-query-of-a-saved-search.md), T-207):
+
+- **Save search** beside Filter on the results page keeps what is asked there, the words, the strategy and every filter,
+  under a name in a collection one may create in. New in a collection makes an empty one.
+- It lies in the tree like any document: it opens from nav3, *Rename* in it writes its name in the tree, and it is
+  moved, shared and deleted (to the trash) as any object; its rights are those of its place. Who wants one for themselves alone keeps it in a collection only
+  they read.
+- **Only the query is kept, never a hit.** Opened, it shows what it searches for and runs again, with the rights of the
+  one who opens it: two people see two sets of hits, and a page someone may no longer read drops out at once.
+  *Change in the search* brings its query back into the results page, whatever was asked there before, and
+  *Save to …* stores what is asked then.
+- The API: `POST /api/saved-searches` (`{"parent","title","query"}`), `GET` and `PUT /api/saved-searches/{id}` (the
+  query) and `GET /api/saved-searches/{id}/hits` (the answer of `/api/search` for the one who asks). The query is
+  `{"q","strategy","type","collection","author","from","to","tags","check","archive"}`; `strategy` is `exact`, `full`
+  or `meaning`, dates are `YYYY-MM-DD`, `collection` and `author` are IDs. An agent reads and changes one as any
+  object, as the mode of its place allows (T-187).
+- UnderDoc's own backup carries the queries in `.underdoc-saved-searches.json` at the root of each collection, the
+  author of a filter by login; a restore puts each on its object and checks it as any query ([export.md](export.md)).
+
 ## Learning from use
 
 The module **Search learning** (`search-learning`, [modules.md](modules.md), T-25) lets the search get better by itself.
