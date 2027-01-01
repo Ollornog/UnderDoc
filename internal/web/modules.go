@@ -26,7 +26,7 @@ func (h *handler) tenantModules(ctx context.Context) module.Tenant {
 	}
 	allowed, on, err := h.options.DB.TenantModules(ctx)
 	if err != nil {
-		h.log.Error("modules failed", slog.String("error", err.Error()))
+		h.queryFailed(ctx, "modules failed", err)
 		return module.Tenant{Allowed: []string{}}
 	}
 	return module.Tenant{Allowed: allowed, On: on}
@@ -42,7 +42,7 @@ func (h *handler) moduleStatesOf(ctx context.Context) []module.State {
 	if h.options.DB != nil {
 		hidden, err := h.options.DB.HiddenModules(ctx, user.ID)
 		if err != nil {
-			h.log.Error("hidden modules failed", slog.String("error", err.Error()))
+			h.queryFailed(ctx, "hidden modules failed", err)
 		}
 		t.Hidden = hidden
 	}

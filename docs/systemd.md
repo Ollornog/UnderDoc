@@ -93,6 +93,9 @@ journalctl -u underdoc                  # why it did not start
 - **The proxy of the gate** on the same host reaches `127.0.0.1:8080`. On another host, set `UNDERDOC_ADDR` to the
   address of this one in their network and `UNDERDOC_GATE_PROXIES` to the proxy's address.
 - **Samba** ([samba.md](samba.md)) needs its own helper process and is not part of this unit.
+- **The journal** holds one line per request (`request`, at INFO, without the query or the client's address) and an
+  ERROR for what failed on the server. A request the client gave up, as a reload of the page does, is its line with
+  `given_up=true` and nothing more: what failed because of it is no error (B-45). A deadline that passed is one.
 
 The commands of the binary (import, export, accounts, [sign-in.md](sign-in.md)) need the same settings. Run them as the
 service's user with the same file:

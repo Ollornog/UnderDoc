@@ -89,6 +89,10 @@ journalctl -u underdoc                  # warum es nicht startete
   und Schlüssel: systemd liest sie als root, also bleibt sie `0600 root:root`. Eine Datei, die eine Einstellung *nennt*
   (ein Zertifikat, ein Skill, eine Schlüsseldatei), liest UnderDoc selbst, also muss der Nutzer `underdoc` sie lesen
   können.
+- **Das Journal** hält eine Zeile je Anfrage (`request`, auf INFO, ohne die Abfrage und die Adresse des Clients) und
+  ein ERROR für das, was auf dem Server fehlschlug. Eine Anfrage, die der Client aufgab, wie es ein Neuladen der Seite
+  tut, ist ihre Zeile mit `given_up=true` und sonst nichts: Was deshalb fehlschlug, ist kein Fehler (B-45). Eine
+  abgelaufene Frist ist einer.
 - **Die Unit** führt UnderDoc als eigenen Nutzer aus, ohne neue Rechte oder Capabilities, mit dem System nur lesend und
   versteckten Home-Ordnern. Geschrieben wird nur der Inhaltsspeicher, `/var/lib/underdoc` (`ReadWritePaths`); für einen
   Speicher an anderer Stelle ändere `ReadWritePaths` zusammen mit `UNDERDOC_STORE_DIR`.

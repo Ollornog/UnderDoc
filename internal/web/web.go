@@ -550,7 +550,7 @@ func (h *handler) tenanted(next http.Handler) http.Handler {
 			})
 			return
 		case err != nil:
-			h.log.Error("tenant not found", slog.String("error", err.Error()))
+			h.queryFailed(r.Context(), "tenant not found", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		case t.State == db.TenantLocked:

@@ -69,7 +69,9 @@ func (h *handler) chosenLanguage(r *http.Request) string {
 		return "" // whoever has no account here chose nothing
 	}
 	if err != nil {
-		h.log.Warn("language failed", slog.String("error", err.Error()))
+		if !gaveUp(r.Context()) {
+			h.log.Warn("language failed", slog.String("error", err.Error()))
+		}
 		return ""
 	}
 	return lang

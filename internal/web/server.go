@@ -96,12 +96,17 @@ func accessLog(log *slog.Logger, next http.Handler) http.Handler {
 		if writer.status == 0 {
 			writer.status = http.StatusOK
 		}
-		log.LogAttrs(r.Context(), slog.LevelInfo, "request",
+		attrs := []slog.Attr{
 			slog.String("method", r.Method),
 			slog.String("path", logPath(r.URL.Path)),
 			slog.Int("status", writer.status),
 			slog.Float64("ms", float64(time.Since(start).Microseconds())/1000),
-		)
+		}
+		// A request the client gave up (B-45) says so here, in its one line, and nowhere else.
+		if gaveUp(r.Context()) {
+			attrs = append(attrs, slog.Bool("given_up", true))
+		}
+		log.LogAttrs(r.Context(), slog.LevelInfo, "request", attrs...)
 	})
 }
 

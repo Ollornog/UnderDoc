@@ -3,6 +3,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"html"
@@ -174,6 +175,18 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
+// gaveUp tells that the client gave the request up, as a reload of the page does (B-45): what fails then fails for that,
+// and is no error of the server. A deadline that passed is one, and stays an error.
+func gaveUp(ctx context.Context) bool { return errors.Is(ctx.Err(), context.Canceled) }
+
+// queryFailed logs a query of a request that failed: as an error, unless the client gave the request up, which the line
+// of the request then says once (B-45, accessLog).
+func (h *handler) queryFailed(ctx context.Context, msg string, err error) {
+	if !gaveUp(ctx) {
+		h.log.Error(msg, slog.String("error", err.Error()))
+	}
+}
+
 // folderID marks a folder of the folder source, so it can never clash with the ID of a document.
 func folderID(path string) string { return "f:" + path }
 
@@ -219,25 +232,31 @@ func (h *handler) apiState(w http.ResponseWriter, r *http.Request) {
 			collections, err = h.options.DB.Collections(ctx, user.ID)
 		}
 		if err != nil {
-			h.log.Error("collections failed", slog.String("error", err.Error()))
+			h.queryFailed(ctx, "collections failed", err)
 		}
 		// The archive (T-34) comes only when asked for, after the others.
 		if documents && err == nil && r.URL.Query().Get("archive") == "1" {
 			var archived []db.Object
 			archived, err = h.options.DB.ArchivedSpaces(ctx, user.ID)
 			if err != nil {
-				h.log.Error("archive failed", slog.String("error", err.Error()))
+				h.queryFailed(ctx, "archive failed", err)
 			}
 			collections = append(collections, slices.DeleteFunc(archived, func(o db.Object) bool { return o.Area != db.AreaDocs })...)
 		}
-		if len(collections) > 0 {
+		if len(collections) > 0 && !gaveUp(ctx) {
 			if state.Collections, err = h.databaseTree(r, collections); err != nil {
-				h.log.Error("tree failed", slog.String("error", err.Error()))
+				h.queryFailed(ctx, "tree failed", err)
 			}
 		}
-		if state.Settings, err = h.options.DB.Settings(ctx, user.ID); err != nil {
-			h.log.Error("settings failed", slog.String("error", err.Error()))
+		if !gaveUp(ctx) {
+			if state.Settings, err = h.options.DB.Settings(ctx, user.ID); err != nil {
+				h.queryFailed(ctx, "settings failed", err)
+			}
 		}
+	}
+	// A request the client gave up, as a reload of the page does, gets no answer; the line of the request says so (B-45).
+	if gaveUp(ctx) {
+		return
 	}
 	root := lib.Tree().Root()
 	if len(root.Documents) > 0 {
@@ -266,7 +285,7 @@ const treeDepth = 9
 func (h *handler) databaseNode(r *http.Request, o db.Object) apiNode {
 	nodes, err := h.databaseTree(r, []db.Object{o})
 	if err != nil {
-		h.log.Error("tree failed", slog.String("error", err.Error()))
+		h.queryFailed(r.Context(), "tree failed", err)
 		return apiNode{ID: o.ID, Title: o.Title, Kind: o.Kind, Kids: []apiNode{}}
 	}
 	return nodes[0]

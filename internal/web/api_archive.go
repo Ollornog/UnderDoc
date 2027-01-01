@@ -3,7 +3,6 @@
 package web
 
 import (
-	"log/slog"
 	"net/http"
 
 	"github.com/Ollornog/UnderDoc/internal/db"
@@ -44,7 +43,7 @@ func (h *handler) mayArchive(r *http.Request, o db.Object) bool {
 	}
 	ok, err := h.options.DB.MayArchive(r.Context(), o.ID, h.actor(r))
 	if err != nil {
-		h.log.Error("archive check failed", slog.String("error", err.Error()))
+		h.queryFailed(r.Context(), "archive check failed", err)
 	}
 	return ok
 }
@@ -56,7 +55,7 @@ func (h *handler) inArchive(r *http.Request, o db.Object) bool {
 	}
 	in, err := h.options.DB.InArchive(r.Context(), o.ID)
 	if err != nil {
-		h.log.Error("archive check failed", slog.String("error", err.Error()))
+		h.queryFailed(r.Context(), "archive check failed", err)
 	}
 	return in
 }

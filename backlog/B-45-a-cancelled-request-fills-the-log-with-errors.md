@@ -1,7 +1,7 @@
 ---
 type: Bug
 title: A cancelled request fills the log with errors
-status: offen
+status: erledigt
 id: B-45
 milestone: M-14
 points: 1
