@@ -279,7 +279,7 @@ func folderTabSet(t *testing.T) *tabSet {
 }
 
 // TestCopyPathNamesTheTabChosen: Copy path speaks of the document of the tab chosen, not of the selected one, and leaves
-// the tabs as they are. Whether anything reaches the clipboard is TestCopyPathPutsThePathOnTheClipboard.
+// the tabs as they are.
 func TestCopyPathNamesTheTabChosen(t *testing.T) {
 	s := folderTabSet(t)
 	const layout = "*0:Start page,Network plan"
@@ -306,36 +306,52 @@ func TestCopyPathNamesTheTabChosen(t *testing.T) {
 	}
 }
 
+// recordClipboard keeps what the page writes to the clipboard, in window.copied.
+func (s *tabSet) recordClipboard() {
+	s.t.Helper()
+	s.eval(`window.copied = []; navigator.clipboard.writeText = t => { window.copied.push(t); return Promise.resolve(); };`)
+}
+
 // TestCopyPathOfATabNotShownYet: after a reload or a sent link the tabs behind are not loaded yet (B-57), and Copy
-// path names their place all the same.
+// path names their place all the same, without fetching the page, which the log of access would take as an opening.
 func TestCopyPathOfATabNotShownYet(t *testing.T) {
-	finding(t, "for a page of the database in a tab not shown yet the message names no path, it comes with the load (demo.js, case 'copypath')")
 	s := newTabSet(t, "G", "A", "B")
 	s.lay("*2:G,A,B")
+	s.recordClipboard()
 	s.rightClickOn(tabAt(0, 1))
 	s.clickOn(tabMenu+` [data-act="copypath"]`, 1)
-	if !s.waitFor(`!!document.querySelector('.toaster h2')`) {
-		t.Fatal("no message")
+	if !s.waitFor(`window.copied.join('|') === 'Desk › A'`) {
+		t.Errorf("the clipboard got %q", s.eval(`window.copied.join('|')`))
 	}
-	if got := s.eval(`document.querySelector('.toaster h2').textContent.replace(/^Path copied:/, '').trim()`); got == "" {
-		t.Error("the message names no path")
+	if !s.waitFor(`document.querySelector('.toaster h2')?.textContent === 'Path copied: Desk › A'`) {
+		t.Errorf("the message: %s", s.eval(`document.querySelector('.toaster h2')?.textContent`))
+	}
+	if got := s.eval(`String(!!D[S.wins[0].tabs[1].d].loaded || performance.getEntriesByType('resource').some(e => e.name.includes('/api/doc/' + D[S.wins[0].tabs[1].d].sid)))`); got != "false" {
+		t.Error("the page of the tab was fetched")
+	}
+	// Loaded, the page names the same place.
+	s.clickOn(tabAt(0, 1)+` > [role="tab"]`, 1)
+	if !s.waitFor(`!!D[S.wins[0].tabs[1].d].loaded`) {
+		t.Fatal("the tab chosen was not loaded")
+	}
+	s.recordClipboard()
+	s.rightClickOn(tabAt(0, 1))
+	s.clickOn(tabMenu+` [data-act="copypath"]`, 1)
+	if !s.waitFor(`window.copied.join('|') === 'Desk › A'`) {
+		t.Errorf("of the loaded page the clipboard got %q", s.eval(`window.copied.join('|')`))
 	}
 }
 
 // TestCopyPathPutsThePathOnTheClipboard: the entry says "Path copied", so the path is on the clipboard.
 func TestCopyPathPutsThePathOnTheClipboard(t *testing.T) {
-	finding(t, "Copy path only shows the message, nothing writes to the clipboard (demo.js, case 'copypath')")
 	s := folderTabSet(t)
 	s.lay("*0:Start page,Network plan")
-	s.eval(`window.copied = []; if (navigator.clipboard) navigator.clipboard.writeText = t => { window.copied.push(t); return Promise.resolve(); };
-		/* What a copy event sets can only be seen as it is set, not after the event. */
-		const set = DataTransfer.prototype.setData; DataTransfer.prototype.setData = function (type, value) { if (type === 'text/plain') window.copied.push(value); return set.call(this, type, value); };`)
+	s.recordClipboard()
 	path := s.eval(`D[S.wins[0].tabs[1].d].path`)
 	s.rightClickOn(tabAt(0, 1))
 	s.clickOn(tabMenu+` [data-act="copypath"]`, 1)
-	said := s.eval(`document.querySelector('.toaster h2')?.textContent`)
-	if !s.waitFor(`window.copied.includes(` + strconv.Quote(path) + `)`) {
-		t.Errorf("the clipboard got %q, the message said %q", s.eval(`window.copied.join()`), said)
+	if !s.waitFor(`window.copied.join('|') === ` + strconv.Quote(path)) {
+		t.Errorf("the clipboard got %q, want %q", s.eval(`window.copied.join('|')`), path)
 	}
 }
 

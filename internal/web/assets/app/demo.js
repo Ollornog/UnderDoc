@@ -1286,6 +1286,12 @@ rebuildPlaces();
 const crumbIds=id=>{const d=D[id];if(!d||!d.real)return null;const a=[];for(let x=PARENT[id];x;x=PARENT[x])a.unshift(x);
   const c=COLL[id];if(c&&c.id!==id&&D[c.id])a.unshift(c.id);return a.length&&a.every(x=>D[x])?a:null;};
 const placeOf=id=>{if(D[id].place)return D[id].place;if(C.some(c=>c.id===id))return TX.tree.workspace;const a=[];for(let x=PARENT[id];x;x=PARENT[x])a.unshift(D[x].n);return (COLL[id]?[COLL[id].n,...a]:a).join(' › ');};
+/* Where a document lies, as Copy path puts it on the clipboard: the path of its file, and for an object of the database
+   the places above it and its name, which the tree already holds, so a tab not loaded yet is not fetched for it (B-62). */
+function copyPath(id){
+  const d=D[id],path=unesc(!d.db&&d.path?d.path:[placeOf(id),d.n].filter(Boolean).join(' › '));
+  (navigator.clipboard?navigator.clipboard.writeText(path):Promise.reject()).then(()=>toast(TX.make.pathCopied(path)),()=>toast(`${TX.msg.noClipboard} ${path}`));
+}
 const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
 const unesc=s=>String(s).replace(/&(amp|lt|gt|quot);/g,(m,k)=>({amp:'&',lt:'<',gt:'>',quot:'"'}[k]));
 const plain=h=>{const e=document.createElement('div');e.innerHTML=h;return e.textContent;};
@@ -2547,7 +2553,7 @@ document.addEventListener('click',e=>{
     case 'closeleft':closeWhere(i,j=>j>=tk);break;
     case 'closeall':closeWhere(i,()=>false);break;
     case 'closewin':S.wins.splice(i,1);if(!S.wins.length)S.wins=[{tabs:[newTab(null,true)],a:0,hist:[]}];S.focus=Math.min(Math.max(0,i-1),S.wins.length-1);break;
-    case 'copypath':S.toast=TX.make.pathCopied(D[w.tabs[tk].d].path);setTimeout(()=>{S.toast='';render();},1600);break;
+    case 'copypath':copyPath(w.tabs[tk].d);break;
     case 'hist':case 'tablist':{const z=S.scale/100,r=b.getBoundingClientRect();S.menuAt={x:Math.round(r.left/z),y:Math.round(r.bottom/z)+2};
       if(act==='hist')S.hist=hadHist===i?null:i;else S.tlist=hadTl===i?null:i;break;}
     case 'split':S.wins.splice(i+1,0,{tabs:[newTab(null,true),{...t,general:false,gear:false,fly:false}],a:1,hist:[]});S.focus=i+1;break;
