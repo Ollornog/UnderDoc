@@ -8,7 +8,44 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/Ollornog/UnderDoc/internal/db"
 )
+
+// Asking whom a text mentions changes nothing and is no entry of the log (B-68): logged, it stood as the change of that
+// hour and kept the real one out.
+func TestAskingWhomATextMentionsIsNoChange(t *testing.T) {
+	s := withDatabase(t)
+	asBob := merged(bob)
+	asBob["Sec-Fetch-Site"] = "same-origin"
+	s.send(http.MethodGet, "/api/state", "", bob)
+	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
+	plan := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Plan","parent":"`+team.ID+`"}`, sameSite))
+	// Bob reads the log of what he did himself.
+	byBob := func() []string {
+		t.Helper()
+		out := []string{}
+		for _, e := range decode[[]apiEntry](t, s.getWith("/api/log?object="+plan.ID, asBob)) {
+			if e.Actor == "1002" && e.Action == db.LogChange {
+				out = append(out, e.Detail)
+			}
+		}
+		return out
+	}
+	if got := s.send(http.MethodPost, "/api/objects/"+plan.ID+"/mentions", `{"text":"@anna"}`, asBob).Code; got != http.StatusOK {
+		t.Fatalf("bob asks whom a text mentions = %d", got)
+	}
+	if got := byBob(); len(got) != 0 {
+		t.Errorf("the question stands in the log: %v", got)
+	}
+	// His real change of the same hour does.
+	if got := s.send(http.MethodPost, "/api/pages/"+plan.ID+"/blocks", `{"md":"Two in the rack."}`, asBob).Code; got != http.StatusCreated {
+		t.Fatalf("bob writes = %d", got)
+	}
+	if got := byBob(); len(got) != 1 || !strings.Contains(got[0], "blocks") {
+		t.Errorf("the change is logged: %v", got)
+	}
+}
 
 // Mentions through the API (T-217): who may comment asks for names and for whom a text mentions, who only reads or does
 // not read asks neither, another site and an agent get no picker; a comment answers whom it mentions.

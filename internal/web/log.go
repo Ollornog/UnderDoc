@@ -85,10 +85,10 @@ func (h *handler) logged(next http.Handler) http.Handler {
 	})
 }
 
-// readPaths end the paths that are POSTs but change nothing: copying a stretch of a block, and what a new text would
-// take away. Logged as a change, a copy named the reader by object, while reads are off and outside a release (review
-// of T-201); and as the change of that hour it kept the real one out of the log.
-var readPaths = []string{"/excerpt", "/lost"}
+// readPaths end the paths that are POSTs but change nothing: copying a stretch of a block, what a new text would take
+// away, and whom it would mention (B-68). Logged as a change, a copy named the reader by object, while reads are off and
+// outside a release (review of T-201); and as the change of that hour it kept the real one out of the log.
+var readPaths = []string{"/excerpt", "/lost", "/mentions"}
 
 // changedObject is the object a change of the API names, or "" for a change the log keeps otherwise or none at all.
 func changedObject(path string) string {
