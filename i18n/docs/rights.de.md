@@ -805,7 +805,11 @@ niemand freigeben, und niemand liest die Lesezugriffe anderer. Die Nummern der E
 Einträge dazwischen liegen, die man nicht liest, nicht wessen oder zu welchem Objekt: Einträge anderer für wen nur
 verwaltet, privater Objekte für alle und Lesezugriffe außerhalb einer Freigabe für den Auditor, wie für Administratoren
 seit T-186. Wer alle anderen Klassen liest, ein Administrator, der auch Auditor ist, kann so die Lesezugriffe eines
-Zeitraums ungefähr zählen, nie einen an eine Person oder ein Objekt binden.
+Zeitraums ungefähr zählen, nie einen an eine Person oder ein Objekt binden. Ein Administrator kann den Zugang eines
+anderen Administrators oder Auditors zurücksetzen (mit Bestätigung im Gate) und hält dann beide Rollen, die für eine
+Freigabe zu zweit nötig sind; die Freigabe durch zwei schützt also vor einer Person, nicht vor einem Administrator, der
+ein zweites Konto übernimmt. Die Spur dafür ist `access reset` im Protokoll, mit Namen für alle Administratoren
+(Entscheidung 2027-01-01).
 
 **Selbstauskunft** (T-44): `GET /api/log/mine?format=json|csv` (im Reiter Rechte, Abschnitt Protokoll) gibt, wer fragt,
 in einer Sitzung, was das Protokoll über ihn enthält: die eigenen Einträge, auch über die eigenen Agenten, und die

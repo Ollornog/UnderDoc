@@ -733,7 +733,10 @@ numbers of the entries (`id`, the cursor of `before=`) run on through the whole 
 reads tells how many entries lie between them one does not read, not whose or on which object: entries of others for
 whoever only manages, of private objects for everyone, and reads outside a release for the auditor, as for
 administrators since T-186. Whoever reads every other class, an administrator who is the auditor too, can so count the
-reads of a time span roughly, never tie one to a person or an object.
+reads of a time span roughly, never tie one to a person or an object. An administrator can reset the access of another
+administrator or auditor (confirmed in the gate) and then holds both roles a release by two needs; the release by two
+guards against one person, not against an administrator who takes over a second account. Its trace is `access reset`
+in the log, by name for all administrators (decided 2027-01-01).
 
 **Self-disclosure** (T-44): `GET /api/log/mine?format=json|csv` (in the tab Rights, section Log) gives whoever asks,
 in a session, what the log holds about them: their own entries, also through their agents, and the entries of others
