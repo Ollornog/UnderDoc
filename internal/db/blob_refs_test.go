@@ -42,6 +42,7 @@ var noBlobKept = map[string]string{
 	"proposals.was":            "what a proposal changes as it stood: text, metadata, numbers of versions",
 	"removed.blocks":           "the text of blocks taken out",
 	"removed.hints":            "who wrote blocks taken out and when",
+	"saved_searches.query":     "the query of a saved search: words, a strategy and filters, never a hit (T-207)",
 	"time_absences.doc":        "a record of time tracking",
 	"time_access_log.doc":      "a record of time tracking",
 	"time_entries.doc":         "a record of time tracking",

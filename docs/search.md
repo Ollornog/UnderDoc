@@ -153,7 +153,7 @@ of the kind *Saved search* ([ADR-16](../backlog/ADR-16-how-the-workspace-works.m
 - **Save search** beside Filter on the results page keeps what is asked there, the words, the strategy and every filter,
   under a name in a collection one may create in. New in a collection makes an empty one.
 - It lies in the tree like any document: it opens from nav3, *Rename* in it writes its name in the tree, and it is
-  moved, shared and deleted (to the trash) as any object; its rights are those of its place. Who wants one for themselves alone keeps it in a collection only
+  moved, shared, duplicated (with its query) and deleted (to the trash) as any object; its rights are those of its place. Who wants one for themselves alone keeps it in a collection only
   they read.
 - **Only the query is kept, never a hit.** Opened, it shows what it searches for and runs again, with the rights of the
   one who opens it: two people see two sets of hits, and a page someone may no longer read drops out at once.

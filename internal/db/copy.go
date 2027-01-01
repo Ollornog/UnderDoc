@@ -206,6 +206,10 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 					return Object{}, err
 				}
 			}
+			// A saved search goes with its query (T-207); a hit is never kept, so there is nothing else.
+			if _, err := tx.Exec(ctx, "INSERT INTO saved_searches (object, query) SELECT $1, query FROM saved_searches WHERE object = $2", made.ID, n.o.ID); err != nil {
+				return Object{}, err
+			}
 			// A copy of a file starts with the content it has now; its history stays with the original.
 			if _, err := tx.Exec(ctx, `INSERT INTO file_versions (file, number, blob, size, name, content_type, author, wider)
 				SELECT $1, 1, blob, size, $3, content_type, $4, wider FROM file_versions WHERE file = $2 ORDER BY number DESC LIMIT 1`,

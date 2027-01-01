@@ -109,13 +109,16 @@
       '<p class="text-muted-foreground mt-3 mb-1 text-xs">' + T.note + '</p>' +
       '<div class="flex flex-wrap gap-1"><button type="button" class="btn" data-variant="outline" data-size="sm" data-ssact="change" data-id="' + H.esc(id) + '">' + H.icon('search') + T.change + '</button>' +
       '<button type="button" class="btn" data-variant="ghost" data-size="sm" data-ssact="again" data-id="' + H.esc(id) + '">' + T.again + '</button>' +
-      '<button type="button" class="btn" data-variant="ghost" data-size="sm" data-ssact="rename">' + T.rename + '</button></div>' +
+      '<button type="button" class="btn" data-variant="ghost" data-size="sm" data-ssact="rename" hidden>' + T.rename + '</button></div>' +
       notice + list + '</div>';
   }
 
   /* Each tab that opens a saved search runs it, and the same tab does again when it opens another one in between. */
   function mounted(el, d, H, view) {
     if (d.t !== 'search') return;
+    // Rename is offered to who may change it only; the body does not know its key in the tree, its frame does.
+    const rename = el.querySelector('[data-ssact="rename"]');
+    if (rename && typeof udSearch !== 'undefined') rename.hidden = !udSearch.mayRename(el.dataset.modBody);
     const key = String(view);
     if (ran[key] === d.sid) return;
     ran[key] = d.sid;
@@ -128,7 +131,7 @@
     const H = helpers;
     if (!H) return '';
     const some = asked.q || asked.type || asked.collection || asked.author || asked.from || asked.to || asked.tags.length || asked.check;
-    const back = from && some ? '<button type="button" class="btn" data-variant="outline" data-size="xs" data-ssact="update">' + H.esc(T.saveTo(from.title)) + '</button>' : '';
+    const back = from && some ? '<button type="button" class="btn" data-variant="outline" data-size="xs" data-ssact="update">' + H.esc(T.saveTo((typeof udSearch !== 'undefined' && udSearch.titleOf(from.id)) || from.title)) + '</button>' : '';
     const status = said ? '<span class="text-muted-foreground text-xs" role="status" data-saved-said>' + H.esc(said) + '</span>' : '';
     if (!form) {
       return '<button type="button" class="btn" data-variant="outline" data-size="xs" data-ssact="open" aria-expanded="false"' + (some ? '' : ' disabled title="' + T.nothingAsked + '"') + '>' +
@@ -177,10 +180,10 @@
       case 'close': form = null; said = ''; helpers.render(); return;
       case 'update': if (from) update(); return;
       case 'again': run(a.dataset.id, helpers); return;
-      // The name is written in the tree, where every object is renamed (demo.js renameHere, PATCH /api/objects).
+      // The name is written in the tree, where every object is renamed (search.js renameAt, PATCH /api/objects).
       case 'rename': {
-        const key = a.closest('[data-mod-body]') && a.closest('[data-mod-body]').dataset.modBody;
-        if (key && typeof renameHere === 'function') renameHere(key);
+        const body = a.closest('[data-mod-body]');
+        if (body && typeof udSearch !== 'undefined') udSearch.renameAt(body.dataset.modBody);
         return;
       }
       case 'change': {

@@ -259,6 +259,23 @@ func TestTheRightsOfSavedSearches(t *testing.T) {
 	if got := decode[apiSavedSearch](t, carl.get("/api/saved-searches/"+id)); got.Query.Text != "secretword" {
 		t.Fatalf("the reader reads the query: %+v", got)
 	}
+	// Renamed and deleted as every object: not by who only reads it, nor through a link to comment.
+	untouched := func(who string) {
+		t.Helper()
+		got := decode[apiSavedSearch](t, bob.get("/api/saved-searches/"+id))
+		if got.Title != "Secret words" || got.Query.Text != "secretword" {
+			t.Fatalf("%s changed the saved search: %+v", who, got)
+		}
+	}
+	for who, c := range map[string]*client{"a reader": carl, "one who took the link": dora} {
+		if got := c.do(http.MethodPatch, "/api/objects/"+id, "application/json", `{"title":"Renamed"}`); got.Code != http.StatusForbidden {
+			t.Errorf("%s renames it: %d %s", who, got.Code, got.Body.String())
+		}
+		if got := c.do(http.MethodDelete, "/api/objects/"+id, "", ""); got.Code != http.StatusForbidden {
+			t.Errorf("%s deletes it: %d %s", who, got.Code, got.Body.String())
+		}
+		untouched(who)
+	}
 
 	// Who writes here (T-187) holds as for every kind.
 	bobsAgent := newClientWith(t, s, listCaller("1002", "bob", "oauth"))
@@ -275,6 +292,13 @@ func TestTheRightsOfSavedSearches(t *testing.T) {
 	if got := bobsAgent.post("/api/saved-searches", `{"parent":"`+own.ID+`","title":"By the agent","query":{"q":"x"}}`); got.Code != http.StatusForbidden {
 		t.Errorf("people only, the agent of the owner saves a search: %d %s", got.Code, got.Body.String())
 	}
+	if got := bobsAgent.do(http.MethodPatch, "/api/objects/"+id, "application/json", `{"title":"By the agent"}`); got.Code != http.StatusForbidden {
+		t.Errorf("people only, the agent of the owner renames it: %d %s", got.Code, got.Body.String())
+	}
+	if got := bobsAgent.do(http.MethodDelete, "/api/objects/"+id, "", ""); got.Code != http.StatusForbidden {
+		t.Errorf("people only, the agent of the owner deletes it: %d %s", got.Code, got.Body.String())
+	}
+	untouched("the agent of the owner")
 	setWriting("agents")
 	if got := bob.do(http.MethodPut, "/api/saved-searches/"+id, "application/json", `{"query":{"q":"by bob"}}`); got.Code != http.StatusForbidden {
 		t.Errorf("agents only, the owner changes the query: %d %s", got.Code, got.Body.String())

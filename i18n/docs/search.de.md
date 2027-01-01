@@ -164,7 +164,7 @@ T-207):
 - **Suche speichern** neben Filter auf der Ergebnisseite behält, was dort gefragt ist, die Wörter, die Strategie und
   jeden Filter, unter einem Namen in einer Sammlung, in der man anlegen darf. Neu in einer Sammlung legt eine leere an.
 - Sie liegt im Baum wie jedes Dokument: Sie öffnet aus nav3, *Umbenennen* in ihr schreibt ihren Namen im Baum, und sie
-  wird verschoben, geteilt und gelöscht (in den Papierkorb) wie jedes Objekt; ihre Rechte sind die ihres Orts. Wer eine nur für sich will, legt sie in eine
+  wird verschoben, geteilt, dupliziert (mit ihrer Anfrage) und gelöscht (in den Papierkorb) wie jedes Objekt; ihre Rechte sind die ihres Orts. Wer eine nur für sich will, legt sie in eine
   Sammlung, die nur er liest.
 - **Behalten wird nur die Anfrage, nie ein Treffer.** Geöffnet zeigt sie, wonach sie sucht, und läuft neu, mit den
   Rechten dessen, der sie öffnet: Zwei Personen sehen zwei Treffermengen, und eine Seite, die jemand nicht mehr lesen

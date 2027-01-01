@@ -86,13 +86,30 @@ func TestASavedSearchIsSavedOpenedRenamedAndDeleted(t *testing.T) {
 		t.Errorf("the server keeps the query: %s", got)
 	}
 
+	// Renamed right after saving, while the search is still the view: the workspace shows and the row in the tree
+	// becomes the field, where every object is renamed.
+	if got := b.eval(`S.view`); got != "search" {
+		t.Errorf("saving leaves the view %q", got)
+	}
+	b.clickOn(probe(b, `.workspace-main [data-ssact="rename"]`, "Rename"), 1)
+	if !b.waitFor(`!!document.querySelector('[aria-label=Nav3] input[data-ren]')`) {
+		t.Fatalf("Rename gives no field: view %s", b.eval(`S.view`))
+	}
+	b.eval(`(() => { const i = document.querySelector('[aria-label=Nav3] input[data-ren]'); i.focus(); i.value = 'Runbooks'; })(); 1`)
+	b.press("Enter", "Enter", 13, 0)
+	rowNamed(b, "Runbooks")
+	b.settled()
+	if got := awaited(`(await (await fetch('/api/saved-searches/` + id + `')).json()).title`); got != "Runbooks" {
+		t.Errorf("the new name is stored: %q", got)
+	}
+
 	// Something else is asked meanwhile; the saved search, opened from the tree, brings back exactly its query.
 	b.clickOn(`[aria-label=Nav1] [data-act="view"][data-id="search"]`, 1)
 	ask("beta")
 	b.clickOn(`[aria-label=Nav2] [data-act="strat"][data-id="full"]`, 1)
 	b.clickOn(`[data-sact="archive"]`, 1)
 	b.clickOn(`[aria-label=Nav1] [data-act="view"][data-id="workspace"]`, 1)
-	b.clickOn(rowNamed(b, "Runbook finder"), 1)
+	b.clickOn(rowNamed(b, "Runbooks"), 1)
 	if !b.waitFor(opened + `?.dataset.savedSearch === '` + id + `' && !!document.querySelector('.workspace-main [data-saved-hits]')`) {
 		t.Fatalf("the saved search opens from the tree: %s", b.eval(`document.querySelector('.workspace-main')?.innerText`))
 	}
@@ -103,20 +120,20 @@ func TestASavedSearchIsSavedOpenedRenamedAndDeleted(t *testing.T) {
 	if !b.waitFor(`[...document.querySelectorAll('#sres [data-sact="go"]')].map(n => n.title).join() === 'Alpha runbook'`) {
 		t.Errorf("the search runs it: %s", b.eval(`document.getElementById('sres')?.innerText`))
 	}
-
-	// Renamed in the tree, where every object is.
-	b.clickOn(`[aria-label=Nav1] [data-act="view"][data-id="workspace"]`, 1)
-	b.clickOn(rowNamed(b, "Runbook finder"), 1)
-	b.clickOn(probe(b, `.workspace-main [data-ssact="rename"]`, "Rename"), 1)
-	if !b.waitFor(`!!document.querySelector('[aria-label=Nav3] input[data-ren]')`) {
-		t.Fatal("Rename gives no field")
+	// Saved back under the name it has now, and the open saved search runs the new query.
+	if got := b.eval(`document.querySelector('[data-ssact="update"]')?.textContent`); got != "Save to “Runbooks”" {
+		t.Errorf("saving back names %q", got)
 	}
-	b.eval(`(() => { const i = document.querySelector('[aria-label=Nav3] input[data-ren]'); i.focus(); i.value = 'Runbooks'; })(); 1`)
-	b.press("Enter", "Enter", 13, 0)
-	rowNamed(b, "Runbooks")
-	b.settled()
-	if got := awaited(`(await (await fetch('/api/saved-searches/` + id + `')).json()).title`); got != "Runbooks" {
-		t.Errorf("the new name is stored: %q", got)
+	b.clickOn(`[data-sact="archive"]`, 1)
+	b.clickOn(`[data-ssact="update"]`, 1)
+	b.waitFor(`document.querySelector('[data-saved-said]')?.textContent === 'Saved.'`)
+	if got := awaited(`{ const r = await fetch('/api/saved-searches/` + id + `'); const s = await r.json(); return r.status + ' ' + s.query.q + ' ' + !!s.query.archive; }`); got != "200 alpha false" {
+		t.Errorf("Save to stores what is asked now: archive %s", got)
+	}
+	b.clickOn(`[aria-label=Nav1] [data-act="view"][data-id="workspace"]`, 1)
+	b.clickOn(rowNamed(b, "Runbooks"), 1)
+	if !b.waitFor(`[...document.querySelectorAll('.workspace-main [data-saved-query] button')].map(n => n.textContent).join('|') === 'alpha|Exact words'`) {
+		t.Errorf("the open saved search shows the new query: %s", b.eval(`document.querySelector('.workspace-main [data-saved-query]')?.innerText`))
 	}
 
 	// Deleted in the tree, asking in place, and gone after a reload.

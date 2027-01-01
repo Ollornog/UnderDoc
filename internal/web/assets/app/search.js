@@ -147,6 +147,16 @@ const udSearch=(()=>{
     const id=addNode({...node,t:node.t||node.kind||'search',n:node.n||node.title,owner:S.user.name,mine:true});
     if(D[key]&&!D[key].kids.includes(id))D[key].kids.push(id);rebuildPlaces();openDoc(id);render();
   }
+  /* A saved search is renamed where every object is, in the tree: the workspace shows, its collection and folders open,
+     and its row becomes the field (renameHere). Only who may change it is offered that. */
+  const mayRename=key=>!!D[key]&&D[key].real&&accOf(key)==='edit';
+  function renameAt(key){
+    if(!mayRename(key))return;
+    S.view='workspace';S.rail=true;S.just=key;for(let x=PARENT[key];x;x=PARENT[x])S.tog[x]=true;if(COLL[key])S.open[COLL[key].id]=true;
+    renameHere(key);
+  }
+  /* The name a saved search has now in the tree, by its ID on the server. */
+  const titleOf=sid=>{const k=SID[sid];return k&&D[k]?plain(D[k].n):'';};
 
   /* --- The palette (Ctrl+K): pages and folders by their title at once, the full text as the server answers. */
   function titleMatches(q){
@@ -265,7 +275,7 @@ const udSearch=(()=>{
     }
   },true);
 
-  return {real,results,resultsHtml,pageHtml,palHtml,after,open:openPalette,current,apply,places,placed,
+  return {real,results,resultsHtml,pageHtml,palHtml,after,open:openPalette,current,apply,places,placed,mayRename,renameAt,titleOf,
     /* The first hit, for Enter in the search field. */
     first:()=>result&&asked===key()&&result.hits[0]?result.hits[0]:null,openHit,
     /* A tag chip of a page searches for its tag. */
