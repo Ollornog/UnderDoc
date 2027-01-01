@@ -72,7 +72,9 @@ role the account holds stays. After a year an auditor of long standing has no en
 the role in the gate and in the works agreement, not only in the log.
 
 **What stays out:** the content of private notes is never logged; opening and changing count once per person, object
-and hour; a reading of the log is not in its own answer.
+and hour; a reading of the log is not in its own answer. Looking at the details of a collection or folder is no
+opening: the panel asks `GET /api/objects/{id}/facts`, which answers the dates and who sees it, no content, and for no
+other kind.
 
 ## Checklist for the operator
 

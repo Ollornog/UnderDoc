@@ -384,6 +384,19 @@ func TestTheRolesInOnePassAreThoseOneByOne(t *testing.T) {
 						}
 					}
 				}
+				// A list keeps its rows by "role at least reading" (pagequery.go): that is object_may 'read' (B-51).
+				rows, err := db.pool.Query(ctx, `SELECT object FROM object_roles($1, $2)
+					WHERE (role >= 1) IS DISTINCT FROM coalesce(object_may(object, $1, 'read'), false)`, viewer, ids)
+				if err != nil {
+					t.Fatal(err)
+				}
+				apart, err := pgx.CollectRows(rows, pgx.RowTo[string])
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(apart) > 0 {
+					t.Errorf("%s, %s %q: role at least reading and object_may read differ on %v", base.name, mode, viewer, apart)
+				}
 			}
 		}
 	}

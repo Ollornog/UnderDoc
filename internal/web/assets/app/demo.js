@@ -1599,7 +1599,8 @@ async function loadFacts(d){
   Object.assign(d,{ch:'',created:'',vis:''});
   let a=null;
   try{
-    const r=await fetch('/api/doc/'+pathOf(d.sid),{credentials:'same-origin',headers:{Accept:'application/json'}});
+    /* Not /api/doc: that one is an opening and goes into the log of access (B-55). */
+    const r=await fetch('/api/objects/'+encodeURIComponent(d.sid)+'/facts',{credentials:'same-origin',headers:{Accept:'application/json'}});
     if(r.ok)a=await r.json();
   }catch(e){}
   if(d.facts!==asked)return;

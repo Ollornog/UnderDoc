@@ -96,7 +96,7 @@ func TestNoMockContentInTheRealApp(t *testing.T) {
 		t.Fatalf("who sees Quiet: %s", b.eval(`document.querySelector('[data-facts]').innerText`))
 	}
 	before := b.eval(seen)
-	b.eval(`window.asked = 0; const f = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/api/doc/')) window.asked++; return f(u, o); };`)
+	b.eval(`window.asked = 0; const f = window.fetch; window.fetch = (u, o) => { if (String(u).endsWith('/facts')) window.asked++; return f(u, o); };`)
 	b.clickOn(`[data-act="rights"]`, 1)
 	if !b.waitFor(`document.getElementById('udrights')?.open && !!document.querySelector('#udrights [data-rform="grant"]')`) {
 		t.Fatalf("the dialog opens: %s", b.eval(`document.getElementById('udrights')?.innerText`))

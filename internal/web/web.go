@@ -266,6 +266,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	doc("PUT /api/objects/{id}/template", h.apiTemplate)
 	doc("GET /api/templates", h.apiTemplates)
 	doc("GET /api/objects/{id}/uses", h.apiUses)
+	doc("GET /api/objects/{id}/facts", h.apiFactsOf)
 	doc("POST /api/pages", h.apiCreatePage)
 	doc("POST /api/notes", h.apiAddNote)
 	doc("POST /api/folders", h.apiCreateFolder)

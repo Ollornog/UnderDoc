@@ -161,6 +161,35 @@ func TestQueryPagesHiddenFolder(t *testing.T) {
 	}
 }
 
+// TestQueryPagesByShareLink: a reader whose only way to a page is a share link they opened gets it in a query, and loses
+// it when the link expires (B-51).
+func TestQueryPagesByShareLink(t *testing.T) {
+	db, ctx := setup(t)
+	closed, err := db.CreateCollection(ctx, anna, "Closed", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder, _ := db.CreateFolder(ctx, anna, "Lent", closed.ID)
+	page, err := db.CreatePage(ctx, anna, "Inside", folder.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := "s000000001"
+	setupSQL(t, db, ctx, "INSERT INTO share_links (id, object, token, mode, created_by) VALUES ($1, $2, sha256(convert_to($1, 'UTF8')), 'comment', $3)", link, folder.ID, anna.ID)
+	listed := func(want int, state string) {
+		t.Helper()
+		rows, _, err := db.QueryPages(asPerson(bob), AllSpaces, bob.ID)
+		if err != nil || len(rows) != want || want == 1 && rows[0].ID != page.ID {
+			t.Errorf("%s: %v %+v", state, err, rows)
+		}
+	}
+	listed(0, "the link not opened")
+	setupSQL(t, db, ctx, "INSERT INTO share_link_users (link, account) VALUES ($1, $2)", link, bob.ID)
+	listed(1, "the link opened")
+	setupSQL(t, db, ctx, "UPDATE share_links SET expires = now() - interval '1 day' WHERE id = $1", link)
+	listed(0, "the link expired")
+}
+
 // TestQueryPagesMore: a query looks at the first MaxPageQuery pages by title the viewer reads and says there are more;
 // pages the viewer may not read count for nothing, also not for more.
 func TestQueryPagesMore(t *testing.T) {

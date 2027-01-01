@@ -419,6 +419,34 @@ func splitSections(body string) (string, [][]string) {
 	return intro, sections
 }
 
+// apiFacts are the facts of a collection or folder of the database for the details panel (B-55).
+type apiFacts struct {
+	Path    string   `json:"path"`
+	Changed string   `json:"ch"`
+	Created string   `json:"created"`
+	SeenBy  []string `json:"seenBy"`
+}
+
+// apiFactsOf answers what the details panel says about a collection or folder. Looking at the details is no opening, so
+// it writes nothing to the log of access, and it must stay unable to hide one: it gives no content and answers for no
+// other kind, so a page can only be read where reading is logged.
+func (h *handler) apiFactsOf(w http.ResponseWriter, r *http.Request) {
+	if h.options.DB == nil {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "this needs the database"})
+		return
+	}
+	user, _ := account.From(r.Context())
+	o, err := h.options.DB.Object(r.Context(), r.PathValue("id"), user.ID)
+	if err == nil && o.Kind != db.KindCollection && o.Kind != db.KindFolder {
+		err = db.ErrNotFound
+	}
+	if h.failed(w, err, "facts") {
+		return
+	}
+	writeJSON(w, http.StatusOK, apiFacts{Path: "not a file, lives in the database", Changed: stamp(o.Changed),
+		Created: stamp(o.Created), SeenBy: h.seenBy(r, o)})
+}
+
 // apiDocument returns one page of the folder source with its parts, place and links, or a collection of the database.
 func (h *handler) apiDocument(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
