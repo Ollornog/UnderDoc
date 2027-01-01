@@ -2915,7 +2915,9 @@ function addNode(node){
   if(coll)Object.assign(D[id],{ch:'',by:'',path:esc(node.path||'')});
   /* What a module shows without keeping it as an object (an entry of one's own feed) has no rights to name (B-54). */
   const kind=window.UDModules&&UDModules.kind(D[id].t),own=!!kind&&!kind.stored;
-  if(D[id].db||coll||own)D[id].vis=D[id].db||own?'':DM.everyone;
+  /* Only what carries the path of the folder source is known to be read by everyone; a node without owner and path (an
+     answer whose tree could not be read) says nothing. */
+  D[id].vis=!D[id].db&&!own&&node.path?DM.everyone:'';
   if(node.width)D[id].w=node.width;if(node.contents)D[id].toc=node.contents;D[id].tpl=!!node.template;
   /* The archive (T-34): an archived space is read only; archive tells that the viewer may archive or restore it. */
   D[id].archived=!!node.archived;D[id].archive=!!node.archive;

@@ -82,6 +82,10 @@ func TestNoMockContentInTheRealApp(t *testing.T) {
 			}
 		}
 	}
+	// A node the server answers without owner and path (its tree could not be read) claims no reader.
+	if got := b.eval(`D[addNode({id: '0000000000', n: 'Bare', t: 'collection', kids: []})].vis`); got != "" {
+		t.Errorf("a node without owner and path is visible to %q", got)
+	}
 	// Sharing it changes who sees it in the open panel, and the panel then asks no more.
 	private := makeCollection(b, "Quiet")
 	b.open(base + "/o/" + private)
