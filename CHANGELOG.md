@@ -6,6 +6,9 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Fixed
+- **Lists take no places of an AI answer (B-48, [docs/ai.md](docs/ai.md)).** Since T-206 lists are found by their rows, and their hits could fill the hits an answer looks through, so that a page behind them was not read. The search for passages leaves them out.
+
 ### Added
 - **The search finds the rows of a list (T-206, [docs/search.md](docs/search.md#what-is-found)).** Besides its title, a list is found by the values of its rows (texts, numbers, dates, choices, names of persons) for whoever reads it; a changed, deleted or restored row and a renamed person update it. At most 1 MiB of values of one list, its first rows first. Every index is built again once. Migration 175.
 - **Person pages list the cases they take part in (T-200, ADR-48).** A page with the field `participants` (a short name, the folder of the cases, their depth) shows *Cases with participation*: the cases that name the short name as a word of its own, by the letters and digits of every script and in the case as written, or link the page, the last in the tree first, only those the reader may read, with a sentence that names the short name. A large case counts by its overview, not by the pages below it. It is computed on every showing, so a case written later counts too. The team wiki import marks the person pages as its manifest says (`participants`: folder, pattern of the short name, folder of the cases, depth); the export writes the manifest back.

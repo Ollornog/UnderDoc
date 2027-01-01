@@ -76,6 +76,9 @@ only to comment or edit, with an account; a visitor without one sees no rows.
 Rows and their history count in the storage of the tenant, those in the trash too until they are gone for good. Over its
 limit no row is added or changed; deleting works, and emptying the trash frees what it held.
 
+**Known limit of the search:** one list gives the index at most 1 MiB of values, its first rows first. What the rows
+after that hold is not found, and nothing says so.
+
 ## Changes by agents
 
 An agent (OAuth, a key, an app password) adds and changes rows and fields where its person may write and the space lets

@@ -335,7 +335,9 @@ func (h *handler) aiPassages(r *http.Request, question string) ([]ai.Passage, []
 		return nil, nil, nil
 	}
 	ctx, viewer := r.Context(), h.me(r).ID
-	result, err := h.searchAs(ctx, search.Request{Text: question, Limit: aiSearchHits}, false)
+	// The model reads no lists, so their hits take none of the places (B-48).
+	result, err := h.searchAs(ctx, search.Request{Text: question, Limit: aiSearchHits,
+		Filters: search.Filters{NotTypes: []string{db.KindList}}}, false)
 	if err != nil {
 		return nil, nil, err
 	}

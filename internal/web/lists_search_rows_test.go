@@ -4,6 +4,7 @@ package web
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"testing"
 
@@ -127,4 +128,38 @@ func rowsOfAListInTheSearch(t *testing.T, engine search.Engine) {
 		t.Fatalf("delete the list: %d %s", got.Code, got.Body.String())
 	}
 	readers("a list in the trash", "Flange", false, false)
+}
+
+// TestHitsOfListsTakeNoPlaceOfAnAIAnswer: the model reads pages and files, no lists, so lists that match by title and
+// rows take none of the places of the hits an answer looks through: a page behind more of them than there are places is
+// still read (B-48).
+func TestHitsOfListsTakeNoPlaceOfAnAIAnswer(t *testing.T) {
+	engine := meiliEngine(t)
+	s := withAIEngine(t, "documents,ai,lists", nil, engine)
+	s.setUp("100")
+	anna := newClientWith(t, s.site, gateHeaders)
+	team := anna.sharedCollection(`{"title":"Team"}`)
+	for range aiSearchHits + 2 {
+		id := decode[apiNode](t, anna.post("/api/objects", `{"kind":"list","title":"Pump","parent":"`+team.ID+`"}`)).ID
+		field := decode[listFieldT](t, anna.post("/api/lists/"+id+"/fields", `{"name":"Item","type":"text"}`))
+		decode[apiListRow](t, anna.post("/api/lists/"+id+"/rows", `{"values":{"`+field.ID+`":"pump"}}`))
+	}
+	page := decode[apiNode](t, anna.post("/api/pages", `{"title":"Manual","parent":"`+team.ID+`"}`))
+	addBlocks(t, s.site, page.ID, "The pump is red, markerpage.")
+
+	ctx := tenant.With(context.Background(), tenant.Main)
+	log := slog.New(slog.DiscardHandler)
+	indexer := search.NewIndexer(engine, s.db, tenant.Main, log, s.db.SearchSource())
+	if err := indexer.Prepare(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = engine.Drop(context.Background(), tenant.Main) })
+	if err := indexer.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	code, answer, raw := s.ask("pump", nil)
+	if code != http.StatusOK || len(answer.Sources) != 1 || answer.Sources[0].ID != page.ID {
+		t.Fatalf("the page behind the lists is the source: %d %s", code, raw)
+	}
 }

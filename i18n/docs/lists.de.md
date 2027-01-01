@@ -85,6 +85,9 @@ keine Zeilen.
 Zeilen und Verlauf zählen zum Speicher des Mandanten, auch die im Papierkorb, bis sie endgültig weg sind. Über der Grenze
 kommt keine Zeile hinzu und keine wird geändert; Löschen geht, und das Leeren des Papierkorbs gibt frei, was er hielt.
 
+**Bekannte Grenze der Suche:** Eine Liste gibt dem Index höchstens 1 MiB an Werten, die ersten Zeilen zuerst. Was die
+Zeilen danach enthalten, wird nicht gefunden, und nichts weist darauf hin.
+
 ## Änderungen durch Agenten
 
 Ein Agent (OAuth, ein Schlüssel, ein App-Passwort) fügt Zeilen und Felder hinzu und ändert sie, wo seine Person schreiben
