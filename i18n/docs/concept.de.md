@@ -147,8 +147,8 @@ Drei Ansichten auf eine Menge von Objekten ([ADR-15](../../backlog/ADR-15-worksp
   behält das Dokument als eigenen Tab. Ziehen sortiert Tabs, und sie rasten ein. Ein Rechtsklick bietet, was Code-Editoren
   bieten: andere schließen, rechts schließen, alle schließen, das Fenster schließen.
 - **Fenster:** als Vorgabe eine Spalte. Einen Tab ins linke oder rechte Drittel eines Fensters zu ziehen öffnet dort eine
-  neue Spalte, bis zu vier, mit Vorschau davor. Ein Fenster geht mit seinem letzten Tab, und das aktive hat oben eine
-  Linie. Die Fenster und ihre Tabs stehen in der Adresse, sodass ein Neuladen oder ein geschickter Link dasselbe Layout
+  neue Spalte, bis zu vier, mit Vorschau davor. Ein Fenster geht mit seinem letzten Tab, und unter mehreren zeigt das
+  aktive einen Rahmen. Die Fenster und ihre Tabs stehen in der Adresse, sodass ein Neuladen oder ein geschickter Link dasselbe Layout
   öffnet; der Pfad ist das Dokument des aktiven Tabs, eine Datei der Ansicht Dateien eingeschlossen (`/o/<id>`).
 - **Kopf:** Die Überschrift ist nicht Teil des Inhalts. Titel, Beschreibung, Daten und Tags sitzen darüber mit den
   Breadcrumbs.

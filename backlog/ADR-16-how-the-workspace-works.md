@@ -148,7 +148,7 @@ examples of the principles in [ADR-17](ADR-17-guiding-principles.md).
 - The default is one document in one column. There is no control for the number of windows, and windows have no numbers.
 - A window appears when a tab is split off, up to four, and it brings its own general tab. Dragging a tab to the left or right third
   of a window opens a column on that side, and a preview shows the result first. A button and the menu do the same.
-- The active window has a line along its top, and the others step back a little.
+- With several windows, the active one shows a frame, and the others step back a little.
 - A window disappears when it has no tab left, unless it is the last one. With more than one window, each has a
   button to close it with all its tabs.
 

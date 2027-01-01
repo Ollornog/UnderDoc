@@ -432,11 +432,9 @@ func numbered(from, to int) string {
 func TestTheHistoryOfTheGeneralTab(t *testing.T) {
 	s := newTabSet(t, historyPages()...)
 	s.fill()
-	// The list holds at most 15, the newest first, without the document shown. That it holds all 15 is
-	// TestTheHistoryListsFifteen.
-	list := s.older()
-	if n := len(strings.Split(list, "; ")); n > 15 || !strings.HasPrefix(list, numbered(16, 3)) {
-		t.Errorf("the history lists %d: %s", n, list)
+	// The list holds 15, the newest first, without the document shown.
+	if list := s.older(); list != numbered(16, 2) {
+		t.Errorf("the history lists %d: %s", len(strings.Split(list, "; ")), list)
 	}
 
 	// A page opened again moves to the top and stands in the list once only.
@@ -477,7 +475,6 @@ func TestTheHistoryOfTheGeneralTab(t *testing.T) {
 
 // TestTheHistoryListsFifteen: "its arrow lists the last 15" (M-15, ADR-16, and the hint of the arrow).
 func TestTheHistoryListsFifteen(t *testing.T) {
-	finding(t, "the arrow lists 14, the 15 kept in openDoc include the document shown (demo.js, openDoc and olderOf)")
 	s := newTabSet(t, historyPages()...)
 	s.fill()
 	if list := s.older(); list != numbered(16, 2) {

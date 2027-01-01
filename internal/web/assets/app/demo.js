@@ -2332,7 +2332,7 @@ function applyFind(i,scroll){
 /* Every window has its own general tab, and a list opens into the active window. */
 function openDoc(id){
   const w=S.wins[S.focus]||S.wins[0];let k=w.tabs.findIndex(t=>t.d===id);
-  if(k<0){k=0;w.tabs[0]=newTab(id,true);w.hist=[id,...(w.hist||[]).filter(x=>x!==id)].slice(0,15);}
+  if(k<0){k=0;w.tabs[0]=newTab(id,true);w.hist=[id,...(w.hist||[]).filter(x=>x!==id)].slice(0,40);}
   w.a=k;if(id.startsWith('mail:'))MAILS.find(m=>'mail:'+m.id===id).unread=false;if(phone())S.rail=false;
   if(D[id]&&ownFacts(D[id]))delete D[id].facts;
   if(D[id]&&D[id].real&&!D[id].loaded)loadDoc(id);
@@ -2341,8 +2341,9 @@ function openDoc(id){
 /* What has an address of its own: a document of the server, and a file of the view Files by its ID (/o/<id>), which a
    reload or a sent link opens again (T-154). */
 const addressed=id=>!!D[id]&&(!!D[id].real||D[id].t==='file'&&/^[0-9a-z]{10}$/.test(D[id].sid||''));
-/* What was opened here before and is not open as a tab of its own. */
-const olderOf=w=>(w.hist||[]).filter(x=>D[x]&&x!==w.tabs[0].d&&!w.tabs.some((t,j)=>j>0&&t.d===x));
+/* What was opened here before and is not open as a tab of its own: up to 15, without the document shown (ADR-16).
+   The history holds more (openDoc), so the ones left out do not shorten the list. */
+const olderOf=w=>(w.hist||[]).filter(x=>D[x]&&x!==w.tabs[0].d&&!w.tabs.some((t,j)=>j>0&&t.d===x)).slice(0,15);
 /* When the general tab gives up its document, the one opened before takes its place. */
 function fallback(w){const g=w.tabs[0],n=olderOf(w)[0]||null;Object.assign(g,newTab(n,true));if(!n&&w.a===0&&w.tabs.length>1)w.a=1;}
 function popGeneral(w){const g=w.tabs[0];w.hist=(w.hist||[]).filter(x=>x!==g.d);fallback(w);}
