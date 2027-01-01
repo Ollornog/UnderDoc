@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Workspace leftovers: the details text names what is built, dragging the middle column is tested'
-status: offen
+status: erledigt
 id: T-205
 milestone: M-14
 points: 2

@@ -806,8 +806,6 @@ window.UD_DE = {
       usedIn: 'Verwendet in',
       noOther: 'Kein anderes Dokument.',
       versions: 'Versionen',
-      later: 'Später',
-      laterHint: 'Exportieren, speichern unter (M-17) und teilen (M-5).',
       closeDrawer: (label) => `${label} schließen`,
     },
     cmt: {

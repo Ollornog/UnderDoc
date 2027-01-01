@@ -11,6 +11,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 - **Lists take no places of an AI answer (B-48, [docs/ai.md](docs/ai.md)).** Since T-206 lists are found by their rows, and their hits could fill the hits an answer looks through, so that a page behind them was not read. The search for passages leaves them out.
+- **The details of a page no longer promise what is built (T-205).** The *Later* part of the panel said that export, save as and sharing were still to come. It is gone: sharing is in the rights dialog, and the exports are in the menus. A browser test now drags the middle column with the pointer, narrower and wider (`TestC22JSLeavesTheWorkspaceToTheApp`).
 - **The details of a page show only what the server knows (B-46).** The panel of a page or folder of the folder source showed a made-up creation date ("Sep 12 by —") and "12 versions, with restore". Created and Changed show only when the server names the time, "by" only when it names the author, and the list of versions only for a page of the database. Test: `TestTheDetailsOfAFolderSourcePageShowNothingMadeUp`.
 
 ### Added

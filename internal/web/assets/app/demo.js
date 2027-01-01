@@ -289,8 +289,6 @@ const TX=UDI18n.table('shell', {
     usedIn: 'Used in',
     noOther: 'No other document.',
     versions: 'Versions',
-    later: 'Later',
-    laterHint: 'Export, save as (M-17) and share (M-5).',
     closeDrawer: (label) => `Close ${label.toLowerCase()}`,
   },
   cmt: {
@@ -1602,8 +1600,7 @@ function factsHtml(d){
     ${d.created?`<dt>${F.created}</dt><dd>${authored(F,d.created,d.cby||d.by)}</dd>`:''}${d.ch?`<dt>${F.changed}</dt><dd>${chg(d)}</dd>`:''}${d.db&&d.owner?`<dt>${F.owner}</dt><dd>${d.owner}</dd>`:''}<dt>${F.visibleTo}</dt><dd data-seen-by>${d.vis}</dd>${d.share?`<dt>${F.onShare}</dt><dd><code data-share-path>${esc(d.share.path)}</code>${(d.share.open_by||[]).length?`<br><small data-open-by>${F.openSamba(esc(d.share.open_by.join(', ')))}</small>`:''}</dd>`:''}</dl>${attachmentsHtml(d)}
     ${d.t!=='folder'&&!d.html?`<h3>${F.uses}</h3>${uses.length?factList(uses):hint(F.nothingYet)}
     <h3>${F.usedIn}</h3>${(d.usedIn||[]).length?`<ul class="text-sm">${d.usedIn.map(x=>`<li>${x}</li>`).join('')}</ul>`:hint(F.noOther)}
-    ${d.blocks?`<h3>${F.versions}</h3>${versionsHtml(d)}`:''}`:''}
-    <h3>${F.later}</h3>${hint(F.laterHint)}</div>`;
+    ${d.blocks?`<h3>${F.versions}</h3>${versionsHtml(d)}`:''}`:''}</div>`;
 }
 /* The drawer of a window (C22's aside[data-drawer]): its head with an icon, the name and a close button, then its parts. */
 const drawer=(label,head,inner,act,i)=>`<aside data-drawer aria-label="${label}"><header>${head}<button type="button" class="btn" data-variant="ghost" data-size="icon-sm" data-act="${act}" data-w="${i}" aria-label="${TX.facts.closeDrawer(label)}">${icon('x')}</button></header>${inner}</aside>`;

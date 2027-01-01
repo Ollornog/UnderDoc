@@ -47,7 +47,7 @@ func TestTheDetailsOfAFolderSourcePageShowNothingMadeUp(t *testing.T) {
 	clean(t, "folder page", b.open(base+"/o/plan"))
 	b.ready("Network plan")
 	got := openGear(b)
-	for _, made := range []string{"Sep 12", "12 versions", "by —", "by –", "Created", "Versions"} {
+	for _, made := range []string{"Sep 12", "12 versions", "by —", "by –", "Created", "Versions", "Later", "M-17"} {
 		if strings.Contains(got, made) {
 			t.Errorf("the panel shows %q: %s", made, got)
 		}

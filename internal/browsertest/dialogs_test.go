@@ -4,7 +4,10 @@
 
 package browsertest
 
-import "testing"
+import (
+	"strconv"
+	"testing"
+)
 
 // c22Spy records every change c22.js makes to an element (an attribute, hidden, a custom property), told apart by the
 // script in the stack: where the element is (inside the workspace, elsewhere on the page, already detached by a redraw of
@@ -55,6 +58,27 @@ func TestC22JSLeavesTheWorkspaceToTheApp(t *testing.T) {
 	drag(`#root > .workspace > .workspace-nav[data-level="3"] > [data-grip]`, 60)
 	if got := b.eval(width3); got == before {
 		t.Errorf("the grip of nav3 moved nothing: %s", got)
+	}
+	// nav2 starts at its widest step and snaps to the widths of its steps: dragged to the left it takes a narrower one,
+	// back to the right a wider one.
+	width2 := `Math.round(document.querySelector('#root > .workspace > .workspace-nav[data-level="2"]').getBoundingClientRect().width)`
+	step2 := `document.querySelector('#root > .workspace > .workspace-nav[data-level="2"]').dataset.step`
+	number := func(expression string) int {
+		n, err := strconv.Atoi(b.eval(expression))
+		if err != nil {
+			t.Fatalf("%s: %v", expression, err)
+		}
+		return n
+	}
+	atStep, atWidth := b.eval(step2), number(width2)
+	drag(`#root > .workspace > .workspace-nav[data-level="2"] > [data-grip]`, -100)
+	if !b.waitFor(step2 + ` < '` + atStep + `' && ` + width2 + ` < ` + strconv.Itoa(atWidth-20)) {
+		t.Errorf("the grip of nav2 did not narrow it: step %s from %s, width %s from %d", b.eval(step2), atStep, b.eval(width2), atWidth)
+	}
+	narrow := number(width2)
+	drag(`#root > .workspace > .workspace-nav[data-level="2"] > [data-grip]`, 100)
+	if !b.waitFor(width2 + ` > ` + strconv.Itoa(narrow+20)) {
+		t.Errorf("the grip of nav2 did not widen it again: %s from %d", b.eval(width2), narrow)
 	}
 	step1 := `document.querySelector('#root > .workspace > .workspace-nav[data-level="1"]').dataset.step`
 	was := b.eval(step1)
