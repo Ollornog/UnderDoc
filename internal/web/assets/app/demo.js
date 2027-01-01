@@ -289,9 +289,6 @@ const TX=UDI18n.table('shell', {
     usedIn: 'Used in',
     noOther: 'No other document.',
     versions: 'Versions',
-    now: 'now',
-    earlier: 'earlier',
-    mockVersions: '12 versions, with restore',
     later: 'Later',
     laterHint: 'Export, save as (M-17) and share (M-5).',
     closeDrawer: (label) => `Close ${label.toLowerCase()}`,
@@ -1317,7 +1314,9 @@ const kidsOpen=id=>{const v=S.tog[id];return v!==undefined?v:id.startsWith('dir:
    moment, such as "today" or made-up dates, shows as it is. */
 const when=(v,time=true)=>{const t=/^\d{4}-\d\d-\d\dT/.test(v||'')?new Date(v):null;if(!t||isNaN(t))return esc(v||'');
   return t.toLocaleString(UDI18n.locale,{month:'short',day:'2-digit',...(time?{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}:{})}).replace(',','');};
-const chg=d=>String(d.ch).includes(' by ')?d.ch:`${d.ch} by ${d.by||'–'}`;
+/* "<when> by <who>" only where who is known: '—' stands for an author the server does not name (B-46). */
+const authored=(F,when,who)=>who&&who!=='—'&&who!=='–'?F.by(when,who):when;
+const chg=d=>String(d.ch).includes(' by ')?d.ch:authored(TX.facts,d.ch,d.by);
 /* Tags in the head of a window: square chips of the pack (C22 a.badge). */
 const tagBadges=(tags,act)=>tags.map(t=>`<a href="#" class="badge" data-variant="outline" data-act="${act}" data-tag="${t}" title="${TX.tree.tagged(t)}">#${t}</a>`).join('');
 
@@ -1600,10 +1599,10 @@ function factsHtml(d){
   const F=TX.facts,uses=[...rows('ext',F.external),...rows('int',F.internal),...rows('data',F.data),...rows('vals',F.value),...rows('db',F.database),...(u.emb||[]).map(e=>[e.l,e.x])];
   return `<div class="flex flex-col gap-2" data-facts><h3>${F.metadata}</h3><dl><dt>${F.name}</dt><dd>${d.n}</dd><dt>${F.type}</dt><dd>${TYPE[d.t][1]}</dd>
     ${d.desc?`<dt>${F.description}</dt><dd>${d.desc}</dd>`:''}<dt>${F.inWorkspace}</dt><dd>${placeOf(Object.keys(D).find(k=>D[k]===d))}</dd><dt>${F.onDisk}</dt><dd>${d.path}</dd>
-    ${d.by?`<dt>${F.created}</dt><dd>${F.by(d.created||'Sep 12',d.cby||d.by)}</dd><dt>${F.changed}</dt><dd>${chg(d)}</dd>`:''}${d.db&&d.owner?`<dt>${F.owner}</dt><dd>${d.owner}</dd>`:''}<dt>${F.visibleTo}</dt><dd data-seen-by>${d.vis}</dd>${d.share?`<dt>${F.onShare}</dt><dd><code data-share-path>${esc(d.share.path)}</code>${(d.share.open_by||[]).length?`<br><small data-open-by>${F.openSamba(esc(d.share.open_by.join(', ')))}</small>`:''}</dd>`:''}</dl>${attachmentsHtml(d)}
+    ${d.created?`<dt>${F.created}</dt><dd>${authored(F,d.created,d.cby||d.by)}</dd>`:''}${d.ch?`<dt>${F.changed}</dt><dd>${chg(d)}</dd>`:''}${d.db&&d.owner?`<dt>${F.owner}</dt><dd>${d.owner}</dd>`:''}<dt>${F.visibleTo}</dt><dd data-seen-by>${d.vis}</dd>${d.share?`<dt>${F.onShare}</dt><dd><code data-share-path>${esc(d.share.path)}</code>${(d.share.open_by||[]).length?`<br><small data-open-by>${F.openSamba(esc(d.share.open_by.join(', ')))}</small>`:''}</dd>`:''}</dl>${attachmentsHtml(d)}
     ${d.t!=='folder'&&!d.html?`<h3>${F.uses}</h3>${uses.length?factList(uses):hint(F.nothingYet)}
     <h3>${F.usedIn}</h3>${(d.usedIn||[]).length?`<ul class="text-sm">${d.usedIn.map(x=>`<li>${x}</li>`).join('')}</ul>`:hint(F.noOther)}
-    <h3>${F.versions}</h3>${d.blocks?versionsHtml(d):factList([[F.now,d.ch],[F.earlier,F.mockVersions]])}`:''}
+    ${d.blocks?`<h3>${F.versions}</h3>${versionsHtml(d)}`:''}`:''}
     <h3>${F.later}</h3>${hint(F.laterHint)}</div>`;
 }
 /* The drawer of a window (C22's aside[data-drawer]): its head with an icon, the name and a close button, then its parts. */

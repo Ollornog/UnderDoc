@@ -1,7 +1,7 @@
 ---
 type: Bug
 title: The details panel of a folder-source page shows invented facts
-status: offen
+status: erledigt
 id: B-46
 milestone: M-14
 points: 2

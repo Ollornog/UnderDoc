@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 - **Lists take no places of an AI answer (B-48, [docs/ai.md](docs/ai.md)).** Since T-206 lists are found by their rows, and their hits could fill the hits an answer looks through, so that a page behind them was not read. The search for passages leaves them out.
+- **The details of a page show only what the server knows (B-46).** The panel of a page or folder of the folder source showed a made-up creation date ("Sep 12 by —") and "12 versions, with restore". Created and Changed show only when the server names the time, "by" only when it names the author, and the list of versions only for a page of the database. Test: `TestTheDetailsOfAFolderSourcePageShowNothingMadeUp`.
 
 ### Added
 - **The search finds the rows of a list (T-206, [docs/search.md](docs/search.md#what-is-found)).** Besides its title, a list is found by the values of its rows (texts, numbers, dates, choices, names of persons) for whoever reads it; a changed, deleted or restored row and a renamed person update it. At most 1 MiB of values of one list, its first rows first. Every index is built again once. Migration 175.
