@@ -4,7 +4,6 @@ package web
 
 import (
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -104,13 +103,13 @@ func (h *handler) reviewOf(r *http.Request, o db.Object) *apiReview {
 	user, _ := account.From(ctx)
 	s, err := h.options.DB.ReviewStateOf(ctx, o.ID, user.ID)
 	if err != nil {
-		h.log.Error("review state failed", slog.String("error", err.Error()))
+		h.queryFailed(ctx, "review state failed", err)
 		return nil
 	}
 	out := &apiReview{Here: s.Here, Held: s.Held, From: s.From, FromTitle: s.FromTitle, MaySet: s.MaySet}
 	proposals, err := h.options.DB.Proposals(ctx, o.ID, user.ID)
 	if err != nil {
-		h.log.Error("proposals failed", slog.String("error", err.Error()))
+		h.queryFailed(ctx, "proposals failed", err)
 	}
 	for _, p := range proposals {
 		out.Proposals = append(out.Proposals, proposalJSON(p))

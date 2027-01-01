@@ -82,6 +82,14 @@ type statusWriter struct {
 	status int
 	// wrote tells that a body went out, with or without a header set before it (then 200).
 	wrote bool
+	// ctx is the context of the request this answers, for what gets the writer alone (failed, B-52).
+	ctx context.Context
+}
+
+// requestGaveUp is gaveUp for what gets the writer of a request and not the request.
+func requestGaveUp(w http.ResponseWriter) bool {
+	s, ok := w.(*statusWriter)
+	return ok && s.ctx != nil && gaveUp(s.ctx)
 }
 
 func (s *statusWriter) WriteHeader(code int) {
@@ -102,7 +110,7 @@ func (s *statusWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 func accessLog(log *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		writer := &statusWriter{ResponseWriter: w}
+		writer := &statusWriter{ResponseWriter: w, ctx: r.Context()}
 		next.ServeHTTP(writer, r)
 		// Nothing went out for a request the client gave up (B-45): no status was sent, and 200 would say one was.
 		if writer.status == 0 && !writer.wrote && gaveUp(r.Context()) {

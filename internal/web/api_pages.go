@@ -173,6 +173,8 @@ func (h *handler) failed(w http.ResponseWriter, err error, what string) bool {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 	case errors.Is(err, db.ErrNotAllowed), errors.Is(err, db.ErrPrivate), errors.Is(err, db.ErrGroup), errors.Is(err, db.ErrSecretHeld):
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+	case requestGaveUp(w):
+		// The client gave the request up (B-52): no error of the server, and nothing is written, so its line says 499.
 	default:
 		h.log.Error(what+" failed", slog.String("error", err.Error()))
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
@@ -383,11 +385,11 @@ func (h *handler) pageDocument(w http.ResponseWriter, r *http.Request, o db.Obje
 	}
 	used, err := h.options.DB.UsedIn(ctx, o.ID, user.ID)
 	if err != nil {
-		h.log.Error("used in failed", slog.String("error", err.Error()))
+		h.queryFailed(ctx, "used in failed", err)
 	}
 	open, err := h.options.DB.OpenComments(ctx, o.ID, user.ID)
 	if err != nil {
-		h.log.Error("open comments failed", slog.String("error", err.Error()))
+		h.queryFailed(ctx, "open comments failed", err)
 	}
 	for _, b := range blocks {
 		out := h.block(r, o.ID, b, used)
@@ -400,7 +402,7 @@ func (h *handler) pageDocument(w http.ResponseWriter, r *http.Request, o db.Obje
 	answer.Links, answer.External = h.pageLinks(r, o.ID, blocks)
 	embeds, err := h.options.DB.Embeds(ctx, o.ID, user.ID)
 	if err != nil {
-		h.log.Error("embeds failed", slog.String("error", err.Error()))
+		h.queryFailed(ctx, "embeds failed", err)
 	}
 	for _, e := range embeds {
 		kind := "page"
@@ -455,7 +457,7 @@ func (h *handler) aiMarks(r *http.Request, o db.Object, answer *apiDocument) {
 	answer.MaintainedByAI = pagekind.Audience(o.PageKind) == pagekind.AudienceAgents
 	changes, err := h.options.DB.AIChanges(ctx, o.ID, user.ID)
 	if err != nil {
-		h.log.Error("ai changes failed", slog.String("error", err.Error()))
+		h.queryFailed(ctx, "ai changes failed", err)
 	}
 	for _, c := range changes {
 		if c.Deleted {
@@ -550,7 +552,7 @@ func (h *handler) findings(r *http.Request, page string) []pagekind.Finding {
 	user, _ := account.From(r.Context())
 	found, err := h.options.DB.Findings(r.Context(), page, user.ID)
 	if err != nil {
-		h.log.Error("findings failed", slog.String("error", err.Error()))
+		h.queryFailed(r.Context(), "findings failed", err)
 	}
 	return found
 }

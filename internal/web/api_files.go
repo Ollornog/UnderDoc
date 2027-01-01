@@ -302,7 +302,7 @@ func (h *handler) apiFile(w http.ResponseWriter, r *http.Request) {
 	}
 	used, err := h.options.DB.UsedIn(ctx, f.ID, user.ID)
 	if err != nil {
-		h.log.Error("used in failed", slog.String("error", err.Error()))
+		h.queryFailed(r.Context(), "used in failed", err)
 	}
 	for _, u := range used {
 		where := u.Title + " (table #" + u.TargetBlock + ")"

@@ -445,7 +445,7 @@ func (h *handler) apiDocument(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !errors.Is(err, db.ErrNotFound) {
-			h.log.Error("object failed", slog.String("error", err.Error()))
+			h.queryFailed(r.Context(), "object failed", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 			return
 		}

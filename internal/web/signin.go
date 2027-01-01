@@ -235,6 +235,9 @@ func (h *handler) formOK(w http.ResponseWriter, r *http.Request) bool {
 
 // failedPage logs what failed and answers with an error that names nothing of it.
 func (h *handler) failedPage(w http.ResponseWriter, err error, what string) {
+	if requestGaveUp(w) {
+		return
+	}
 	h.log.Error(what+" failed", slog.String("error", err.Error()))
 	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 }

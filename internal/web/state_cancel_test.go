@@ -87,7 +87,60 @@ func TestAGivenUpRequestIsLoggedWith499(t *testing.T) {
 	}
 }
 
-// TestAStateGivenUpLogsOneLine: when the client gives GET /api/state up, as a reload of the page does, at any statement,
+// TestValuesAndAPageGivenUpLogNoError: GET /api/values given up at any statement is one line with the status 499, no
+// ERROR beside it (B-52); a page given up while it loads logs no ERROR either, whatever it still sends. A deadline that
+// passes stays an error.
+func TestValuesAndAPageGivenUpLogNoError(t *testing.T) {
+	ti := withImport(t, 6, 14, 40, 4)
+	logged := &logLines{}
+	handler, err := New(ti.s.store, slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelDebug})), ti.options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ti.s.http = handler
+	admin := readers()[0]
+	state, _, _ := ti.state(t, admin)
+	node := state.Collections[0]
+	for len(node.Kids) > 0 {
+		node = node.Kids[0]
+	}
+	logged.take()
+	for _, target := range []string{"/api/values", "/api/doc/" + node.ID} {
+		// The first request fills the caches.
+		ti.s.serve(context.Background(), target, admin.headers)
+		probe := &queryProbe{}
+		logged.take()
+		if got := ti.s.serve(db.WithQueryHook(context.Background(), probe.hook), target, admin.headers); got.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", target, got.Code, got.Body)
+		}
+		total := probe.queries
+		if lines := logged.take(); errorsIn(lines) > 0 || total < 3 {
+			t.Fatalf("%s whole: %d statements, logged %v", target, total, lines)
+		}
+		for stop := 1; stop <= total; stop++ {
+			ctx, cancel := context.WithCancel(context.Background())
+			probe := &queryProbe{stopAt: stop, stop: cancel}
+			ti.s.serve(db.WithQueryHook(ctx, probe.hook), target, admin.headers)
+			cancel()
+			lines := logged.take()
+			if errorsIn(lines) > 0 || len(lines) != 1 || lines[0]["given_up"] != true {
+				t.Errorf("%s given up before statement %d of %d: %v", target, stop, total, lines)
+			} else if target == "/api/values" && lines[0]["status"] != float64(499) {
+				t.Errorf("%s given up before statement %d of %d: status %v", target, stop, total, lines[0]["status"])
+			}
+		}
+		deadline := time.Now().Add(time.Second)
+		ctx, cancel := context.WithDeadline(context.Background(), deadline)
+		probe = &queryProbe{stopAt: total, stop: func() { time.Sleep(time.Until(deadline) + 50*time.Millisecond) }}
+		ti.s.serve(db.WithQueryHook(ctx, probe.hook), target, admin.headers)
+		cancel()
+		if lines := logged.take(); errorsIn(lines) == 0 {
+			t.Errorf("%s, a deadline that passed: %v", target, lines)
+		}
+	}
+}
+
+// TestAStateGivenUpLogsOneLine:when the client gives GET /api/state up, as a reload of the page does, at any statement,
 // the walk stops and the log holds one line, the line of the request below ERROR, which says so with the status 499
 // (B-47); a deadline that passes in the middle stays an error (B-45).
 func TestAStateGivenUpLogsOneLine(t *testing.T) {

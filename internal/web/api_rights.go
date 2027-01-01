@@ -734,7 +734,7 @@ func (h *handler) seenBy(r *http.Request, o db.Object) []string {
 	}
 	rights, err := h.options.DB.RightsOf(r.Context(), o.ID, h.actor(r))
 	if err != nil {
-		h.log.Error("rights failed", slog.String("error", err.Error()))
+		h.queryFailed(r.Context(), "rights failed", err)
 		return nil
 	}
 	if rights.Private {

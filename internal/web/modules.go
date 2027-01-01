@@ -66,6 +66,10 @@ func (h *handler) moduleOn(ctx context.Context, id string) bool {
 func (h *handler) guard(id string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !h.moduleOn(r.Context(), id) {
+			// A request the client gave up gets no answer (B-52): the module only reads as off because the query failed.
+			if gaveUp(r.Context()) {
+				return
+			}
 			h.moduleOff(w, r)
 			return
 		}

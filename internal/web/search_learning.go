@@ -53,7 +53,7 @@ func (h *handler) alsoFor(ctx context.Context, text string) ([]string, map[strin
 	}
 	synonyms, err := h.options.DB.LearnedSynonyms(ctx, keys)
 	if err != nil {
-		h.log.Error("learned synonyms failed", slog.String("error", err.Error()))
+		h.queryFailed(ctx, "learned synonyms failed", err)
 		return nil, nil
 	}
 	pairs := make([][2]string, len(synonyms))

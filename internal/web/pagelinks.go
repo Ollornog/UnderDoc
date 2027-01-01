@@ -3,7 +3,6 @@
 package web
 
 import (
-	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -31,7 +30,7 @@ func (h *handler) pageLinks(r *http.Request, page string, blocks []db.Block) (in
 	}
 	targets, err := h.options.DB.LinksFrom(ctx, page, user.ID)
 	if err != nil {
-		h.log.Error("links failed", slog.String("error", err.Error()))
+		h.queryFailed(r.Context(), "links failed", err)
 	}
 	for _, t := range targets {
 		if h.kindOn(ctx, t.Kind) {

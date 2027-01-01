@@ -3,7 +3,6 @@
 package web
 
 import (
-	"log/slog"
 	"maps"
 	"net/http"
 
@@ -30,7 +29,7 @@ func (h *handler) writingOf(r *http.Request, o db.Object) *apiWriting {
 	user, _ := account.From(ctx)
 	s, err := h.options.DB.WritingStateOf(ctx, o.ID, user.ID)
 	if err != nil {
-		h.log.Error("writing mode failed", slog.String("error", err.Error()))
+		h.queryFailed(ctx, "writing mode failed", err)
 		return nil
 	}
 	if s.Mode == db.WritingTogether && s.Here == "" && !s.MaySet {

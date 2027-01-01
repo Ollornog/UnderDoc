@@ -69,7 +69,7 @@ func (h *handler) logged(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		writer := &statusWriter{ResponseWriter: w}
+		writer := &statusWriter{ResponseWriter: w, ctx: r.Context()}
 		next.ServeHTTP(writer, r)
 		if writer.status >= 400 {
 			return
