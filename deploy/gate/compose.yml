@@ -27,7 +27,7 @@ services:
   # token of its first administrator live in the volume.
   tinysesam:
     <<: *hardening
-    image: ghcr.io/ollornog/tinysesam:v0.40.0@sha256:17d4aa918c6670bf77ad272c422bb7a08b8fcdabca60755038fb003c13ad96a1
+    image: ghcr.io/ollornog/tinysesam:v0.41.2@sha256:c9d01bcde0ab99f6de12a1aff953d2ac4c6214bd02bfa291e649d15c1aa24f57
     environment:
       TINYSESAM_CONFIG: /etc/tinysesam.toml
       TINYSESAM_BASE_URL: https://${TS_AUTH_HOST:?set TS_AUTH_HOST in deploy/gate/.env}
@@ -46,7 +46,7 @@ services:
   # The proxy: asks the gate on every request to UnderDoc and passes the Remote-* headers on (Caddyfile next to this).
   caddy:
     <<: *hardening
-    image: ghcr.io/ollornog/tinysesam-caddy-gate:v0.40.0@sha256:7dc699861ae9da7e16633f09d62099ac9a8aa1e255c247125bdd11f2e45e7297
+    image: ghcr.io/ollornog/tinysesam-caddy-gate:v0.41.2@sha256:483b6ede11a0387ad3fd3be4469a1ace059dd0e6a4a70ebaa1db908f424bfbbb
     # The only capability that comes back: binding ports below 1024.
     cap_add: [NET_BIND_SERVICE]
     ports:
