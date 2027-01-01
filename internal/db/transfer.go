@@ -971,6 +971,28 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 			}
 		}
 		result.Top = result.Tops[0]
+		// A large import into new spaces brings the statistics of the planner up to date inside its transaction, once its
+		// objects are in and as its texts come (T-213, migration 180): else the planner may take the tables for empty and
+		// read every object for each entry of rights. Not into a place, whose instance has statistics, not in a dry run,
+		// which changes nothing, and only once the planner counts fewer objects than the import made. That is asked at
+		// each step, as ANALYZE writes the count in place: a failed run leaves it high, and an autovacuum may take it back.
+		unknown := false
+		statistics := func() error {
+			if set.Into != "" || set.DryRun || len(all) < AnalyzeAfter {
+				return nil
+			}
+			if !unknown {
+				err := tx.QueryRow(ctx, "SELECT reltuples < $1 FROM pg_class WHERE oid = 'objects'::regclass", len(all)).Scan(&unknown)
+				if err != nil || !unknown {
+					return err
+				}
+			}
+			_, err := tx.Exec(ctx, "SELECT import_statistics()")
+			return err
+		}
+		if err := statistics(); err != nil {
+			return err
+		}
 		// The records of where each object came from (T-28), kept as they are.
 		for _, a := range all {
 			if len(a.n.Source) == 0 {
@@ -1088,7 +1110,15 @@ func (db *DB) ImportAll(ctx context.Context, login string, set ImportSet) (Impor
 		}
 		// numbers are the versions the history of each page became here, for its proposals (T-122).
 		numbers := map[string][]int64{}
-		for _, a := range all {
+		// The tables of the texts grow from nothing: their statistics follow after 64 objects and each fourfold after.
+		again := 64
+		for i, a := range all {
+			if i == again {
+				if err := statistics(); err != nil {
+					return err
+				}
+				again *= 4
+			}
 			next := max(a.n.NextBlock, 1)
 			// The history first, oldest first, so the version of today's text is the newest (T-109).
 			kept, last, versions, err := importHistory(ctx, tx, a.id, a.owner, a.n, byLogin, ids, set.Attachments, &result)

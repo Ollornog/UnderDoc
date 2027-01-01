@@ -23,6 +23,15 @@ command line, a restore and the answer of the web alike, without the cause. It r
 database: anyone who may import a zip of 500 pages could otherwise make the whole database analyze again and again. A
 large import within that time leaves the statistics to autovacuum, with a warning that says so.
 
+An import into new spaces of at least 500 objects, from the command line or a restore, brings them up to date **inside**
+its transaction as well, once its objects are written and again as its pages are (T-213). No autovacuum counts rows
+that are not committed, and after a run that was rolled back, such as `--dry-run`, autovacuum leaves the tables of the
+import counted as empty: the rights of each entry are then found by reading every object, and the database step takes
+several times as long. It does so only while the planner counts fewer objects than the import makes. The role of the
+application may not analyze; `import_statistics()` (migration 180) does it with the rights of the owner of the tables,
+takes no argument, analyzes the four tables it names and no other, and only the role of the application may call it. An
+import into a place, as the zip of the web, does not.
+
 The web offers the same files for one collection, folder or page as a zip: "Export as files" in the right click menu of a
 collection, or `GET /api/objects/{id}/export`. It holds only what the viewer sees, and at most 5000 objects.
 

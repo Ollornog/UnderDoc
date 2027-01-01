@@ -80,7 +80,7 @@ func prepare(ctx context.Context, config *pgx.ConnConfig, app session) error {
 // only to read; the log to read and to add to, never to change or delete; the chain of the class audit only to read
 // (T-157, migration 140); the salts of the pseudonyms of the log not at all (T-133, migration 141), log_pseudonym gives
 // what they make; the objects a release was decided for only to read and to add to (B-30, migration 168), which the
-// triggers of the request and of the decision do (B-42, migration 174). What the retention and the deletion of a tenant must change, the functions of logDefiners do.
+// triggers of the request and of the decision do (B-42, migration 174). What the retention and the deletion of a tenant must change, the functions of appDefiners do.
 var appLimits = []string{
 	"REVOKE INSERT, UPDATE, DELETE ON schema_migrations FROM %s",
 	"REVOKE UPDATE, DELETE ON audit_log FROM %s",
@@ -104,10 +104,12 @@ var appColumns = []struct {
 	{"tenants", "UPDATE", []string{"archived_at"}},
 }
 
-// logDefiners are the functions with the rights of their owner that the role of the pool calls (migrations 140, 141): it
-// alone may, PUBLIC may not. The trigger of the chain, audit_chain_link, is one too, and nobody calls it: firing a
-// trigger needs no EXECUTE, and with it the pool could hang it on a table of its own.
-var logDefiners = []string{"log_expire(text,integer)", "audit_expire(integer,boolean)", "log_purge()", "log_pseudonym(text)"}
+// appDefiners are the functions with the rights of their owner that the role of the pool calls: those of the log
+// (migrations 140, 141) and the statistics of a large import (180). It alone may, PUBLIC may not. The trigger of the chain,
+// audit_chain_link, is one too, and nobody calls it: firing a trigger needs no EXECUTE, and with it the pool could hang
+// it on a table of its own.
+var appDefiners = []string{"log_expire(text,integer)", "audit_expire(integer,boolean)", "log_purge()", "log_pseudonym(text)",
+	"import_statistics()"}
 
 // grantApp hands the role of the pool what the application does with the tables and nothing more, in one transaction
 // at every start: everything it had is taken first, so a right given by hand goes, a table a migration added is
@@ -149,7 +151,7 @@ func grantApp(ctx context.Context, conn *pgx.Conn, app string) error {
 		}
 		// EXECUTE again at every start: a restore with the rights of PostgreSQL's default hands it to PUBLIC.
 		statements = append(statements, "REVOKE ALL ON FUNCTION audit_chain_link() FROM PUBLIC, "+role)
-		for _, f := range logDefiners {
+		for _, f := range appDefiners {
 			statements = append(statements, "REVOKE ALL ON FUNCTION "+f+" FROM PUBLIC", "GRANT EXECUTE ON FUNCTION "+f+" TO "+role)
 		}
 		for _, sql := range statements {

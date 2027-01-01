@@ -24,6 +24,16 @@ Weboberfläche gleichermaßen, ohne die Ursache. Er läuft höchstens einmal in 
 500 Seiten importieren darf, könnte sonst die ganze Datenbank immer wieder analysieren lassen. Ein großer Import
 innerhalb dieser Zeit überlässt die Statistik dem Autovacuum, mit einer Warnung, die das sagt.
 
+Ein Import in neue Bereiche ab 500 Objekten, von der Kommandozeile oder bei einer Wiederherstellung, bringt sie auch
+**innerhalb** seiner Transaktion auf den neuen Stand, sobald seine Objekte geschrieben sind und noch einmal, während
+seine Seiten entstehen (T-213). Zeilen, die noch nicht festgeschrieben sind, zählt kein Autovacuum, und nach einem
+zurückgerollten Lauf wie `--dry-run` hinterlässt Autovacuum die Tabellen des Imports als leer gezählt: Die Rechte jedes
+Eintrags werden dann gefunden, indem jedes Objekt gelesen wird, und der Datenbank-Schritt dauert ein Mehrfaches. Das
+geschieht nur, solange der Planer weniger Objekte zählt, als der Import anlegt. Die Rolle der Anwendung darf nicht
+analysieren; `import_statistics()` (Migration 180) tut es mit den Rechten des Besitzers der Tabellen, nimmt kein
+Argument, analysiert die vier Tabellen, die sie nennt, und keine andere, und nur die Rolle der Anwendung darf sie
+aufrufen. Ein Import an eine Stelle, wie das Zip der Weboberfläche, tut das nicht.
+
 Die Weboberfläche bietet dieselben Dateien für eine Sammlung, einen Ordner oder eine Seite als Zip an: „Als Dateien
 exportieren“ im Rechtsklickmenü einer Sammlung, oder `GET /api/objects/{id}/export`. Es enthält nur, was die
 betrachtende Person sieht, und höchstens 5000 Objekte.

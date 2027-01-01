@@ -195,7 +195,7 @@ func TestTheRetentionOfThePoolKeepsToItsTenantAndToTheClockOfTheDatabase(t *test
 }
 
 // TestEveryFunctionWithTheRightsOfItsOwnerIsShut: every function of the schema that runs with the rights of its owner
-// has its search_path fixed with pg_temp last; PUBLIC may call none, the role of the pool exactly those of logDefiners,
+// has its search_path fixed with pg_temp last; PUBLIC may call none, the role of the pool exactly those of appDefiners,
 // and nobody else but the owner any (T-157).
 func TestEveryFunctionWithTheRightsOfItsOwnerIsShut(t *testing.T) {
 	inBothSetups(t, func(t *testing.T, urls URLs, owner string) {
@@ -230,14 +230,14 @@ func TestEveryFunctionWithTheRightsOfItsOwnerIsShut(t *testing.T) {
 				t.Errorf("%s: %q", d.name, d.config)
 			}
 			want := []string{}
-			if slices.Contains(logDefiners, d.name) {
+			if slices.Contains(appDefiners, d.name) {
 				want = []string{pgtest.App}
 			}
 			if !slices.Equal(d.callers, want) {
 				t.Errorf("%s may be called by %v, want %v", d.name, d.callers, want)
 			}
 		}
-		if want := append([]string{"audit_chain_link()"}, logDefiners...); len(names) != len(want) {
+		if want := append([]string{"audit_chain_link()"}, appDefiners...); len(names) != len(want) {
 			t.Errorf("functions with the rights of their owner: %v, want %v", names, want)
 		}
 	})
