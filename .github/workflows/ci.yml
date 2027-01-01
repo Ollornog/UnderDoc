@@ -24,8 +24,7 @@ jobs:
   check:
     name: Check (${{ matrix.part }})
     runs-on: ubuntu-latest   # public repository, so never self-hosted (fork pull requests)
-    # Measured 2027-01-01 as parts of the one job: go about 21 minutes (internal/db alone 16), browser about 17 in six
-    # parts, hygiene about 2.
+    # Measured 2027-01-01: browser about 20 minutes (246 tests in 7 parts), go about 19 (internal/db alone 15), hygiene 1.
     timeout-minutes: 35
     strategy:
       # Every part reports: one red part does not hide another.
