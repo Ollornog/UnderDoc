@@ -849,14 +849,23 @@ connection the request takes (`underdoc.agent`, set from `account.User.Agent()`)
 account holds for what the interface shows; it decides nothing.
 
 The tree of the workspace (`/api/state`) asks them a level at a time (B-44): what lies in every object of one level
-comes from one query with `object_may`, then the roles of all its objects (`object_role`), the names of their owners and
-who may archive the spaces from one query each. The tree so takes the same twenty or so queries whatever the number
-of objects; the walk object by object took four to six per object. Invented, a team wiki of 42 spaces with 115 folders
-and 578 pages, of which a person sees 15 spaces (274 objects), took 1639 queries and 0.89 s on a developer machine, and
-takes 22 and 0.72 s; what is left is `object_role`, which asks `object_decide` once for read and once for each of the
-seven actions (630 ms of it). `TestTheTreeIsTheWalkObjectByObject` holds the tree to the walk object by object for an
-administrator, with the archive, a reader with rules on paths, an agent and someone of another tenant;
-`TestTheTreeOfALargeImportTakesFewQueries` logs the time and fails when the number of queries grows with the tree.
+comes from one query with `object_may`, then the roles of all its objects, the names of their owners and who may
+archive the spaces from one query each. The tree so takes the same twenty or so queries whatever the number of
+objects; the walk object by object took four to six per object. Invented, a team wiki of 42 spaces with 115 folders and
+578 pages, of which a person sees 15 spaces (274 objects), took 1639 queries and 0.89 s on a developer machine, and
+then 22 and 0.72 s; what was left was `object_role`, which asks `object_decide` once for read and once for each of the
+seven actions (630 ms of it). The roles of the tree now come from `object_roles` (T-211, migration 179), which gives for
+each of many objects what `object_role` gives for it alone, in one pass: the groups and settings of the account once,
+the way up of every object at once, and over those ways the rules of `object_decide` for all seven actions. An object
+where a share link the viewer opened lies on its way is left to `object_role`, since a link lends only what its maker
+holds on that object. It runs with the rights of the role of the pool, as `object_role` does. On a large generated tree
+with nested groups and rules on paths the roles so stop being what the tree waits for
+(`TestMeasureTheTreeOfALargeGeneratedTree`, build tag `measure`). `TestTheRolesInOnePassAreThoseOneByOne` holds `object_roles` to `object_role` over a generated tree with every way
+`object_decide` decides by, for every kind of account and each way of asking (a person, an agent, a person reviewing);
+a single object keeps asking `object_role`, which stays the one built on `object_decide`.
+`TestTheTreeIsTheWalkObjectByObject` holds the tree to the walk object by object for an administrator, with the archive,
+a reader with rules on paths, an agent and someone of another tenant; `TestTheTreeOfALargeImportTakesFewQueries` logs
+the time and fails when the number of queries grows with the tree.
 
 Who reads an object (`object_readers`: the readers an agent is told, what a read of an agent keeps, and the checks of
 moves and copies by agents) is decided for every account in one query by the same rules, not by asking `object_decide`

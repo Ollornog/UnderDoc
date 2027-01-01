@@ -933,12 +933,22 @@ jeder Verbindung, die die Anfrage nimmt (`underdoc.agent`, gesetzt aus `account.
 Voreinstellung, die ein Konto für das hat, was die Oberfläche zeigt; sie entscheidet nichts.
 
 Der Baum des Arbeitsbereichs (`/api/state`) fragt sie je Ebene (B-44): Was in allen Objekten einer Ebene liegt, kommt
-aus einer Abfrage mit `object_may`, danach die Rollen aller seiner Objekte (`object_role`), die Namen ihrer Besitzer und
-wer die Räume archivieren darf aus je einer Abfrage. Der Baum braucht so dieselben rund zwanzig Abfragen, gleich wie
-viele Objekte er hat; der Gang von Objekt zu Objekt brauchte vier bis sechs je Objekt. Erfunden: Ein Teamwiki aus 42
-Räumen mit 115 Ordnern und 578 Seiten, von dem eine Person 15 Räume sieht (274 Objekte), brauchte auf einem
-Entwicklerrechner 1639 Abfragen und 0,89 s, jetzt 22 und 0,72 s; was bleibt, ist `object_role`, die `object_decide`
-einmal für Lesen und einmal für jede der sieben Aktionen fragt (630 ms davon). `TestTheTreeIsTheWalkObjectByObject` hält
+aus einer Abfrage mit `object_may`, danach die Rollen aller seiner Objekte, die Namen ihrer Besitzer und wer die Räume
+archivieren darf aus je einer Abfrage. Der Baum braucht so dieselben rund zwanzig Abfragen, gleich wie viele Objekte er
+hat; der Gang von Objekt zu Objekt brauchte vier bis sechs je Objekt. Erfunden: Ein Teamwiki aus 42 Räumen mit 115
+Ordnern und 578 Seiten, von dem eine Person 15 Räume sieht (274 Objekte), brauchte auf einem Entwicklerrechner 1639
+Abfragen und 0,89 s, danach 22 und 0,72 s; was blieb, war `object_role`, die `object_decide` einmal für Lesen und einmal
+für jede der sieben Aktionen fragt (630 ms davon). Die Rollen des Baums kommen jetzt aus `object_roles` (T-211,
+Migration 179), die für jedes von vielen Objekten gibt, was `object_role` für es allein gibt, in einem Durchgang: die
+Gruppen und Einstellungen des Kontos einmal, den Weg nach oben aller Objekte auf einmal und über diese Wege die Regeln von
+`object_decide` für alle sieben Aktionen. Ein Objekt, auf dessen Weg ein Freigabelink liegt, den der Betrachter geöffnet
+hat, überlässt sie `object_role`, weil ein Link nur leiht, was sein Ersteller an diesem Objekt hat. Sie läuft mit den
+Rechten der Rolle des Pools, wie `object_role`. An einem großen erzeugten Baum mit verschachtelten Gruppen und Regeln auf
+Pfaden sind die Rollen so nicht mehr das, worauf der Baum wartet (`TestMeasureTheTreeOfALargeGeneratedTree`, Build-Tag
+`measure`). `TestTheRolesInOnePassAreThoseOneByOne` hält `object_roles` an `object_role`, über einen erzeugten Baum mit
+jedem Weg, auf dem `object_decide` entscheidet, für jede Art Konto und jede Art zu fragen (eine Person, ein Agent, eine
+Person bei der Prüfung); ein einzelnes Objekt fragt weiter `object_role`, die die auf `object_decide` gebaute bleibt.
+`TestTheTreeIsTheWalkObjectByObject` hält
 den Baum an den Gang von Objekt zu Objekt, für einen Administrator, mit Archiv, einen Leser mit Regeln auf Pfaden, einen
 Agenten und jemanden eines anderen Mandanten; `TestTheTreeOfALargeImportTakesFewQueries` schreibt die Zeit ins Protokoll
 und schlägt fehl, wenn die Zahl der Abfragen mit dem Baum wächst.

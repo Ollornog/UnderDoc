@@ -10,7 +10,8 @@ import (
 
 // The tree of the workspace (B-44) is read a level at a time: what lies in all objects of one level in one query, then
 // the roles of every object and the names of their owners in one query each, so its cost does not grow with the number
-// of objects. Each query decides with the same check as the one it stands for (Children, Role, AccountName, MayArchive).
+// of objects. Each query decides with the same check as the one it stands for (Children, Role, AccountName, MayArchive);
+// the roles come from object_roles, which a test holds to object_role (T-211).
 
 // ChildrenOf returns what lies directly inside each of parents that the viewer may see, by parent, each in its order:
 // Children for many parents at once. A parent the viewer may not see is for the caller to leave out.
@@ -28,12 +29,14 @@ func (db *DB) ChildrenOf(ctx context.Context, parents []string, viewer string) (
 }
 
 // Roles returns the role of ADR-29 the viewer holds on each of objectIDs, as Role does; RoleNone where it sees nothing.
+// The database works them all out in one pass (object_roles, T-211), not object by object: the account's groups once,
+// every way up at once.
 func (db *DB) Roles(ctx context.Context, objectIDs []string, viewer string) (map[string]string, error) {
 	out := map[string]string{}
 	if len(objectIDs) == 0 {
 		return out, nil
 	}
-	rows, err := db.pool.Query(ctx, "SELECT obj, object_role(obj, $1) FROM unnest($2::text[]) AS t(obj)", viewer, objectIDs)
+	rows, err := db.pool.Query(ctx, "SELECT object, role FROM object_roles($1, $2)", viewer, objectIDs)
 	if err != nil {
 		return out, err
 	}
