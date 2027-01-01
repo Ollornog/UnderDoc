@@ -1583,7 +1583,7 @@ function statusHtml(d){
     left=`<span>${TX.status.words(w)}</span>`+(phone()?'':`<span>${TX.status.characters(txt.length)}</span><span>${TX.status.lines(x.length)}</span><span>${TX.status.minRead(Math.max(1,Math.ceil(w/200)))}</span>`);}
   else if(d.tab) left=`<span>${TX.status.rows(d.tab.rows.length)}</span><span>${TX.status.columns(d.tab.head.length)}</span>`;
   else if(d.t==='images') left=`<span>${TX.status.images}</span>`;
-  else if(d.html) left=`<span>${d.stat}</span>`;
+  else if(d.html) left=`<span>${d.stat||''}</span>`;
   else left=`<span>${TX.status.children(d.kids.length)}</span>`;
   return `<footer aria-label="${TX.status.label}">${left}<span data-fill></span><span>${d.doc?'Markdown · UTF-8':TYPE[d.t][1]}</span></footer>`;
 }
@@ -1594,9 +1594,12 @@ function factsHtml(d){
   const u=d.uses||{},rows=(k,l)=>(u[k]||[]).map(x=>[l,x]);
   /* What is embedded stands in a list of its own, headed by its kind: block, part, section or value. */
   const F=TX.facts,uses=[...rows('ext',F.external),...rows('int',F.internal),...rows('data',F.data),...rows('db',F.database)],embeds=[...rows('vals',F.value),...(u.emb||[]).map(e=>[e.l,e.x])];
-  return `<div class="flex flex-col gap-2" data-facts><h3>${F.metadata}</h3><dl><dt>${F.name}</dt><dd>${d.n}</dd><dt>${F.type}</dt><dd>${TYPE[d.t][1]}</dd>
-    ${d.desc?`<dt>${F.description}</dt><dd>${d.desc}</dd>`:''}<dt>${F.inWorkspace}</dt><dd>${placeOf(Object.keys(D).find(k=>D[k]===d))}</dd><dt>${F.onDisk}</dt><dd>${d.path}</dd>
-    ${d.created?`<dt>${F.created}</dt><dd>${authored(F,d.created,d.cby||d.by)}</dd>`:''}${d.ch?`<dt>${F.changed}</dt><dd>${chg(d)}</dd>`:''}${d.db&&d.owner?`<dt>${F.owner}</dt><dd>${d.owner}</dd>`:''}<dt>${F.visibleTo}</dt><dd data-seen-by>${d.vis}</dd>${d.share?`<dt>${F.onShare}</dt><dd><code data-share-path>${esc(d.share.path)}</code>${(d.share.open_by||[]).length?`<br><small data-open-by>${F.openSamba(esc(d.share.open_by.join(', ')))}</small>`:''}</dd>`:''}</dl>${attachmentsHtml(d)}
+  /* While the page is on its way (a large register takes a while) the facts that come with it show as C22's skeleton,
+     so nobody takes the panel for the whole answer (B-51). */
+  const waiting=d.loading?`<div class="flex flex-col gap-2" data-facts-loading><span class="sr-only">${TX.ed.loading}</span><div class="skeleton h-4 w-1/2" aria-hidden="true"></div><div class="skeleton h-4 w-full" aria-hidden="true"></div><div class="skeleton h-4 w-2/3" aria-hidden="true"></div></div>`:'';
+  return `<div class="flex flex-col gap-2" data-facts${d.loading?' aria-busy="true"':''}><h3>${F.metadata}</h3><dl><dt>${F.name}</dt><dd>${d.n}</dd><dt>${F.type}</dt><dd>${TYPE[d.t][1]}</dd>
+    ${d.desc?`<dt>${F.description}</dt><dd>${d.desc}</dd>`:''}<dt>${F.inWorkspace}</dt><dd>${placeOf(Object.keys(D).find(k=>D[k]===d))}</dd>${d.loading?'':`<dt>${F.onDisk}</dt><dd>${d.path}</dd>`}
+    ${d.created?`<dt>${F.created}</dt><dd>${authored(F,d.created,d.cby||d.by)}</dd>`:''}${d.ch?`<dt>${F.changed}</dt><dd>${chg(d)}</dd>`:''}${d.db&&d.owner?`<dt>${F.owner}</dt><dd>${d.owner}</dd>`:''}${d.loading?'':`<dt>${F.visibleTo}</dt><dd data-seen-by>${d.vis}</dd>`}${d.share?`<dt>${F.onShare}</dt><dd><code data-share-path>${esc(d.share.path)}</code>${(d.share.open_by||[]).length?`<br><small data-open-by>${F.openSamba(esc(d.share.open_by.join(', ')))}</small>`:''}</dd>`:''}</dl>${attachmentsHtml(d)}${waiting}
     ${d.t!=='folder'&&!d.html?`<h3>${F.uses}</h3>${factList(uses)}${factList(embeds,' data-kinds')}${uses.length||embeds.length?'':hint(F.nothingYet)}
     <h3>${F.usedIn}</h3>${(d.usedIn||[]).length?`<ul class="text-sm">${d.usedIn.map(x=>`<li>${x}</li>`).join('')}</ul>`:hint(F.noOther)}
     ${d.blocks?`<h3>${F.versions}</h3>${versionsHtml(d)}`:''}`:''}</div>`;

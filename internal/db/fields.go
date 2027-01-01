@@ -424,13 +424,17 @@ func (db *DB) FieldPages(ctx context.Context, overviewID, viewer string) ([]Fiel
 	rows, err := db.pool.Query(ctx, `WITH RECURSIVE below AS (
 			SELECT id, 1 AS depth FROM objects WHERE parent = $2
 			UNION ALL SELECT c.id, b.depth + 1 FROM objects c JOIN below b ON c.parent = b.id WHERE b.depth < 20
+		), pages AS MATERIALIZED (
+			SELECT o.id FROM objects o WHERE o.id IN (SELECT id FROM below) AND o.kind = 'page' AND o.id <> $3 AND o.page_kind <> $5 AND `+alive+`
 		), hits AS MATERIALIZED (
-			SELECT o.id, o.title, o.description, o.fields, o.parent, p.position AS folder_position FROM objects o JOIN objects p ON p.id = o.parent
-			WHERE o.id IN (SELECT id FROM below) AND o.kind = 'page' AND o.id <> $3 AND o.page_kind <> $5
-			  AND `+alive+` AND `+visible+`
+			-- The rights of the pages and of their folders in one pass each (T-211, B-51).
+			SELECT o.id, o.title, o.description, o.fields, o.parent, p.position AS folder_position
+			FROM object_roles($1, ARRAY(SELECT id FROM pages)) r JOIN objects o ON o.id = r.object JOIN objects p ON p.id = o.parent
+			WHERE r.role >= 1
 			ORDER BY p.position, o.parent, lower(o.title), o.id LIMIT $4
 		), folders AS MATERIALIZED (
-			SELECT f.id, f.title FROM objects f WHERE f.id IN (SELECT DISTINCT parent FROM hits) AND object_may(f.id, $1, 'read')
+			-- Each folder once: object_roles answers once for every ID asked, also the same one again.
+			SELECT f.id, f.title FROM object_roles($1, ARRAY(SELECT DISTINCT parent FROM hits)) r JOIN objects f ON f.id = r.object WHERE r.role >= 1
 		)
 		SELECT h.id, h.title, h.description, h.fields, h.parent, coalesce(f.title, '') FROM hits h LEFT JOIN folders f ON f.id = h.parent
 		ORDER BY h.folder_position, h.parent, lower(h.title), h.id`, viewer, root, o.ID, maxAuto, pagekind.Overview)

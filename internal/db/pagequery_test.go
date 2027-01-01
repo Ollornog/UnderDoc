@@ -136,6 +136,31 @@ func TestQueryPages(t *testing.T) {
 	}
 }
 
+// TestQueryPagesHiddenFolder: a page bob reads in a folder he does not read is a row with no folder: the rights of the
+// titles of folders and spaces are decided for the viewer too, not taken from the page (B-51).
+func TestQueryPagesHiddenFolder(t *testing.T) {
+	db, ctx := setup(t)
+	team, _ := db.createShared(ctx, anna, "Team")
+	closed, _ := db.CreateFolder(ctx, anna, "Closed", team.ID)
+	page, err := db.CreatePage(ctx, anna, "Granted", closed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetEntries(ctx, closed.ID, Actor{ID: anna.ID}, ToPerson, bob.ID, entries(ActRead, Deny), false); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetGrant(ctx, page.ID, Actor{ID: anna.ID}, ToPerson, bob.ID, RoleRead); err != nil {
+		t.Fatal(err)
+	}
+	rows, _, err := db.QueryPages(ctx, AllSpaces, bob.ID)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("bob's spaces: %v %+v", err, rows)
+	}
+	if r := rows[0]; r.ID != page.ID || r.FolderTitle != "" || r.SpaceTitle != "Team" {
+		t.Errorf("the row: %+v", r)
+	}
+}
+
 // TestQueryPagesMore: a query looks at the first MaxPageQuery pages by title the viewer reads and says there are more;
 // pages the viewer may not read count for nothing, also not for more.
 func TestQueryPagesMore(t *testing.T) {

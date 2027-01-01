@@ -107,7 +107,8 @@ func (p PageRow) Cell(column string) string {
 // the viewer reads that is not archived), down to 20 levels, that the viewer reads and that are not in the trash, by
 // title, at most MaxPageQuery; more tells there were more the viewer reads. A place the viewer may not read is not found
 // (ErrNotFound), the same as one that is not there; a file is no place of pages (ErrPlace). Rights are decided for each
-// page by object_may, so a page the viewer may not read is in no row and in no count, whatever its place allows.
+// page by object_roles, which answers as object_may does (T-211), so a page the viewer may not read is in no row and in
+// no count, whatever its place allows.
 func (db *DB) QueryPages(ctx context.Context, place, viewer string) (rows []PageRow, more bool, err error) {
 	root, space := "", ""
 	if place != AllSpaces {
@@ -134,12 +135,19 @@ func (db *DB) QueryPages(ctx context.Context, place, viewer string) (rows []Page
 		), below AS (
 			SELECT o.id, t.space, 1 AS depth, t.place || '/' ||`+placeOf("o")+` AS place FROM objects o JOIN tops t ON o.parent = t.id WHERE `+alive+`
 			UNION ALL SELECT o.id, b.space, b.depth + 1, b.place || '/' ||`+placeOf("o")+` FROM objects o JOIN below b ON o.parent = b.id WHERE b.depth < `+strconv.Itoa(maxPageDepth)+` AND `+alive+`
+		), pages AS MATERIALIZED (
+			SELECT b.id, b.space, b.place FROM below b JOIN objects o ON o.id = b.id WHERE o.kind = 'page' AND `+alive+`
+		), readable AS MATERIALIZED (
+			-- All in one pass (T-211): object_may for each page made a list over every space take many times the page (B-51).
+			SELECT r.object FROM object_roles($1, ARRAY(SELECT id FROM pages)) r WHERE r.role >= 1
 		), hits AS MATERIALIZED (
-			SELECT o.id, o.title, o.description, o.page_kind, o.fields, coalesce(o.parent, '') AS parent, o.changed, b.space, b.place FROM below b JOIN objects o ON o.id = b.id
-			WHERE o.kind = 'page' AND `+alive+` AND `+visible+`
+			SELECT o.id, o.title, o.description, o.page_kind, o.fields, coalesce(o.parent, '') AS parent, o.changed, p.space, p.place
+			FROM pages p JOIN readable v ON v.object = p.id JOIN objects o ON o.id = p.id
 			ORDER BY lower(o.title), o.id LIMIT $4
 		), places AS MATERIALIZED (
-			SELECT f.id, f.title FROM objects f WHERE f.id IN (SELECT parent FROM hits UNION SELECT space FROM hits) AND object_may(f.id, $1, 'read')
+			-- Asked for these alone: as a condition on objects the planner asked object_may for every object (B-51).
+			SELECT f.id, f.title FROM object_roles($1, ARRAY(SELECT parent FROM hits UNION SELECT space FROM hits)) r
+			JOIN objects f ON f.id = r.object WHERE r.role >= 1
 		)
 		SELECT h.id, h.title, h.description, h.page_kind, h.fields, h.parent, coalesce(f.title, ''), h.space, coalesce(s.title, ''), h.changed, h.place
 		FROM hits h LEFT JOIN places f ON f.id = h.parent LEFT JOIN places s ON s.id = h.space

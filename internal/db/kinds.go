@@ -152,6 +152,7 @@ func (db *DB) findingsOf(ctx context.Context, o Object, blocks []Block, values [
 		p.Blocks = append(p.Blocks, pagekind.Block{ID: b.ID, Body: b.Body})
 	}
 	found := pagekind.Check(p, values)
+	seen := db.seenTargets(ctx, blocks, viewer)
 	for _, b := range blocks {
 		for _, r := range RefsIn(fencedCode.ReplaceAllString(b.Body, "")) {
 			a := Address{Object: r[0], Block: BlockOf(r[1])}
@@ -167,13 +168,10 @@ func (db *DB) findingsOf(ctx context.Context, o Object, blocks []Block, values [
 		}
 		// A link to an object of UnderDoc that finds nothing for the writer: "link to nowhere" (ADR-34).
 		for _, m := range linkToObject.FindAllStringSubmatch(fencedCode.ReplaceAllString(b.Body, ""), -1) {
-			a := Address{Object: m[1]}
-			if fragment, ok := ParseAddress(m[1] + m[2]); ok && m[2] != "" && !IsTableID(fragment.Block) {
-				a = fragment
-			}
+			a := linkAddress(m)
 			// A link may lead to any object the writer sees, a collection or a folder too; into a page, to a block of it.
 			if a.Block == "" {
-				if _, err := db.Object(ctx, a.Object, viewer); err == nil {
+				if seen[a.Object] {
 					continue
 				}
 			} else if db.resolves(ctx, a, viewer, targets) {
@@ -224,6 +222,46 @@ func (db *DB) findingsOf(ctx context.Context, o Object, blocks []Block, values [
 // linkToObject finds a Markdown link to an object of UnderDoc: the address of the workspace (/o/<id>) or of the MCP
 // access (underdoc:<id>), with a fragment where there is one.
 var linkToObject = regexp.MustCompile(`\]\(\s*<?(?:/o/|underdoc:)([0-9a-hjkmnp-tv-z]{10})(#[A-Za-z0-9.=-]*)?>?(?:\s+"[^"]*")?\s*\)`)
+
+// linkAddress is the address a match of linkToObject leads to: a block of a page where the fragment names one, else the
+// object.
+func linkAddress(m []string) Address {
+	if fragment, ok := ParseAddress(m[1] + m[2]); ok && m[2] != "" && !IsTableID(fragment.Block) {
+		return fragment
+	}
+	return Address{Object: m[1]}
+}
+
+// seenTargets tells which of the objects the links of blocks lead to as a whole the viewer sees and that are not in the
+// trash, as Object would tell of each, in one query: a register links to hundreds, and asking one by one made it slow
+// (B-51). A query that fails sees none.
+func (db *DB) seenTargets(ctx context.Context, blocks []Block, viewer string) map[string]bool {
+	var ids []string
+	for _, b := range blocks {
+		for _, m := range linkToObject.FindAllStringSubmatch(fencedCode.ReplaceAllString(b.Body, ""), -1) {
+			if a := linkAddress(m); a.Block == "" && !slices.Contains(ids, a.Object) {
+				ids = append(ids, a.Object)
+			}
+		}
+	}
+	seen := map[string]bool{}
+	if len(ids) == 0 {
+		return seen
+	}
+	rows, err := db.pool.Query(ctx, `SELECT o.id FROM object_roles($1, $2) r JOIN objects o ON o.id = r.object
+		WHERE r.role >= 1 AND `+alive, viewer, ids)
+	if err != nil {
+		return seen
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return seen
+	}
+	for _, id := range found {
+		seen[id] = true
+	}
+	return seen
+}
 
 // embedTarget is a page as far as an embedding needs it: whether the viewer sees it, and its blocks.
 type embedTarget struct {
