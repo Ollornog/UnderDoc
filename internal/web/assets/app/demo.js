@@ -2857,7 +2857,7 @@ async function loadDoc(id){
     delete d.html;
     /* Names and texts from the server are escaped once, here; the rendered HTML of a page comes clean from the server. */
     d.doc={intro:a.intro,secs:a.secs.map(x=>[esc(x[0]),x[1]])};d.desc=esc(a.desc);d.auto=(a.auto||[]).map(s=>({key:esc(s.key),name:esc(s.name),intro:esc(s.intro||''),unnamed:!!s.unnamed,html:s.html||'',items:s.items.map(x=>({n:esc(x.n),url:esc(x.url),note:esc(x.note||'')}))}));d.fields=a.fields||null;d.tags=a.tags.map(esc);d.path=esc(a.path);d.ch=when(a.ch);d.by=d.by||'—';d.vis=a.seenBy?a.seenBy.map(esc).join(', '):DM.everyone;
-    d.usedIn=a.usedIn.map(esc);d.uses={ext:(a.ext||[]).map(x=>`<a class="font-medium underline underline-offset-4 break-all" href="${esc(x)}" target="_blank" rel="noopener noreferrer">${esc(x)}</a>`),int:a.links.map(esc),data:[],vals:[],db:[],emb:[]};d.loaded=true;
+    d.usedIn=a.usedIn.map(esc);d.uses={ext:(a.ext||[]).map(x=>`<a class="font-medium underline underline-offset-4 break-words" href="${esc(x)}" target="_blank" rel="noopener noreferrer">${esc(x)}</a>`),int:a.links.map(esc),data:[],vals:[],db:[],emb:[]};d.loaded=true;
     /* What a page of the database embeds (M-3): a value by its name, everything else by its kind and where it lives. */
     (a.embeds||[]).forEach(e=>{const at=esc(e.title)+(e.ref.includes('#')?' #'+esc(e.ref.split('#')[1]):'');
       if(e.kind==='value')d.uses.vals.push(`${esc(e.name)} <small>${at}</small>`);else d.uses.emb.push({l:EMBED_KINDS[e.kind]||DM.embedded,x:at});});
