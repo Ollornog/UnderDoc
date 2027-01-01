@@ -1021,6 +1021,8 @@ window.UDRights = (() => {
     st.error = "";
     try {
       await fn();
+      // Who sees a collection or folder may be another now: its details ask again.
+      if (window.UDFactsChanged) window.UDFactsChanged();
     } catch (e) {
       st.error = e.message;
     }

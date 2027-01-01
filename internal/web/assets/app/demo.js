@@ -1234,7 +1234,8 @@ function collDoc(id,n,kids,i){D[id]={t:'coll',n,i,kids,w:'wide',toc:'marker',tag
   get stat(){return TX.coll.entries(this.kids.length);},
   /* The overview holds the settings of the collection too, for whoever may change them (the maintainer, 2026-11-09). */
   get html(){const ac=accOf(id),may=this.db?ac==='edit'||!!this.mine:!this.real&&ac==='edit',top=C.some(c=>c.id===id&&!c.alias),owner=isOwner(id);
-    const facts=`<dl><dt>${TX.coll.owner}</dt><dd>${this.owner||'A. Keller'}</dd>${may?'':`<dt>${TX.coll.others}</dt><dd>${ACC[othersOf(id)].toLowerCase()}${this.acc?'':TX.coll.asDefault}</dd>`}${this.db&&!this.private?'':`<dt>${TX.coll.visibleTo}</dt><dd>${id==='me'||this.private?TX.coll.onlyYou:TX.coll.everyone}</dd>`}<dt>${TX.coll.entriesLabel}</dt><dd>${this.kids.length}</dd></dl>`;
+    /* Of a source nobody is the owner: the row stays away (B-53). */
+    const facts=`<dl>${this.real&&!this.db?'':`<dt>${TX.coll.owner}</dt><dd>${this.owner||'A. Keller'}</dd>`}${may?'':`<dt>${TX.coll.others}</dt><dd>${ACC[othersOf(id)].toLowerCase()}${this.acc?'':TX.coll.asDefault}</dd>`}${this.db&&!this.private?'':`<dt>${TX.coll.visibleTo}</dt><dd>${id==='me'||this.private?TX.coll.onlyYou:TX.coll.everyone}</dd>`}<dt>${TX.coll.entriesLabel}</dt><dd>${this.kids.length}</dd></dl>`;
     const set=may?`<h2>${TX.coll.settings}</h2><div class="flex max-w-sm flex-col gap-2"><label class="label" for="cname">${TX.coll.name}</label><input id="cname" class="input" data-cname="${id}" data-keep="cname:${id}" value="${this.n}" aria-label="${TX.coll.nameLabel}">
       <span class="label">${TX.coll.others}</span>${segs('cacc',(top?(this.db?[['none',TX.coll.nobody]]:[]):[['inherit',TX.coll.asAbove]]).concat([['edit',TX.coll.edit],['comment',TX.coll.comment],['read',TX.coll.read]]),this.acc||(top?(this.db?'none':'edit'):'inherit'),`data-c="${id}"`+(owner?'':` disabled title="${TX.coll.onlyOwner}"`),TX.coll.others)}
       <p class="text-muted-foreground text-sm">${TX.coll.inherited}</p></div>`:'';
@@ -1590,16 +1591,35 @@ function statusHtml(d){
 const EMBED_KINDS=TX.embedKinds;
 /* The facts in the drawer: C22's drawer lists, a dl of names and values each; where something is used, a plain list. */
 const factList=(pairs,attrs='')=>pairs.length?`<dl${attrs}>${pairs.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`:'';
+/* A collection or folder of the database has no content to load: its facts come when the details show them (B-53,
+   B-54), and again each time it is opened or its rights change. */
+async function loadFacts(d){
+  /* d.facts is the asking that counts, then 'done': an answer that is late after a newer asking is dropped. */
+  const asked=d.facts={};
+  Object.assign(d,{ch:'',created:'',vis:''});
+  let a=null;
+  try{
+    const r=await fetch('/api/doc/'+pathOf(d.sid),{credentials:'same-origin',headers:{Accept:'application/json'}});
+    if(r.ok)a=await r.json();
+  }catch(e){}
+  if(d.facts!==asked)return;
+  if(a)Object.assign(d,{ch:when(a.ch),created:a.created?when(a.created,false):'',vis:(a.seenBy||[]).map(esc).join(', '),path:esc(a.path||'')});
+  d.facts='done';render();
+}
+const ownFacts=d=>d.real&&d.db&&d.t==='coll';
+window.UDFactsChanged=()=>{for(const d of Object.values(D))if(ownFacts(d))delete d.facts;render();};
 function factsHtml(d){
+  if(ownFacts(d)&&!d.facts)loadFacts(d);
+  const busy=d.loading||(ownFacts(d)&&d.facts!=='done');
   const u=d.uses||{},rows=(k,l)=>(u[k]||[]).map(x=>[l,x]);
   /* What is embedded stands in a list of its own, headed by its kind: block, part, section or value. */
   const F=TX.facts,uses=[...rows('ext',F.external),...rows('int',F.internal),...rows('data',F.data),...rows('db',F.database)],embeds=[...rows('vals',F.value),...(u.emb||[]).map(e=>[e.l,e.x])];
   /* While the page is on its way (a large register takes a while) the facts that come with it show as C22's skeleton,
      so nobody takes the panel for the whole answer (B-51). */
-  const waiting=d.loading?`<div class="flex flex-col gap-2" data-facts-loading><span class="sr-only">${TX.ed.loading}</span><div class="skeleton h-4 w-1/2" aria-hidden="true"></div><div class="skeleton h-4 w-full" aria-hidden="true"></div><div class="skeleton h-4 w-2/3" aria-hidden="true"></div></div>`:'';
-  return `<div class="flex flex-col gap-2" data-facts${d.loading?' aria-busy="true"':''}><h3>${F.metadata}</h3><dl><dt>${F.name}</dt><dd>${d.n}</dd><dt>${F.type}</dt><dd>${TYPE[d.t][1]}</dd>
-    ${d.desc?`<dt>${F.description}</dt><dd>${d.desc}</dd>`:''}<dt>${F.inWorkspace}</dt><dd>${placeOf(Object.keys(D).find(k=>D[k]===d))}</dd>${d.loading?'':`<dt>${F.onDisk}</dt><dd>${d.path}</dd>`}
-    ${d.created?`<dt>${F.created}</dt><dd>${authored(F,d.created,d.cby||d.by)}</dd>`:''}${d.ch?`<dt>${F.changed}</dt><dd>${chg(d)}</dd>`:''}${d.db&&d.owner?`<dt>${F.owner}</dt><dd>${d.owner}</dd>`:''}${d.loading?'':`<dt>${F.visibleTo}</dt><dd data-seen-by>${d.vis}</dd>`}${d.share?`<dt>${F.onShare}</dt><dd><code data-share-path>${esc(d.share.path)}</code>${(d.share.open_by||[]).length?`<br><small data-open-by>${F.openSamba(esc(d.share.open_by.join(', ')))}</small>`:''}</dd>`:''}</dl>${attachmentsHtml(d)}${waiting}
+  const waiting=busy?`<div class="flex flex-col gap-2" data-facts-loading><span class="sr-only">${TX.ed.loading}</span><div class="skeleton h-4 w-1/2" aria-hidden="true"></div><div class="skeleton h-4 w-full" aria-hidden="true"></div><div class="skeleton h-4 w-2/3" aria-hidden="true"></div></div>`:'';
+  return `<div class="flex flex-col gap-2" data-facts${busy?' aria-busy="true"':''}><h3>${F.metadata}</h3><dl><dt>${F.name}</dt><dd>${d.n}</dd><dt>${F.type}</dt><dd>${TYPE[d.t][1]}</dd>
+    ${d.desc?`<dt>${F.description}</dt><dd>${d.desc}</dd>`:''}<dt>${F.inWorkspace}</dt><dd>${placeOf(Object.keys(D).find(k=>D[k]===d))}</dd>${busy?'':`<dt>${F.onDisk}</dt><dd>${d.path}</dd>`}
+    ${d.created?`<dt>${F.created}</dt><dd>${authored(F,d.created,d.cby||d.by)}</dd>`:''}${d.ch?`<dt>${F.changed}</dt><dd>${chg(d)}</dd>`:''}${d.db&&d.owner?`<dt>${F.owner}</dt><dd>${d.owner}</dd>`:''}${busy||!d.vis?'':`<dt>${F.visibleTo}</dt><dd data-seen-by>${d.vis}</dd>`}${d.share?`<dt>${F.onShare}</dt><dd><code data-share-path>${esc(d.share.path)}</code>${(d.share.open_by||[]).length?`<br><small data-open-by>${F.openSamba(esc(d.share.open_by.join(', ')))}</small>`:''}</dd>`:''}</dl>${attachmentsHtml(d)}${waiting}
     ${d.t!=='folder'&&!d.html?`<h3>${F.uses}</h3>${factList(uses)}${factList(embeds,' data-kinds')}${uses.length||embeds.length?'':hint(F.nothingYet)}
     <h3>${F.usedIn}</h3>${(d.usedIn||[]).length?`<ul class="text-sm">${d.usedIn.map(x=>`<li>${x}</li>`).join('')}</ul>`:hint(F.noOther)}
     ${d.blocks?`<h3>${F.versions}</h3>${versionsHtml(d)}`:''}`:''}</div>`;
@@ -2254,6 +2274,7 @@ function openDoc(id){
   const w=S.wins[S.focus]||S.wins[0];let k=w.tabs.findIndex(t=>t.d===id);
   if(k<0){k=0;w.tabs[0]=newTab(id,true);w.hist=[id,...(w.hist||[]).filter(x=>x!==id)].slice(0,15);}
   w.a=k;if(id.startsWith('mail:'))MAILS.find(m=>'mail:'+m.id===id).unread=false;if(phone())S.rail=false;
+  if(D[id]&&ownFacts(D[id]))delete D[id].facts;
   if(D[id]&&D[id].real&&!D[id].loaded)loadDoc(id);
   if(addressed(id)){const a=addressOf(id);if(location.pathname!==a)history.pushState({id},'',a);}
 }
@@ -2885,6 +2906,13 @@ function addNode(node){
   else D[id]=fill({t:node.t==='folder'?'folder':node.t==='notes'?'notes':window.UDModules&&UDModules.kind(node.t)?node.t:'page',n,w:node.t==='notes'?'full':'wide',kids,path:esc(node.path||''),by:'—',ch:'',vis:DM.everyone,real:true,why:node.t==='folder'&&!node.owner?DM.folderSource:''});
   D[id].sid=node.id;D[id].kind=node.kind||'';D[id].tags=node.tags?node.tags.map(esc):D[id].tags||[];D[id].db=!!node.owner;D[id].mine=!!node.mine;if(node.role)D[id].role=node.role;
   if(node.owner)D[id].owner=esc(node.owner);if(node.access)D[id].acc=node.access;
+  /* Nothing the mockup made up stays on an object of the server (B-53): no date, no person, and who sees one of the
+     database only once the server has said it (loadDoc, loadFacts). */
+  /* A source is on a disk as the server names it, or no row; the folder source is read by everyone who signs in
+     (docs/rights.md), so that stays. */
+  const coll=D[id].t==='coll';
+  if(coll)Object.assign(D[id],{ch:'',by:'',path:esc(node.path||'')});
+  if(D[id].db||coll)D[id].vis=D[id].db?'':DM.everyone;
   if(node.width)D[id].w=node.width;if(node.contents)D[id].toc=node.contents;D[id].tpl=!!node.template;
   /* The archive (T-34): an archived space is read only; archive tells that the viewer may archive or restore it. */
   D[id].archived=!!node.archived;D[id].archive=!!node.archive;
@@ -2965,7 +2993,8 @@ const isOwner=id=>!D[id].db||!!D[id].mine||RANK[D[id].role]>=4;
 async function setAccess(id,level){
   const before=D[id].acc;if(level)D[id].acc=level;else delete D[id].acc;render();
   if(!D[id].db)return;
-  try{const r=await fetch('/api/objects/'+encodeURIComponent(D[id].sid)+'/access',{...same,method:'POST',body:JSON.stringify({access:level})});if(!r.ok)throw new Error(String(r.status));}
+  try{const r=await fetch('/api/objects/'+encodeURIComponent(D[id].sid)+'/access',{...same,method:'POST',body:JSON.stringify({access:level})});if(!r.ok)throw new Error(String(r.status));
+    window.UDFactsChanged();}
   catch(e){if(before)D[id].acc=before;else delete D[id].acc;render();toast(e.message==='403'?TX.msg.ownerSets:TX.msg.accessFailed);}
 }
 /* The archive of spaces (T-34, docs/rights.md#archived-spaces). Every word stands in TA, so the translation (T-32) finds

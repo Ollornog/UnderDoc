@@ -5,8 +5,10 @@
 package browsertest
 
 import (
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // notBuilt are the views of the mockup the real app does not have yet (T-106). News is a module of its own: its view
@@ -56,6 +58,48 @@ func TestNoMockContentInTheRealApp(t *testing.T) {
 				t.Errorf("Resources shows made-up groups: %q", got)
 			}
 		}
+	}
+	// The details of a collection say nothing the mockup made up (B-53): of the database who sees it, as the server tells,
+	// and of the folder source no date and no person at all.
+	for _, c := range []struct{ id, title string }{{team, "Team"}, {"ops", "ops"}} {
+		b.open(base + "/")
+		b.clickOn(`[aria-label=Nav2] [data-act="coll"][data-id="`+b.eval(`Object.keys(D).find(k => D[k].n === '`+c.title+`' && D[k].t === 'coll' && D[k].real)`)+`"]`, 1)
+		b.clickOn(`[aria-label=Nav3] section[data-win], [aria-label=Nav3] section > header > a`, 1)
+		b.ready(c.title)
+		openGear(b)
+		facts := `document.querySelector('aside[data-drawer] [data-facts]').innerText`
+		if c.title == "Team" && !b.waitFor(facts+`.includes('Changed') && `+facts+`.includes('Created') && (document.querySelector('[data-facts] [data-seen-by]')?.textContent || '').includes('Anna Berg')`) {
+			t.Errorf("the details of %s lack what the server knows: %s", c.title, b.eval(facts))
+		}
+		got := b.eval(`document.getElementById('root').innerText`)
+		for _, made := range []string{"A. Keller", "Oct 31", "Group ops", "by —"} {
+			if strings.Contains(got, made) {
+				t.Errorf("%s shows %q: %s", c.title, made, got)
+			}
+		}
+	}
+	// Sharing it changes who sees it in the open panel, and the panel then asks no more.
+	private := makeCollection(b, "Quiet")
+	b.open(base + "/o/" + private)
+	b.ready("Quiet")
+	openGear(b)
+	seen := `(document.querySelector('aside[data-drawer] [data-seen-by]')?.textContent || '')`
+	if !b.waitFor(seen + ` !== ''`) {
+		t.Fatalf("who sees Quiet: %s", b.eval(`document.querySelector('[data-facts]').innerText`))
+	}
+	before := b.eval(seen)
+	b.eval(`window.asked = 0; const f = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/api/doc/')) window.asked++; return f(u, o); };`)
+	b.clickOn(`[data-act="rights"]`, 1)
+	if !b.waitFor(`document.getElementById('udrights')?.open && !!document.querySelector('#udrights [data-rform="grant"]')`) {
+		t.Fatalf("the dialog opens: %s", b.eval(`document.getElementById('udrights')?.innerText`))
+	}
+	b.submit(`#udrights [data-rform="grant"]`, map[string]string{"who": "tenant:", "role": "read"})
+	if !b.waitFor(seen + ` !== '' && ` + seen + ` !== ` + strconv.Quote(before)) {
+		t.Errorf("who sees Quiet after sharing it: before %q, now %q", before, b.eval(seen))
+	}
+	time.Sleep(500 * time.Millisecond)
+	if got := b.eval(`String(window.asked)`); got != "1" {
+		t.Errorf("one change of the rights asks for the details %s times", got)
 	}
 	// New in a collection of the database offers only what is built.
 	b.eval(`openNew(SID['` + team + `'] || '` + team + `', document.querySelector('[aria-label=Nav3]')); render()`)
