@@ -73,8 +73,9 @@ func (db *DB) InboxOf(ctx context.Context, viewer string, off ...string) (Inbox,
 	return in, nil
 }
 
-// noticeSeen is a notice of the viewer about a page they still see, or about none.
-const noticeSeen = `n.account = $1 AND (n.page = '' OR EXISTS (SELECT 1 FROM objects o WHERE o.id = n.page AND ` + visible + `))`
+// noticeSeen is a notice of the viewer about a page they still see, or about none. A page in the trash is not seen: its
+// notices are kept and show again once it is restored (B-67).
+const noticeSeen = `n.account = $1 AND (n.page = '' OR EXISTS (SELECT 1 FROM objects o WHERE o.id = n.page AND ` + alive + ` AND ` + visible + `))`
 
 func (db *DB) inboxNotices(ctx context.Context, viewer string) ([]Notice, int, int, error) {
 	var total, unread int

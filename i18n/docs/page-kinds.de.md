@@ -406,7 +406,8 @@ als „ein Agent für …“.
 
 Benachrichtigt wird nur, wer die Seite in diesem Moment lesen darf, jeweils als Person beurteilt, unabhängig davon, was
 ihre Agenten dürfen. Ein Hinweis enthält weder Titel noch Text, und er erscheint nur, solange die Seite erscheint: Wer
-das Lesen verliert, sieht weder den Hinweis noch seine Zahl. Wird die Antwort gelöscht, gehen ihre Hinweise mit.
+das Lesen verliert, sieht weder den Hinweis noch seine Zahl, und solange die Seite im Papierkorb liegt, sieht ihn
+niemand (wiederhergestellt erscheint er wieder). Wird die Antwort gelöscht, gehen ihre Hinweise mit.
 
 ## Erwähnungen
 

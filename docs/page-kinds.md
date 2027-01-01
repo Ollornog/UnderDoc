@@ -375,7 +375,8 @@ person's own answer, so they are told too, as "an agent for …".
 
 Only those who may read the page at that moment are told, each judged as the person, whatever their agents may do.
 A notice holds no title and no text, and it shows only while the page does: who loses the reading sees neither the
-notice nor its count. Deleting the reply takes its notices along.
+notice nor its count, and while the page is in the trash nobody does (it shows again once restored). Deleting the reply
+takes its notices along.
 
 ## Mentions
 

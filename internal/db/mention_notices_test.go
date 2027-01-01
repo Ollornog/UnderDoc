@@ -94,6 +94,38 @@ func TestAMentionShowsOnlyWhileThePageDoes(t *testing.T) {
 	}
 }
 
+// TestNoNoticeOfAPageInTheTrash (B-67): a page in the trash, alone or with its collection, shows no notice, neither
+// title nor count; restored, the notice is there again.
+func TestNoNoticeOfAPageInTheTrash(t *testing.T) {
+	db, ctx := setup(t)
+	space, page := teamPage(t, db, ctx)
+	root := say(t, db, page.ID, bob, 0, "Is the date right?")
+	say(t, db, page.ID, anna, root, "Yes.")
+	say(t, db, page.ID, anna, 0, "@carl have a look.")
+	for _, gone := range []string{page.ID, space.ID} {
+		if err := db.Delete(asPerson(anna), gone, anna.ID); err != nil {
+			t.Fatal(err)
+		}
+		for _, who := range []account.User{bob, carl} {
+			if got := told(t, db, who); len(got) != 0 {
+				t.Errorf("%s, with %s in the trash: %v", who.Login, gone, got)
+			}
+			if list, err := db.NoticesOf(asPerson(who), who.ID, 10); err != nil || len(list) != 0 {
+				t.Errorf("%s, nor in the list: %+v %v", who.Login, list, err)
+			}
+		}
+		if _, err := db.Restore(asPerson(anna), gone, anna.ID); err != nil {
+			t.Fatal(err)
+		}
+		if got := told(t, db, carl); !same(got, "mention Anna Berg") {
+			t.Errorf("restored: %v", got)
+		}
+		if got := told(t, db, bob); !same(got, "reply Anna Berg") {
+			t.Errorf("restored: %v", got)
+		}
+	}
+}
+
 // TestAReplyThatMentionsTellsOnce (T-217): the author of a thread who is named in a reply gets the mention alone.
 func TestAReplyThatMentionsTellsOnce(t *testing.T) {
 	db, ctx := setup(t)
