@@ -2211,7 +2211,13 @@ function focusMenu(was){
   if(n)n.focus({preventScroll:true});
 }
 /* The buttons that open a menu, and where the menu then is. */
-const OPENERS={menu:s=>s+' + [data-popover]',bmenu:s=>s+' + [data-popover]',hist:()=>'[data-menu="hist"]',tablist:()=>'[data-menu="tabs"]',winmenu:()=>'.context-menu'};
+const OPENERS={menu:s=>s+' + [data-popover]',bmenu:s=>s+' + [data-popover]',hist:()=>'[data-menu="hist"]',tablist:()=>'[data-menu="tabs"]',winmenu:()=>'.context-menu',fly:s=>s+' + [data-popover]'};
+/* The entry of a list that had the focus when its menu opened, named so that a redraw finds it again (B-69). */
+function entryOpener(el){
+  const b=el.closest('[data-act][data-id]');if(!b)return null;
+  const nav=b.closest('.workspace-nav');
+  return (nav?`.workspace-nav[aria-label="${nav.getAttribute('aria-label')}"] `:'')+`[data-act="${b.dataset.act}"][data-id="${CSS.escape(b.dataset.id)}"]`;
+}
 function render(){
   /* The app draws only with the state of the server; until then, or without it, nothing of the mockup (B-66). */
   if(!S.real&&!isMockup())return;
@@ -2652,7 +2658,12 @@ document.addEventListener('contextmenu',e=>{const tb=e.target.closest&&e.target.
     /* From the menu key, not the right button: the menu takes the focus (B-65). */
     S.opener=e.button===2?null:`.workspace-tab[data-dw="${i}"][data-dt="${tb.dataset.dt}"] > [role="tab"]`;if(S.opener)S.focusMenu='[data-menu="tab"]';render();return;}
   const el=e.target.closest?e.target:null;if(!el)return;
-  const z=S.scale/100,at0=(kind,id,more={})=>{e.preventDefault();S.opener=null;S.copy=null;S.menu=null;S.newAt=null;S.hist=null;S.tlist=null;S.tmenu=null;S.ctx={kind,id,x:Math.round(Math.min(e.clientX/z,innerWidth/z-250)),y:Math.round(Math.min(e.clientY/z,innerHeight/z-240)),...more};render();};
+  /* From the menu key, not the right button, the menu of an entry takes the focus and Escape gives it back (B-69). */
+  const back=e.button===2?null:entryOpener(el);
+  const z=S.scale/100,at0=(kind,id,more={})=>{e.preventDefault();S.opener=back;if(back)S.focusMenu='.context-menu [data-cm-panel]';S.copy=null;S.menu=null;S.newAt=null;S.hist=null;S.tlist=null;S.tmenu=null;S.ctx={kind,id,x:Math.round(Math.min(e.clientX/z,innerWidth/z-250)),y:Math.round(Math.min(e.clientY/z,innerHeight/z-240)),...more};
+    /* Without a pointer the menu opens at the entry. */
+    if(back&&!e.clientX&&!e.clientY){const r=el.getBoundingClientRect();S.ctx.x=Math.round(r.left/z);S.ctx.y=Math.round(Math.min(r.bottom/z+2,innerHeight/z-240));}
+    render();};
   const sl=S.sel&&!S.sel.soft&&S.sel.ids.length>1&&el.closest('[aria-selected="true"]');if(sl)return at0('sel',null);
   const cl=el.closest('[data-ctx="coll"]');if(cl)return at0('coll',cl.dataset.ctxid,{n3:!!cl.closest(N3)});
   const dc=el.closest('[data-ctx="deco"]');if(dc)return at0('deco',dc.dataset.ctxid);
