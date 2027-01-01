@@ -1832,7 +1832,12 @@ function descHtml(id,i){
   if(!mayTag(id))return '';
   return `<h3>${TX.desc.title}</h3><input class="input" data-size="sm" data-desc="${i}" data-keep="desc:${i}:${id}" value="${d.desc||''}" placeholder="${TX.desc.hint}" aria-label="${TX.desc.title}" maxlength="120">`;
 }
-async function saveDescription(id,v){
+/* Writes of the same thing of the same object go one after the other, so the server keeps what was chosen last
+   (B-75): a later one is not sent while an earlier one is on its way. */
+const writing={};
+function inTurn(key,job){const run=(writing[key]||Promise.resolve()).then(job);writing[key]=run.catch(()=>{});return run;}
+function saveDescription(id,v){return inTurn('desc:'+id,()=>writeDescription(id,v));}
+async function writeDescription(id,v){
   const d=D[id];
   try{const r=await fetch('/api/objects/'+encodeURIComponent(d.sid)+'/description',{...same,method:'PUT',body:JSON.stringify({description:v})});
     if(r.status===400){toast(TX.desc.oneLine);return;}
@@ -1845,8 +1850,8 @@ async function saveDescription(id,v){
 async function saveView(id,key,field,value){
   const d=D[id],before=d[key];d[key]=value;render();
   if(!d.db)return;
-  try{const r=await fetch('/api/objects/'+encodeURIComponent(d.sid)+'/view',{...same,method:'PUT',body:JSON.stringify({[field]:value})});if(!r.ok)throw new Error(String(r.status));}
-  catch(e){d[key]=before;render();toast(e.message==='403'?TX.desc.viewOnly:TX.desc.viewFailed);}
+  try{const r=await inTurn(field+':'+id,()=>fetch('/api/objects/'+encodeURIComponent(d.sid)+'/view',{...same,method:'PUT',body:JSON.stringify({[field]:value})}));if(!r.ok)throw new Error(String(r.status));}
+  catch(e){if(d[key]===value){d[key]=before;render();}toast(e.message==='403'?TX.desc.viewOnly:TX.desc.viewFailed);}
 }
 /* Templates (M-8): UnderDoc's own and the pages offered as one, for New. A page is offered from its gear. */
 async function loadTemplates(){
@@ -1858,17 +1863,21 @@ async function loadTemplates(){
 }
 async function saveTemplate(id,on){
   const d=D[id],before=!!d.tpl;d.tpl=on;render();
-  try{const r=await fetch('/api/objects/'+encodeURIComponent(d.sid)+'/template',{...same,method:'PUT',body:JSON.stringify({template:on})});if(!r.ok)throw new Error(String(r.status));loadTemplates();}
-  catch(e){d.tpl=before;render();toast(e.message==='403'?TX.desc.templateOnly:TX.desc.templateFailed);}
+  try{const r=await inTurn('tpl:'+id,()=>fetch('/api/objects/'+encodeURIComponent(d.sid)+'/template',{...same,method:'PUT',body:JSON.stringify({template:on})}));if(!r.ok)throw new Error(String(r.status));loadTemplates();}
+  catch(e){if(d.tpl===on){d.tpl=before;render();}toast(e.message==='403'?TX.desc.templateOnly:TX.desc.templateFailed);}
 }
-async function saveTags(id,tags){
-  const d=D[id];
-  const to=d.t==='file'?'/api/files/':'/api/objects/';
-  try{const r=await fetch(to+encodeURIComponent(d.sid)+'/tags',{...same,method:'PUT',body:JSON.stringify({tags})});
-    if(r.status===400){toast(TX.tags.badTag);return false;}
-    if(!r.ok)throw new Error(String(r.status));
-    d.tags=(await r.json()).tags.map(esc);render();return true;}
-  catch(e){toast(e.message==='403'?TX.tags.onlyChange:TX.tags.saveFailed);return false;}
+/* The list goes whole, so the next change starts from this one: it shows at once and goes back if the server refuses. */
+function saveTags(id,tags){
+  const d=D[id],before=d.tags,mine=tags.map(esc);d.tags=mine;
+  return inTurn('tags:'+id,async()=>{
+    const to=d.t==='file'?'/api/files/':'/api/objects/';
+    const back=()=>{if(d.tags===mine){d.tags=before;render();}};
+    try{const r=await fetch(to+encodeURIComponent(d.sid)+'/tags',{...same,method:'PUT',body:JSON.stringify({tags})});
+      if(r.status===400){back();toast(TX.tags.badTag);return false;}
+      if(!r.ok)throw new Error(String(r.status));
+      const kept=(await r.json()).tags.map(esc);if(d.tags===mine){d.tags=kept;render();}return true;}
+    catch(e){back();toast(e.message==='403'?TX.tags.onlyChange:TX.tags.saveFailed);return false;}
+  });
 }
 function tabHtml(x,k,i){
   const on=k===S.wins[i].a;
@@ -3245,9 +3254,9 @@ const isOwner=id=>!D[id].db||!!D[id].mine||RANK[D[id].role]>=4;
 async function setAccess(id,level){
   const before=D[id].acc;if(level)D[id].acc=level;else delete D[id].acc;render();
   if(!D[id].db)return;
-  try{const r=await fetch('/api/objects/'+encodeURIComponent(D[id].sid)+'/access',{...same,method:'POST',body:JSON.stringify({access:level})});if(!r.ok)throw new Error(String(r.status));
+  try{const r=await inTurn('acc:'+id,()=>fetch('/api/objects/'+encodeURIComponent(D[id].sid)+'/access',{...same,method:'POST',body:JSON.stringify({access:level})}));if(!r.ok)throw new Error(String(r.status));
     window.UDFactsChanged();}
-  catch(e){if(before)D[id].acc=before;else delete D[id].acc;render();toast(e.message==='403'?TX.msg.ownerSets:TX.msg.accessFailed);}
+  catch(e){if((D[id].acc||'')===(level||'')){if(before)D[id].acc=before;else delete D[id].acc;render();}toast(e.message==='403'?TX.msg.ownerSets:TX.msg.accessFailed);}
 }
 /* The archive of spaces (T-34, docs/rights.md#archived-spaces). Every word stands in TA, so the translation (T-32) finds
    them in one place. ARCH holds the archived spaces the viewer may read, loaded when the archive is shown; they sit in C
@@ -3301,7 +3310,7 @@ document.addEventListener('focusout',e=>{const x=e.target;if(!rendering&&x.datas
 function renameDone(x){const id=x.dataset.ren,v=x.value.trim();if(S.ren!==id)return;S.ren=null;
   if(v&&v!==plain(D[id].n)){D[id].n=esc(v);if(D[id].real)renameObject(id,v);}render();}
 async function renameObject(id,title){
-  try{const r=await fetch('/api/objects/'+encodeURIComponent(id),{...same,method:'PATCH',body:JSON.stringify({title})});if(!r.ok)throw new Error(String(r.status));}
+  try{const r=await inTurn('title:'+id,()=>fetch('/api/objects/'+encodeURIComponent(id),{...same,method:'PATCH',body:JSON.stringify({title})}));if(!r.ok)throw new Error(String(r.status));}
   catch(e){S.toast=TA.notRenamed;render();setTimeout(()=>{S.toast='';render();},2400);}
 }
 
