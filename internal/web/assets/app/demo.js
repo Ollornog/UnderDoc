@@ -119,6 +119,7 @@ const TX=UDI18n.table('shell', {
     autoHint: (limit) => `Lists open by themselves up to ${limit} children (Settings). A number tells how many wait inside.`,
     newLabel: 'New',
     comesLater: 'Comes later',
+    demoBadge: 'Demo',
   },
   /* The headings of the automatic sections, by the key the server names them with; a table of fields is headed by its
      folder, and by `fields` where the reader may not know it. */
@@ -619,7 +620,6 @@ const TX=UDI18n.table('shell', {
     notInTable: 'The cursor is not in a table.',
     onClipboard: 'What you wrote is on the clipboard.',
     noClipboard: 'The clipboard could not be written.',
-    choosePage: 'Choose a page first.',
     addressCopied: 'Address copied. Paste it alone into a block to embed this one.',
     mayNotAdd: 'Others may not add here.',
     folderFailed: 'The folder could not be made.',
@@ -787,8 +787,9 @@ const TX=UDI18n.table('shell', {
     moveToPage: 'Move to page',
     moveBlockTo: (id) => `Move #${id} to`,
     pageToMove: 'Page to move the block to',
-    choosePage: 'Choose a page',
-    move: 'Move',
+    searchPage: 'Search pages …',
+    noPage: 'No page found.',
+    backToMenu: 'Back to the menu',
     empty: 'Empty.',
     clickToWrite: 'Click Reading to write.',
     takeNote: 'Take a note, then Enter',
@@ -1354,7 +1355,7 @@ function treeHtml(){
   const one=phone()&&S.phc&&C.find(c=>c.id===S.phc&&!isDeco(c.id)),open=one?[one]:openColls();
   if(!open.length) return `<p class="text-muted-foreground text-xs">${TX.tree.noneOpen}</p>`;
   /* One section per open collection: its head on the pack's band, the lock when others may not edit, New at the end. */
-  return open.map(c=>`<section><header data-cdrop="${c.id}" data-ctx="coll" data-ctxid="${c.id}"><a href="#" data-act="open" data-id="${c.id}" title="${TX.tree.openColl(c.n)}"><span>${c.n}</span>${othersOf(c.id)!=='edit'?`${icon('lock').replace('<svg ',`<svg data-lock aria-label="${ACC[othersOf(c.id)]}" `).replace(' aria-hidden="true"','')}`:''}</a>${canPlace(c.id)?newBtn(`data-act="addmenu" data-id="${c.id}" aria-expanded="${S.addIn===c.id}" aria-label="${TX.tree.newIn(c.n)}" title="${TX.tree.newIn(c.n)}"`):''}</header>
+  return open.map(c=>`<section${D[c.id].demo?' data-demo':''}><header data-cdrop="${c.id}" data-ctx="coll" data-ctxid="${c.id}"><a href="#" data-act="open" data-id="${c.id}" title="${TX.tree.openColl(c.n)}"><span>${c.n}</span>${othersOf(c.id)!=='edit'?`${icon('lock').replace('<svg ',`<svg data-lock aria-label="${ACC[othersOf(c.id)]}" `).replace(' aria-hidden="true"','')}`:''}</a>${D[c.id].demo?demoBadge():''}${canPlace(c.id)?newBtn(`data-act="addmenu" data-id="${c.id}" aria-expanded="${S.addIn===c.id}" aria-label="${TX.tree.newIn(c.n)}" title="${TX.tree.newIn(c.n)}"`):''}</header>
     <ul class="workspace-tree">${c.top.map(rowHtml).join('')}</ul></section>`).join('')+autoHint();
 }
 /* Under the stacked collections: the rule of opening by itself, which the reader sets under Settings. */
@@ -1387,16 +1388,18 @@ function addPop(){
   /* C22's command menu, fixed below the head it belongs to (data-style, kept inside the window after a render). */
   return `<div class="command fixed z-50 w-64 border shadow-md" data-menu="new" data-style="left:${S.addAt.x}px;top:${S.addAt.y}px" aria-label="${n2?TX.add.newInNav2:TX.add.newInColl(c.n)}"><header>${icon('search')}<input data-nfilter value="${esc(S.addQ)}" placeholder="${TX.add.typeToFilter}" aria-label="${TX.add.filter}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true"></header><div role="menu" class="scrollbar-sm" data-empty="${TX.add.nothing}">${groups.join('<hr role="separator">')}</div></div>`;
 }
-/* Typing filters the entries by their names; arrows move the choice, Enter takes it. The focus stays in the field. */
-function filterNew(q){
-  const items=[...document.querySelectorAll('[data-menu="new"] [role="menuitem"]')],w=q.trim().toLowerCase();
-  items.forEach(n=>{n.classList.remove('active');n.setAttribute('aria-hidden',String(!!w&&!n.dataset.filter.toLowerCase().includes(w)));});
-  const first=items.find(n=>n.getAttribute('aria-hidden')!=='true'&&!n.disabled);if(first&&w)first.classList.add('active');
+/* Typing filters the entries of a command menu by name and keywords; arrows move the choice, Enter takes it. The focus
+   stays in the field. keep is the entry chosen before a redraw (its data-to). */
+function filterCommand(menu,q,keep){
+  const items=[...menu.querySelectorAll('[role="menuitem"]')],w=q.trim().toLowerCase();
+  items.forEach(n=>{n.classList.remove('active');n.setAttribute('aria-hidden',String(!!w&&!(n.dataset.filter+' '+(n.dataset.keywords||'')).toLowerCase().includes(w)));});
+  const shown=items.filter(n=>n.getAttribute('aria-hidden')!=='true'&&!n.disabled),first=(keep&&shown.find(n=>n.dataset.to===keep))||(w&&shown[0]);if(first)first.classList.add('active');
 }
-function stepNew(dir){
-  const items=[...document.querySelectorAll('[data-menu="new"] [role="menuitem"]')].filter(n=>n.getAttribute('aria-hidden')!=='true'&&!n.disabled);if(!items.length)return;
+function stepCommand(menu,dir){
+  const items=[...menu.querySelectorAll('[role="menuitem"]')].filter(n=>n.getAttribute('aria-hidden')!=='true'&&!n.disabled);if(!items.length)return;
   const k=items.findIndex(n=>n.classList.contains('active'));items.forEach(n=>n.classList.remove('active'));
   const n=items[(k<0?(dir>0?0:items.length-1):k+dir+items.length)%items.length];n.classList.add('active');n.scrollIntoView({block:'nearest'});
+  return n;
 }
 /* A new collection gets the first free number, and its name is written in place. */
 function freeName(base){const used=new Set(Object.values(D).filter(d=>d.t==='coll'||d.t==='folder').map(d=>plain(d.n)));let n=1;while(used.has(`${base} (${n})`))n++;return `${base} (${n})`;}
@@ -1480,7 +1483,9 @@ const ctxMenu=(label,inner,x,y,attrs='')=>`<div class="context-menu"${attrs}><di
 /* Kept open is data-pinned: the pack draws its line at the start thicker than that of an entry only open for now (a
    shape, not a colour), so the entry needs no pin of its own. A pinned section of a view keeps its pin. */
 const pinMark=()=>icon('pin').replace('<svg ','<svg data-pin ');
-function navItem(act,id,label,ico,on,extra='',no=false,title=''){const l=no||(act==='view'&&later('view',id))||(act==='sec'&&S.view==='profile'&&later('prof',id));return `<button type="button" class="workspace-item" data-act="${act}" data-id="${id}"${on?' aria-current="page"':''} title="${title||label}${l?TX.nav.notBuilt:''}" ${extra}${l?' disabled aria-disabled="true" data-later="1"':''}>${icon(ico)}<span>${label}</span></button>`;}
+/* A made-up collection says so beside its name, as C22's .badge; the entry carries data-demo and C22 frames it. */
+const demoBadge=()=>`<span class="badge" data-variant="outline">${TX.tree.demoBadge}</span>`;
+function navItem(act,id,label,ico,on,extra='',no=false,title='',tail=''){const l=no||(act==='view'&&later('view',id))||(act==='sec'&&S.view==='profile'&&later('prof',id));return `<button type="button" class="workspace-item" data-act="${act}" data-id="${id}"${on?' aria-current="page"':''} title="${title||label}${l?TX.nav.notBuilt:''}" ${extra}${l?' disabled aria-disabled="true" data-later="1"':''}>${icon(ico)}<span>${label}</span>${tail}</button>`;}
 const navLabel=(ico,label,title='')=>`<span class="workspace-label"${title?` title="${title}"`:''}>${icon(ico)}<span>${label}</span></span>`;
 /* What nav3 shows: the open collections of nav2, in its order, those shown there from inside others among them. */
 const openColls=()=>C.filter(c=>!isDeco(c.id)&&S.open[c.id]);
@@ -1493,7 +1498,7 @@ function nav2Html(){
     const sl=c=>isSel('n2',c.id)?' aria-selected="true"':'';
     const row=c=>isDeco(c.id)?`<div data-deco="${D[c.id].t}" data-favid="${c.id}"${sl(c)} data-ctx="deco" data-ctxid="${c.id}" title="${TX.nav.decoRemove(D[c.id].n)}">${decoInner(D[c.id].t)}</div>`
       :S.ren===c.id?`<div class="workspace-item">${icon(c.i||'grid')}<input class="input" data-size="sm" data-ren="${c.id}" value="${D[c.id].n}" aria-label="${TX.nav.collName}"></div>`
-      :navItem('coll',c.id,c.n,c.i||D[c.id].i||'grid',!!S.open[c.id],`data-ctx="coll" data-ctxid="${c.id}" data-favid="${c.id}"${sl(c)}${c.alias?' data-alias="1" data-ref':''}${S.pin[c.id]?' data-pinned="1"':''}`,false,c.alias?TX.nav.liesIn(placeOf(c.id)):'');
+      :navItem('coll',c.id,c.n,c.i||D[c.id].i||'grid',!!S.open[c.id],`data-ctx="coll" data-ctxid="${c.id}" data-favid="${c.id}"${sl(c)}${c.alias?' data-alias="1" data-ref':''}${S.pin[c.id]?' data-pinned="1"':''}${D[c.id].demo?' data-demo':''}`,false,c.alias?TX.nav.liesIn(placeOf(c.id)):'',D[c.id].demo?demoBadge():'');
     /* The archive (T-34): hidden until asked for, then below the others, each marked archived. */
     const arch=S.real?`<hr><button type="button" class="btn" data-variant="ghost" data-size="xs" data-act="showarch" aria-pressed="${!!S.showArch}" data-archive-toggle>${icon('box')}<span>${S.showArch?TA.hide:TA.show}</span></button>${S.showArch?`<div data-archive-list>${ARCH.length?ARCH.map(id=>navItem('coll',id,D[id].n,'box',!!S.open[id],`data-ctx="coll" data-ctxid="${id}" data-archived="1"`,false,TA.readOnly)).join(''):`<p class="text-muted-foreground text-xs">${TA.none}</p>`}</div>`:''}`:'';
     return `<header><span>${TX.nav.collections}</span>${newBtn(`data-act="addmenu" data-id="n2" aria-expanded="${S.addIn==='n2'}" aria-label="${TX.nav.newInNav2}" title="${TX.nav.newThing}"`)}</header><div id="clist">${C.filter(c=>!c.arch).map(row).join('')}</div>${arch}`;
@@ -1584,14 +1589,15 @@ function statusHtml(d){
 }
 const EMBED_KINDS=TX.embedKinds;
 /* The facts in the drawer: C22's drawer lists, a dl of names and values each; where something is used, a plain list. */
-const factList=pairs=>pairs.length?`<dl>${pairs.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`:'';
+const factList=(pairs,attrs='')=>pairs.length?`<dl${attrs}>${pairs.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`:'';
 function factsHtml(d){
   const u=d.uses||{},rows=(k,l)=>(u[k]||[]).map(x=>[l,x]);
-  const F=TX.facts,uses=[...rows('ext',F.external),...rows('int',F.internal),...rows('data',F.data),...rows('vals',F.value),...rows('db',F.database),...(u.emb||[]).map(e=>[e.l,e.x])];
+  /* What is embedded stands in a list of its own, headed by its kind: block, part, section or value. */
+  const F=TX.facts,uses=[...rows('ext',F.external),...rows('int',F.internal),...rows('data',F.data),...rows('db',F.database)],embeds=[...rows('vals',F.value),...(u.emb||[]).map(e=>[e.l,e.x])];
   return `<div class="flex flex-col gap-2" data-facts><h3>${F.metadata}</h3><dl><dt>${F.name}</dt><dd>${d.n}</dd><dt>${F.type}</dt><dd>${TYPE[d.t][1]}</dd>
     ${d.desc?`<dt>${F.description}</dt><dd>${d.desc}</dd>`:''}<dt>${F.inWorkspace}</dt><dd>${placeOf(Object.keys(D).find(k=>D[k]===d))}</dd><dt>${F.onDisk}</dt><dd>${d.path}</dd>
     ${d.created?`<dt>${F.created}</dt><dd>${authored(F,d.created,d.cby||d.by)}</dd>`:''}${d.ch?`<dt>${F.changed}</dt><dd>${chg(d)}</dd>`:''}${d.db&&d.owner?`<dt>${F.owner}</dt><dd>${d.owner}</dd>`:''}<dt>${F.visibleTo}</dt><dd data-seen-by>${d.vis}</dd>${d.share?`<dt>${F.onShare}</dt><dd><code data-share-path>${esc(d.share.path)}</code>${(d.share.open_by||[]).length?`<br><small data-open-by>${F.openSamba(esc(d.share.open_by.join(', ')))}</small>`:''}</dd>`:''}</dl>${attachmentsHtml(d)}
-    ${d.t!=='folder'&&!d.html?`<h3>${F.uses}</h3>${uses.length?factList(uses):hint(F.nothingYet)}
+    ${d.t!=='folder'&&!d.html?`<h3>${F.uses}</h3>${factList(uses)}${factList(embeds,' data-kinds')}${uses.length||embeds.length?'':hint(F.nothingYet)}
     <h3>${F.usedIn}</h3>${(d.usedIn||[]).length?`<ul class="text-sm">${d.usedIn.map(x=>`<li>${x}</li>`).join('')}</ul>`:hint(F.noOther)}
     ${d.blocks?`<h3>${F.versions}</h3>${versionsHtml(d)}`:''}`:''}</div>`;
 }
@@ -2187,7 +2193,11 @@ function render(){
   const bm=document.querySelector('.editor-handle > [data-popover]'),bh=bm&&bm.previousElementSibling;
   if(bm&&bh){const r=bm.getBoundingClientRect();if(r.bottom>innerHeight-4&&bh.getBoundingClientRect().top-r.height-6>=0)bm.dataset.side='top';}
   /* The menu New opens below its button, or above it where there is no room, and the field takes the typing at once. */
-  const ap=document.querySelector('[data-menu="new"]');if(ap){stay(ap,S.addAt.up);filterNew(S.addQ);const f=ap.querySelector('[data-nfilter]');f.focus();f.setSelectionRange(f.value.length,f.value.length);}
+  const ap=document.querySelector('[data-menu="new"]');if(ap){stay(ap,S.addAt.up);filterCommand(ap,S.addQ);const f=ap.querySelector('[data-nfilter]');f.focus();f.setSelectionRange(f.value.length,f.value.length);}
+  /* The page choice of a handle: the query and the choice come through a redraw; the field takes the focus when it opens
+     and keeps it from then on. */
+  const mv=document.querySelector('[data-menu="move"]');if(mv&&S.bmove){filterCommand(mv,S.bmove.q,S.bmove.at);const on=mv.querySelector('[role="menuitem"].active');if(on)on.scrollIntoView({block:'nearest'});
+    if(S.bmove.fresh||ae&&ae.closest&&ae.closest('[data-menu="move"]')){const f=mv.querySelector('[data-mfilter]');f.focus({preventScroll:true});f.setSelectionRange(f.value.length,f.value.length);S.bmove.fresh=false;}}
   /* Every element of a page has its ID, and a speech bubble beside it holds its comments. */
   document.querySelectorAll('[data-art]').forEach(art=>{const i=+art.dataset.art,t=at(i);if(!t||!t.d||t.src||D[t.d].tool)return;if(D[t.d].blocks){dbBubbles(art,i,t);return;}if(accOf(t.d)==='read'||fromSource(t.d))return;const doc=art.matches('article.typeset')?art:null;if(!doc)return;
     const cs=D[t.d].comments||[],n={p:0,h:0,t:0,l:0,c:0};
@@ -2480,9 +2490,10 @@ document.addEventListener('click',e=>{
     case 'ednote':if(S.edNote)delete S.edNote[t.d];break;
     case 'bcmt':commentOn(t.d,a.id);return;
     case 'bmenu':if(!(hadBm&&hadBm.w===i&&hadBm.id===a.id))S.bmenu={w:i,id:a.id};S.bmove=null;break;
-    case 'bmoveto':S.bmenu={w:i,id:a.id};S.bmove={w:i,id:a.id};break;
-    case 'bmovego':{const sel=document.getElementById('bmovesel'),target=sel&&sel.value;if(!target){toast(TX.msg.choosePage);S.bmenu={w:i,id:a.id};return;}
-      moveToPage(i,t.d,a.id,target);return;}
+    case 'bmoveto':S.bmenu={w:i,id:a.id};S.bmove={w:i,id:a.id,q:'',at:'',fresh:true};break;
+    case 'bmoveback':S.bmenu={w:i,id:a.id};S.bmove=null;render();{const n=document.querySelector(`[data-act="bmoveto"][data-w="${i}"][data-id="${a.id}"]`);if(n)n.focus();}return;
+    /* The menu is closed by now, and drawn so: a second Enter or click cannot send a second move. */
+    case 'bmovego':S.bmove=null;moveToPage(i,t.d,a.id,a.to);break;
     case 'blkedit':setEdit(t,true);t.src=false;S.focusNext={d:t.d,id:a.id};break;
     case 'blkaddr':{const addr=location.origin+'/o/'+encodeURIComponent(D[t.d].sid)+'#'+a.id;
       (navigator.clipboard?navigator.clipboard.writeText(addr):Promise.reject()).then(()=>toast(TX.msg.addressCopied),()=>toast(addr));return;}
@@ -2500,7 +2511,8 @@ document.addEventListener('click',e=>{
 },true);
 function refreshHits(){const r=document.getElementById('sres');if(r)r.innerHTML=resultsHtml();}
 document.addEventListener('input',e=>{
-  if(e.target.dataset&&e.target.dataset.nfilter!==undefined){S.addQ=e.target.value;filterNew(S.addQ);return;}
+  if(e.target.dataset&&e.target.dataset.nfilter!==undefined){S.addQ=e.target.value;filterCommand(e.target.closest('[data-menu]'),S.addQ);return;}
+  if(e.target.dataset&&e.target.dataset.mfilter!==undefined){if(S.bmove){S.bmove.q=e.target.value;const m=e.target.closest('[data-menu]');filterCommand(m,S.bmove.q);const on=m.querySelector('[role="menuitem"].active');S.bmove.at=on?on.dataset.to:'';}return;}
   const x=e.target;
   if(x.id==='search'){S.sq=x.value;searchServer();if(S.view!=='search'){S.prev=S.view;S.view='search';S.rail=true;render();const f=document.getElementById('search');f.focus();f.setSelectionRange(f.value.length,f.value.length);}else refreshHits();}
   if(x.id==='cq'){S.cq=x.value;render();const f=document.getElementById('cq');if(f){f.focus();f.setSelectionRange(f.value.length,f.value.length);}}
@@ -2553,7 +2565,11 @@ document.addEventListener('keydown',e=>{
   if(cmtKey(x,e))return;
   if(x.dataset&&x.dataset.grip&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){const n=x.dataset.grip,dir=e.key==='ArrowLeft'?-1:1;if(n==='3')S.w3=clampW3(S.w3+dir*20);else{const k='s'+n;S[k]=Math.min(3,Math.max(0,S[k]+dir));}render();const g=document.querySelector(`[data-grip="${n}"]`);if(g)g.focus();e.preventDefault();return;}
   if(e.key==='/'&&!x.closest('input,select,textarea,[contenteditable]')){e.preventDefault();if(!document.getElementById('search')){S.view='search';S.rail=true;render();}document.getElementById('search').focus();return;}
-  if(x.dataset&&x.dataset.nfilter!==undefined&&['ArrowDown','ArrowUp','Enter'].includes(e.key)){e.preventDefault();if(e.key==='Enter'){const n=document.querySelector('[data-menu="new"] [role="menuitem"].active')||[...document.querySelectorAll('[data-menu="new"] [role="menuitem"]')].find(n=>n.getAttribute('aria-hidden')!=='true'&&!n.disabled);if(n)n.click();}else stepNew(e.key==='ArrowDown'?1:-1);return;}
+  if(x.dataset&&x.dataset.nfilter!==undefined&&['ArrowDown','ArrowUp','Enter'].includes(e.key)){e.preventDefault();if(e.key==='Enter'){const n=document.querySelector('[data-menu="new"] [role="menuitem"].active')||[...document.querySelectorAll('[data-menu="new"] [role="menuitem"]')].find(n=>n.getAttribute('aria-hidden')!=='true'&&!n.disabled);if(n)n.click();}else stepCommand(x.closest('[data-menu]'),e.key==='ArrowDown'?1:-1);return;}
+  /* In the page choice Enter takes the chosen page only: a block never moves to a page nobody picked. */
+  if(x.dataset&&x.dataset.mfilter!==undefined&&['ArrowDown','ArrowUp','Enter'].includes(e.key)){e.preventDefault();const m=x.closest('[data-menu]');if(e.key==='Enter'){const n=m.querySelector('[role="menuitem"].active');if(n)n.click();}else{const n=stepCommand(m,e.key==='ArrowDown'?1:-1);if(n&&S.bmove)S.bmove.at=n.dataset.to;}return;}
+  /* Escape closes the menu of a handle, and the grip takes the focus back. */
+  if(e.key==='Escape'&&S.bmenu&&(x===document.body||x.closest('.editor-handle'))){const {w,id}=S.bmenu;e.preventDefault();S.bmenu=null;S.bmove=null;render();const g=document.querySelector(`.editor-handle > button[data-w="${w}"][data-id="${id}"]`);if(g)g.focus();return;}
   if(x.dataset&&x.dataset.cname!==undefined&&e.key==='Enter'){e.preventDefault();if(nameDone(x))render();return;}
   if(x.dataset&&x.dataset.ren!==undefined&&(e.key==='Enter'||e.key==='Escape')){e.preventDefault();if(e.key==='Escape')x.value=x.defaultValue;x.blur();return;}
   if(e.key==='Escape'&&S.ways){endWays(false);return;}
@@ -2824,7 +2840,7 @@ const applyStyles=root=>{if(!root||!root.querySelectorAll)return;if(root.dataset
 new MutationObserver(records=>records.forEach(r=>{r.addedNodes.forEach(applyStyles);if(r.type==='attributes')applyStyles(r.target);})).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['data-style']});
 
 /* Demo content: the made-up collections stay below the real ones, marked. */
-C.forEach(c=>{D[c.id].n=D[c.id].n+' (demo)';S.fav[c.id]=false;});
+C.forEach(c=>{D[c.id].demo=true;S.fav[c.id]=false;});
 S.open={};S.pin={};
 
 async function loadDoc(id){
@@ -3039,10 +3055,11 @@ function handleHtml(d,w,i,b,inEditor,end){
     +item(`data-act="eddel" data-w="${i}" data-id="${b.id}"`,'trash',E.remove)
     :item(`data-act="blkedit" data-w="${i}" data-id="${b.id}"${may?'':` disabled title="${noEdit(w.d)}"`}`,'pencil',E.editBlock);
   /* The menu is drawn open by this script (c22.js is not loaded): the popover of C22's .dropdown-menu, aria-hidden false. */
-  const menu=open?`<div data-popover aria-hidden="false"${end?' data-align="end"':''}><div role="menu" aria-label="${E.block(b.id)}">
+  const moving=open&&may&&S.bmove&&S.bmove.w===i&&S.bmove.id===b.id;
+  const menu=moving?`<div data-popover aria-hidden="false"${end?' data-align="end"':''} class="w-72 max-w-[92vw] p-0">${moveMenuHtml(d,i,b)}</div>`:open?`<div data-popover aria-hidden="false"${end?' data-align="end"':''}><div role="menu" aria-label="${E.block(b.id)}">
     ${item(`data-act="blkaddr" data-w="${i}" data-id="${b.id}"`,'link',E.copyAddress,`<span class="ms-auto font-mono text-xs text-muted-foreground">#${b.id}</span>`)}
     ${edit}
-    ${may?moveToHtml(d,i,b):''}
+    ${may?moveToHtml(i,b):''}
     ${item(`data-act="bcmt" data-w="${i}" data-id="${b.id}"${cmt?'':` disabled title="${E.onlyRead}"`}`,'chat',E.comment,b.cmts?`<span class="ms-auto text-xs text-muted-foreground">${b.cmts}</span>`:'')}
     ${may?`<div class="button-group w-full" role="group" aria-label="${E.alignBlock}">${[['left','alleft',E.alignLeft],['center','alcenter',E.center],['right','alright',E.alignRight]].map(x=>`<button type="button" class="btn flex-1" data-variant="outline" data-size="sm" data-act="balign" data-w="${i}" data-id="${b.id}" data-k="${x[0]}" aria-pressed="${(b.align||'left')===x[0]}" aria-label="${x[2]}" title="${x[2]}">${icon(x[1])}</button>`).join('')}</div>`:''}
     <hr role="separator"><div role="heading">${used.length?E.usedIn(used.join(', ')):E.unused}</div></div></div>`:'';
@@ -3053,12 +3070,15 @@ function handleHtml(d,w,i,b,inEditor,end){
 /* Moving a block into another page of the database (M-3, ADR-22): its parts and section go along, every reference
    follows and the old address redirects. The pages offered are those of the database the workspace knows; the server
    refuses one the viewer may not change. It goes to the end of the other page. */
-function moveToHtml(d,i,b){
-  if(!(S.bmove&&S.bmove.w===i&&S.bmove.id===b.id))return `<button type="button" role="menuitem" data-act="bmoveto" data-w="${i}" data-id="${b.id}">${icon('send')}<span>${TX.ed.moveToPage}</span></button>`;
+function moveToHtml(i,b){return `<button type="button" role="menuitem" data-act="bmoveto" data-w="${i}" data-id="${b.id}">${icon('send')}<span>${TX.ed.moveToPage}</span></button>`;}
+/* The page choice takes the place of the menu: C22's .command, a search field over the pages, each with its place as the
+   second line. Names and places are escaped already. */
+function moveMenuHtml(d,i,b){
   const here=Object.keys(D).find(k=>D[k]===d),pages=Object.keys(D).filter(k=>k!==here&&D[k].t==='page'&&D[k].db&&D[k].real&&D[k].sid)
     .sort((x,y)=>String(D[x].n).localeCompare(String(D[y].n)));
-  return `<div class="flex flex-wrap items-center gap-1.5 p-1"><span class="text-sm">${TX.ed.moveBlockTo(b.id)}</span><select class="select" data-size="sm" id="bmovesel" data-keep="bmovesel" aria-label="${TX.ed.pageToMove}"><option value="">${TX.ed.choosePage}</option>${pages.map(k=>`<option value="${k}">${D[k].n}</option>`).join('')}</select>
-    <button type="button" class="btn" data-variant="outline" data-size="xs" data-act="bmovego" data-w="${i}" data-id="${b.id}">${TX.ed.move}</button></div>`;
+  const E=TX.ed,head=`bmh-${i}-${b.id}`,items=pages.map(k=>{const place=placeOf(k);
+    return `<button type="button" role="menuitem" class="text-start" data-act="bmovego" data-w="${i}" data-id="${b.id}" data-to="${k}" data-filter="${D[k].n}" data-keywords="${place}">${icon('page')}<div><span>${D[k].n}</span><small>${place}</small></div></button>`;}).join('');
+  return `<div class="command" data-menu="move" aria-label="${E.pageToMove}"><header><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-act="bmoveback" data-w="${i}" data-id="${b.id}" aria-label="${E.backToMenu}" title="${E.backToMenu}">${icon('back')}</button><input data-mfilter value="${esc(S.bmove.q)}" placeholder="${E.searchPage}" aria-label="${E.searchPage}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true"></header><div role="menu" class="scrollbar-sm" data-empty="${E.noPage}"><div role="group" aria-labelledby="${head}"><span role="heading" id="${head}">${E.moveBlockTo(b.id)}</span>${items}</div></div></div>`;
 }
 async function moveToPage(i,key,block,target){
   const d=D[key],to=D[target];if(!d||!to||!d.sid||!to.sid)return;

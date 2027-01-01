@@ -119,7 +119,9 @@ for: the change answers 409 *try again* and keeps nothing.
   to embed it during the move and is held by someone else at that moment keeps its text, and the redirect leads its
   embedding to the new place. The menu of a block offers it while reading and while editing (**Move to page**,
   then a page of the database): it goes to the end of that page. While editing, the page is saved first and the editor
-  opens again on what is left.
+  opens again on what is left. The menu turns into a search over the pages, each with its place as a second line, that
+  finds by name or place: the arrows choose, Enter takes the chosen page (never one that was not chosen), Escape closes
+  the menu, and the button beside the field leads back to it.
 - **A page in the trash** keeps nothing that moved to a new master when it went: a block goes, a part leaves its block
   with its markers, and the version of the block says where it went. Restoring the page does not bring it a second time.
 
@@ -145,9 +147,9 @@ for: the change answers 409 *try again* and keeps nothing.
   with a short text and the same count. Pages the viewer may not see are neither counted nor named.
 - **The Resources tab** (ADR-15) shows both with a database: Values and Snippets list them, and each opens with its page.
   Databases and external sources are not built yet (M-4); their made-up groups show only under `/dev/ui` (T-106).
-- **The facts panel** of a page names what it embeds, in the order of its blocks: a value by its name and the page it
-  lives in, a part, a section, a block or a whole page by its kind (`embeds` of `GET /api/doc/{id}`). It lists what the
-  page links to as well: pages and files by their titles, only those the viewer reads (`links`), and the addresses
+- **The facts panel** of a page names what it embeds in a list of its own, each entry headed by its kind: value, part,
+  section, block or whole page (`embeds` of `GET /api/doc/{id}`). Values come first, then the others in the order of
+  the blocks; a value is named by its name and the page it lives in. The panel lists what the page links to as well: pages and files by their titles, only those the viewer reads (`links`), and the addresses
   elsewhere as the text has them (`ext`).
 
 ## Tables of spreadsheets

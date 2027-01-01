@@ -6,6 +6,9 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Changed
+- **The building blocks UnderDoc asked the design system C22 for are in use (T-212, [docs/parts.md](docs/parts.md#in-the-editor-and-while-reading)).** *Move to page* in the menu of a block opens a search over the pages in place of the menu, each page with its place as a second line, by mouse or keys (arrows, Enter, Escape); the details of a page head each embedding with its kind (value, part, section, block) in a list of its own; and the made-up collections of `/dev/ui` are marked by a dashed frame and a badge "Demo" instead of "(demo)" in their names. In German a part is now called *Teil* there, as in the documentation.
+
 ### Added
 - **The details of a page of the database list what it links to (T-204, [docs/parts.md](docs/parts.md)).** *Internal* names the pages, files and folders it links to by their titles, only those the reader may read, and pages of the folder source; *External* lists the addresses elsewhere as links that open in a tab of their own. A full address of this server is never listed as external, so a link to a page the reader may not read names nothing. `GET /api/doc/{id}` answers them in `links` and `ext`. Tests: `TestLinksFromAPage`, `TestThePageDocumentNamesWhatThePageLinksTo`, `TestTheFactsListWhatAPageLinksTo`.
 

@@ -40,6 +40,27 @@ func TestTheFactsListWhatAPageLinksTo(t *testing.T) {
 	}
 }
 
+// What a page embeds stands in a list of its own, each entry headed by its kind: block, part, section or value.
+func TestTheFactsHeadEachEmbeddingWithItsKind(t *testing.T) {
+	b, base := setupWithDatabase(t)
+	b.open(base + "/o/plan")
+	b.ready("Network plan")
+	rates := makePage(b, "Rates", `VAT is <!-- part t1 name="vat" -->19 %<!-- /part t1 -->.`, `Shipping is <!-- part t1 -->free<!-- /part t1 -->.`, "## Terms", "Payable in 30 days.")
+	invoice := makePage(b, "Invoice", "Net plus :embed{ref=\""+rates+"#b1.t1\"} and :embed{ref=\""+rates+"#b2.t1\"}.", "::embed{ref=\""+rates+"#b2\"}", "::embed{ref=\""+rates+"#b3.section\"}")
+	b.open(base + "/o/" + invoice)
+	b.ready("Invoice")
+	openGear(b)
+	kinds := `[...document.querySelectorAll('[data-facts] dl[data-kinds] > dt')].map(dt => dt.textContent).sort().join(' ')`
+	if !b.waitFor(kinds + ` === 'Block Part Section Value'`) {
+		t.Errorf("the kinds of the embeddings: %q", b.eval(kinds))
+	}
+	if got := b.eval(`String([...document.querySelectorAll('[data-facts] dl:not([data-kinds]) > dt')].filter(dt => /^(Block|Part|Section|Value)$/.test(dt.textContent)).length)`); got != "0" {
+		t.Errorf("%s embeddings stand in another list", got)
+	}
+	b.eval(`(() => { document.querySelector('[data-facts] dl[data-kinds]')?.scrollIntoView({block: 'center'}); return 1; })()`)
+	b.shot("facts-kinds")
+}
+
 // The details of a page from the folder source show only what the server knows: no creation date, no author and no
 // version count made up by the mockup (B-46).
 func TestTheDetailsOfAFolderSourcePageShowNothingMadeUp(t *testing.T) {

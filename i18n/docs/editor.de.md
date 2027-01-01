@@ -223,10 +223,12 @@ Bausteine außerhalb des Arbeitsbereichs geladen, die es brauchen (die Schritte 
 | Ein Rechtsklick, das Menü eines Tabs, Hier zuvor geöffnet, Alle Tabs, Fenster und Tabs | `.context-menu > [data-cm-panel]` fest am Zeiger oder seiner Schaltfläche (`data-style`), eine Überschrift `[role=heading]`, Einträge `[role=menuitem]`, Löschen `data-variant="destructive"` |
 | Mehr in den Werkzeugen eines Fensters | `.dropdown-menu` mit seinem `[data-popover]` |
 | Neu in nav2 und in einer Sammlung | `.command` fest unter seinem Kopf (`data-menu="new"`), Gruppen mit Überschriften, eine Vorlage `div > span + small` |
+| In Seite verschieben, im Menü am Griff eines Blocks | `.command` (`data-menu="move"`) anstelle des Menüs im `[data-popover]` des Griffs: ein Zurück-Knopf und das Suchfeld im `header`, jede Seite `div > span + small` mit ihrem Ort |
+| Eine erfundene Sammlung (`/dev/ui`) | `data-demo` an ihrem `.workspace-item` (nav2) und `section` (nav3), `.badge[data-variant="outline"]` „Demo“ neben dem Namen |
 | Neu in der oberen Zeile | `.popover` der Schaltfläche Neu (`data-menu="quick"`): wohin es geht als `.button-group`, ein `.input`, Vorlagen und Typen als `a.item` im Raster |
 | Die Schnellsuche (Strg+K) | `.command` (`.udpal`), Treffer als Einträge mit Ort und Ausschnitt |
 | Eine kurze Meldung | `.toaster > .toast` |
-| Das Zahnrad, die Kommentare, der Assistent | `.workspace-main > aside[data-drawer]`: Einstellungen als `.button-group`, Fakten als `dl`, Kommentare als `ol.timeline` (eine Antwort verschachtelt, ein erledigter Verlauf `data-state="done"`), `[role=log]` des Assistenten aus `.bubble`s, Felder in einer `.input-group` |
+| Das Zahnrad, die Kommentare, der Assistent | `.workspace-main > aside[data-drawer]`: Einstellungen als `.button-group`, Fakten als `dl` (Einbettungen in `dl[data-kinds]`, die Art als `dt`), Kommentare als `ol.timeline` (eine Antwort verschachtelt, ein erledigter Verlauf `data-state="done"`), `[role=log]` des Assistenten aus `.bubble`s, Felder in einer `.input-group` |
 | Profil, Einstellungen, Verwaltung, eine Quelle, der Tab Rechte | eine `.card` in nav3 mit `h3`, Zeilen aus Name und Bedienelement, `.item`-Listen, kleine umrandete Schaltflächen |
 | Mail und Neuigkeiten | `a.item` mit Absender und `time` über dem Betreff, `data-state="unread"`, der offene `aria-current`; die `dl` der Nachricht zuerst im Artikel |
 | Aufgaben | `label.item` mit Kontrollkästchen, erledigt ist angehakt (C22 streicht es durch), das Fälligkeitsdatum ein `time`; in nav3 `data-size="xs"` |

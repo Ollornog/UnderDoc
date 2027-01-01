@@ -268,17 +268,87 @@ func TestMovingABlockToAnotherPage(t *testing.T) {
 			if !b.waitFor(`!!document.querySelector('` + handle + `')`) {
 				t.Fatal("no handle on the block")
 			}
-			b.clickOn(handle, 1)
-			b.clickOn(`.editor-handle [role=menu] [data-act="bmoveto"]`, 1)
-			if !b.waitFor(`[...document.querySelectorAll('#bmovesel option')].some(o => o.textContent === 'Target page')`) {
-				t.Fatalf("the menu offers no page: %s", b.eval(`document.querySelector('.editor-handle [role=menu]')?.innerHTML.slice(0, 400)`))
-			}
-			// A redraw keeps the choice.
-			b.eval(`(() => { const s = document.getElementById('bmovesel'); s.value = [...s.options].find(o => o.textContent === 'Target page').value; s.focus(); })()`)
-			b.eval(`render()`)
-			b.clickOn(`.editor-handle [role=menu] [data-act="bmovego"]`, 1)
 			md := func(id string) string {
 				return b.eval(`(() => { const x = new XMLHttpRequest(); x.open('GET', '/api/doc/` + id + `', false); x.send(); return JSON.parse(x.responseText).blocks.map(b => b.id + ':' + b.md).join(' | '); })()`)
+			}
+			before := md(source)
+			const field = `(document.activeElement?.matches('.editor-handle .command [data-mfilter]') === true)`
+			// The entries shown, each with its page and its place, the chosen one marked with *.
+			const offered = `[...document.querySelectorAll('.editor-handle .command [role=menuitem]:not([aria-hidden=true])')].map(n => (n.classList.contains('active') ? '*' : '') + n.querySelector('span').textContent + '|' + n.querySelector('small').textContent).join(', ')`
+			openChoice := func() {
+				t.Helper()
+				b.clickOn(`.editor-handle [role=menu] [data-act="bmoveto"]`, 1)
+				if !b.waitFor(field) {
+					t.Fatalf("the search field has no focus: %s", b.eval(`document.activeElement?.outerHTML.slice(0, 200)`))
+				}
+			}
+			b.clickOn(handle, 1)
+			openChoice()
+			place := b.eval(`[...document.querySelectorAll('.editor-handle .command [role=menuitem]')].find(n => n.querySelector('span').textContent === 'Target page')?.querySelector('small').textContent ?? ''`)
+			if !strings.Contains(place, "Team ") {
+				t.Fatalf("Target page does not show its place: %q of %s", place, b.eval(offered))
+			}
+			b.shot("block-move-" + name)
+			// The place stands as a second line under the name, both starting at the same edge.
+			if got := b.eval(`[...document.querySelectorAll('.editor-handle .command [role=menuitem]')].map(n => { const left = e => { const r = document.createRange(); r.selectNodeContents(e); return Math.round(r.getBoundingClientRect().left); }; const s = n.querySelector('span'), m = n.querySelector('small'); return left(s) - left(m) + ':' + (m.getBoundingClientRect().top >= s.getBoundingClientRect().bottom - 1); }).join(' ')`); got != "0:true 0:true" {
+				t.Errorf("name and place of the entries: %q", got)
+			}
+			// Enter with nothing chosen moves nothing.
+			b.typeKeys("\n")
+			if got := b.eval(field + ` + ' ' + !!document.querySelector('.editor-handle .command')`); got != "true true" {
+				t.Errorf("Enter with nothing chosen: %s", got)
+			}
+			// The arrows choose, up and down.
+			all := b.eval(offered)
+			b.press("ArrowDown", "ArrowDown", 40, 0)
+			first := b.eval(offered)
+			b.press("ArrowDown", "ArrowDown", 40, 0)
+			b.press("ArrowUp", "ArrowUp", 38, 0)
+			if got := b.eval(offered); first != "*"+all || got != first {
+				t.Errorf("arrows: all %q, down %q, down and up %q", all, first, got)
+			}
+			// Escape closes the menu and moves nothing; the grip takes the focus.
+			b.press("Escape", "Escape", 27, 0)
+			if !b.waitFor(`!document.querySelector('.editor-handle [role=menu]') && document.activeElement?.matches('.editor-handle > button') === true`) {
+				t.Fatalf("Escape: %s", b.eval(`document.activeElement?.outerHTML.slice(0, 200)`))
+			}
+			if got := md(source); got != before {
+				t.Errorf("after Escape: %q, before %q", got, before)
+			}
+			// Enter on the grip opens the menu again; Back leads from the pages to the menu.
+			b.typeKeys("\n")
+			if !b.waitFor(`!!document.querySelector('.editor-handle [role=menu] [data-act="bmoveto"]')`) {
+				t.Fatal("Enter on the grip opens no menu")
+			}
+			openChoice()
+			b.clickOn(`.editor-handle .command [data-act="bmoveback"]`, 1)
+			if !b.waitFor(`!document.querySelector('.editor-handle .command') && document.activeElement?.dataset.act === 'bmoveto'`) {
+				t.Fatalf("Back: %s", b.eval(`document.querySelector('.editor-handle [data-popover]')?.innerHTML.slice(0, 300)`))
+			}
+			b.typeKeys("\n")
+			if !b.waitFor(field) {
+				t.Fatal("Enter on Move to page does not open the pages")
+			}
+			// The place finds the page too; a redraw keeps the query, the choice and the focus.
+			b.typeKeys(place)
+			want := "*Target page|" + place
+			if got := b.eval(offered); got != want {
+				t.Fatalf("filtered by the place: %q", got)
+			}
+			b.eval(`render()`)
+			if got := b.eval(field + ` + ' ' + document.querySelector('.editor-handle [data-mfilter]').value + ' ' + ` + offered); got != "true "+place+" "+want {
+				t.Errorf("after a redraw: %q", got)
+			}
+			if got := md(source); got != before {
+				t.Errorf("typing changed the page: %q, before %q", got, before)
+			}
+			if editing {
+				if got := b.eval(`String(EDS[at(0).d].ed.text().includes('Team '))`); got != "false" {
+					t.Errorf("the typing went into the editor: %s", b.eval(`EDS[at(0).d].ed.text()`))
+				}
+				b.typeKeys("\n")
+			} else {
+				b.clickOn(`.editor-handle .command [role=menuitem].active`, 1)
 			}
 			if !b.waitFor(`(() => { const x = new XMLHttpRequest(); x.open('GET', '/api/doc/` + target + `', false); x.send(); return JSON.parse(x.responseText).blocks.length === 2; })()`) {
 				t.Fatalf("the block did not move: target %s, source %s", md(target), md(source))

@@ -130,7 +130,10 @@ nichts.
   begann und in dem Moment von jemand anderem gehalten wird, behält ihren Text, und die Weiterleitung führt ihre
   Einbettung zum neuen Platz. Das Menü eines Blocks bietet es beim Lesen
   und beim Bearbeiten an (**In Seite verschieben**, dann eine Seite der Datenbank): Er geht ans Ende jener Seite. Beim
-  Bearbeiten wird die Seite zuerst gespeichert, und der Editor öffnet neu auf dem, was bleibt.
+  Bearbeiten wird die Seite zuerst gespeichert, und der Editor öffnet neu auf dem, was bleibt. Das Menü wird zur Suche
+  über die Seiten, jede mit ihrem Ort als zweiter Zeile; gefunden wird nach Name oder Ort: Die Pfeile wählen, Enter
+  nimmt die gewählte Seite (nie eine, die niemand gewählt hat), Escape schließt das Menü, und der Knopf neben dem Feld
+  führt zu ihm zurück.
 - **Eine Seite im Papierkorb** behält nichts, was beim Gehen an einen neuen Master zog: Ein Block geht, ein Teil verlässt
   seinen Block mit seinen Markern, und die Version des Blocks sagt, wohin er ging. Die Seite wiederherzustellen bringt es
   nicht ein zweites Mal.
@@ -159,9 +162,10 @@ nichts.
 - **Der Tab Ressourcen** (ADR-15) zeigt beide mit einer Datenbank: Werte und Schnipsel listen sie, und jeder öffnet mit
   seiner Seite. Datenbanken und externe Quellen sind noch nicht gebaut (M-4); ihre erfundenen Gruppen erscheinen nur
   unter `/dev/ui` (T-106).
-- **Das Faktenfeld** einer Seite nennt, was sie einbettet, in der Reihenfolge ihrer Blöcke: einen Wert mit Name und
-  Heimatseite, einen Teil, Abschnitt, Block oder eine ganze Seite mit ihrer Art (`embeds` von `GET /api/doc/{id}`). Es
-  listet auch, worauf die Seite verlinkt: Seiten und Dateien mit ihren Titeln, nur die, die der Leser lesen darf
+- **Das Faktenfeld** einer Seite nennt, was sie einbettet, in einer eigenen Liste, jeden Eintrag mit seiner Art davor:
+  Wert, Teil, Abschnitt, Block oder ganze Seite (`embeds` von `GET /api/doc/{id}`). Werte stehen zuerst, dann die
+  anderen in der Reihenfolge der Blöcke; ein Wert wird mit Name und Heimatseite genannt. Das Feld listet auch, worauf
+  die Seite verlinkt: Seiten und Dateien mit ihren Titeln, nur die, die der Leser lesen darf
   (`links`), und die Adressen anderswo, wie der Text sie führt (`ext`).
 
 ## Tabellen aus Tabellendateien

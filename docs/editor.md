@@ -202,10 +202,12 @@ keeps it out of the workspace, which UnderDoc drives itself (grips, lists, click
 | A right click, the menu of a tab, Opened here before, All tabs, Window and tabs | `.context-menu > [data-cm-panel]` fixed at the pointer or its button (`data-style`), a heading `[role=heading]`, entries `[role=menuitem]`, Delete `data-variant="destructive"` |
 | More in the tools of a window | `.dropdown-menu` with its `[data-popover]` |
 | New in nav2 and in a collection | `.command` fixed below its head (`data-menu="new"`), groups with headings, a template `div > span + small` |
+| Move to page, in the menu of a block's handle | `.command` (`data-menu="move"`) in place of the menu inside the handle's `[data-popover]`: a back button and the search field in its `header`, each page `div > span + small` with its place |
+| A made-up collection (`/dev/ui`) | `data-demo` on its `.workspace-item` (nav2) and `section` (nav3), `.badge[data-variant="outline"]` "Demo" beside the name |
 | New in the top row | `.popover` of the New button (`data-menu="quick"`): where it goes as a `.button-group`, an `.input`, templates and types as `a.item` in a grid |
 | The quick search (Ctrl+K) | `.command` (`.udpal`), hits as entries with their place and excerpt |
 | A short message | `.toaster > .toast` |
-| The gear, the comments, the assistant | `.workspace-main > aside[data-drawer]`: settings as `.button-group`, facts as `dl`, comments as `ol.timeline` (a reply nested, a resolved thread `data-state="done"`), the assistant's `[role=log]` of `.bubble`s, fields in an `.input-group` |
+| The gear, the comments, the assistant | `.workspace-main > aside[data-drawer]`: settings as `.button-group`, facts as `dl` (embeddings in `dl[data-kinds]`, the kind as `dt`), comments as `ol.timeline` (a reply nested, a resolved thread `data-state="done"`), the assistant's `[role=log]` of `.bubble`s, fields in an `.input-group` |
 | Profile, settings, administration, a source, the tab Rights | a `.card` in nav3 with `h3`, rows of a name and a control, `.item` lists, small outline buttons |
 | Mail and news | `a.item` with sender and `time` over the subject, `data-state="unread"`, the open one `aria-current`; the message `dl` first in the article |
 | To-dos | `label.item` with a checkbox, done is checked (C22 strikes it through), the due date a `time`; in nav3 `data-size="xs"` |

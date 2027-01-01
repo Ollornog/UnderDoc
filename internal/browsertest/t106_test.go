@@ -47,6 +47,9 @@ func TestNoMockContentInTheRealApp(t *testing.T) {
 		if got := b.eval(`document.getElementById('root').innerText`); strings.Contains(got, "(demo)") || strings.Contains(got, "mockup") {
 			t.Errorf("the view %s shows something made up: %s", v, got)
 		}
+		if got := b.eval(`String(document.querySelectorAll('#root [data-demo]').length)`); got != "0" {
+			t.Errorf("the view %s marks %s entries as a demo", v, got)
+		}
 		// Resources shows only the groups that are built (M-3); databases and outside sources stay in the mockup (M-4).
 		if v == "resources" {
 			if got := b.eval(`[...document.querySelectorAll('[aria-label=Nav2] [data-act="sec"]')].map(n => n.textContent.trim()).join(', ')`); strings.Contains(got, "Databases") || strings.Contains(got, "External") {
@@ -92,6 +95,22 @@ func TestTheMockupKeepsItsViews(t *testing.T) {
 	if !strings.Contains(b.eval(`[...document.querySelectorAll('[aria-label=Nav2] [data-act="coll"]')].map(n => n.textContent).join(' ')`), "Operations") {
 		t.Error("/dev/ui has the collections of the mockup")
 	}
+	// The made-up collections are marked beside their names, not in them: the entry of nav2 and, once open, its section of
+	// nav3 carry data-demo and a badge.
+	entry := `[aria-label=Nav2] [data-act="coll"][data-id="ops"]`
+	if got := b.eval(`(() => { const n = document.querySelector('` + entry + `'); return n.hasAttribute('data-demo') + ' | ' + n.querySelector(':scope > span').textContent + ' | ' + n.querySelector(':scope > .badge[data-variant="outline"]')?.textContent; })()`); got != "true | Operations | Demo" {
+		t.Errorf("the demo collection in nav2: %q", got)
+	}
+	b.clickOn(entry, 1)
+	section := `[aria-label=Nav3] section[data-demo] > header`
+	if !b.waitFor(`document.querySelector('` + section + ` > a')?.textContent === 'Operations' && document.querySelector('` + section + ` > .badge[data-variant="outline"]')?.textContent === 'Demo'`) {
+		t.Errorf("the demo collection in nav3: %s", b.eval(`document.querySelector('[aria-label=Nav3]')?.innerHTML.slice(0, 500)`))
+	}
+	// C22 frames both; the word stands beside the name in the row.
+	if got := b.eval(`getComputedStyle(document.querySelector('` + entry + `')).outlineStyle + ' ' + getComputedStyle(document.querySelector('[aria-label=Nav3] section[data-demo]')).borderTopStyle`); got != "dashed dashed" {
+		t.Errorf("the frames of the demo: %q", got)
+	}
+	b.shot("demo-mark")
 }
 
 // What is typed into the tag and description fields of a page stays when the workspace draws anew, as in the fields of
