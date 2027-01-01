@@ -87,6 +87,8 @@ var appLimits = []string{
 	"REVOKE INSERT, UPDATE, DELETE ON audit_chain, audit_chain_gone FROM %s",
 	"REVOKE ALL ON log_salts FROM %s",
 	"REVOKE UPDATE, DELETE ON log_release_objects FROM %s",
+	// A favorite is set or removed, never changed (T-219).
+	"REVOKE UPDATE ON favorites FROM %s",
 }
 
 // appColumns are the tables the role of the pool writes only some columns of (T-199): the columns the database sets

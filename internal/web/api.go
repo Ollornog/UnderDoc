@@ -94,6 +94,8 @@ type apiState struct {
 	Modules []apiModule `json:"modules"`
 	// Settings are the account's settings of the workspace, as the browser saved them; absent without the database.
 	Settings json.RawMessage `json:"settings,omitempty"`
+	// Favorites are the account's favorites it may read now (T-219); null without the database.
+	Favorites []apiFavorite `json:"favorites"`
 	// Files tells that the view Files has the database and the content store behind it (ADR-28).
 	Files bool `json:"files,omitempty"`
 	// PDF tells that a page saves as PDF on the server, through the Office module (ADR-37); without, the browser prints.
@@ -253,6 +255,11 @@ func (h *handler) apiState(w http.ResponseWriter, r *http.Request) {
 		if !gaveUp(ctx) {
 			if state.Settings, err = h.options.DB.Settings(ctx, user.ID); err != nil {
 				h.queryFailed(ctx, "settings failed", err)
+			}
+		}
+		if !gaveUp(ctx) {
+			if state.Favorites, err = h.favorites(r, user.ID); err != nil {
+				h.queryFailed(ctx, "favorites failed", err)
 			}
 		}
 	}

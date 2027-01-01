@@ -273,6 +273,9 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	// Objects of the kinds of modules (ADR-38).
 	doc("POST /api/objects", h.apiCreateObject)
 	mux.HandleFunc("PUT /api/settings", h.apiSettings)
+	mux.HandleFunc("GET /api/favorites", h.apiFavorites)
+	mux.HandleFunc("PUT /api/favorites/{id}", h.apiAddFavorite)
+	mux.HandleFunc("DELETE /api/favorites/{id}", h.apiRemoveFavorite)
 	mux.HandleFunc("PUT /api/language", h.apiLanguage)
 	doc("POST /api/objects/{id}/access", h.apiAccess)
 	// The rights of ADR-29 and ADR-36 hold for documents and files alike.

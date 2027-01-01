@@ -683,7 +683,17 @@ const TX=UDI18n.table('shell', {
     restoredVersion: 'Restored as a new version.',
     toTrash: 'Moved to the trash.',
   },
+  fav: {
+    title: 'Favorites',
+    all: 'All favorites',
+    add: 'Add to favorites',
+    remove: 'Remove from favorites',
+    removeNamed: (name) => `Remove ${name} from favorites`,
+    empty: 'No favorites yet. The star in the head of a document, or its menu, adds one.',
+    failed: 'The favorite could not be saved.',
+  },
   top: {
+    favorites: 'Favorites',
     searchPlaceholder: 'Search · Ctrl+K',
     search: 'Search',
     searchHint: 'Search: / here, Ctrl+K anywhere',
@@ -1299,10 +1309,10 @@ const plain=h=>{const e=document.createElement('div');e.innerHTML=h;return e.tex
 const phone=()=>matchMedia('(width < 48rem)').matches;
 const W3=300;
 const newTab=(d,general=false)=>({d,general,top:0,fly:false,gear:false,cmt:false,find:false,q:'',cur:0,src:false});
-const S={help:false,user:{name:'',login:'',email:'',groups:[],initials:'?',admin:false},view:'workspace',prev:'workspace',sec:{files:'share',resources:'values',rights:'groups',mail:'inbox',bookmarks:'bar',news:'all',profile:'acct',todo:'mine',cal:'all',time:'week',vac:'y26',notes:'quick'},landing:false,cq:'',addIn:null,just:null,prof:false,filters:false,newN:0,
+const S={help:false,user:{name:'',login:'',email:'',groups:[],initials:'?',admin:false},view:'workspace',prev:'workspace',sec:{favorites:'all',files:'share',resources:'values',rights:'groups',mail:'inbox',bookmarks:'bar',news:'all',profile:'acct',todo:'mine',cal:'all',time:'week',vac:'y26',notes:'quick'},landing:false,cq:'',addIn:null,just:null,prof:false,filters:false,newN:0,
   focus:0,rail:!phone(),limit:8,tog:{},tryW:{},treeTop:0,s1:0,s2:3,w3:W3,theme:'system',scale:100,first:false,clock:false,
   ctx:null,newAt:null,tmenu:null,hist:null,tlist:null,toast:'',aid:false,chat:[],into:'qn',tpls:[],
-  fav:{ops:true,pro:true,me:true,arc:false},open:{ops:true,pro:true},pin:{ops:true},so:{todo:{mine:true},cal:{all:true},time:{week:true},vac:{y26:true},notes:{quick:true}},spin:{},mods:{mail:true,private:true,bookmarks:true,news:true,ai:true,network:true,lists:true,video:true,slides:true,notes:true},menu:null,
+  favs:[],open:{ops:true,pro:true},pin:{ops:true},so:{todo:{mine:true},cal:{all:true},time:{week:true},vac:{y26:true},notes:{quick:true}},spin:{},mods:{mail:true,private:true,bookmarks:true,news:true,ai:true,network:true,lists:true,video:true,slides:true,notes:true},menu:null,
   sq:'',strat:'full',ai:false,ftype:'',ftags:[],
   wins:[{tabs:[newTab('plan',true)],a:0,hist:['plan']}]};
 const at=i=>S.wins[i].tabs[S.wins[i].a]||null;
@@ -1423,7 +1433,7 @@ function freeName(base){const used=new Set(Object.values(D).filter(d=>d.t==='col
 Object.assign(I,{trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   sort:'<path d="M7 4v16M4 17l3 3 3-3M14 6h6M14 12h4M14 18h2"/>',win:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>'});
 const CTXI={copen:'eye',cpin:'pin',collhead:'x',open:'eye',addmenu2:'plus',newcoll:'grid',n2line:'hr',n2space:'gap',linefirst:'hr',lineafter:'hr',lineend:'hr',spacefirst:'gap',spaceafter:'gap',spaceend:'gap',
-  cgear:'gear',opengear:'gear',decodel:'trash',opentab:'layout',opencol:'split',addchild:'plus',copylink:'link',sec:'eye',secclose:'x',secup:'up',secdown:'down',none:'pencil',view:'eye',
+  fav:'star',favopen:'eye',favdel:'star',favfile:'star',fopen:'eye',cgear:'gear',opengear:'gear',decodel:'trash',opentab:'layout',opencol:'split',addchild:'plus',copylink:'link',sec:'eye',secclose:'x',secup:'up',secdown:'down',none:'pencil',view:'eye',
   selopen:'layout',selpin:'pin',selclear:'x',dupl:'copy',copyto:'copy',sortaz:'sort',sortza:'sort',close:'x',closeothers:'x',closeright:'x',closeleft:'x',closeall:'x',keep:'pin',dup:'copy',copypath:'link',
   newwin:'split',move:'split',closewin:'x',aid:'ai',split:'split',delobj:'trash',trash:'trash',export:'down',importtable:'excel',importzip:'folder',pdf:'down',problems:'info'};
 const mi=act=>icon(CTXI[act]||'more');
@@ -1508,11 +1518,15 @@ function ctxHtml(){
   if(c.kind.startsWith('ph'))return UDPhone.sheet(c);
   const B=(act,label,id=c.id,extra='')=>`<button type="button" role="menuitem" data-act="${act}" data-id="${id}" ${extra}>${mi(act)}${label}</button>`;let items='',title='';
   const K=TX.ctx;
-  if(c.kind==='coll'){title=D[c.id].n;items=B('copen',K.copen)+B('cpin',S.pin[c.id]?K.keepStop:K.keep,c.id,`title="${K.alsoDouble}"`)+(S.open[c.id]?B('collhead',K.close):'')+B('open',K.overview)+'<hr role="separator">'+B('addmenu2',K.newInIt)+B('newcoll',K.newColl)+(c.n3?divItems('first',c.id):'<hr role="separator">'+B('n2line',K.lineBelow)+B('n2space',K.spaceBelow))+showItem(c.id)+dupSort(c.id)+exportItem(c.id)+exchangeItems(c.id)+kindItem(c.id)+'<hr role="separator">'+B('cgear',K.settingsName)+delItem(c.id);}
+  /* The star of the entry (T-219), where it may carry one. */
+  const star=key=>{const sid=S.favs&&starId(key);return sid?B('fav',isFav(sid)?TX.fav.remove:TX.fav.add,key):'';};
+  if(c.kind==='fav'){const f=(S.favs||[]).find(x=>x.id===c.id);if(!f)return '';title=favTitle(f);items=B('favopen',K.open)+B('favdel',TX.fav.remove);}
+  if(c.kind==='frow'){title=c.label;items=B('fopen',K.open)+B(isFav(c.id)?'favdel':'favfile',isFav(c.id)?TX.fav.remove:TX.fav.add,c.id,`data-name="${c.label}"`);}
+  if(c.kind==='coll'){title=D[c.id].n;items=B('copen',K.copen)+B('cpin',S.pin[c.id]?K.keepStop:K.keep,c.id,`title="${K.alsoDouble}"`)+(S.open[c.id]?B('collhead',K.close):'')+B('open',K.overview)+star(c.id)+'<hr role="separator">'+B('addmenu2',K.newInIt)+B('newcoll',K.newColl)+(c.n3?divItems('first',c.id):'<hr role="separator">'+B('n2line',K.lineBelow)+B('n2space',K.spaceBelow))+showItem(c.id)+dupSort(c.id)+exportItem(c.id)+exchangeItems(c.id)+kindItem(c.id)+'<hr role="separator">'+B('cgear',K.settingsName)+delItem(c.id);}
   if(c.kind==='deco'){title=D[c.id].n;items=B('decodel',K.remove);}
   if(c.kind==='win'){const w=S.wins[0],older=olderOf(w);title=K.window;items=tabMenuHtml(0,w.a)+(older.length?'<hr role="separator">'+older.map(x=>`<button type="button" role="menuitem" data-act="open" data-id="${x}">${icon(TYPE[D[x].t][0])}${D[x].n}</button>`).join(''):'')+(S.mods.ai?'<hr role="separator">'+B('aid',K.ai,'',off('tool','aid')):'');}
   if(c.kind==='sel'&&S.sel){const z=S.sel.z;title=K.selected(S.sel.ids.length);items=(z==='n3'?B('selopen',K.openTabs):z==='n2'?B('selopen',K.openNav3)+B('selpin',K.keepThem):'')+'<hr role="separator">'+B('selclear',K.clearSel);}
-  if(c.kind==='row'){const d=D[c.id];title=d.n;items=B('open',K.open)+B('opentab',K.ownTab)+(S.wins.length<4&&!phone()?B('opencol',K.newColumn,c.id,off('tool','opencol')):'')+(phone()?UDPhone.rowItems(c.id):'')+'<hr role="separator">'+(COLL[c.id]?B('addchild',K.newBelow,c.id,madeHere(c.id)?'disabled title="'+madeHere(c.id)+'"':accOf(c.id)==='edit'?'':'disabled title="'+ACC[accOf(c.id)]+'"'):'')+divItems('after',c.id)+B('copylink',K.copyLink)+showItem(c.id)+dupSort(c.id)+exchangeItems(c.id)+kindItem(c.id)+B('opengear',K.settingsMeta)+delItem(c.id);}
+  if(c.kind==='row'){const d=D[c.id];title=d.n;items=B('open',K.open)+B('opentab',K.ownTab)+(S.wins.length<4&&!phone()?B('opencol',K.newColumn,c.id,off('tool','opencol')):'')+(phone()?UDPhone.rowItems(c.id):'')+star(c.id)+'<hr role="separator">'+(COLL[c.id]?B('addchild',K.newBelow,c.id,madeHere(c.id)?'disabled title="'+madeHere(c.id)+'"':accOf(c.id)==='edit'?'':'disabled title="'+ACC[accOf(c.id)]+'"'):'')+divItems('after',c.id)+B('copylink',K.copyLink)+showItem(c.id)+dupSort(c.id)+exchangeItems(c.id)+kindItem(c.id)+B('opengear',K.settingsMeta)+delItem(c.id);}
   if(c.kind==='row'&&isDeco(c.id)){title=D[c.id].n;items=B('decodel',K.remove,c.id,canPlace(contOf(c.id))?'':'disabled title="'+placeWhy(contOf(c.id))+'"');}
   if(c.kind==='sec'){title=c.label;items=B('sec',K.open)+(S.so[S.view]&&S.so[S.view][c.id]?B('secclose',K.close):'')+(c.sort?B('secup',K.moveUp)+B('secdown',K.moveDown):'')+'<hr role="separator">'+B('none',K.rename,'',`disabled title="${K.withEditing}"`);}
   if(c.kind==='free'){title=K.newLabel;items=c.acts.map(x=>{if(x[0]==='-')return '<hr role="separator">';const [act,id]=x[0].split(':');return B(act,x[1],id||'');}).join('');}
@@ -1531,6 +1545,41 @@ const pinMark=()=>icon('pin').replace('<svg ','<svg data-pin ');
 const demoBadge=()=>`<span class="badge" data-variant="outline">${TX.tree.demoBadge}</span>`;
 function navItem(act,id,label,ico,on,extra='',no=false,title='',tail=''){const l=no||(act==='view'&&later('view',id))||(act==='sec'&&S.view==='profile'&&later('prof',id));return `<button type="button" class="workspace-item" data-act="${act}" data-id="${id}"${on?' aria-current="page"':''} title="${title||label}${l?TX.nav.notBuilt:''}" ${extra}${l?' disabled aria-disabled="true" data-later="1"':''}>${icon(ico)}<span>${label}</span>${tail}</button>`;}
 const navLabel=(ico,label,title='')=>`<span class="workspace-label"${title?` title="${title}"`:''}>${icon(ico)}<span>${label}</span></span>`;
+/* Favorites (T-219): the account's own marks, by the ID of the object. The server keeps them and names only what may be
+   read now; without the database there are none (S.favs is null). The mockup keeps them for the visit, by its own keys. */
+const OBJECT_ID=/^[0-9a-hjkmnp-tv-z]{10}$/;
+const starId=key=>{const d=D[key];if(!d||d.gone||d.t==='line'||d.t==='space')return null;
+  if(!S.real)return key.includes(':')?null:key;
+  return d.sid&&OBJECT_ID.test(d.sid)&&(d.db||d.t==='file')?d.sid:null;};
+const favKey=f=>S.real?SID[f.id]:f.id;
+const isFav=sid=>(S.favs||[]).some(f=>f.id===sid);
+const favList=()=>(S.favs||[]).filter(f=>{const d=D[favKey(f)];return !d||!d.gone;});
+/* The name as it stands now, where the workspace has the object; else as the server told it. */
+const favTitle=f=>{const d=D[favKey(f)];return d&&d.n&&d.n!=='…'?d.n:esc(f.title);};
+const favIco=f=>{const t=f.kind==='collection'?'coll':f.kind;return TYPE[t]?TYPE[t][0]:'page';};
+const favMeta=key=>{const d=D[key];return {title:unesc(d.n),kind:d.t==='coll'?'collection':d.t,area:d.t==='file'?'files':'docs'};};
+async function loadFavs(){
+  try{const r=await fetch('/api/favorites',{credentials:'same-origin',headers:{Accept:'application/json'}});if(r.ok){S.favs=await r.json();render();}}catch(e){}
+}
+function toggleFav(sid,meta){
+  if(!S.favs||!sid)return;
+  const had=isFav(sid);
+  if(!had&&!meta)return;
+  S.favs=had?S.favs.filter(f=>f.id!==sid):[...S.favs,{id:sid,...meta}];
+  if(!S.real)return;
+  fetch('/api/favorites/'+encodeURIComponent(sid),{...same,method:had?'DELETE':'PUT'}).then(async r=>{if(!r.ok){const a=await r.json().catch(()=>({}));throw new Error(UDI18n.said(a.error)||TX.fav.failed);}})
+    .catch(e=>{toast(e.message||TX.fav.failed);loadFavs();});
+}
+/* A favorite opens like any entry; one the tree does not hold opens by its address. */
+function openFavorite(sid){
+  const f=(S.favs||[]).find(x=>x.id===sid);if(!f)return;
+  const key=favKey(f);
+  if(f.kind==='file'){openFile(sid);return;}
+  if(key&&D[key]){openDoc(key);return;}
+  if(f.area==='files'){S.view='files';S.rail=true;S.sec.files=sid;return;}
+  location.href='/o/'+encodeURIComponent(sid);
+}
+const favEntry=f=>navItem('favopen',f.id,favTitle(f),favIco(f),false,`data-ctx="fav" data-ctxid="${f.id}"`,false,favTitle(f));
 /* What nav3 shows: the open collections of nav2, in its order, those shown there from inside others among them. */
 const openColls=()=>C.filter(c=>!isDeco(c.id)&&S.open[c.id]);
 function nav2Html(){
@@ -1545,7 +1594,8 @@ function nav2Html(){
       :navItem('coll',c.id,c.n,c.i||D[c.id].i||'grid',!!S.open[c.id],`data-ctx="coll" data-ctxid="${c.id}" data-favid="${c.id}"${sl(c)}${c.alias?' data-alias="1" data-ref':''}${S.pin[c.id]?' data-pinned="1"':''}${D[c.id].demo?' data-demo':''}`,false,c.alias?TX.nav.liesIn(placeOf(c.id)):'',D[c.id].demo?demoBadge():'');
     /* The archive (T-34): hidden until asked for, then below the others, each marked archived. */
     const arch=S.real?`<hr><button type="button" class="btn" data-variant="ghost" data-size="xs" data-act="showarch" aria-pressed="${!!S.showArch}" data-archive-toggle>${icon('box')}<span>${S.showArch?TA.hide:TA.show}</span></button>${S.showArch?`<div data-archive-list>${ARCH.length?ARCH.map(id=>navItem('coll',id,D[id].n,'box',!!S.open[id],`data-ctx="coll" data-ctxid="${id}" data-archived="1"`,false,TA.readOnly)).join(''):`<p class="text-muted-foreground text-xs">${TA.none}</p>`}</div>`:''}`:'';
-    return `<header><span>${TX.nav.collections}</span>${newBtn(`data-act="addmenu" data-id="n2" aria-expanded="${S.addIn==='n2'}" aria-label="${TX.nav.newInNav2}" title="${TX.nav.newThing}"`)}</header><div id="clist">${C.filter(c=>!c.arch).map(row).join('')}</div>${arch}`;
+    const favs=favList(),favBlock=favs.length?`<div data-favorites>${navLabel('star',TX.fav.title)}${favs.map(favEntry).join('')}</div><hr>`:'';
+    return `<header><span>${TX.nav.collections}</span>${newBtn(`data-act="addmenu" data-id="n2" aria-expanded="${S.addIn==='n2'}" aria-label="${TX.nav.newInNav2}" title="${TX.nav.newThing}"`)}</header>${favBlock}<div id="clist">${C.filter(c=>!c.arch).map(row).join('')}</div>${arch}`;
   }
   if(S.view==='search') return '<div>'+[['exact',TX.nav.exact,'quote'],['full',TX.nav.full,'search'],['meaning',TX.nav.meaning,'spark']].map(x=>navItem('strat',x[0],x[1],x[2],S.strat===x[0])).join('')+(S.mods.ai?'<hr>'+navItem('ai','ai',TX.nav.askAI,'ai',S.ai):'')+'</div>';
   if(S.view==='profile') return '<div>'+PROFSET.map(x=>navItem('sec',x[0],x[1],x[2],S.sec.profile===x[0])).join('')+'<hr>'+navLabel('shield',TX.nav.admin)+PROFADM.map(x=>navItem('sec',x[0],x[1],x[2],S.sec.profile===x[0])).join('')+'</div>';
@@ -1556,6 +1606,7 @@ function nav2Html(){
   return '<div>'+items.map(one).join('')+(acts.length?'<hr>'+acts.map(one).join(''):'')+'</div>';
 }
 const SECTIONS={
+  favorites:()=>[['all',TX.fav.all,'star']],
   files:()=>FS.pending?[]:FS.on?[...FS.roots.map(r=>[r.id,esc(r.n),r.archived?'box':r.role==='user'?'user':r.role==='tenant'?'hd':'grid']),['newfcoll',TX.nav.newColl,'plus',1],['ext',TX.nav.addSource,'plus',1],['farch',S.showArch?TA.hide:TA.show,'box',1]]
     :[['home',TX.nav.myFiles,'user'],['share',TX.nav.share,'hd'],['ext',TX.nav.addSource,'plus',1]],
   todo:()=>[...TL.map(l=>[l.id,l.n,l.i]),['newlist',TX.nav.newList,'plus',1]],
@@ -1822,6 +1873,7 @@ function winHtml(w,i){
   /* On a phone the tools are the menu ⋯ in the head of the screen; the sections and the field of Find stay at the start
      of the page (T-105). */
   const W_=TX.win,tools=ph?'':`<div role="toolbar" aria-label="${W_.tools}">${marker}${find}
+    ${S.favs&&starId(t.d)?toolBtn(`data-act="fav" data-id="${t.d}" data-w="${i}" aria-pressed="${isFav(starId(t.d))}" aria-label="${isFav(starId(t.d))?TX.fav.remove:TX.fav.add}" title="${isFav(starId(t.d))?TX.fav.remove:TX.fav.add}"`,'star'):''}
     ${toolBtn(`data-act="find" data-w="${i}" aria-pressed="${t.find}" aria-label="${W_.find}" title="${W_.find}"`,'search')}
     ${d.doc?toolBtn(`data-act="src" data-w="${i}" aria-pressed="${t.src}" aria-label="${W_.source}" title="${W_.source}"`,'code'):''}
     ${S.wins.length<4?toolBtn(`data-act="split"${off('tool','split')} data-w="${i}" aria-label="${W_.alsoColumn}" title="${W_.alsoColumn}"`,'split'):''}
@@ -2151,6 +2203,7 @@ function nav3Html(){
   const v=S.view,sec=S.sec[v],N=TX.lists;
   if(v==='workspace') return `<div id="tree">${treeHtml()}</div>`;
   if(v==='search') return searchHtml();
+  if(v==='favorites') return `<div id="tree">${colLabel(TX.fav.title)}${favList().length?`<ul class="workspace-tree">${favList().map(f=>`<li><div><span data-toggle aria-hidden="true"></span><button type="button" data-act="favopen" data-id="${f.id}" data-ctx="fav" data-ctxid="${f.id}" title="${favTitle(f)}">${icon(favIco(f))}<span>${favTitle(f)}</span></button><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-act="favdel" data-id="${f.id}" aria-pressed="true" aria-label="${TX.fav.removeNamed(favTitle(f))}" title="${TX.fav.remove}">${icon('star')}</button></div></li>`).join('')}</ul>`:hint(TX.fav.empty)}</div>`;
   if(v==='rights') return window.UDRights?UDRights.nav3(sec,S.user):'';
   if(v==='profile'){const sec=S.sec.profile;return `<div>${sec==='acct'?accountHtml():PROFADM.some(x=>x[0]===sec)?adminHtml(sec):settingsHtml(sec)}</div>`;}
   if(timeReal(v)) return timeNav3(v);
@@ -2254,7 +2307,7 @@ function render(){
   const n1=(v,n,i)=>navItem('view',v,n,i,S.view===v);
   const grip=(n,label,title)=>`<span data-grip="${n}" role="separator" aria-orientation="vertical" aria-label="${label}" tabindex="0" title="${title}"></span>`;
   const W1=TX.top,privs=S.mods.private||S.real?`<hr>${navLabel('lock',W1.private,W1.onlyYouSee)}${PRIVV.filter(x=>!S.real||S.timeOn||!['time','vac'].includes(x[0])).map(x=>n1(x[0],x[1],x[2])).join('')}`:'';
-  const strip=`<nav class="workspace-nav" data-level="1" data-step="${ph?1:S.s1}" aria-label="Nav1"><div>${n1('workspace',W1.workspace,'panel')}${!S.real||S.files?n1('files',W1.files,'hd'):''}${n1('resources',W1.resources,'db')}${S.real&&window.UDRights?n1('rights',W1.rights,'shield'):''}${modViews().map(x=>{const b=UDModules.badge(x.id);return navItem('view',x.id,esc(x.name)+(b?` <span class="badge" data-variant="secondary" data-count>${b}</span>`:''),x.icon,S.view===x.id,'',false,esc(x.name)+(b?`, ${b}`:''));}).join('')}${S.mods.news&&!S.real?n1('news',W1.news,'globe'):''}${S.mods.mail||S.real?n1('mail',W1.mail,'mail'):''}<hr>${n1('search',W1.search,'search')}<span data-fill></span>${privs}</div><footer><hr>
+  const strip=`<nav class="workspace-nav" data-level="1" data-step="${ph?1:S.s1}" aria-label="Nav1"><div>${n1('workspace',W1.workspace,'panel')}${S.favs?n1('favorites',W1.favorites,'star'):''}${!S.real||S.files?n1('files',W1.files,'hd'):''}${n1('resources',W1.resources,'db')}${S.real&&window.UDRights?n1('rights',W1.rights,'shield'):''}${modViews().map(x=>{const b=UDModules.badge(x.id);return navItem('view',x.id,esc(x.name)+(b?` <span class="badge" data-variant="secondary" data-count>${b}</span>`:''),x.icon,S.view===x.id,'',false,esc(x.name)+(b?`, ${b}`:''));}).join('')}${S.mods.news&&!S.real?n1('news',W1.news,'globe'):''}${S.mods.mail||S.real?n1('mail',W1.mail,'mail'):''}<hr>${n1('search',W1.search,'search')}<span data-fill></span>${privs}</div><footer><hr>
     <button type="button" class="workspace-item" data-act="view" data-id="profile"${S.view==='profile'?' aria-current="page"':''} title="${W1.profileHint}"><span class="avatar" data-size="sm"><span>${esc(S.user.initials)}</span></span><span>${W1.profile}</span></button></footer>${grip(1,W1.width1,W1.snaps)}</nav>`;
   /* On a phone the views of nav1 are the bar at the bottom, and the top row is the head of the screen (phone.js, T-105). */
   const vs=ph?UDPhone.views(strip):null,bar=ph?UDPhone.head(vs):bar0;
@@ -2451,7 +2504,7 @@ document.addEventListener('click',e=>{
     case 'addmod':S.addIn=null;createModObject(a.id,a.c);return;
     case 'first':S.first=!S.first;if(S.first){if(S.into==='qn')S.into=C[0].id;if(LATER.view.includes(S.view))S.view='workspace';S.aid=false;}break;
     case 'rail':S.rail=!S.rail;break;
-    case 'view':if(S.view===a.id&&S.rail&&a.id!=='search'){S.rail=false;break;}if(a.id==='search'&&S.view!=='search')S.prev=S.view;if(S.view!==a.id)S.treeTop=0;S.view=a.id;S.rail=true;if(a.id==='search'){render();const f=document.getElementById('search');f.focus();f.setSelectionRange(f.value.length,f.value.length);return;}break;
+    case 'view':if(a.id==='favorites'&&S.real)loadFavs();if(S.view===a.id&&S.rail&&a.id!=='search'){S.rail=false;break;}if(a.id==='search'&&S.view!=='search')S.prev=S.view;if(S.view!==a.id)S.treeTop=0;S.view=a.id;S.rail=true;if(a.id==='search'){render();const f=document.getElementById('search');f.focus();f.setSelectionRange(f.value.length,f.value.length);return;}break;
     case 'sec':{const v=S.view;S.treeTop=0;
       /* Where a third column adds nothing, nav2 opens straight into the window. */
       const ad={cal:{import:'cal:import'},time:{export:'time:export'},vac:{plan:'vac:new'},bookmarks:{import:'bm:import'},news:{sub:'news:sub'}}[v];if(ad&&ad[a.id]){openDoc(ad[a.id]);break;}
@@ -2511,6 +2564,10 @@ document.addEventListener('click',e=>{
       if(e.detail===2){if(fold&&b.closest(`${N3} li > div`))S.tog[a.id]=!kidsOpen(a.id);break;}
       openDoc(a.id);break;}
     case 'coll':collClick(a.id,e);break;
+    case 'favopen':openFavorite(a.id);break;
+    case 'fav':{const sid=starId(a.id);if(sid)toggleFav(sid,favMeta(a.id));break;}
+    case 'favdel':toggleFav(a.id);break;
+    case 'favfile':toggleFav(a.id,{title:a.name||'',kind:'file',area:'files'});break;
     case 'collhead':S.open[a.id]=false;S.pin[a.id]=false;break;
     case 'n2line':case 'n2space':{const id=decoId(),k=C.findIndex(c=>c.id===a.id);decoDoc(id,act==='n2line'?'line':'space');C.splice(k<0?C.length:k+1,0,asTop({id,i:'grid'}));break;}
     case 'linefirst':case 'spacefirst':addDivider(act.startsWith('line')?'line':'space',a.id,'');break;
@@ -2665,6 +2722,9 @@ document.addEventListener('contextmenu',e=>{const tb=e.target.closest&&e.target.
     if(back&&!e.clientX&&!e.clientY){const r=el.getBoundingClientRect();S.ctx.x=Math.round(r.left/z);S.ctx.y=Math.round(Math.min(r.bottom/z+2,innerHeight/z-240));}
     render();};
   const sl=S.sel&&!S.sel.soft&&S.sel.ids.length>1&&el.closest('[aria-selected="true"]');if(sl)return at0('sel',null);
+  const fv=el.closest('[data-ctx="fav"]');if(fv)return at0('fav',fv.dataset.ctxid);
+  /* A file of the view Files: its menu offers the star (T-219). */
+  const fr=S.favs&&el.closest('[data-frow]');if(fr){const x=Object.values(FS.dirs).flatMap(d=>d.entries).find(n=>n.id===fr.dataset.frow);if(x&&x.t==='file')return at0('frow',x.id,{label:esc(x.n)});}
   const cl=el.closest('[data-ctx="coll"]');if(cl)return at0('coll',cl.dataset.ctxid,{n3:!!cl.closest(N3)});
   const dc=el.closest('[data-ctx="deco"]');if(dc)return at0('deco',dc.dataset.ctxid);
   const rw=el.closest('[data-row]');if(rw)return at0('row',rw.dataset.row);
@@ -2874,7 +2934,7 @@ function applyDrop(d,t=d.to){
   const dest=t.root?C:D[t.p].kids,froms=ids.map(id=>d.kind==='fav'?C:parentList(id)),snap=[...new Set([C,dest,...froms])].map(l=>[l,l.slice()]);
   const ms=ids.map((id,i)=>{if(d.kind==='fav')return C.splice(C.findIndex(c=>c.id===id),1)[0];froms[i].splice(froms[i].indexOf(id),1);return null;});
   if(t.root)C.splice(t.after?C.findIndex(c=>c.id===t.after)+1:0,0,...ids.map((id,i)=>{if(ms[i])return ms[i];S.open[id]=true;return asTop({id,i:D[id].i||'grid'});}));
-  else{ids.forEach((id,i)=>{if(ms[i]){delete S.open[id];delete S.fav[id];delete S.pin[id];}});dest.splice(t.after?dest.indexOf(t.after)+1:0,0,...ids);S.tog[t.p]=true;S.just=d.id;}
+  else{ids.forEach((id,i)=>{if(ms[i]){delete S.open[id];delete S.pin[id];}});dest.splice(t.after?dest.indexOf(t.after)+1:0,0,...ids);S.tog[t.p]=true;S.just=d.id;}
   rebuildPlaces();
   /* nav2 keeps its order in the browser; only a move into or out of a collection reaches the server. */
   if(d.kind==='fav'&&t.root)return;
@@ -2971,7 +3031,7 @@ const applyStyles=root=>{if(!root||!root.querySelectorAll)return;if(root.dataset
 new MutationObserver(records=>records.forEach(r=>{r.addedNodes.forEach(applyStyles);if(r.type==='attributes')applyStyles(r.target);})).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['data-style']});
 
 /* Demo content: the made-up collections stay below the real ones, marked. */
-C.forEach(c=>{D[c.id].demo=true;S.fav[c.id]=false;});
+C.forEach(c=>{D[c.id].demo=true;});
 S.open={};S.pin={};
 
 async function loadDoc(id){
@@ -3882,7 +3942,7 @@ function applyN2(list){
 
 /* The settings of the workspace: widths, the order of nav2, what is kept open, zoom and theme. */
 /* into is where New lands, Quick notes or a collection: the last choice stays (ADR-16, M-8). */
-const KEEP=['s1','s2','w3','fav','pin','limit','scale','theme','openEdit','into'];
+const KEEP=['s1','s2','w3','pin','limit','scale','theme','openEdit','into'];
 /* With the database the account keeps them, so they follow it from browser to browser (M-28); a change goes to the
    server a moment later, once, and the browser keeps a copy for the next start and for the workspace without database. */
 let sentSettings=null,settingsTimer=0;
@@ -3898,7 +3958,7 @@ function loadSettings(server){
   if(server&&typeof server==='object'&&!Array.isArray(server)&&Object.keys(server).length)o=server;
   else try{o=JSON.parse(localStorage.getItem('ud.workspace')||'null');}catch(e){o=null;}
   if(!o||typeof o!=='object')return null;
-  KEEP.forEach(k=>{if(o[k]!==undefined&&k!=='fav'&&k!=='pin')S[k]=o[k];});return o;
+  KEEP.forEach(k=>{if(o[k]!==undefined&&k!=='pin')S[k]=o[k];});return o;
 }
 /* ---- The view Files (ADR-28): roots, folders and files of the content store ----
    nav2 lists the roots: the folder of the tenant, the user's own folder and collections. nav3 shows one folder at a
@@ -4132,9 +4192,9 @@ async function boot(){
     /* The register of modules (ADR-38): what the server lists as on, with the helpers of the shell. */
     if(window.UDModules){UDModules.setup(S.modules,{esc,icon,render,open:openByID,addNode,api:(url,opt)=>fetch(url,{...same,...(opt||{})})});UDModules.kinds().forEach(k=>{TYPE[k.id]=[k.icon,esc(k.name)];});}if(window.UDRights)UDRights.setup(render,S.user);S.timeOn=S.modules.some(m=>m.id==='time'&&m.on&&!m.hidden);if(S.timeOn)timePseudos();S.canCreate=st.canCreate;S.canSpaces=!!st.canSpaces;S.files=!!st.files;S.pdf=!!st.pdf;loadTemplates();if(st.canCreate)loadResources();
     /* The made-up collections of the mockup stay out of the real app (T-106). */
-    C.length=0;S.fav={};S.open={};S.pin={};
+    C.length=0;S.favs=st.favorites;S.open={};S.pin={};
     const tops=st.collections.map(addNode);
-    tops.slice().reverse().forEach(id=>{C.unshift(asTop({id,i:D[id].i}));S.fav[id]=true;});
+    tops.slice().reverse().forEach(id=>{C.unshift(asTop({id,i:D[id].i}));});
     if(!st.user.admin){PROFADM.length=0;}
     if(st.files){FS.pending=true;loadRoots().finally(()=>{FS.pending=false;render();});const m=location.pathname.match(/^\/o\/([0-9a-z]{10})$/);if(m&&!SID[m[1]])fileStart=m[1];}
     /* What a save over SMB could not bring in, said when the workspace opens; the profile lists it (ADR-30). */
@@ -4143,7 +4203,7 @@ async function boot(){
   }
   const kept=loadSettings(st&&st.settings);
   if(kept)applyN2(kept.n2);
-  if(kept){Object.keys(kept.fav||{}).forEach(k=>{if(D[k])S.fav[k]=kept.fav[k];});Object.keys(kept.pin||{}).forEach(k=>{if(D[k]){S.pin[k]=kept.pin[k];if(kept.pin[k])S.open[k]=true;}});}
+  if(kept){Object.keys(kept.pin||{}).forEach(k=>{if(D[k]){S.pin[k]=kept.pin[k];if(kept.pin[k])S.open[k]=true;}});}
   if(window.udTheme)S.theme=window.udTheme();
   rebuildPlaces();
   if(S.into!=='qn'&&!C.some(c=>c.id===S.into&&!isDeco(c.id)))S.into='qn';

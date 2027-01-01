@@ -459,6 +459,23 @@ der von jemandem, der nicht lesen darf. Dasselbe gilt für jeden Aufrufer, der n
 | `POST` und `PUT` eines Blocks | außer dem Browser: `notified`: `told`, `of` |
 | MCP `write`, `replace`, `create_page` | eine Zeile „Mentions: k of n notified.“ |
 
+## Favoriten
+
+Ein Stern macht eine Sammlung, einen Ordner, eine Seite oder eine Datei zum Favoriten (T-219): im Kopf des Dokuments
+(am Telefon in seinem Menü ⋯) und im Menü eines Eintrags. Die Favoriten stehen oben in nav2, und die Ansicht
+**Favoriten** in nav1 zeigt alle. Sie gehören dem Konto und folgen ihm von Browser zu Browser; höchstens 500.
+
+Ein Favorit gibt kein Recht. Einer, den das Konto nicht mehr lesen darf oder der im Papierkorb liegt, wird nicht gezeigt
+und kommt mit dem Leserecht zurück. Kein anderes Konto sieht sie, auch keine Administratoren. Ein Programm mit einem
+Schlüssel des Kontos, ein Agent, darf sie setzen und lesen: Es ändert keinen Inhalt und kein Recht, und was er lesen
+darf, wird wie bei allem entschieden. Das Setzen kommt nicht ins Log.
+
+| Tür | Was |
+|---|---|
+| `GET /api/favorites` | `id`, `title`, `kind`, `area` je Eintrag |
+| `PUT /api/favorites/<id>` | markiert; `404` für Unlesbares, Papierkorb oder Nichtvorhandenes |
+| `DELETE /api/favorites/<id>` | nimmt den Stern weg; `204` auch ohne einen |
+
 ## Die Liste der Probleme
 
 **Problems** im Arbeitsbereich führt neben dem, was sich nicht auflösen lässt, jede Seite und jeden Ordner auf, die die

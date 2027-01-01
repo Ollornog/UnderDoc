@@ -611,6 +611,15 @@ window.UD_DE = {
     types: { text: 'Text', number: 'Zahl', date: 'Datum', checkbox: 'Kontrollkästchen', rating: 'Bewertung 0 bis 10', select: 'Eine Auswahl', multiselect: 'Mehrere Auswahlen', person: 'Person' },
   },
   shell: {
+    fav: {
+      title: 'Favoriten',
+      all: 'Alle Favoriten',
+      add: 'Zu Favoriten',
+      remove: 'Aus Favoriten entfernen',
+      removeNamed: (name) => `${name} aus den Favoriten entfernen`,
+      empty: 'Noch keine Favoriten. Der Stern im Kopf eines Dokuments oder sein Menü setzt einen.',
+      failed: 'Der Favorit ließ sich nicht speichern.',
+    },
     res: {
       values: 'Werte',
       snippets: 'Snippets',
@@ -1242,6 +1251,7 @@ window.UD_DE = {
       toTrash: 'In den Papierkorb verschoben.',
     },
     top: {
+      favorites: 'Favoriten',
       searchPlaceholder: 'Suchen · Strg+K',
       search: 'Suchen',
       searchHint: 'Suchen: / hier, Strg+K überall',
@@ -2027,6 +2037,7 @@ window.UD_DE = {
     'this waits for a confirmation in the gate': 'das wartet auf eine Bestätigung im Gate',
     'too many passwords revealed in a short time': 'zu viele Passwörter in kurzer Zeit aufgedeckt',
     'too much to copy at once': 'zu viel zum Kopieren auf einmal',
+    'too many favorites, remove one first': 'zu viele Favoriten, entferne zuerst einen',
     'type its name exactly to delete it for good': 'tippe seinen Namen genau, um es endgültig zu löschen',
     '%w: agents may not do this; sign in to do it yourself': '$1: Agenten dürfen das nicht; melde dich an und tu es selbst',
     'width is slim, wide or full; contents are marker, side or hidden': 'width ist slim, wide oder full; contents sind marker, side oder hidden',

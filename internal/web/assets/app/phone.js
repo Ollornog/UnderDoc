@@ -135,6 +135,7 @@ window.UDPhone = (() => {
         ${d.doc ? B('src', 'code', T.source, `aria-pressed="${!!t.src}"`) : ''}
         ${cmtShown(t.d) ? B('cmt', 'chat', T.comments, `aria-pressed="${!!t.cmt}"`) : ''}
         ${B('gear', 'info', T.settings, `aria-pressed="${!!t.gear}"`)}
+        ${S.favs && starId(t.d) ? B('fav', 'star', isFav(starId(t.d)) ? TX.fav.remove : TX.fav.add, `data-id="${t.d}"`) : ''}
         ${B('copypath', 'link', T.copyPath, `data-t="${S.wins[i].a}"`)}
         ${S.mods.ai ? B('aid', 'ai', T.assistant, `aria-pressed="${!!S.aid}"${off('tool', 'aid')}`) : ''}
         ${d.blocks && d.canEdit ? B('edit', editing(t) ? 'book' : 'pencil', editing(t) ? T.read : T.edit) : d.blocks || d.doc ? `<button type="button" role="menuitem" disabled title="${noEdit(t.d)}">${icon('lock')}<span>${T.readOnly}</span></button>` : ''}`, 0, 0);

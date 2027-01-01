@@ -114,8 +114,10 @@ func Open(ctx context.Context, urls URLs) (*DB, error) {
 	// It also carries whether the request is one of an agent (ADR-36), which the check of rights reads (request_agent).
 	config.PrepareConn = func(ctx context.Context, conn *pgx.Conn) (bool, error) {
 		t, _ := tenant.From(ctx)
-		if _, err := conn.Exec(quiet(ctx), "SELECT set_config('underdoc.tenant', $1, false), set_config('underdoc.agent', $2, false)",
-			t, agentSetting(ctx)); err != nil {
+		// And the account the request is for, which row-level security holds the rows of one account to (T-219).
+		u, _ := account.From(ctx)
+		if _, err := conn.Exec(quiet(ctx), "SELECT set_config('underdoc.tenant', $1, false), set_config('underdoc.agent', $2, false), set_config('underdoc.account', $3, false)",
+			t, agentSetting(ctx), u.ID); err != nil {
 			return false, err
 		}
 		return true, nil

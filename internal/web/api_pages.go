@@ -145,7 +145,7 @@ func (h *handler) failed(w http.ResponseWriter, err error, what string) bool {
 	case errors.Is(err, db.ErrTitle), errors.Is(err, db.ErrKind), errors.Is(err, db.ErrBlock), errors.Is(err, db.ErrPlace), errors.Is(err, db.ErrTooMany), errors.Is(err, db.ErrSettings), errors.Is(err, db.ErrLanguage), errors.Is(err, db.ErrComment), errors.Is(err, db.ErrTag), errors.Is(err, db.ErrDescription), errors.Is(err, db.ErrTool), errors.Is(err, db.ErrFields), errors.Is(err, db.ErrView), errors.Is(err, db.ErrAlign), errors.Is(err, db.ErrTemplate), errors.Is(err, db.ErrRole), errors.Is(err, db.ErrGroupName),
 		errors.Is(err, db.ErrLogKeep), errors.Is(err, db.ErrLogConfirm), errors.Is(err, db.ErrLogReason), errors.Is(err, db.ErrFileName), errors.Is(err, db.ErrSambaName), errors.Is(err, db.ErrNoSamba),
 		errors.Is(err, db.ErrConfirmName), errors.Is(err, db.ErrArchivePlace), errors.Is(err, db.ErrRulesPage), errors.Is(err, db.ErrWriting),
-		errors.Is(err, db.ErrLogReleaseAsk):
+		errors.Is(err, db.ErrLogReleaseAsk), errors.Is(err, db.ErrFavorites):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	case errors.As(err, new(*db.OpenError)), errors.Is(err, db.ErrPerFolder):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})

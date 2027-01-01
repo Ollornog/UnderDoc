@@ -422,6 +422,23 @@ browser session.
 | `POST` and `PUT` of a block | other than the browser: `notified`: `told`, `of` |
 | MCP `write`, `replace`, `create_page` | a line "Mentions: k of n notified." |
 
+## Favorites
+
+A star marks a collection, a folder, a page or a file as a favorite (T-219): in the head of the document (on a phone in
+its menu ⋯) and in the menu of an entry. The favorites stand at the top of nav2, and the view **Favorites** in nav1 lists
+them all. They belong to the account and follow it from browser to browser; at most 500.
+
+A favorite gives no right. One the account may not read any more, or that lies in the trash, is not shown, and it returns
+when the reading returns. No other account sees them, administrators included. A program with a key of the account, an
+agent, may set and read them: it changes no content and no right, and what it may read is decided as for everything else.
+Setting one is not written into the log.
+
+| Door | What |
+|---|---|
+| `GET /api/favorites` | `id`, `title`, `kind`, `area` of each |
+| `PUT /api/favorites/<id>` | marks; `404` for what cannot be read, is in the trash or is not there |
+| `DELETE /api/favorites/<id>` | takes the mark off; `204` also without one |
+
 ## The list of problems
 
 **Problems** in the workspace lists, next to what does not resolve, every page and folder the viewer sees that breaks a
