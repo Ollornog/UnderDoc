@@ -88,10 +88,7 @@ const statusOf = `[...document.querySelectorAll('[data-win="0"] footer > span')]
 func TestTheStatusLineCounts(t *testing.T) { statusAfterAChange(t, false) }
 
 // TestTheStatusLineCountsWhileWriting: the line counts what is there, also before the page is read again (B-71).
-func TestTheStatusLineCountsWhileWriting(t *testing.T) {
-	t.Skip("B-71: in the editor the status line keeps the counts from before the change until the window is drawn again")
-	statusAfterAChange(t, true)
-}
+func TestTheStatusLineCountsWhileWriting(t *testing.T) { statusAfterAChange(t, true) }
 
 // statusAfterAChange counts a page, changes it in the editor and counts again, if asked also while still editing.
 func statusAfterAChange(t *testing.T, whileEditing bool) {

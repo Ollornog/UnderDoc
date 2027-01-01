@@ -3438,6 +3438,12 @@ function edSaved(key){
     moved:(id,after)=>{const k=d.blocks.findIndex(x=>x.id===id);if(k<0)return;const [b]=d.blocks.splice(k,1);d.blocks.splice(after?d.blocks.findIndex(x=>x.id===after)+1:0,0,b);done();},
   };
 }
+/* The status line counts along while one writes (B-71), at most every 300 ms, and only its own line is drawn again. */
+const counting={};
+function countSoon(key){
+  if(counting[key])return;
+  counting[key]=setTimeout(()=>{delete counting[key];if(!D[key])return;S.wins.forEach((w,i)=>{if(w.tabs[w.a]&&w.tabs[w.a].d===key){const f=document.querySelector(`[data-win="${i}"] .workspace-main > footer`);if(f)f.outerHTML=statusHtml(D[key]);}});},300);
+}
 function makeEditor(key){
   const d=D[key],e={key,w:S.focus,kind:'p',status:''};
   const show=(sel,v,attr)=>{const n=document.querySelector(`[${sel}="${key}"]`);if(n)n[attr]=v;};
@@ -3456,7 +3462,7 @@ function makeEditor(key){
       kind:k=>{e.kind=k;show('data-edtype',k,'value');},
       table:on=>{e.table=on;show('data-edtable',!on,'hidden');},
       selection:on=>{e.marked=on;show('data-edsel',!on,'hidden');},
-      status:s=>{e.status=s;show('data-edstatus',s,'textContent');},
+      status:s=>{e.status=s;show('data-edstatus',s,'textContent');countSoon(key);},
       hint:t=>toast(t),
       secret:()=>window.UDSecrets?UDSecrets.make(d.sid):Promise.resolve(null),
       /* A value typed as text that looks like a password becomes one, when the writer says so (ADR-7). */
