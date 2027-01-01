@@ -80,9 +80,16 @@ Alles, was eine lesende Person lesen darf, und nichts anderes:
   Text, den der Server liest, über die Zellen ihrer sichtbaren Blätter gefunden: ein Datensatz für jeden Lauf von Zeilen
   eines Blatts, mit dem Blatt überschrieben, und ein Treffer öffnet die Tabellenansicht bei `<sheet>!<range>`. Verborgene
   Blätter, Zeilen und Spalten werden nicht gefunden.
+- **Zeilen von Listen** (T-206, [lists.de.md](lists.de.md)): Die Liste wird neben ihrem Titel über die aktuellen Werte
+  ihrer Zeilen gefunden: Texte, Zahlen, Daten, Auswahlwerte und die Namen von Personen (keine Kontrollkästchen und
+  Bewertungen, auch keine Feldnamen). Ein Treffer öffnet die Liste; eine Adresse für eine einzelne Zeile gibt es nicht.
+  Eine gelöschte Zeile oder ein gelöschtes Feld, auch im Papierkorb der Liste, wird nicht gefunden, und der Verlauf der
+  Zeilen wird nicht indiziert. Es gelten die Rechte der Liste. Eine Liste gibt dem Index höchstens 1 MiB an Werten, die
+  ersten Zeilen zuerst. Eine Änderung an einer Zeile baut die Datensätze der ganzen Liste neu; ein neuer Name eines
+  Kontos tut das für die Listen, die es nennen (Migration 175). Ohne Suchdienst wird nur der Titel gefunden.
 - Eine neue Version, ein später gelesener Text und ein hinzugefügter oder entfernter Anhang stellen Datei oder Seite von
   selbst in die Warteschlange (Trigger der Datenbank, Migration 020), auf welchem Weg der Text auch kam.
-- Spätere Quellen melden sich nur beim Indexer an (`search.Source`): Tabellen und Listen (M-6) und zwischengespeicherte
+- Spätere Quellen melden sich nur beim Indexer an (`search.Source`): Tabellen (M-6) und zwischengespeicherte
   Ansichten von Quellen (M-4). Eine Quelle, deren Datensätze mehr finden als vorher, erhöht ihre Version (`Version()`),
   und der Index jedes Mandanten wird einmal neu gefüllt, wie bei neuen Einstellungen der Engine.
 - **Passwörter nie**: Die Direktiven aus ADR-7 (`::secret{…}`) und ihre IDs werden herausgeschnitten, bevor etwas

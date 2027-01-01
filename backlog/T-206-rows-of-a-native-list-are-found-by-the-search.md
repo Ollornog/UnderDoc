@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Rows of a native list are found by the search
-status: offen
+status: erledigt
 id: T-206
 milestone: M-12
 points: 3

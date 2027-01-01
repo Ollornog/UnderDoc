@@ -109,12 +109,12 @@ func (objectSource) Name() string { return SourceObjects }
 // levels of entries on read with their denies and the denies on Agents (ADR-36), 7 the pages of a PDF as records of their
 // own (ADR-34), 8 the text of a merged area of a spreadsheet whose first cell is hidden, and rows hidden by default (B-2),
 // 9 the summaries and notes of files (T-87), 10 the search terms of pages (T-63), 11 the attachments of a page only
-// while its text shows them or no version ever did (T-67).
-func (objectSource) Version() string { return "11" }
+// while its text shows them or no version ever did (T-67), 12 the rows of lists (T-206).
+func (objectSource) Version() string { return "12" }
 
 // Keys lists every object there is to find, outside the trash: the documents, the objects of the kinds of modules by
-// their title and tags, typed with their kind, which a query leaves out while their module is off (ADR-38), and the files
-// of the view Files.
+// their title and tags (a list also by its rows), typed with their kind, which a query leaves out while their module is
+// off (ADR-38), and the files of the view Files.
 func (s objectSource) Keys(ctx context.Context) ([]string, error) {
 	rows, err := s.db.pool.Query(ctx, `SELECT id FROM objects WHERE deleted_at IS NULL
 		AND ((area = 'docs' AND kind NOT IN ('line', 'space', 'file')) OR (area = 'files' AND kind = 'file')) ORDER BY id`)
@@ -124,7 +124,7 @@ func (s objectSource) Keys(ctx context.Context) ([]string, error) {
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// Docs returns the records of one object: one per section of a page, one for a folder or collection. An object that is
+// Docs returns the records of one object: one per section of a page or run of rows of a list, one for a folder or collection. An object that is
 // gone, in the trash or a divider has none, so its records leave the index.
 func (s objectSource) Docs(ctx context.Context, objectID string) ([]search.Doc, error) {
 	// The object and everything above it, nearest first.
@@ -211,6 +211,10 @@ func (s objectSource) Docs(ctx context.Context, objectID string) ([]search.Doc, 
 			return nil, err
 		}
 		return s.noteDocs(ctx, docs, base, objectID)
+	}
+	// A list is found by the values of its rows (T-206).
+	if self.kind == KindList {
+		return s.listDocs(ctx, base, objectID)
 	}
 	// A page, and the board of quick notes, whose cards are its blocks (M-8), are found by their text.
 	if self.kind != KindPage && self.kind != KindNotes {

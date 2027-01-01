@@ -4,8 +4,9 @@
 
 Eine **Liste** ist eine Tabelle der Dokumente mit typisierten Feldern und Zeilen
 ([ADR-27](../../backlog/ADR-27-database-tables.md)): ein Objekt wie eine Seite, in einer Sammlung oder einem Ordner. Sie
-hat ihren Ort, Rechte, Papierkorb und wird über ihren Titel gefunden. Listen sind das Modul `lists`
-([modules.md](modules.de.md)), das **standardmäßig aus** ist: Ein Administrator schaltet es ein.
+hat ihren Ort, Rechte, Papierkorb und wird über ihren Titel und den Text ihrer Zeilen gefunden
+([search.md](search.de.md#was-gefunden-wird)). Listen sind das Modul `lists` ([modules.md](modules.de.md)), das
+**standardmäßig aus** ist: Ein Administrator schaltet es ein.
 
 ## Im Arbeitsbereich
 

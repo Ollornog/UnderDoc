@@ -75,9 +75,15 @@ Everything a reader may read, and nothing else:
 - **Spreadsheets** (`.xlsx`, `.xlsm`, `.ods`, `.csv`, ADR-31, [tables.md](tables.md#search)) are found by the cells of
   their visible sheets instead of the text the server reads: a record for each run of rows of a sheet, headed by the
   sheet, and a hit opens the table view at `<sheet>!<range>`. Hidden sheets, rows and columns are not found.
+- **Rows of lists** (T-206, [lists.md](lists.md)): the list is found by the values of its rows as they stand, besides its
+  title: texts, numbers, dates, choices and the names of persons (not checkboxes and ratings, and not field names). A hit
+  opens the list; there is no address of a single row. A deleted row or field, also one in the trash of the list, is not
+  found, and the history of rows is not indexed. The rights are those of the list. One list gives the index at most 1 MiB
+  of values, its first rows first. A change of a row builds the records of the whole list again; a new name of an account
+  does so for the lists that name it (migration 175). Without a search service only the title is found.
 - A new version, a text read later and an attachment added or removed put the file or page into the queue by themselves
   (triggers of the database, migration 020), whichever way the text came.
-- Later sources only register with the indexer (`search.Source`): tables and lists (M-6) and cached views of sources
+- Later sources only register with the indexer (`search.Source`): tables (M-6) and cached views of sources
   (M-4). A source whose records find more than before raises its version (`Version()`), and the index of every tenant is
   filled again once, as for new settings of the engine.
 - **Passwords never**: the directives of ADR-7 (`::secret{…}`) and their IDs are cut out before anything is indexed.
