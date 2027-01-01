@@ -146,9 +146,9 @@ for name in $PARTS; do
 done
 
 # The services of deploy/compose.yml and a real gate (TinySesam) against the clients of UnderDoc, as the CI runs them
-# (T-55): a contract error of the gate's client showed only in the CI before (B-8). In the CI the step Services of ci.yml
-# runs the same script in a job of its own, which calls no part of this file, so it runs here without --part only.
-if [[ "$PART" == all && $FAST -eq 0 ]]; then
+# (T-55): a contract error of the gate's client showed only in the CI before (B-8). The CI runs the same script as the
+# step Services of ci.yml, so it runs here outside GitHub Actions only, and without --part.
+if [[ "$PART" == all && $FAST -eq 0 && -z "${GITHUB_ACTIONS:-}" ]]; then
     step "Services and a real gate (scripts/check-services.sh, as the CI)"
     scripts/check-services.sh || fail "services (scripts/check-services.sh)"
 fi
