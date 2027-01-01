@@ -429,9 +429,14 @@ its menu ⋯) and in the menu of an entry. The favorites stand at the top of nav
 them all. They belong to the account and follow it from browser to browser; at most 500.
 
 A favorite gives no right. One the account may not read any more, or that lies in the trash, is not shown, and it returns
-when the reading returns. No other account sees them, administrators included. A program with a key of the account, an
-agent, may set and read them: it changes no content and no right, and what it may read is decided as for everything else.
-Setting one is not written into the log.
+when the reading returns. No other account sees them, administrators included. At the limit, setting one more of one's
+own first removes those no longer shown, as nobody could take them off by hand.
+
+A program with a key of the account, an agent, may read them, and set and remove them: it changes no content and no
+right, and what it may read is decided as for everything else. An agent whose person keeps it to **read** (profile, what
+your agents may do) sets and removes none (`403`): reading only means reading only. Setting one is not written into the
+log. The list **Recent** is closed to agents altogether
+([log-and-co-determination.md](log-and-co-determination.md#recently-viewed)).
 
 | Door | What |
 |---|---|

@@ -5,6 +5,7 @@ package db
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -12,8 +13,9 @@ import (
 )
 
 // The favorites of an account (T-219, docs/page-kinds.md#favorites). A favorite is the account's own mark on an object it may
-// read. It changes no content and gives no right, so an agent with a key of the account may set and read it like its
-// person: what it may read is decided by the same rule, with the ceilings of an agent. Nothing here goes into the log.
+// read. It changes no content and gives no right, so an agent with a key of the account may read it, and set and remove
+// it unless its person keeps it to reading (B-70). What it may read is decided by the same rule, with the ceilings of an
+// agent. Nothing here goes into the log.
 
 // MaxFavorites is how many favorites an account keeps.
 const MaxFavorites = 500
@@ -60,8 +62,14 @@ func (db *DB) Favorites(ctx context.Context, viewer string, off ...string) ([]Fa
 
 // AddFavorite marks an object. An object the viewer may not read, one in the trash and one that does not exist answer
 // the same, so the mark tells nothing about what is there.
+//
+// A favorite the account no longer sees cannot be taken off by hand, so at the limit a person's unseen ones go first.
+// An agent's sight is narrower than its person's, so its request removes none.
 func (db *DB) AddFavorite(ctx context.Context, viewer, objectID string) error {
 	if err := ownAccount(ctx, viewer); err != nil {
+		return err
+	}
+	if err := db.mayMark(ctx, viewer); err != nil {
 		return err
 	}
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
@@ -81,7 +89,16 @@ func (db *DB) AddFavorite(ctx context.Context, viewer, objectID string) error {
 			return ErrNotFound
 		case marked:
 			return nil
-		case count >= MaxFavorites:
+		}
+		if count >= MaxFavorites && !requestAgent(ctx) {
+			tag, err := tx.Exec(ctx, `DELETE FROM favorites f WHERE f.account = $1 AND NOT EXISTS
+				(SELECT 1 FROM objects o WHERE o.id = f.object AND `+alive+` AND `+favoriteKinds+` AND `+visible+`)`, viewer)
+			if err != nil {
+				return err
+			}
+			count -= int(tag.RowsAffected())
+		}
+		if count >= MaxFavorites {
 			return ErrFavorites
 		}
 		_, err := tx.Exec(ctx, "INSERT INTO favorites (account, object) VALUES ($1, $2)", viewer, objectID)
@@ -89,9 +106,27 @@ func (db *DB) AddFavorite(ctx context.Context, viewer, objectID string) error {
 	})
 }
 
+// mayMark refuses an agent its person keeps to reading (ADR-36): read only means, as for a person, nothing but reading.
+func (db *DB) mayMark(ctx context.Context, viewer string) error {
+	if !requestAgent(ctx) {
+		return nil
+	}
+	limit, err := db.AgentLimit(ctx, viewer)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(limit, func(action string) bool { return action != ActRead }) {
+		return ErrAgent
+	}
+	return nil
+}
+
 // RemoveFavorite takes the mark off; without one there is nothing to do.
 func (db *DB) RemoveFavorite(ctx context.Context, viewer, objectID string) error {
 	if err := ownAccount(ctx, viewer); err != nil {
+		return err
+	}
+	if err := db.mayMark(ctx, viewer); err != nil {
 		return err
 	}
 	_, err := db.pool.Exec(ctx, "DELETE FROM favorites WHERE account = $1 AND object = $2", viewer, objectID)

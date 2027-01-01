@@ -466,9 +466,15 @@ Ein Stern macht eine Sammlung, einen Ordner, eine Seite oder eine Datei zum Favo
 **Favoriten** in nav1 zeigt alle. Sie gehören dem Konto und folgen ihm von Browser zu Browser; höchstens 500.
 
 Ein Favorit gibt kein Recht. Einer, den das Konto nicht mehr lesen darf oder der im Papierkorb liegt, wird nicht gezeigt
-und kommt mit dem Leserecht zurück. Kein anderes Konto sieht sie, auch keine Administratoren. Ein Programm mit einem
-Schlüssel des Kontos, ein Agent, darf sie setzen und lesen: Es ändert keinen Inhalt und kein Recht, und was er lesen
-darf, wird wie bei allem entschieden. Das Setzen kommt nicht ins Log.
+und kommt mit dem Leserecht zurück. Kein anderes Konto sieht sie, auch keine Administratoren. Ist die Grenze erreicht,
+nimmt das Setzen eines weiteren durch die Person zuerst die eigenen weg, die nicht mehr gezeigt werden, denn von Hand
+könnte sie niemand entfernen.
+
+Ein Programm mit einem Schlüssel des Kontos, ein Agent, darf sie lesen, setzen und entfernen: Es ändert keinen Inhalt und
+kein Recht, und was er lesen darf, wird wie bei allem entschieden. Ein Agent, den seine Person auf **Lesen** begrenzt
+(Profil, was deine Agenten dürfen), setzt und entfernt keine (`403`): Nur lesen heißt nur lesen. Das Setzen kommt nicht
+ins Log. Die Liste **Zuletzt** ist Agenten ganz verschlossen
+([log-and-co-determination.de.md](log-and-co-determination.de.md#zuletzt-angesehen)).
 
 | Tür | Was |
 |---|---|

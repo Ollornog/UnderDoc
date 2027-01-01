@@ -48,6 +48,18 @@ func TestFavoritesThroughTheAPI(t *testing.T) {
 			t.Errorf("%s from elsewhere = %d", method, got.Code)
 		}
 	}
+	// Kept to reading by its person, the key sets and removes no star, and still reads them (B-70).
+	if got := s.send(http.MethodPut, "/api/me/agents", `{"actions":["read"]}`, sameSite); got.Code >= 300 {
+		t.Fatalf("limit = %d %s", got.Code, got.Body)
+	}
+	for _, method := range []string{http.MethodPut, http.MethodDelete} {
+		if got := s.program(method, target, "", key); got.Code != http.StatusForbidden {
+			t.Errorf("a reading key: %s = %d %s", method, got.Code, got.Body)
+		}
+	}
+	if got := s.program(http.MethodGet, "/api/favorites", "", key); got.Code != http.StatusOK || len(decode[[]apiFavorite](t, got)) != 1 {
+		t.Errorf("a reading key reads = %d %s", got.Code, got.Body)
+	}
 	if got := s.send(http.MethodDelete, target, "", sameSite); got.Code != http.StatusNoContent {
 		t.Fatalf("take off = %d %s", got.Code, got.Body)
 	}
