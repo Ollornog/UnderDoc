@@ -602,15 +602,19 @@ func newUploadID() string {
 
 // StartUpload begins an upload of size bytes under name. The viewer must be allowed to change where it goes, and the
 // declared size must fit the limits now: it counts against them until the upload ends. An agent's upload into a reviewed
-// place begins as any other and ends as a proposal (FinishUpload, T-124).
+// place begins as any other and ends as a proposal (FinishUpload, T-124). A new version of a file needs no name: the
+// file keeps its own, and the upload takes that (B-59).
 func (db *DB) StartUpload(ctx context.Context, viewer string, target UploadTarget, name string, size int64) (Upload, error) {
 	may := db.mayDo
 	if requestAgent(ctx) {
 		may = db.mayDecide
 	}
-	name, err := CleanFileName(name)
-	if err != nil {
-		return Upload{}, err
+	ownName := target.File != "" && strings.TrimSpace(name) == ""
+	var err error
+	if !ownName {
+		if name, err = CleanFileName(name); err != nil {
+			return Upload{}, err
+		}
 	}
 	if size < 0 {
 		return Upload{}, ErrUpload
@@ -624,7 +628,7 @@ func (db *DB) StartUpload(ctx context.Context, viewer string, target UploadTarge
 	if set != 1 {
 		return Upload{}, ErrPlace
 	}
-	u := Upload{Owner: viewer, Parent: target.Parent, File: target.File, Page: target.Page, Name: name, Size: size}
+	u := Upload{Owner: viewer, Parent: target.Parent, File: target.File, Page: target.Page, Size: size}
 	switch {
 	case target.Parent != "":
 		p, err := db.Object(ctx, target.Parent, viewer)
@@ -648,6 +652,10 @@ func (db *DB) StartUpload(ctx context.Context, viewer string, target UploadTarge
 		if err := may(ctx, f, viewer, ActWrite); err != nil {
 			return Upload{}, err
 		}
+		if ownName {
+			// The name the file has: it was checked when the file got it.
+			name = f.Title
+		}
 	default:
 		p, err := db.page(ctx, target.Page, viewer)
 		if err != nil {
@@ -657,6 +665,7 @@ func (db *DB) StartUpload(ctx context.Context, viewer string, target UploadTarge
 			return Upload{}, err
 		}
 	}
+	u.Name = name
 	if target.Page == "" {
 		if u.Root, err = rootOf(ctx, db.pool, target.Parent+target.File); err != nil {
 			return Upload{}, err

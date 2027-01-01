@@ -76,18 +76,29 @@ POST   /api/uploads/<id>/finish   the file, or its new version                  
 DELETE /api/uploads/<id>          cancel
 ```
 
-Instead of `parent`, `file` uploads a new version of a file, and `page` an attachment of a page. A chunk at another
+Instead of `parent`, `file` uploads a new version of a file, and `page` an attachment of a page. A new version needs no
+`name`: the file keeps its own (B-59). A name sent with `file` does not rename it; it only helps to tell the type where
+the content cannot (a file of plain text, an office file). A chunk at another
 offset than what has come is refused with `409` and the offset to go on from. The size is declared at the start: it is
 checked against the largest size and the quotas then, and counts against them until the upload ends, so many uploads at
 once cannot pass a quota. The workspace keeps the ID of each upload in the browser, so choosing the same file again
 resumes it.
 
+A file uploaded under the name of a file in the same folder, without regard to case, becomes a new version of that file.
+An older version comes back as a new version, so nothing is lost. The versions are for whoever may edit the file; whoever
+only reads it gets the current one ([rights.md](rights.md)), and each reader sees the versions from the moment it began
+to read the file, its owner and its managers all of them (the horizon per account, T-67, [rights.md](rights.md#known-limits)). A version an agent
+uploaded with the content of a file it read, to where more may read it, is marked until a person who may edit the file
+checks it (`POST /api/files/<id>/versions/<n>/check`); an attachment so marked shows it in the attachments of its page
+(`wider`) until a person who may edit the page checks it (`POST /api/pages/<id>/attachments/<attachment>/check`). An upload through a link to upload only never becomes a
+version: it takes a name nothing in the folder has when the file is made, with the folder locked meanwhile.
+
 ### From a script
 
 A script signs in at the gate with an API key and needs no `Origin` header: a request signed in by a key, with no origin
-and no cookie, passes the check that keeps other sites out ([sign-in.md](sign-in.md#a-program-changes-without-an-origin)). Keep the key in a file
-only you can read, so that it does not show in the list of processes. Here `key.header` holds the one line
-`Authorization: Bearer <key>`, and `plan.pdf` is at most 8 MiB:
+and no cookie, passes the check that keeps other sites out ([sign-in.md](sign-in.md#a-program-changes-without-an-origin)).
+Keep the key in a file only you can read, so that it does not show in the list of processes. Here `key.header` holds the
+one line `Authorization: Bearer <key>`, and `plan.pdf` is at most 8 MiB:
 
 ```bash
 base=https://wiki.example.org
@@ -99,15 +110,6 @@ curl -sS -H @key.header -X POST "$base/api/uploads/<id>/finish"
 
 A larger file goes in one `PATCH` for each chunk, `Upload-Offset` being what has come so far. A key writes as an agent
 ([rights.md](rights.md#the-group-agents)), so in a reviewed place the file waits as a proposal (`202`).
-
-A file uploaded under the name of a file in the same folder, without regard to case, becomes a new version of that file.
-An older version comes back as a new version, so nothing is lost. The versions are for whoever may edit the file; whoever
-only reads it gets the current one ([rights.md](rights.md)), and each reader sees the versions from the moment it began
-to read the file, its owner and its managers all of them (the horizon per account, T-67, [rights.md](rights.md#known-limits)). A version an agent
-uploaded with the content of a file it read, to where more may read it, is marked until a person who may edit the file
-checks it (`POST /api/files/<id>/versions/<n>/check`); an attachment so marked shows it in the attachments of its page
-(`wider`) until a person who may edit the page checks it (`POST /api/pages/<id>/attachments/<attachment>/check`). An upload through a link to upload only never becomes a
-version: it takes a name nothing in the folder has when the file is made, with the folder locked meanwhile.
 
 ## What a file is, and how it is served
 

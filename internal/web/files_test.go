@@ -199,6 +199,71 @@ func TestUploadInChunksAndResume(t *testing.T) {
 }
 
 // TestUploadAttacks is the attack round of the uploads (2026-11-17): every way in that a hostile user or page might try.
+// A new version needs no name: the file keeps its own (B-59).
+func TestANewVersionNeedsNoName(t *testing.T) {
+	s := withFiles(t)
+	mine := s.root(nil, db.RootUser)
+	first := decode[finished](t, s.put(nil, fmt.Sprintf(`"parent":%q`, mine.ID), "plan.md", []byte("# one"), 8))
+
+	// next uploads a version of first with what the start says beside the file and the size, and answers the finish.
+	next := func(id, named, content string) *httptest.ResponseRecorder {
+		t.Helper()
+		start := s.send(http.MethodPost, "/api/uploads", fmt.Sprintf(`{"file":%q%s,"size":%d}`, id, named, len(content)), sameSite)
+		if start.Code != http.StatusCreated {
+			return start
+		}
+		u := decode[apiUpload](t, start)
+		if got := s.raw(http.MethodPatch, "/api/uploads/"+u.ID, []byte(content), map[string]string{"Upload-Offset": "0"}); got.Code != http.StatusOK {
+			return got
+		}
+		return s.raw(http.MethodPost, "/api/uploads/"+u.ID+"/finish", nil, nil)
+	}
+	check := func(got *httptest.ResponseRecorder, id, title string, version int) {
+		t.Helper()
+		if got.Code != http.StatusCreated {
+			t.Fatalf("%d %s", got.Code, got.Body)
+		}
+		// The type of Markdown comes from the name alone, so it tells which name the upload took.
+		if done := decode[finished](t, got); done.ID != id || done.Title != title || done.Version != version || done.Type != "text/markdown" {
+			t.Errorf("%+v, want %s %q version %d", done, id, title, version)
+		}
+	}
+	check(next(first.ID, "", "# two"), first.ID, "plan.md", 2)
+	check(next(first.ID, `,"name":"  "`, "# three"), first.ID, "plan.md", 3)
+	// A name that is given does not rename the file.
+	check(next(first.ID, `,"name":"draft of the plan.md"`, "# four"), first.ID, "plan.md", 4)
+	for _, named := range []string{`,"name":"../x"`, `,"name":".."`} {
+		if got := next(first.ID, named, "# five"); got.Code != http.StatusBadRequest {
+			t.Errorf("%s = %d %s", named, got.Code, got.Body)
+		}
+	}
+	// A new file and an attachment still need a name.
+	for _, target := range []string{fmt.Sprintf(`"parent":%q`, mine.ID), `"page":"0123456789"`} {
+		if got := s.send(http.MethodPost, "/api/uploads", fmt.Sprintf(`{%s,"size":1}`, target), sameSite); got.Code != http.StatusBadRequest {
+			t.Errorf("%s without a name = %d %s", target, got.Code, got.Body)
+		}
+	}
+
+	// The name the file has now, not the one it came with.
+	if got := s.send(http.MethodPatch, "/api/objects/"+first.ID, `{"title":"plan for May.md"}`, sameSite); got.Code != http.StatusOK {
+		t.Fatalf("rename: %d %s", got.Code, got.Body)
+	}
+	check(next(first.ID, "", "# six"), first.ID, "plan for May.md", 5)
+
+	// Without a name as with one: who does not see the file learns of none, and who only reads it writes no version.
+	bob := merged2(bob, map[string]string{"Remote-Groups": "staff"})
+	shared := decode[finished](t, s.put(nil, fmt.Sprintf(`"parent":%q`, s.root(nil, db.RootTenant).ID), "shared.md", []byte("# all"), 8))
+	for id, want := range map[string]int{first.ID: http.StatusNotFound, shared.ID: http.StatusForbidden} {
+		got := s.send(http.MethodPost, "/api/uploads", fmt.Sprintf(`{"file":%q,"size":1}`, id), merged2(sameSite, bob))
+		if got.Code != want {
+			t.Errorf("bob, without a name: %d %s, want %d", got.Code, got.Body, want)
+		}
+	}
+	if got := s.getWith("/api/files/"+shared.ID, merged(bob)); got.Code != http.StatusOK {
+		t.Errorf("bob does not read the shared file: %d", got.Code)
+	}
+}
+
 func TestUploadAttacks(t *testing.T) {
 	s := withFiles(t)
 	mine := s.root(nil, db.RootUser)

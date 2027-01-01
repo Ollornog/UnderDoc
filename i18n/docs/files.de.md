@@ -80,30 +80,13 @@ POST   /api/uploads/<id>/finish   the file, or its new version                  
 DELETE /api/uploads/<id>          cancel
 ```
 
-Statt `parent` lädt `file` eine neue Version einer Datei hoch und `page` einen Anhang einer Seite. Ein Stück an einem
+Statt `parent` lädt `file` eine neue Version einer Datei hoch und `page` einen Anhang einer Seite. Eine neue Version
+braucht kein `name`: Die Datei behält ihren (B-59). Ein mit `file` geschickter Name benennt sie nicht um; er hilft nur,
+die Art zu erkennen, wo der Inhalt es nicht kann (eine Datei mit reinem Text, eine Office-Datei). Ein Stück an einem
 anderen Versatz als dem Angekommenen wird mit `409` und dem Versatz zum Weitermachen abgelehnt. Die Größe wird zu Beginn
 genannt: sie wird dann gegen die größte Größe und die Kontingente geprüft und zählt gegen sie, bis der Upload endet, so
 kommen viele gleichzeitige Uploads nicht an einem Kontingent vorbei. Der Arbeitsbereich behält die ID jedes Uploads im
 Browser, dieselbe Datei erneut zu wählen setzt ihn also fort.
-
-### Aus einem Skript
-
-Ein Skript meldet sich am Gate mit einem API-Schlüssel an und braucht keinen `Origin`-Header: Eine Anfrage, die mit einem
-Schlüssel angemeldet ist, ohne Herkunft und ohne Cookie, passiert die Prüfung, die fremde Seiten draußen hält
-([sign-in.md](sign-in.de.md#ein-programm-ändert-ohne-herkunft)). Den Schlüssel in eine Datei legen, die nur du lesen kannst, damit er nicht
-in der Prozessliste steht. Hier enthält `key.header` die eine Zeile `Authorization: Bearer <key>`, und `plan.pdf` hat
-höchstens 8 MiB:
-
-```bash
-base=https://wiki.example.org
-curl -sS -H @key.header "$base/api/uploads" \
-  -d "{\"parent\": \"<folder>\", \"name\": \"plan.pdf\", \"size\": $(stat -c %s plan.pdf)}"   # → {"id": "<id>", …}
-curl -sS -H @key.header -X PATCH "$base/api/uploads/<id>" -H 'Upload-Offset: 0' --data-binary @plan.pdf
-curl -sS -H @key.header -X POST "$base/api/uploads/<id>/finish"
-```
-
-Eine größere Datei geht mit einem `PATCH` je Stück, `Upload-Offset` ist das bisher Angekommene. Ein Schlüssel schreibt als
-Agent ([rights.md](rights.de.md#die-gruppe-agents)), an einem geprüften Ort wartet die Datei also als Vorschlag (`202`).
 
 Eine Datei, die unter dem Namen einer Datei im selben Ordner hochgeladen wird, ohne Rücksicht auf Groß- und
 Kleinschreibung, wird zur neuen Version dieser Datei. Eine ältere Version kommt als neue Version zurück, so geht nichts
@@ -116,6 +99,25 @@ dorthin hochlädt, wo mehr sie lesen dürfen, ist markiert, bis eine Person, die
 eine Person, die die Seite bearbeiten darf, ihn prüft (`POST /api/pages/<id>/attachments/<attachment>/check`). Ein Upload
 über einen Link nur zum Hochladen wird nie zu einer Version: er nimmt einen Namen, den beim Anlegen nichts im Ordner hat,
 der Ordner ist dabei gesperrt.
+
+### Aus einem Skript
+
+Ein Skript meldet sich am Gate mit einem API-Schlüssel an und braucht keinen `Origin`-Header: Eine Anfrage, die mit einem
+Schlüssel angemeldet ist, ohne Herkunft und ohne Cookie, passiert die Prüfung, die fremde Seiten draußen hält
+([sign-in.md](sign-in.de.md#ein-programm-ändert-ohne-herkunft)). Den Schlüssel in eine Datei legen, die nur du lesen
+kannst, damit er nicht in der Prozessliste steht. Hier enthält `key.header` die eine Zeile `Authorization: Bearer <key>`,
+und `plan.pdf` hat höchstens 8 MiB:
+
+```bash
+base=https://wiki.example.org
+curl -sS -H @key.header "$base/api/uploads" \
+  -d "{\"parent\": \"<folder>\", \"name\": \"plan.pdf\", \"size\": $(stat -c %s plan.pdf)}"   # → {"id": "<id>", …}
+curl -sS -H @key.header -X PATCH "$base/api/uploads/<id>" -H 'Upload-Offset: 0' --data-binary @plan.pdf
+curl -sS -H @key.header -X POST "$base/api/uploads/<id>/finish"
+```
+
+Eine größere Datei geht mit einem `PATCH` je Stück, `Upload-Offset` ist das bisher Angekommene. Ein Schlüssel schreibt als
+Agent ([rights.md](rights.de.md#die-gruppe-agents)), an einem geprüften Ort wartet die Datei also als Vorschlag (`202`).
 
 ## Was eine Datei ist und wie sie ausgeliefert wird
 
