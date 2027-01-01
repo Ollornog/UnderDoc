@@ -652,12 +652,23 @@ func (h *handler) apiMoveBlock(w http.ResponseWriter, r *http.Request) {
 		After string `json:"after"`
 		// Page moves the block into another page (ADR-22): references follow, and the old address redirects.
 		Page string `json:"page"`
+		// End puts the block behind the last one of that page, so the client need not open the page to name it (B-56).
+		End bool `json:"end"`
 	}
 	user, ok := h.change(w, r, 1<<10, &in)
 	if !ok {
 		return
 	}
 	if in.Page != "" && in.Page != r.PathValue("id") {
+		if in.End {
+			blocks, err := h.options.DB.Blocks(r.Context(), in.Page, user.ID)
+			if h.failed(w, err, "move block") {
+				return
+			}
+			if len(blocks) > 0 {
+				in.After = blocks[len(blocks)-1].ID
+			}
+		}
 		id, err := h.options.DB.MoveBlockTo(r.Context(), r.PathValue("id"), r.PathValue("block"), user.ID, in.Page, in.After)
 		if h.failed(w, err, "move block") {
 			return

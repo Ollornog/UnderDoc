@@ -3122,10 +3122,8 @@ async function moveToPage(i,key,block,target){
   const d=D[key],to=D[target];if(!d||!to||!d.sid||!to.sid)return;
   const e=EDS[key];
   if(e){await e.ed.flush();if(e.ed.dirty){toast(TX.msg.notSavedYet);return;}}
-  const blocks=await fetch('/api/doc/'+pathOf(to.sid),{credentials:'same-origin',headers:{Accept:'application/json'}}).then(r=>r.ok?r.json():null).catch(()=>null);
-  const last=blocks&&blocks.blocks&&blocks.blocks.length?blocks.blocks[blocks.blocks.length-1].id:'';
   const r=await fetch('/api/pages/'+pathOf(d.sid)+'/blocks/'+encodeURIComponent(block)+'/move',{method:'POST',credentials:'same-origin',
-    headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({page:to.sid,after:last})}).catch(()=>null);
+    headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({page:to.sid,end:true})}).catch(()=>null);
   if(!r||!r.ok){toast(r&&r.status===403?TX.msg.mayNotChangeName(to.n):TX.msg.blockNotMoved);return;}
   S.bmove=null;S.bmenu=null;
   /* The block leaves the page here too, at once: an editor made again before the page is loaded starts from d.blocks. */

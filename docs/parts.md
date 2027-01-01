@@ -110,7 +110,7 @@ for: the change answers 409 *try again* and keeps nothing.
   read by opening them; the dialog says that owners are told.
 - The version history notes where a copy came from and where moved text went (`origin` of a version), also for a text
   copied through the clipboard ([below](#where-a-copy-came-from)).
-- **Moving a block into another page** (`POST …/blocks/{block}/move {"page", "after"}`, who may change both pages) takes
+- **Moving a block into another page** (`POST …/blocks/{block}/move {"page", "after"}` or `{"page", "end": true}` for behind its last block, who may change both pages) takes
   its parts and its section along under a new block ID there, and copies of the pictures and attachments it shows under
   new IDs of that page (T-175, [rights.md](rights.md)); every reference is rewritten in the same transaction and
   the old addresses redirect. Both pages are locked in the order of their IDs, so two moves the other way round wait for
