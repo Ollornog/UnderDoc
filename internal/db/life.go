@@ -483,11 +483,14 @@ func tellNoCopy(ctx context.Context, tx pgx.Tx, source string, u use, ref, by st
 	return queueNotice(ctx, tx, pendingNotice{account: u.owner, kind: "copy", page: u.page, block: u.block, ref: ref, by: by, agent: agent})
 }
 
+// notify queues a notice. Nobody is told of what they did themselves; what an agent did for a person is not their own
+// (B-82).
 func notify(ctx context.Context, tx pgx.Tx, account, kind, page, block, ref, by string) error {
-	if account == by {
+	agent := requestAgent(ctx)
+	if account == by && !agent {
 		return nil
 	}
-	return queueNotice(ctx, tx, pendingNotice{account: account, kind: kind, page: page, block: block, ref: ref, by: by})
+	return queueNotice(ctx, tx, pendingNotice{account: account, kind: kind, page: page, block: block, ref: ref, by: by, agent: agent})
 }
 
 // newMaster moves the content into the page of one of its uses, in place of its embedding, rewrites every other reference
@@ -1054,7 +1057,7 @@ func (n Notice) String() string {
 		}
 		return fmt.Sprintf("%s moved something %s embeds to %s", who, n.PageTitle, n.source())
 	case "master":
-		return fmt.Sprintf("%s moved %s into %s, which you own", n.By, n.Ref, n.PageTitle)
+		return fmt.Sprintf("%s moved %s into %s, which you own", who, n.Ref, n.PageTitle)
 	default:
 		if n.Ref == "" {
 			return fmt.Sprintf("something %s embeds was deleted", n.PageTitle)

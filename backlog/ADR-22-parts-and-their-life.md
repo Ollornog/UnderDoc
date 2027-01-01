@@ -74,8 +74,8 @@ page, as nothing is written there. Moving rewrites references also in pages the 
 too. A notice names what went (with the title of its page) and who did it only where the owner could read it;
 otherwise it says only that something embedded was deleted or moved ([docs/parts.md](../docs/parts.md)). This also tells
 someone who embeds an address they cannot read that it is gone. What an agent did is not what its person did, so the
-person is told of a deletion or a move by their agent, also for a page of their own (B-77); the notice of a new master
-does not do this.
+person is told of a deletion or a move by their agent, also for a page of their own (B-77), and of a new master their
+agent chose (B-82).
 
 ## Consequences
 
