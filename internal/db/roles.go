@@ -373,6 +373,8 @@ func (db *DB) SetEntries(ctx context.Context, objectID string, actor Actor, kind
 		if err := lockRights(ctx, tx); err != nil {
 			return err
 		}
+		// This reads through the pool while the transaction holds the lock of the rights: db.rights lets no more than
+		// half the pool do so at once (T-126), so a connection is left for it.
 		if _, err := db.forRights(ctx, objectID, actor); err != nil {
 			return err
 		}
@@ -484,6 +486,7 @@ func (db *DB) SetInherit(ctx context.Context, objectID string, actor Actor, inhe
 		if err := lockRights(ctx, tx); err != nil {
 			return err
 		}
+		// forRights and RightsOf read through the pool; bounded by db.rights as in SetEntries (T-126).
 		if _, err := db.forRights(ctx, objectID, actor); err != nil {
 			return err
 		}
