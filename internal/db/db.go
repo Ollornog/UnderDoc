@@ -114,12 +114,13 @@ func Open(ctx context.Context, urls URLs) (*DB, error) {
 	// It also carries whether the request is one of an agent (ADR-36), which the check of rights reads (request_agent).
 	config.PrepareConn = func(ctx context.Context, conn *pgx.Conn) (bool, error) {
 		t, _ := tenant.From(ctx)
-		if _, err := conn.Exec(ctx, "SELECT set_config('underdoc.tenant', $1, false), set_config('underdoc.agent', $2, false)",
+		if _, err := conn.Exec(quiet(ctx), "SELECT set_config('underdoc.tenant', $1, false), set_config('underdoc.agent', $2, false)",
 			t, agentSetting(ctx)); err != nil {
 			return false, err
 		}
 		return true, nil
 	}
+	config.ConnConfig.Tracer = hookTracer{}
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, err

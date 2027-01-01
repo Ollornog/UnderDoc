@@ -1010,7 +1010,7 @@ func (h *handler) apiRestore(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct {
 		Parent string  `json:"parent"`
 		Node   apiNode `json:"node"`
-	}{back.Parent, h.databaseNode(r, back, 0)})
+	}{back.Parent, h.databaseNode(r, back)})
 }
 
 // apiPurge takes an object of the trash away for good: its owner or an administrator, in the browser, with its name
@@ -1078,7 +1078,7 @@ func (h *handler) apiCopy(w http.ResponseWriter, r *http.Request) {
 	if h.failed(w, err, "copy") {
 		return
 	}
-	writeJSON(w, http.StatusCreated, h.databaseNode(r, made, 0))
+	writeJSON(w, http.StatusCreated, h.databaseNode(r, made))
 }
 
 // apiCreateFolder makes a folder in a parent; a folder never stands at the top.

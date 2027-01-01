@@ -848,6 +848,16 @@ references, the trash, exports and the API. Whether the request is one of an age
 connection the request takes (`underdoc.agent`, set from `account.User.Agent()`). `object_role` names the preset an
 account holds for what the interface shows; it decides nothing.
 
+The tree of the workspace (`/api/state`) asks them a level at a time (B-44): what lies in every object of one level
+comes from one query with `object_may`, then the roles of all its objects (`object_role`), the names of their owners and
+who may archive the spaces from one query each. The tree so takes the same twenty or so queries whatever the number
+of objects; the walk object by object took four to six per object. Invented, a team wiki of 42 spaces with 115 folders
+and 578 pages, of which a person sees 15 spaces (274 objects), took 1639 queries and 0.89 s on a developer machine, and
+takes 22 and 0.72 s; what is left is `object_role`, which asks `object_decide` once for read and once for each of the
+seven actions (630 ms of it). `TestTheTreeIsTheWalkObjectByObject` holds the tree to the walk object by object for an
+administrator, with the archive, a reader with rules on paths, an agent and someone of another tenant;
+`TestTheTreeOfALargeImportTakesFewQueries` logs the time and fails when the number of queries grows with the tree.
+
 Who reads an object (`object_readers`: the readers an agent is told, what a read of an agent keeps, and the checks of
 moves and copies by agents) is decided for every account in one query by the same rules, not by asking `object_decide`
 once per account (B-14): at 2000 accounts 3 ms instead of 0.5 s per object, at 10 000 accounts 9 ms instead of 2.3 s. Two tests hold

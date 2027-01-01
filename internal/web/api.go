@@ -230,8 +230,10 @@ func (h *handler) apiState(w http.ResponseWriter, r *http.Request) {
 			}
 			collections = append(collections, slices.DeleteFunc(archived, func(o db.Object) bool { return o.Area != db.AreaDocs })...)
 		}
-		for _, c := range collections {
-			state.Collections = append(state.Collections, h.databaseNode(r, c, 0))
+		if len(collections) > 0 {
+			if state.Collections, err = h.databaseTree(r, collections); err != nil {
+				h.log.Error("tree failed", slog.String("error", err.Error()))
+			}
 		}
 		if state.Settings, err = h.options.DB.Settings(ctx, user.ID); err != nil {
 			h.log.Error("settings failed", slog.String("error", err.Error()))
@@ -256,34 +258,98 @@ func (h *handler) apiState(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, state)
 }
 
-func (h *handler) databaseNode(r *http.Request, o db.Object, depth int) apiNode {
-	user, _ := account.From(r.Context())
-	node := apiNode{ID: o.ID, Title: o.Title, Kind: o.Kind, Private: o.Private, Owner: h.options.DB.AccountName(r.Context(), o.Owner),
-		Access: o.Access, Breaks: o.Breaks, Mine: o.Owner == user.ID, Tags: o.Tags, Width: o.Width, Contents: o.Contents, Template: o.Template,
-		Archived: o.Archived, PageKind: o.PageKind, Kids: []apiNode{}}
-	if depth == 0 {
-		node.Archive = h.mayArchive(r, o)
-	}
-	role, err := h.options.DB.Role(r.Context(), o.ID, user.ID)
+// treeDepth is how deep the tree of the workspace goes below a collection at the top: what lies deeper shows in its
+// parent, not in the tree.
+const treeDepth = 9
+
+// databaseNode is one object of the database with what lies in it, for the answer of a change.
+func (h *handler) databaseNode(r *http.Request, o db.Object) apiNode {
+	nodes, err := h.databaseTree(r, []db.Object{o})
 	if err != nil {
-		h.log.Error("role failed", slog.String("error", err.Error()))
+		h.log.Error("tree failed", slog.String("error", err.Error()))
+		return apiNode{ID: o.ID, Title: o.Title, Kind: o.Kind, Kids: []apiNode{}}
 	}
-	node.Role = role
-	if depth > 8 {
-		return node
-	}
-	children, err := h.options.DB.Children(r.Context(), o.ID, user.ID)
-	if err != nil {
-		h.log.Error("children failed", slog.String("error", err.Error()))
-	}
+	return nodes[0]
+}
+
+// databaseTree builds objects of the database with what lies in them, down to treeDepth, from a fixed number of queries
+// whatever their number (B-44): one for each level, then one for the roles, one for the names of the owners and one for
+// the right to archive the spaces among them. Every query checks the rights in the database, as the walk object by
+// object did.
+func (h *handler) databaseTree(r *http.Request, tops []db.Object) ([]apiNode, error) {
+	ctx := r.Context()
+	user, _ := account.From(ctx)
 	// What belongs to a module that is off or hidden for the person shows nowhere in the workspace (ADR-38).
-	shown := h.kindsShown(r.Context())
-	for _, c := range children {
-		if shown(c.Kind) {
-			node.Kids = append(node.Kids, h.databaseNode(r, c, depth+1))
+	shown := h.kindsShown(ctx)
+	kids := map[string][]db.Object{}
+	every := slices.Clone(tops)
+	level := tops
+	for depth := 0; depth < treeDepth && len(level) > 0; depth++ {
+		parents := make([]string, 0, len(level))
+		for _, o := range level {
+			parents = append(parents, o.ID)
+		}
+		children, err := h.options.DB.ChildrenOf(ctx, parents, user.ID)
+		if err != nil {
+			return nil, err
+		}
+		var next []db.Object
+		for _, o := range level {
+			for _, c := range children[o.ID] {
+				if shown(c.Kind) {
+					kids[o.ID] = append(kids[o.ID], c)
+					next = append(next, c)
+				}
+			}
+		}
+		every = append(every, next...)
+		level = next
+	}
+	ids, owners, spaces := make([]string, 0, len(every)), []string{}, []string{}
+	for _, o := range every {
+		ids = append(ids, o.ID)
+		if !slices.Contains(owners, o.Owner) {
+			owners = append(owners, o.Owner)
 		}
 	}
-	return node
+	for _, o := range tops {
+		if o.Parent == "" && o.Kind == db.KindCollection && !o.Private {
+			spaces = append(spaces, o.ID)
+		}
+	}
+	roles, err := h.options.DB.Roles(ctx, ids, user.ID)
+	if err != nil {
+		return nil, err
+	}
+	names, err := h.options.DB.AccountNames(ctx, owners)
+	if err != nil {
+		return nil, err
+	}
+	archive, err := h.options.DB.MayArchiveSpaces(ctx, spaces, h.actor(r))
+	if err != nil {
+		return nil, err
+	}
+	var node func(o db.Object) apiNode
+	node = func(o db.Object) apiNode {
+		owner, known := names[o.Owner]
+		if !known {
+			owner = o.Owner
+		}
+		n := apiNode{ID: o.ID, Title: o.Title, Kind: o.Kind, Private: o.Private, Owner: owner, Access: o.Access, Breaks: o.Breaks,
+			Mine: o.Owner == user.ID, Role: roles[o.ID], Tags: o.Tags, Width: o.Width, Contents: o.Contents, Template: o.Template,
+			Archived: o.Archived, PageKind: o.PageKind, Kids: []apiNode{}}
+		for _, c := range kids[o.ID] {
+			n.Kids = append(n.Kids, node(c))
+		}
+		return n
+	}
+	out := make([]apiNode, 0, len(tops))
+	for _, o := range tops {
+		n := node(o)
+		n.Archive = archive[o.ID]
+		out = append(out, n)
+	}
+	return out, nil
 }
 
 func folderNode(get func(document.ID) (*document.Document, bool), folder *tree.Folder) apiNode {

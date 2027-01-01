@@ -1,7 +1,7 @@
 ---
 type: Bug
 title: The state of the workspace takes seconds with many collections
-status: offen
+status: erledigt
 id: B-44
 milestone: M-14
 points: 5

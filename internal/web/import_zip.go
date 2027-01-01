@@ -97,7 +97,7 @@ func (h *handler) apiImportZip(w http.ResponseWriter, r *http.Request) {
 	}
 	h.noteMade(r, done.Top.ID)
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"node":     h.databaseNode(r, done.Top, 0),
+		"node":     h.databaseNode(r, done.Top),
 		"objects":  done.Objects,
 		"pictures": done.Pictures,
 		"warnings": append(append(append([]string{}, z.Warnings...), done.Skipped...), done.Warnings...),

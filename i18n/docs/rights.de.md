@@ -932,6 +932,17 @@ Einbettungen, Verweise, Papierkorb, Exporte und API. Ob die Anfrage eine eines A
 jeder Verbindung, die die Anfrage nimmt (`underdoc.agent`, gesetzt aus `account.User.Agent()`). `object_role` nennt die
 Voreinstellung, die ein Konto für das hat, was die Oberfläche zeigt; sie entscheidet nichts.
 
+Der Baum des Arbeitsbereichs (`/api/state`) fragt sie je Ebene (B-44): Was in allen Objekten einer Ebene liegt, kommt
+aus einer Abfrage mit `object_may`, danach die Rollen aller seiner Objekte (`object_role`), die Namen ihrer Besitzer und
+wer die Räume archivieren darf aus je einer Abfrage. Der Baum braucht so dieselben rund zwanzig Abfragen, gleich wie
+viele Objekte er hat; der Gang von Objekt zu Objekt brauchte vier bis sechs je Objekt. Erfunden: Ein Teamwiki aus 42
+Räumen mit 115 Ordnern und 578 Seiten, von dem eine Person 15 Räume sieht (274 Objekte), brauchte auf einem
+Entwicklerrechner 1639 Abfragen und 0,89 s, jetzt 22 und 0,72 s; was bleibt, ist `object_role`, die `object_decide`
+einmal für Lesen und einmal für jede der sieben Aktionen fragt (630 ms davon). `TestTheTreeIsTheWalkObjectByObject` hält
+den Baum an den Gang von Objekt zu Objekt, für einen Administrator, mit Archiv, einen Leser mit Regeln auf Pfaden, einen
+Agenten und jemanden eines anderen Mandanten; `TestTheTreeOfALargeImportTakesFewQueries` schreibt die Zeit ins Protokoll
+und schlägt fehl, wenn die Zahl der Abfragen mit dem Baum wächst.
+
 Wer ein Objekt liest (`object_readers`: die Leser, die ein Agent genannt bekommt, was ein Lesen eines Agenten behält, und
 die Prüfungen von Verschiebungen und Kopien durch Agenten), wird für jedes Konto in einer Abfrage nach denselben Regeln
 entschieden, nicht indem `object_decide` einmal je Konto gefragt wird (B-14): bei 2000 Konten 3 ms statt 0,5 s je Objekt,
