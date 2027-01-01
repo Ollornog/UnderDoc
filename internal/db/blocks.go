@@ -193,6 +193,9 @@ func (db *DB) AddBlockFrom(ctx context.Context, pageID, viewer, after, body, ori
 		if _, err := tx.Exec(ctx, "INSERT INTO block_versions (page, block, body, author, origin) VALUES ($1, $2, $3, $4, $5)", pageID, b.ID, body, viewer, origin); err != nil {
 			return err
 		}
+		if err := mentionBlock(ctx, tx, pageID, b.ID, viewer, "", body); err != nil {
+			return err
+		}
 		return noteChange(ctx, tx, pageID, b.ID, [2]string{})
 	}, func(tx pgx.Tx) error {
 		// In a reviewed place the new block waits as a proposal, with the ID it will get (T-35).
@@ -374,6 +377,9 @@ func (db *DB) editBlock(ctx context.Context, tx pgx.Tx, pageID, blockID, viewer,
 	if _, err := tx.Exec(ctx, "INSERT INTO block_versions (page, block, body, author, origin) VALUES ($1, $2, $3, $4, $5)", pageID, blockID, body, viewer, origin); err != nil {
 		return err
 	}
+	if err := mentionBlock(ctx, tx, pageID, blockID, viewer, old, body); err != nil {
+		return err
+	}
 	return noteChange(ctx, tx, pageID, blockID, [2]string{})
 }
 
@@ -416,14 +422,17 @@ func (db *DB) deleteBlock(ctx context.Context, tx pgx.Tx, pageID, blockID, viewe
 	if err != nil {
 		return err
 	}
-	tag, err := tx.Exec(ctx, "DELETE FROM blocks WHERE page = $1 AND id = $2", pageID, blockID)
-	if err != nil {
+	var old string
+	if err := tx.QueryRow(ctx, "DELETE FROM blocks WHERE page = $1 AND id = $2 RETURNING body", pageID, blockID).Scan(&old); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
 		return err
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
 	if _, err := tx.Exec(ctx, "INSERT INTO block_versions (page, block, body, author) VALUES ($1, $2, NULL, $3)", pageID, blockID, viewer); err != nil {
+		return err
+	}
+	if err := mentionBlock(ctx, tx, pageID, blockID, viewer, old, ""); err != nil {
 		return err
 	}
 	return noteChange(ctx, tx, pageID, blockID, near)

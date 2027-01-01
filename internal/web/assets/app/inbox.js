@@ -26,6 +26,7 @@
     deleted: (title, by) => `${title}: a block deleted by an agent for ${by}`,
     agentFor: (name) => `an agent for ${name}`,
     reply: (title, who) => `${who} replied to your comment on ${title}`,
+    mention: (title, who) => `${who} mentioned you on ${title}`,
     unread: '● ',
   });
 
@@ -71,7 +72,7 @@
   const count = (n, total) => (total > n.length ? `${n.length} of ${total}` : String(total));
 
   // A notice of one person to another is said in the language of the workspace from its parts; the others come in words.
-  const toPerson = { reply: true };
+  const toPerson = { reply: true, mention: true };
   const noticeText = (n) => (toPerson[n.kind] ? T[n.kind](n.title, n.agent ? T.agentFor(n.by) : n.by) : n.text);
 
   UDModules.register({

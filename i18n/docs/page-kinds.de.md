@@ -408,6 +408,38 @@ Benachrichtigt wird nur, wer die Seite in diesem Moment lesen darf, jeweils als 
 ihre Agenten dürfen. Ein Hinweis enthält weder Titel noch Text, und er erscheint nur, solange die Seite erscheint: Wer
 das Lesen verliert, sieht weder den Hinweis noch seine Zahl. Wird die Antwort gelöscht, gehen ihre Hinweise mit.
 
+## Erwähnungen
+
+`@anmeldename` in einem Kommentar oder im Text einer Seite (T-217) benachrichtigt diese Person in ihrem Eingang. Ein
+Anmeldename mit anderen Zeichen als Buchstaben, Ziffern, `.`, `_`, `+` und `-` (oder eine Adresse) wird als
+`@"anmeldename"` geschrieben. Code erwähnt niemanden, eine Mail-Adresse oder ein Pfad ebenso wenig. Ein Anmeldename, den
+sich zwei Konten teilen, erwähnt niemanden.
+
+Wer in einem Kommentarfeld einer Seite oder im Editor `@` tippt, bekommt Personen zur Wahl mit Pfeiltasten und Enter.
+Angeboten werden nur die des Mandanten, die diese Seite lesen dürfen; wer schreibt, gesperrte Konten und Dienstkonten
+werden nicht angeboten. Fragen kann nur eine Person im Browser, die dort kommentieren oder schreiben darf. Wird von Hand
+jemand getippt, der nicht lesen darf, erfährt es der Schreibende („… darf das nicht lesen“), und nichts davon wird
+gespeichert. Ein Kommentar an einer Datei, den die API annimmt, erwähnt auf dieselbe Weise.
+
+Eine Erwähnung gibt kein Recht. Benachrichtigt wird nur, wer in diesem Moment lesen darf. Erneutes Speichern oder andere
+Wörter ändern benachrichtigt niemanden zweimal; wird ein Name in einem Speichern ausgeschnitten und in einem anderen
+eingefügt, nachdem sein Hinweis gelesen war, kann er noch einmal benachrichtigen. Der Hinweis enthält weder Titel noch
+Text, und er erscheint nur, solange seine Seite oder Datei erscheint. Den Namen wieder herauszunehmen entfernt den
+Hinweis, solange ihn niemand gelesen hat, ein unterwegs gespeicherter halber Name hinterlässt also nichts. Eine Antwort,
+die jemanden aus ihrem Faden nennt, benachrichtigt ihn einmal, als Erwähnung. Eingebrachter Text (Importe, Seiten aus
+einer Vorlage, Kopien, wiederhergestellter entfernter Inhalt, zurückgenommene Änderungen) benachrichtigt niemanden.
+
+Agenten dürfen erwähnen, über die API oder MCP: Was sie schreiben dürfen, folgt ihren Rechten und ihrem Modus, und eine
+Erwähnung öffnet nichts. Der Hinweis sagt dann „ein Agent für …“, und die eigene Person des Agenten erfährt es auch.
+Eine Änderung, die an einem geprüften Ort wartet, benachrichtigt bei der Annahme, im Namen dessen, der angenommen hat.
+Ein Agent hat keine Liste zur Auswahl.
+
+| Tür | Was |
+|---|---|
+| `GET /api/objects/<id>/mentionable?q=` | bis zu 8 Personen zur Wahl: `login`, `name`, `insert` |
+| `POST /api/objects/<id>/mentions` | `{"text": …}`: `mentioned` und `cannotRead`, nach Namen |
+| `POST` und `PATCH` eines Kommentars | die Antwort trägt `mentioned` und `cannotRead` |
+
 ## Die Liste der Probleme
 
 **Problems** im Arbeitsbereich führt neben dem, was sich nicht auflösen lässt, jede Seite und jeden Ordner auf, die die

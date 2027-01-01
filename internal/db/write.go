@@ -317,6 +317,9 @@ func (db *DB) addBlockTx(ctx context.Context, tx pgx.Tx, pageID, viewer, body, a
 	if _, err := tx.Exec(ctx, "INSERT INTO block_versions (page, block, body, author) VALUES ($1, $2, $3, $4)", pageID, id, body, viewer); err != nil {
 		return "", err
 	}
+	if err := mentionBlock(ctx, tx, pageID, id, viewer, "", body); err != nil {
+		return "", err
+	}
 	return id, noteChange(ctx, tx, pageID, id, [2]string{})
 }
 
@@ -324,7 +327,7 @@ func (db *DB) addBlockTx(ctx context.Context, tx pgx.Tx, pageID, viewer, body, a
 // a retry makes no second one. The blocks are checked first, as WriteBlocks checks them; the IDs they bring are not
 // taken, every block gets a new one. The viewer must be allowed to create in the parent.
 func (db *DB) CreatePageWithBlocks(ctx context.Context, owner account.User, title, parent, kind string, blocks []Block) (Object, Written, error) {
-	return db.CreatePageWithSecrets(ctx, owner, title, parent, kind, blocks, nil)
+	return db.createPage(ctx, owner, title, parent, kind, blocks, nil)
 }
 
 // NewSecret is a password made together with its page (ADR-7, ADR-37): its ID, whose reference the text already holds,
@@ -336,8 +339,14 @@ type NewSecret struct {
 
 // CreatePageWithSecrets is CreatePageWithBlocks with passwords of the new page in the same transaction, so its text
 // never holds a password as text, not even in its first version: the import of a table keeps cells that look like
-// passwords as passwords (ADR-37). The owner of the page makes them, and the log takes each down.
+// passwords as passwords (ADR-37). The owner of the page makes them, and the log takes each down. It is the door of the
+// imports: a name in the text that is brought in tells nobody (T-217).
 func (db *DB) CreatePageWithSecrets(ctx context.Context, owner account.User, title, parent, kind string, blocks []Block, secrets []NewSecret) (Object, Written, error) {
+	return db.createPage(carried(ctx), owner, title, parent, kind, blocks, secrets)
+}
+
+// createPage is the change of CreatePageWithBlocks and CreatePageWithSecrets.
+func (db *DB) createPage(ctx context.Context, owner account.User, title, parent, kind string, blocks []Block, secrets []NewSecret) (Object, Written, error) {
 	blocks = normalizeBlocks(blocks)
 	for _, b := range blocks {
 		if err := checkBody(b.Body); err != nil {

@@ -377,6 +377,35 @@ Only those who may read the page at that moment are told, each judged as the per
 A notice holds no title and no text, and it shows only while the page does: who loses the reading sees neither the
 notice nor its count. Deleting the reply takes its notices along.
 
+## Mentions
+
+`@login` in a comment or in the text of a page (T-217) tells that person in their inbox. A login that holds signs other
+than letters, digits, `.`, `_`, `+` and `-` (or an address) is written as `@"login"`. Code mentions nobody, neither does
+an address of mail or a path. A login two accounts share mentions nobody.
+
+Typing `@` in a comment field of a page or in the editor offers people to choose by arrows and Enter. Offered are only
+those of the tenant who may read that page; the one writing, locked accounts and service accounts are not offered. Only
+a person in the browser who may comment or write there can ask. A name typed by hand of someone who cannot read is said
+to the writer ("… cannot read this"), and nothing of it is kept. A comment on a file, which the API takes, mentions the
+same way.
+
+A mention gives no right. Only those who may read at that moment are told. Saving again or changing other words tells
+nobody twice; a name cut out in one save and pasted in another, after its notice was read, can tell once more. The
+notice holds no title and no text, and it shows only while its page or file does. Taking the name out again removes the
+notice as long as nobody has read it, so a half-typed name saved on the way leaves nothing. A reply that names someone
+of its thread tells them once, as a mention. Text that is brought in (imports, pages from a template, copies, removed
+content restored, changes taken back) tells nobody.
+
+Agents may mention, by the API or by MCP: what they may write follows their rights and their mode, and a mention opens
+nothing. The notice then says "an agent for …", and the agent's own person is told too. A change that waits in a
+reviewed place tells on acceptance, in the name of who accepted it. An agent has no list of people to choose from.
+
+| Door | What |
+|---|---|
+| `GET /api/objects/<id>/mentionable?q=` | up to 8 people to choose: `login`, `name`, `insert` |
+| `POST /api/objects/<id>/mentions` | `{"text": …}`: `mentioned` and `cannotRead`, by name |
+| `POST` and `PATCH` of a comment | the answer carries `mentioned` and `cannotRead` |
+
 ## The list of problems
 
 **Problems** in the workspace lists, next to what does not resolve, every page and folder the viewer sees that breaks a

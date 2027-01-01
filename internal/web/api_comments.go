@@ -28,6 +28,9 @@ type apiComment struct {
 	Resolved   string `json:"resolved,omitempty"`
 	ResolvedBy string `json:"resolvedBy,omitempty"`
 	CanResolve bool   `json:"canResolve,omitempty"`
+	// Only in the answer to writing a comment: whom its text mentions, and who may not read and is not told (T-217).
+	Mentioned  []apiMentionable `json:"mentioned,omitempty"`
+	CannotRead []apiMentionable `json:"cannotRead,omitempty"`
 }
 
 type apiComments struct {
@@ -48,14 +51,23 @@ func commentOf(c db.Comment, viewer string, mayComment, mayEdit bool) apiComment
 	return out
 }
 
-// commentAnswer writes one comment with what the viewer may do with it, judged on its page.
-func (h *handler) commentAnswer(w http.ResponseWriter, r *http.Request, status int, c db.Comment) {
+// commentAnswer writes one comment with what the viewer may do with it, judged on its page. With mentions, its text was
+// just written, and the answer says whom it mentions.
+func (h *handler) commentAnswer(w http.ResponseWriter, r *http.Request, status int, c db.Comment, mentions bool) {
 	user, _ := account.From(r.Context())
 	o, err := h.options.DB.Object(r.Context(), c.Page, user.ID)
 	if h.failed(w, err, "comment") {
 		return
 	}
-	writeJSON(w, status, commentOf(c, user.ID, h.options.DB.MayComment(r.Context(), o, user.ID), h.options.DB.MayEdit(r.Context(), o, user.ID)))
+	out := commentOf(c, user.ID, h.options.DB.MayComment(r.Context(), o, user.ID), h.options.DB.MayEdit(r.Context(), o, user.ID))
+	if mentions {
+		readers, others, err := h.options.DB.Mentioned(r.Context(), c.Page, user.ID, c.Body)
+		if h.failed(w, err, "mentions") {
+			return
+		}
+		out.Mentioned, out.CannotRead = mentionables(readers), mentionables(others)
+	}
+	writeJSON(w, status, out)
 }
 
 // apiComments lists the comments of a page, threads in the order they began, each with its replies.
@@ -97,7 +109,7 @@ func (h *handler) apiAddComment(w http.ResponseWriter, r *http.Request) {
 	if h.failed(w, err, "new comment") {
 		return
 	}
-	h.commentAnswer(w, r, http.StatusCreated, c)
+	h.commentAnswer(w, r, http.StatusCreated, c, true)
 }
 
 // commentID reads the ID of a comment from the path; one that is no number is not found.
@@ -138,7 +150,7 @@ func (h *handler) apiChangeComment(w http.ResponseWriter, r *http.Request) {
 	if h.failed(w, err, "comment") {
 		return
 	}
-	h.commentAnswer(w, r, http.StatusOK, c)
+	h.commentAnswer(w, r, http.StatusOK, c, in.Body != nil)
 }
 
 // apiDeleteComment takes one's own comment away.

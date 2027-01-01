@@ -16,6 +16,7 @@ import { MARKER, markerLine, normalize, joinBlocks, plan, copiedInto, ORIGIN, or
 import { run, Conflict } from './save.js';
 import { findPlain } from './plain.js';
 import * as tables from './tables.js';
+import { mentionMenu } from './mention-menu.js';
 import './editor.css';
 
 /** The words of the editor; the German ones are in the table of the app (i18n/de.js). */
@@ -1539,6 +1540,7 @@ class PageEditor {
           tooltips({ tooltipSpace: (view) => { const s = view.dom.closest('[data-sc]'); const r = s ? s.getBoundingClientRect() : null; return r ? { top: r.top, left: r.left, bottom: r.bottom, right: r.right } : { top: 0, left: 0, bottom: innerHeight, right: innerWidth }; } }),
           slashKeys,
           openSlash,
+          mentionMenu(options.page),
           Prec.high(
             keymap.of([
               { key: 'Backspace', run: joinBackward },

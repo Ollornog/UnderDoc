@@ -1483,6 +1483,9 @@ func insertAt(ctx context.Context, tx pgx.Tx, pageID, blockID, after, body, view
 	if _, err := tx.Exec(ctx, "INSERT INTO block_versions (page, block, body, author, origin) VALUES ($1, $2, $3, $4, $5)", pageID, blockID, body, viewer, origin); err != nil {
 		return err
 	}
+	if err := mentionBlock(ctx, tx, pageID, blockID, viewer, "", body); err != nil {
+		return err
+	}
 	return noteChange(ctx, tx, pageID, blockID, [2]string{})
 }
 

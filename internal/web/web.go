@@ -381,6 +381,8 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	doc("POST /api/pages/{id}/comments", h.apiAddComment)
 	doc("PATCH /api/comments/{id}", h.apiChangeComment)
 	doc("DELETE /api/comments/{id}", h.apiDeleteComment)
+	doc("GET /api/objects/{id}/mentionable", h.apiMentionable)
+	doc("POST /api/objects/{id}/mentions", h.apiMentioned)
 	doc("POST /api/dividers", h.apiCreateDivider)
 	doc("DELETE /api/objects/{id}", h.apiDeleteObject)
 	doc("POST /api/objects/{id}/move", h.apiMove)

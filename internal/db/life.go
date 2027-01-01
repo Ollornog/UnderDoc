@@ -974,6 +974,8 @@ func (n Notice) String() string {
 	switch n.Kind {
 	case "reply":
 		return fmt.Sprintf("%s replied to your comment on %s", who, n.PageTitle)
+	case "mention":
+		return fmt.Sprintf("%s mentioned you on %s", who, n.PageTitle)
 	case "master":
 		return fmt.Sprintf("%s moved %s into %s, which you own", n.By, n.Ref, n.PageTitle)
 	default:

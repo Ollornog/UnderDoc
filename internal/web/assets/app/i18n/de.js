@@ -221,7 +221,13 @@ window.UD_DE = {
     deleted: (title, by) => `${title}: ein Block von einem Agenten für ${by} gelöscht`,
     agentFor: (name) => `Ein Agent für ${name}`,
     reply: (title, who) => `${who} hat auf deinen Kommentar zu ${title} geantwortet`,
+    mention: (title, who) => `${who} hat dich auf ${title} erwähnt`,
     unread: '● ',
+  },
+  mentions: {
+    people: 'Person erwähnen',
+    mentioned: (names) => `Erwähnt: ${names}.`,
+    cannot: (names) => `${names} darf das nicht lesen und wird nicht benachrichtigt.`,
   },
   fields: {
     fields: 'Felder',

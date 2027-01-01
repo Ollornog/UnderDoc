@@ -169,10 +169,14 @@ func (db *DB) AddComment(ctx context.Context, pageID, viewer, block, body string
 	var id int64
 	if err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, "INSERT INTO comments (page, block, parent, author, body) VALUES ($1, $2, nullif($3, 0), $4, $5) RETURNING id",
-			pageID, block, parent, viewer, body).Scan(&id); err != nil || parent == 0 {
+			pageID, block, parent, viewer, body).Scan(&id); err != nil {
 			return err
 		}
-		return tellReply(ctx, tx, pageID, block, parent, id, viewer)
+		told, err := mentionComment(ctx, tx, pageID, block, id, viewer, "", body)
+		if err != nil || parent == 0 {
+			return err
+		}
+		return tellReply(ctx, tx, pageID, block, parent, id, viewer, told)
 	}); err != nil {
 		return Comment{}, err
 	}
@@ -226,7 +230,18 @@ func (db *DB) EditComment(ctx context.Context, id int64, viewer, body string) (C
 	if c.Body == body {
 		return c, nil
 	}
-	if _, err := db.pool.Exec(ctx, "UPDATE comments SET body = $2, edited = now() WHERE id = $1", id, body); err != nil {
+	if err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		// The text as it is now, locked, so that two edits at once tell each person once.
+		var before string
+		if err := tx.QueryRow(ctx, "SELECT body FROM comments WHERE id = $1 FOR UPDATE", id).Scan(&before); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "UPDATE comments SET body = $2, edited = now() WHERE id = $1", id, body); err != nil {
+			return err
+		}
+		_, err := mentionComment(ctx, tx, c.Page, c.Block, id, viewer, before, body)
+		return err
+	}); err != nil {
 		return Comment{}, err
 	}
 	return db.comment(ctx, id)

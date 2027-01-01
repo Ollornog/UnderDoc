@@ -309,7 +309,8 @@ func (db *DB) TakeBack(ctx context.Context, pageID, blockID, viewer string, head
 			if err := checkBody(*base); err != nil {
 				return err
 			}
-			return db.editBlock(ctx, tx, pageID, blockID, viewer, *base, ways, "")
+			// Taking back brings an earlier text, it writes to nobody: a name in it tells no one again (T-217).
+			return db.editBlock(carried(ctx), tx, pageID, blockID, viewer, *base, ways, "")
 		}
 	})
 }
