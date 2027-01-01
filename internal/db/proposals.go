@@ -113,6 +113,9 @@ func IsProposed(err error) bool {
 	return errors.As(err, &p)
 }
 
+// ErrReviewedUse is a deletion or an edit of an agent whose ways would write into a page in a reviewed place (B-88).
+var ErrReviewedUse = fmt.Errorf("%w: a page that embeds this lies in a reviewed place, where what an agent writes waits for a person, and a copy or a new master cannot wait: nothing was changed. Delete it everywhere, or ask the person to do it in the browser", ErrNotAllowed)
+
 // Refusal is an error of the database as the application names it: the refusal of the guard of reviewed places
 // (SQLSTATE UD035) becomes ErrReviewed, that of places of people only (UD148, T-187) ErrPeopleOnly, a text that shows an attachment its writer does not see (UD067, migration 136)
 // ErrAttachmentNotFound, anything else stays. A transaction PostgreSQL gave up for a deadlock (40P01) is ErrTryAgain,

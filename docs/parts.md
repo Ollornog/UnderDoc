@@ -99,6 +99,10 @@ comes back:
 A block that goes takes its parts and its section with it, one way for all. A whole page has no place inside another, so
 its own embeddings get everywhere or copies. The page of a viewer who may not see the source tells them nothing of it.
 
+An agent's copy or new master that would write into documentation in a reviewed place is refused, also where only an
+address there would be rewritten: nothing changes, and the answer says to delete everywhere or to ask a person. No
+proposal can stand for it, as the original would be gone while the other page waits.
+
 **The owner of a page that embeds it is told** (T-223), in their [inbox](page-kinds.md#the-inbox), never of what they did
 themselves; what an agent did for them is not their own doing, so they are told of it, as with replies and mentions:
 

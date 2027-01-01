@@ -440,6 +440,9 @@ func (db *DB) copyEverywhere(ctx context.Context, tx pgx.Tx, page, viewer string
 			}
 			continue
 		}
+		if err := refuseReviewed(ctx, tx, []string{u.page}); err != nil {
+			return err
+		}
 		if err := takeUse(ctx, tx, u.page); err != nil {
 			return err
 		}
@@ -452,6 +455,28 @@ func (db *DB) copyEverywhere(ctx context.Context, tx pgx.Tx, page, viewer string
 	}
 	if kept && l.target != "" {
 		return keepRemoved(ctx, tx, page, viewer, l)
+	}
+	return nil
+}
+
+// repointed holds for a reference r whose text is rewritten when what it names moves: a page in an archived space and
+// the rules page keep theirs (B-6).
+const repointed = "NOT object_archived(r.page) AND r.page IS DISTINCT FROM (SELECT rules_page FROM agent_settings)"
+
+// refuseReviewed answers ErrReviewedUse where an agent's ways would write into one of pages and it is documentation in
+// a reviewed place (B-88): the guard of reviewed places would end the whole change at its commit. A proposal for that
+// page is no way out: the original would be gone, or moved, while the copy or the new master still waits.
+func refuseReviewed(ctx context.Context, tx pgx.Tx, pages []string) error {
+	if !requestAgent(ctx) {
+		return nil
+	}
+	var reviewed bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM objects o WHERE o.id = ANY ($1) AND object_reviewed(o.id)
+		AND reviewed_kind(o.kind, o.page_kind))`, pages).Scan(&reviewed); err != nil {
+		return err
+	}
+	if reviewed {
+		return ErrReviewedUse
 	}
 	return nil
 }
@@ -545,6 +570,27 @@ func (db *DB) newMaster(ctx context.Context, tx pgx.Tx, page, viewer string, l l
 	}
 	if !may {
 		return nil, ErrWay
+	}
+	// A new master writes into its own page and repoints every address of what moves, also in pages nobody chose.
+	targets := []string{l.target}
+	if !l.isPart() {
+		for _, b := range l.blocks {
+			targets = append(targets, b.ID, b.ID+"."+Section)
+			for _, p := range markdown.Parts(b.Body) {
+				targets = append(targets, b.ID+"."+p.ID)
+			}
+		}
+	}
+	rows, err := tx.Query(ctx, "SELECT DISTINCT r.page FROM refs r WHERE r.target = $1 AND r.target_block = ANY ($2) AND "+repointed, page, targets)
+	if err != nil {
+		return nil, err
+	}
+	referring, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	if err := refuseReviewed(ctx, tx, append(referring, at.Object)); err != nil {
+		return nil, err
 	}
 	if err := takeUse(ctx, tx, at.Object); err != nil {
 		return nil, err
@@ -730,7 +776,7 @@ func (db *DB) redirectAll(ctx context.Context, tx pgx.Tx, page, viewer string, m
 	// A page in an archived space and the rules page keep their text: archived is read only, and nobody writes into the
 	// rules page in passing, under the name of whoever moved the block (B-6). The redirect leads them to the new place.
 	rows, err := tx.Query(ctx, `SELECT DISTINCT r.page, r.block FROM refs r WHERE r.target = $1 AND r.target_block = ANY($2)
-		AND NOT object_archived(r.page) AND r.page IS DISTINCT FROM (SELECT rules_page FROM agent_settings) ORDER BY 1, 2`, page, targets)
+		AND `+repointed+` ORDER BY 1, 2`, page, targets)
 	if err != nil {
 		return err
 	}
