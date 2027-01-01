@@ -259,6 +259,18 @@ durchgelassen hat, die der Client aber ablehnt (ein fehlerhafter Remote-Header o
 Art), und ein Dienstkonto, das niemand erlaubt hat, bekommen die Seite „Refused“ (403). `UNDERDOC_DEV_USER` steht auf
 einer Maschine für das Gate, als das Konto mit der dauerhaften ID 1 und der Rolle der App.
 
+### Ein Programm ändert ohne Herkunft
+
+Eine Anfrage, die über die API etwas ändert, muss von UnderDocs eigenen Seiten kommen (`Sec-Fetch-Site`, sonst ein
+`Origin` dieses Hosts), denn das Gate meldet Browser mit einem Cookie an, das eine Seite eines anderen Ursprungs
+mitschicken würde. Ein Programm, das mit einem Schlüssel angemeldet ist, hat keine solche Seite (B-58): Wo das Gate
+`apikey` oder `oauth` sagt und die Anfrage weder `Origin` noch `Sec-Fetch-Site` nennt und kein Cookie mitbringt, geht sie
+ohne durch ([files.md](files.de.md#aus-einem-skript)). Es entscheidet die Art, die das Gate geprüft hat, nicht der Header
+`Authorization`: Das eingebaute Gate nimmt den Schlüssel und seine eigenen Cookies heraus, bevor UnderDoc die Anfrage
+sieht. Eine Sitzung, ein App-Passwort (Basic, das ein Browser von selbst mitschickt) und eine Anmeldung unbekannter Art
+bleiben unter der Prüfung, ebenso die Formulare des Browsers. Ein eigener Proxy reicht `Remote-Auth` weiter, wie das Gate
+ihn nennt; ohne ihn wird nichts durchgelassen.
+
 ## Freigabelinks
 
 Ein Link trägt ein eigenes Token und braucht keine Anmeldung ([rights.md](rights.de.md)). Ein Link zum

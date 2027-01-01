@@ -241,6 +241,17 @@ client refuses (a malformed Remote header or claim, a missing or unknown kind) a
 the page "Refused" (403). `UNDERDOC_DEV_USER` stands in for the
 gate on one machine, as the account with the lasting ID 1 and the role of the app.
 
+### A program changes without an origin
+
+A request that changes something through the API has to come from UnderDoc's own pages (`Sec-Fetch-Site`, else an
+`Origin` of this host), since the gate signs browsers in with a cookie that a page of another site would send along. A
+program that signed in by a key has no such page (B-58): where the gate says `apikey` or `oauth` and the request names no
+`Origin`, no `Sec-Fetch-Site` and brings no cookie, it passes without ([files.md](files.md#from-a-script)). The kind the
+gate checked decides, not the `Authorization` header: the built-in gate takes the key, and its own cookies, out before
+UnderDoc sees the request. A session, an app password (Basic, which a browser sends on its own) and a sign-in of no known
+kind stay under the check, and so do the forms of the browser. A proxy of your own passes `Remote-Auth` on as the gate
+says it; without it nothing is let through.
+
 ## Share links
 
 A link carries a token of its own and needs no sign-in ([rights.md](rights.md)). A link to comment or edit is taken by

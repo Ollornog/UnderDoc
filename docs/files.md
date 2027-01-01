@@ -82,6 +82,24 @@ checked against the largest size and the quotas then, and counts against them un
 once cannot pass a quota. The workspace keeps the ID of each upload in the browser, so choosing the same file again
 resumes it.
 
+### From a script
+
+A script signs in at the gate with an API key and needs no `Origin` header: a request signed in by a key, with no origin
+and no cookie, passes the check that keeps other sites out ([sign-in.md](sign-in.md#a-program-changes-without-an-origin)). Keep the key in a file
+only you can read, so that it does not show in the list of processes. Here `key.header` holds the one line
+`Authorization: Bearer <key>`, and `plan.pdf` is at most 8 MiB:
+
+```bash
+base=https://wiki.example.org
+curl -sS -H @key.header "$base/api/uploads" \
+  -d "{\"parent\": \"<folder>\", \"name\": \"plan.pdf\", \"size\": $(stat -c %s plan.pdf)}"   # → {"id": "<id>", …}
+curl -sS -H @key.header -X PATCH "$base/api/uploads/<id>" -H 'Upload-Offset: 0' --data-binary @plan.pdf
+curl -sS -H @key.header -X POST "$base/api/uploads/<id>/finish"
+```
+
+A larger file goes in one `PATCH` for each chunk, `Upload-Offset` being what has come so far. A key writes as an agent
+([rights.md](rights.md#the-group-agents)), so in a reviewed place the file waits as a proposal (`202`).
+
 A file uploaded under the name of a file in the same folder, without regard to case, becomes a new version of that file.
 An older version comes back as a new version, so nothing is lost. The versions are for whoever may edit the file; whoever
 only reads it gets the current one ([rights.md](rights.md)), and each reader sees the versions from the moment it began

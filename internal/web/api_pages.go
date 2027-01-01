@@ -98,14 +98,15 @@ type apiVersion struct {
 	AI bool `json:"ai,omitempty"`
 }
 
-// change reads the body of a request that changes something: only with the database, only from this application, and
-// only a small body. It answers the request itself when one of these fails.
+// change reads the body of a request that changes something: only with the database, only from this application or from
+// a program signed in by a key (fromProgram), and only a small body. It answers the request itself when one of these
+// fails.
 func (h *handler) change(w http.ResponseWriter, r *http.Request, limit int64, into any) (account.User, bool) {
 	if h.options.DB == nil {
 		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "this needs the database"})
 		return account.User{}, false
 	}
-	if !sameOrigin(r) {
+	if !sameOrigin(r) && !fromProgram(r) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only from this application"})
 		return account.User{}, false
 	}

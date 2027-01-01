@@ -624,6 +624,22 @@ func sameOrigin(r *http.Request) bool {
 	return origin != "" && strings.TrimPrefix(strings.TrimPrefix(origin, "https://"), "http://") == r.Host
 }
 
+// fromProgram lets a change through that no page of another site can have sent (B-58): the gate signed the request in by
+// an API key or an OAuth token, which a program puts into a header of its own, and it names no origin and brings no
+// cookie. The kind the gate checked decides, not the headers of the key: the built-in gate takes them, and its own
+// cookies, out of the request before UnderDoc sees it. A session, an app password (Basic, which a browser sends on its
+// own) and a kind the gate does not name stay under sameOrigin.
+func fromProgram(r *http.Request) bool {
+	user, _ := account.From(r.Context())
+	if user.AuthKind != account.AuthAPIKey && user.AuthKind != account.AuthOAuth {
+		return false
+	}
+	if r.Header.Get("Origin") != "" || r.Header.Get("Sec-Fetch-Site") != "" {
+		return false
+	}
+	return strings.TrimSpace(strings.Join(r.Header.Values("Cookie"), "")) == ""
+}
+
 // hashAssets names the version of the assets, those of the modules of the binary included (ADR-38).
 func hashAssets(more ...fs.FS) (string, error) {
 	hash := sha256.New()

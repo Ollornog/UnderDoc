@@ -86,6 +86,25 @@ genannt: sie wird dann gegen die größte Größe und die Kontingente geprüft u
 kommen viele gleichzeitige Uploads nicht an einem Kontingent vorbei. Der Arbeitsbereich behält die ID jedes Uploads im
 Browser, dieselbe Datei erneut zu wählen setzt ihn also fort.
 
+### Aus einem Skript
+
+Ein Skript meldet sich am Gate mit einem API-Schlüssel an und braucht keinen `Origin`-Header: Eine Anfrage, die mit einem
+Schlüssel angemeldet ist, ohne Herkunft und ohne Cookie, passiert die Prüfung, die fremde Seiten draußen hält
+([sign-in.md](sign-in.de.md#ein-programm-ändert-ohne-herkunft)). Den Schlüssel in eine Datei legen, die nur du lesen kannst, damit er nicht
+in der Prozessliste steht. Hier enthält `key.header` die eine Zeile `Authorization: Bearer <key>`, und `plan.pdf` hat
+höchstens 8 MiB:
+
+```bash
+base=https://wiki.example.org
+curl -sS -H @key.header "$base/api/uploads" \
+  -d "{\"parent\": \"<folder>\", \"name\": \"plan.pdf\", \"size\": $(stat -c %s plan.pdf)}"   # → {"id": "<id>", …}
+curl -sS -H @key.header -X PATCH "$base/api/uploads/<id>" -H 'Upload-Offset: 0' --data-binary @plan.pdf
+curl -sS -H @key.header -X POST "$base/api/uploads/<id>/finish"
+```
+
+Eine größere Datei geht mit einem `PATCH` je Stück, `Upload-Offset` ist das bisher Angekommene. Ein Schlüssel schreibt als
+Agent ([rights.md](rights.de.md#die-gruppe-agents)), an einem geprüften Ort wartet die Datei also als Vorschlag (`202`).
+
 Eine Datei, die unter dem Namen einer Datei im selben Ordner hochgeladen wird, ohne Rücksicht auf Groß- und
 Kleinschreibung, wird zur neuen Version dieser Datei. Eine ältere Version kommt als neue Version zurück, so geht nichts
 verloren. Die Versionen sind für wer die Datei bearbeiten darf; wer sie nur liest, bekommt die aktuelle
