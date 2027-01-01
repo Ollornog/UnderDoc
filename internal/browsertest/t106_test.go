@@ -5,10 +5,14 @@
 package browsertest
 
 import (
+	"context"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Ollornog/UnderDoc/internal/db"
+	"github.com/Ollornog/UnderDoc/internal/tenant"
 )
 
 // notBuilt are the views of the mockup the real app does not have yet (T-106). News is a module of its own: its view
@@ -101,6 +105,19 @@ func TestNoMockContentInTheRealApp(t *testing.T) {
 	if got := b.eval(`String(window.asked)`); got != "1" {
 		t.Errorf("one change of the rights asks for the details %s times", got)
 	}
+	// A folder of the database says what there is of it and leaves no row empty (B-54).
+	b.open(base + "/")
+	b.eval(`window.made = null; fetch('/api/folders', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({title: 'Drawer', parent: '` + team + `'})}).then(r => r.json()).then(x => { window.made = x.id; })`)
+	if !b.waitFor(`!!window.made`) {
+		t.Fatal("the folder")
+	}
+	b.open(base + "/o/" + b.eval(`window.made`))
+	b.ready("Drawer")
+	openGear(b)
+	rows := `[...document.querySelectorAll('aside[data-drawer] [data-facts] dt')].map(n => n.textContent + '=' + n.nextElementSibling.textContent.trim()).join(' | ')`
+	if !b.waitFor(`!document.querySelector('[data-facts][aria-busy]') && ['Created=', 'Changed=', 'Visible to=', 'Owner='].every(k => (`+rows+`).includes(k))`) || strings.Contains(b.eval(rows)+" |", "= |") {
+		t.Errorf("the details of a folder: %s", b.eval(rows))
+	}
 	// New in a collection of the database offers only what is built.
 	b.eval(`openNew(SID['` + team + `'] || '` + team + `', document.querySelector('[aria-label=Nav3]')); render()`)
 	if !b.waitFor(`!!document.querySelector('[role=menu] [data-act="add"][data-id="page"]')`) {
@@ -108,6 +125,35 @@ func TestNoMockContentInTheRealApp(t *testing.T) {
 	}
 	if got := b.eval(`[...document.querySelectorAll('[role=menu] [data-act="add"]')].filter(n => !n.disabled).map(n => n.dataset.id).sort().join(' ')`); got != "folder page" {
 		t.Errorf("New offers only pages and folders: %q", got)
+	}
+}
+
+// An entry of a person's own feed is not "visible to everyone", and the details have no row without a value (B-54).
+func TestTheDetailsOfAFeedEntry(t *testing.T) {
+	b, base, database := withModules(t, "documents,files,news", "news.example.com")
+	b.open(base + "/")
+	b.ready("")
+	b.eval(`window.sub = null; fetch('/api/feeds', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({url: 'https://news.example.com/feed', title: 'Daily news'})}).then(() => { window.sub = 1; })`)
+	if !b.waitFor(`!!window.sub`) {
+		t.Fatal("a subscription")
+	}
+	ctx := tenant.With(context.Background(), tenant.Main)
+	due, err := database.DueFeeds(ctx, time.Now(), 10)
+	if err != nil || len(due) != 1 {
+		t.Fatalf("%+v %v", due, err)
+	}
+	if err := database.FeedFetched(ctx, due[0], []db.FeedItem{{ID: "2", Title: "Second", Summary: "The other one."}}, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	b.open(base + "/")
+	b.ready("")
+	b.clickOn(`[aria-label=Nav1] [data-act="view"][data-id="news"]`, 1)
+	b.clickOn(probe(b, `[aria-label=Nav2] [data-act="sec"]`, "Daily news (1)"), 1)
+	b.clickOn(probe(b, `[aria-label=Nav3] li`, "• Second"), 1)
+	openGear(b)
+	rows := b.eval(`[...document.querySelectorAll('aside[data-drawer] [data-facts] dt')].map(n => n.textContent + '=' + n.nextElementSibling.textContent.trim()).join(' | ')`)
+	if strings.Contains(rows, "Visible to") || strings.Contains(rows+" |", "= |") {
+		t.Errorf("the details of a feed entry: %s", rows)
 	}
 }
 

@@ -1606,11 +1606,12 @@ async function loadFacts(d){
   if(a)Object.assign(d,{ch:when(a.ch),created:a.created?when(a.created,false):'',vis:(a.seenBy||[]).map(esc).join(', '),path:esc(a.path||'')});
   d.facts='done';render();
 }
-const ownFacts=d=>d.real&&d.db&&d.t==='coll';
+const ownFacts=d=>d.real&&d.db&&(d.t==='coll'||d.t==='folder');
 window.UDFactsChanged=()=>{for(const d of Object.values(D))if(ownFacts(d))delete d.facts;render();};
 function factsHtml(d){
   if(ownFacts(d)&&!d.facts)loadFacts(d);
   const busy=d.loading||(ownFacts(d)&&d.facts!=='done');
+  const inWs=placeOf(Object.keys(D).find(k=>D[k]===d));
   const u=d.uses||{},rows=(k,l)=>(u[k]||[]).map(x=>[l,x]);
   /* What is embedded stands in a list of its own, headed by its kind: block, part, section or value. */
   const F=TX.facts,uses=[...rows('ext',F.external),...rows('int',F.internal),...rows('data',F.data),...rows('db',F.database)],embeds=[...rows('vals',F.value),...(u.emb||[]).map(e=>[e.l,e.x])];
@@ -1618,7 +1619,7 @@ function factsHtml(d){
      so nobody takes the panel for the whole answer (B-51). */
   const waiting=busy?`<div class="flex flex-col gap-2" data-facts-loading><span class="sr-only">${TX.ed.loading}</span><div class="skeleton h-4 w-1/2" aria-hidden="true"></div><div class="skeleton h-4 w-full" aria-hidden="true"></div><div class="skeleton h-4 w-2/3" aria-hidden="true"></div></div>`:'';
   return `<div class="flex flex-col gap-2" data-facts${busy?' aria-busy="true"':''}><h3>${F.metadata}</h3><dl><dt>${F.name}</dt><dd>${d.n}</dd><dt>${F.type}</dt><dd>${TYPE[d.t][1]}</dd>
-    ${d.desc?`<dt>${F.description}</dt><dd>${d.desc}</dd>`:''}<dt>${F.inWorkspace}</dt><dd>${placeOf(Object.keys(D).find(k=>D[k]===d))}</dd>${busy?'':`<dt>${F.onDisk}</dt><dd>${d.path}</dd>`}
+    ${d.desc?`<dt>${F.description}</dt><dd>${d.desc}</dd>`:''}${inWs?`<dt>${F.inWorkspace}</dt><dd>${inWs}</dd>`:''}${busy||!d.path?'':`<dt>${F.onDisk}</dt><dd>${d.path}</dd>`}
     ${d.created?`<dt>${F.created}</dt><dd>${authored(F,d.created,d.cby||d.by)}</dd>`:''}${d.ch?`<dt>${F.changed}</dt><dd>${chg(d)}</dd>`:''}${d.db&&d.owner?`<dt>${F.owner}</dt><dd>${d.owner}</dd>`:''}${busy||!d.vis?'':`<dt>${F.visibleTo}</dt><dd data-seen-by>${d.vis}</dd>`}${d.share?`<dt>${F.onShare}</dt><dd><code data-share-path>${esc(d.share.path)}</code>${(d.share.open_by||[]).length?`<br><small data-open-by>${F.openSamba(esc(d.share.open_by.join(', ')))}</small>`:''}</dd>`:''}</dl>${attachmentsHtml(d)}${waiting}
     ${d.t!=='folder'&&!d.html?`<h3>${F.uses}</h3>${factList(uses)}${factList(embeds,' data-kinds')}${uses.length||embeds.length?'':hint(F.nothingYet)}
     <h3>${F.usedIn}</h3>${(d.usedIn||[]).length?`<ul class="text-sm">${d.usedIn.map(x=>`<li>${x}</li>`).join('')}</ul>`:hint(F.noOther)}
@@ -2912,7 +2913,9 @@ function addNode(node){
      (docs/rights.md), so that stays. */
   const coll=D[id].t==='coll';
   if(coll)Object.assign(D[id],{ch:'',by:'',path:esc(node.path||'')});
-  if(D[id].db||coll)D[id].vis=D[id].db?'':DM.everyone;
+  /* What a module shows without keeping it as an object (an entry of one's own feed) has no rights to name (B-54). */
+  const kind=window.UDModules&&UDModules.kind(D[id].t),own=!!kind&&!kind.stored;
+  if(D[id].db||coll||own)D[id].vis=D[id].db||own?'':DM.everyone;
   if(node.width)D[id].w=node.width;if(node.contents)D[id].toc=node.contents;D[id].tpl=!!node.template;
   /* The archive (T-34): an archived space is read only; archive tells that the viewer may archive or restore it. */
   D[id].archived=!!node.archived;D[id].archive=!!node.archive;
