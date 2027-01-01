@@ -1,7 +1,7 @@
 ---
 type: Milestone
 title: 'Import, navigation, data pages and connectors: the team wiki moves in'
-status: offen
+status: erledigt
 sprint: S2
 rest_points: 3
 rank: 5

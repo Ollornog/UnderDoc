@@ -37,7 +37,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[M-28](M-28-first-build.md)** First build: sign-in, account, collections and documents as objects
 * ☐ **[M-29](M-29-recipes.md)** Recipes
 * ☐ **[M-30](M-30-team-server-parity-a-team-wiki-of-people-and-ai-ag.md)** Team server parity: a team wiki of people and AI agents moves in
-* ☐ **[M-31](M-31-import-navigation-data-pages-and-connectors-the-te.md)** Import, navigation, data pages and connectors: the team wiki moves in
+* ☑ **[M-31](M-31-import-navigation-data-pages-and-connectors-the-te.md)** Import, navigation, data pages and connectors: the team wiki moves in
 * ☐ **[M-32](M-32-tinysesam-built-in-underdoc-brings-its-own-gate-wi.md)** TinySesam built in: UnderDoc brings its own gate with local accounts and OIDC
 
 Aufgaben, Fehler und Entscheidungen: die Einzeldateien hier, oder `python3 scripts/_backlog.py list --alle`.
