@@ -279,6 +279,11 @@ func TestManyNewMastersAtOnceOnASmallPool(t *testing.T) {
 	deletionsAtOnce(t, func(master string) Way { return Way{Way: WayMaster, Master: master} })
 }
 
+// TestManyCopiesAtOnceOnASmallPool (B-78): asking where a copy may be written takes nothing of the pool.
+func TestManyCopiesAtOnceOnASmallPool(t *testing.T) {
+	deletionsAtOnce(t, func(string) Way { return Way{Way: WayCopies} })
+}
+
 // deletionsAtOnce deletes eight blocks at once, each embedded by a page of anna, in the way given for that page's use.
 func deletionsAtOnce(t *testing.T, way func(use string) Way) {
 	t.Helper()

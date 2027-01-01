@@ -429,8 +429,11 @@ func (db *DB) copyEverywhere(ctx context.Context, tx pgx.Tx, page, viewer string
 		if u.page == page && u.block == BlockOf(l.target) {
 			continue
 		}
-		o, err := db.Object(ctx, u.page, viewer)
-		if err != nil || !db.MayEdit(ctx, o, viewer) {
+		may, err := mayEditIn(ctx, tx, u.page, viewer)
+		if err != nil {
+			return err
+		}
+		if !may {
 			kept = true
 			if err := notify(ctx, tx, u.owner, "copy", u.page, u.block, ref, viewer); err != nil {
 				return err
