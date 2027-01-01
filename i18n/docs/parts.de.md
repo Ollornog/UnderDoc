@@ -120,7 +120,7 @@ nichts.
   Öffnen als gelesen markiert; der Dialog sagt, dass die Eigentümer benachrichtigt werden.
 - Die Versionsgeschichte vermerkt, woher eine Kopie kam und wohin verschobener Text ging (`origin` einer Version), auch
   bei über die Zwischenablage kopiertem Text ([unten](#woher-eine-kopie-kam)).
-- **Einen Block in eine andere Seite verschieben** (`POST …/blocks/{block}/move {"page", "after"}`, wer beide Seiten
+- **Einen Block in eine andere Seite verschieben** (`POST …/blocks/{block}/move {"page", "after"}` oder `{"page", "end": true}` für hinter ihren letzten Block, wer beide Seiten
   ändern darf) nimmt seine Teile und seinen Abschnitt unter einer neuen Block-ID dort mit, und Kopien der Bilder und
   Anhänge, die er zeigt, unter neuen IDs jener Seite (T-175, [rights.de.md](rights.de.md)); jede Referenz wird in
   derselben Transaktion umgeschrieben, und die alten Adressen leiten weiter. Beide Seiten werden in der Reihenfolge ihrer
