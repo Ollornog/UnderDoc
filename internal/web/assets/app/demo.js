@@ -1717,10 +1717,22 @@ function sourceOf(d){
   d.doc.secs.forEach(s=>body.push('## '+s[0],'',plain(s[1]),''));
   return front.concat(body);
 }
+/* The text outside of comments: from <!-- to the next --> nothing is seen, and one left open takes the rest. */
+function outsideComments(md){
+  let out='',from=0;
+  for(;;){
+    const open=md.indexOf('<!--',from);
+    if(open<0)return out+md.slice(from);
+    out+=md.slice(from,open);
+    const end=md.indexOf('-->',open+4);
+    if(end<0)return out;
+    from=end+3;
+  }
+}
 /* The words of Markdown as one sees them (B-72): no front matter, no markers, no syntax; its lines are those with
    something to see, so reading and writing count the same. */
 function seenLines(md){
-  return md.replace(/<!--[\s\S]*?-->/g,'').split('\n').map(l=>/^\s*(```|~~~|::)/.test(l)||/^\s*\|?[\s:|-]*-[\s:|-]*$/.test(l)?'':
+  return outsideComments(md).split('\n').map(l=>/^\s*(```|~~~|::)/.test(l)||/^\s*\|?[\s:|-]*-[\s:|-]*$/.test(l)?'':
     l.replace(/^\s*(?:(?:#{1,6}|[-*+]|\d+[.)]|>)\s+)+/,'').replace(/^\[[ xX]\]\s+/,'').replace(/!\[[^\]]*\]\([^)]*\)/g,'')
       .replace(/\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\[\[([^\]]*)\]\]/g,'$1').replace(/\*\*|__|~~|`|(^|\s)[*_](?=\S)|(\S)[*_](?=\s|$)/g,'$1$2')
       .replace(/\|/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);

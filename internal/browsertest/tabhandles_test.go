@@ -151,6 +151,10 @@ func TestTheStatusLineOfAnEmptyPage(t *testing.T) {
 	if !s.waitFor(`(` + statusOf + `).startsWith('0 words / 0 characters / 0 lines / ')`) {
 		t.Errorf("an empty page has no words and no characters: %q", s.eval(statusOf))
 	}
+	// Comments are not seen, and one without an end takes the rest.
+	if got := s.eval(`JSON.stringify(['a<!-- x -->b', '<!--<!-- -->-->', 'c\n<!-- no end\nd'].map(seenLines))`); got != `[["ab"],["-->"],["c"]]` {
+		t.Errorf("the lines seen around comments: %s", got)
+	}
 }
 
 // TestADragToTheEdgeShowsAPreview: before the drop, a tab held at the left or right third of a window shows where the
