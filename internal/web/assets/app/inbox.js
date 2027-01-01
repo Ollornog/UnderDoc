@@ -28,6 +28,8 @@
     reply: (title, who) => `${who} replied to your comment on ${title}`,
     mention: (title, who) => `${who} mentioned you on ${title}`,
     times: (n) => `${n} times`,
+    master: (title, who, ref) => `${who} moved ${ref} into ${title}, which you own`,
+    copy: (title, who, ref) => `${who} deleted ${ref}, which ${title} embeds; keep a copy there or remove the embedding`,
     removed: (title, who, ref) => `${who} deleted ${ref}, which ${title} embeds`,
     removedUnnamed: (title) => `Something ${title} embeds was deleted`,
     moved: (title, who, ref) => `${who} moved something ${title} embeds to ${ref}`,
@@ -76,11 +78,10 @@
 
   const count = (n, total) => (total > n.length ? `${n.length} of ${total}` : String(total));
 
-  // A notice of one person to another, and of something embedded that went or moved, is said in the language of the
-  // workspace from its parts; the others come in words. What the person could not read comes without an address (T-223).
-  const fromParts = { reply: true, mention: true, removed: true, moved: true };
+  // A notice is said in the language of the workspace from its parts; a kind without words here would come as the server
+  // says it. What the person could not read comes without an address (T-223).
   const noticeText = (n) => {
-    if (!fromParts[n.kind]) return n.text;
+    if (!T[n.kind]) return n.text;
     const who = n.agent ? T.agentFor(n.by) : n.by;
     const unnamed = !n.ref && { removed: T.removedUnnamed, moved: T.movedUnnamed }[n.kind];
     // What went or moved is named as an embedding shows it, "Errors · #b2", where its title came along.

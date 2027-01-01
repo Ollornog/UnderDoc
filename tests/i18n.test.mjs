@@ -216,6 +216,19 @@ test('every English table has its German words, and no German word is left over'
   assert.deepEqual(differences(en, tabled, 'table'), []);
 });
 
+// The kinds of notices are those of the last migration that sets the CHECK of notices (B-74): the inbox says each from its
+// parts, in the language of the workspace, so a new kind needs its words in both tables.
+test('every kind of notice is said in the inbox in German', () => {
+  const dir = join(root, 'internal/db/migrations');
+  const checks = readdirSync(dir).sort().flatMap((n) =>
+    [...readFileSync(join(dir, n), 'utf8').matchAll(/notices_kind_check CHECK \(kind IN \(([^)]*)\)\)/g)].map((m) => m[1]));
+  const kinds = [...checks.at(-1).matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
+  assert.ok(kinds.length >= 6, `only ${kinds.join(', ')} found`);
+  const en = tables().inbox;
+  const de = german().inbox;
+  assert.deepEqual(kinds.filter((k) => typeof en[k] !== 'function' || typeof de[k] !== 'function'), []);
+});
+
 test('the language is the account\'s choice, then this browser\'s, then what the browser asks for; a word German lacks stays English', () => {
   const load = ({ account = '', stored = null, asks = 'en-US', signedIn = false } = {}) => {
     const window = { UD_DE: { x: { a: 'A-de', nested: { b: 'B-de' } } } };
