@@ -6,7 +6,11 @@ notices of the Go modules must stay in the image.
 of deploy/compose.yml. That is only honest while a required check really runs them. What can decay without any run
 showing it, and is checked here:
 
-  - ci.yml runs scripts/check.sh exactly once (repeatability is shown by nightly-repeat.yml);
+  - ci.yml runs every part of scripts/check.sh exactly once: one step in the matrix job `check`, whose list is the
+    PARTS of check.sh (repeatability is shown by nightly-repeat.yml);
+  - the required check `Tests and hygiene` is the job that needs every other job of ci.yml, runs always and is green only
+    if each of them succeeded (its step is run here with each kind of result); no job of a check is skipped by `if:` or
+    let through by `continue-on-error`;
   - the Node of ci.yml is the Node of the image build: a step reads it from the Dockerfile, ci.yml has no version of its own;
   - ci.yml has the steps `Container image` (scripts/check-image.sh) and `Services` (scripts/check-services.sh), each
     running its script, none filtered by `if:` or `paths:` (a skipped step is no check);
@@ -97,8 +101,52 @@ def node_of_ci(ci, dockerfile):
         return out.read_text(encoding="utf-8").strip() if run.returncode == 0 else None
 
 
-def findings(t):
+def jobs_of(ci):
+    """Job id -> its lines, as written under `jobs:`."""
+    block = ci.split("\njobs:\n", 1)[-1]
+    return dict(re.findall(r"^  ([A-Za-z0-9_-]+):\n((?:(?:    .*)?\n)+)", block, re.M))
+
+
+def gate_passes(body, results):
+    """Whether the step of the required check is green for these job results, run as the CI runs it."""
+    m = re.search(r"run: \|\n((?:          .*\n)+)", body)
+    run = subprocess.run(["bash", "-eo", "pipefail", "-c", textwrap.dedent(m.group(1)) if m else "exit 2"],
+                         env={**os.environ, "RESULTS": results}, capture_output=True)
+    return run.returncode == 0
+
+
+def gate_findings(ci):
+    """The split into jobs must not lose the one required check."""
     found = []
+    jobs = jobs_of(ci)
+    named = [job for job, body in jobs.items() if re.search(r"^    name: Tests and hygiene$", body, re.M)]
+    if len(named) != 1:
+        return [f"ci.yml has {len(named)} jobs named `Tests and hygiene`, expected one: the required check"]
+    body = jobs[named[0]]
+    others = sorted(set(jobs) - {named[0]})
+    needs = re.search(r"^    needs: \[([^\]]*)\]$", body, re.M)
+    if not needs or sorted(n.strip() for n in needs.group(1).split(",")) != others:
+        found.append(f"`Tests and hygiene` does not need every other job of ci.yml ({', '.join(others)})")
+    if re.findall(r"^\s+(?:- )?if:.*$", body, re.M) != ["    if: always()"]:
+        found.append("`Tests and hygiene` does not run always: skipped after a red job, it would count as green")
+    if "RESULTS: ${{ join(needs.*.result, ' ') }}" not in body:
+        found.append("`Tests and hygiene` does not read the results of the jobs it needs")
+    elif not gate_passes(body, "success success"):
+        found.append("`Tests and hygiene` is red although every job succeeded")
+    else:
+        for results in ("success failure", "failure success", "success skipped", "cancelled success", ""):
+            if gate_passes(body, results):
+                found.append(f"`Tests and hygiene` is green for the results {results!r}")
+    for job in others:
+        if re.search(r"^    if:", jobs[job], re.M):
+            found.append(f"the job `{job}` is skipped by `if:`")
+    if re.search(r"^\s+(?:- )?continue-on-error:", ci, re.M):
+        found.append("ci.yml has `continue-on-error`: a red check would pass")
+    return found
+
+
+def findings(t):
+    found = gate_findings(t["ci"])
     pinned = re.findall(r"^FROM .* node:(\d+\.\d+\.\d+)-", t["dockerfile"], re.M)
     if len(pinned) != 1:
         found.append(f"the Dockerfile names {len(pinned)} Node versions, expected exactly one")
@@ -115,10 +163,25 @@ def findings(t):
                 found.append(f"the step `{name}` does not run {script}")
             if re.search(r"^\s+if:", body, re.M):
                 found.append(f"the step `{name}` is skipped by `if:`: a skipped step is no check")
-    runs = len(re.findall(r"^\s+(?:- )?run: scripts/check\.sh$", t["ci"], re.M))
-    if runs != 1:
-        found.append(f"ci.yml runs scripts/check.sh {runs} times, expected once: repeatability is nightly-repeat's, a "
-                     "second run here outgrows the time limit of the job")
+    parts = re.search(r'^PARTS="([a-z ]+)"$', t["check"], re.M)
+    parts = parts.group(1).split() if parts else []
+    check_job = jobs_of(t["ci"]).get("check", "")
+    # Nothing else in the matrix: an `exclude:` below the list would drop a part.
+    matrix = re.search(r"^      matrix:\n        part: \[([^\]]*)\]\n(?!        )", check_job, re.M)
+    matrix = [p.strip() for p in matrix.group(1).split(",")] if matrix else []
+    if len(parts) < 3 or matrix != parts:
+        found.append(f"the matrix of the job `check` is {matrix}, the PARTS of scripts/check.sh are {parts}: a part left "
+                     "out is not checked")
+    for part in parts:
+        if not re.search(r"^part_%s\(\) \{$" % part, t["check"], re.M):
+            found.append(f"scripts/check.sh has no function part_{part}")
+    calls = re.findall(r"^\s+(?:- )?run: .*scripts/check\.sh.*$", t["ci"], re.M)
+    step = step_body(t["ci"], "check.sh") or ""
+    if [c.strip() for c in calls] != ['run: scripts/check.sh --part "$PART"'] or "PART: ${{ matrix.part }}" not in step:
+        found.append("ci.yml does not run scripts/check.sh once, with the part of the matrix: repeatability is "
+                     "nightly-repeat's, a second run here doubles the time of the CI")
+    if re.search(r"^\s+if:", step, re.M):
+        found.append("the step `check.sh` is skipped by `if:`: a skipped step is no check")
     if re.search(r"^\s+paths:", t["ci"], re.M):
         found.append("ci.yml filters by `paths:`: a required check that never starts blocks for good")
     for token, why in (
@@ -193,8 +256,24 @@ def mutations(t):
     yield "Services step runs another script", with_("ci", "run: scripts/check-services.sh", "run: scripts/check-samba.sh")
     yield "ci.yml with a Node pin of its own", with_("ci", "node-version: ${{ steps.node.outputs.version }}", "node-version: 26.12.1")
     yield "ci.yml reads another Node", with_("ci", "s/^FROM .* node:", "s/^FROM .* nodejs:")
-    yield "check.sh twice in ci.yml", with_("ci", "run: scripts/check.sh\n", "run: scripts/check.sh\n      - name: again\n        run: scripts/check.sh\n")
-    yield "check.sh gone from ci.yml", with_("ci", "run: scripts/check.sh\n", "run: true\n")
+    call = 'run: scripts/check.sh --part "$PART"\n'
+    yield "check.sh twice in ci.yml", with_("ci", call, call + "      - name: again\n        run: scripts/check.sh\n")
+    yield "check.sh gone from ci.yml", with_("ci", call, "run: true\n")
+    yield "check.sh without the part of the matrix", with_("ci", "PART: ${{ matrix.part }}", "PART: hygiene")
+    yield "check.sh skipped", with_("ci", "- name: check.sh\n", "- name: check.sh\n        if: false\n")
+    yield "a part missing in the matrix", with_("ci", "part: [hygiene, go, browser]", "part: [hygiene, go]")
+    yield "a part excluded from the matrix", with_("ci", "part: [hygiene, go, browser]\n", "part: [hygiene, go, browser]\n        exclude: [{part: go}]\n")
+    yield "a part of check.sh without a job", with_("check", 'PARTS="hygiene go browser"', 'PARTS="hygiene go browser other"')
+    yield "a part without its function", with_("check", "part_browser() {", "part_chrome() {")
+    yield "a job missing from the required check", with_("ci", "needs: [check, images]", "needs: [check]")
+    yield "the required check only after green jobs", with_("ci", "    if: always()\n", "")
+    yield "the required check renamed", with_("ci", "name: Tests and hygiene\n", "name: All green\n")
+    yield "the required check lets a red job pass", with_("ci", "|| exit 1; done", "|| true; done")
+    yield "the required check accepts skipped", with_("ci", 'test "$result" = success ||', 'test "$result" = success || test "$result" = skipped ||')
+    yield "the required check green without results", with_("ci", '          test -n "$RESULTS"\n', "")
+    yield "the required check reads no results", with_("ci", "join(needs.*.result, ' ')", "'success'")
+    yield "a job skipped", with_("ci", "    name: Images and services\n", "    name: Images and services\n    if: false\n")
+    yield "a red step let through", with_("ci", "- name: Samba\n", "- name: Samba\n        continue-on-error: true\n")
     yield "ci.yml filtered by paths", with_("ci", "  pull_request:\n", "  pull_request:\n    paths: [Dockerfile]\n")
     yield "image check without uid check", {**t, "image": t["image"].replace("65532", "0")}
     yield "image check without zone data", with_("image", "/usr/share/zoneinfo/Europe/Berlin", "/etc/hostname")

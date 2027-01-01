@@ -4,7 +4,7 @@
 scripts/t1/Dockerfile.libreoffice is run by hand, but Dependabot watches it (docker, /scripts/t1) and `docker` is in
 auto_ecosystems of the auto-merge, so a green CI merges its updates. That is only honest while a required check builds the
 image and runs LibreOffice in it. Not a path-filtered workflow (a required check that never starts blocks for good):
-a step of the one job `Tests and hygiene` that decides itself (scripts/check-t1-image.sh, T1_IMAGE_BASE). What can decay
+a step of the job `Images and services` that decides itself (scripts/check-t1-image.sh, T1_IMAGE_BASE). What can decay
 without a run showing it, and is checked here:
 
   - the Dependabot entry for /scripts/t1 exists (else the pin ages unseen);
