@@ -98,7 +98,7 @@ Person geführt, und sie entsteht nie aus dem Zugriffs-Log.
 | Punkt | Wie |
 |---|---|
 | Was gespeichert wird | das Objekt und wann es zuletzt geöffnet wurde; höchstens 50 je Konto, der älteste fällt zuerst |
-| Was einen Eintrag macht | eine Seite, Sammlung, einen Ordner oder eine Datei öffnen: aus einer Liste, über einen Link, die Suche, die Adresse oder beim Wechsel auf einen Tab; nicht Neuladen, ein Panel, das Verschieben eines Tabs oder was der Arbeitsbereich von selbst lädt |
+| Was einen Eintrag macht | eine Seite, Sammlung, einen Ordner oder eine Datei öffnen: aus einer Liste, über einen Link, die Suche, die Adresse beim Wechsel auf einen Tab oder mit Zurück und Vorwärts; nicht Neuladen, ein Panel (auch **Einstellungen** im Menü), das Verschieben eines Tabs oder was der Arbeitsbereich von selbst lädt |
 | Wer sie sieht | die Person, in ihrer eigenen Sitzung im Browser. Kein anderes Konto, keine Administration, keine Prüfung und kein Agent mit einem Schlüssel der Person. Wer die Datenbank betreibt oder ihre Sicherungen hat, kann die Tabelle lesen wie jede andere |
 | Wenn das Leserecht fehlt | ein Eintrag zeigt sich nur, solange die Person das Objekt lesen darf und es nicht im Papierkorb liegt |
 | Leeren | **Liste leeren** in der Ansicht oder im Profil |

@@ -2444,8 +2444,9 @@ function applyFind(i,scroll){
   if(scroll)ms[t.cur].scrollIntoView({block:'center'});
 }
 /* Every window has its own general tab, and a list opens into the active window. */
-function openDoc(id){
-  if(byUser())noteView(id);
+/* quiet: the settings of an entry show its document to change it, which is not a viewing (T-220). */
+function openDoc(id,quiet){
+  if(!quiet&&byUser())noteView(id);
   const w=S.wins[S.focus]||S.wins[0];let k=w.tabs.findIndex(t=>t.d===id);
   if(k<0){k=0;w.tabs[0]=newTab(id,true);w.hist=[id,...(w.hist||[]).filter(x=>x!==id)].slice(0,40);}
   w.a=k;if(id.startsWith('mail:'))MAILS.find(m=>'mail:'+m.id===id).unread=false;if(phone())S.rail=false;
@@ -2569,7 +2570,7 @@ document.addEventListener('click',e=>{
     case 'opencol':noteView(a.id);S.wins.splice(S.focus+1,0,{tabs:[newTab(null,true),newTab(a.id)],a:1,hist:[]});S.focus++;break;
     case 'addchild':if(D[a.id].db){createPage(a.id,TX.make.newPage);break;}{const id='new'+(++S.newN),Q=TX.quick;D[id]={t:'page',n:TX.make.newPage,w:'slim',toc:'marker',tags:[],kids:[],path:Q.notSaved,by:Q.you,ch:Q.now,vis:TX.make.asParent,...none,stat:Q.stat,html:`<p class="text-muted-foreground text-sm">${TX.make.empty}</p>`};D[a.id].kids.unshift(id);S.tog[a.id]=true;rebuildPlaces();openDoc(id);S.just=id;break;}
     case 'copylink':S.toast=TX.make.linkCopied(D[a.id].n);setTimeout(()=>{S.toast='';render();},1600);break;
-    case 'opengear':openDoc(a.id);at(S.focus).gear=true;break;
+    case 'opengear':openDoc(a.id,true);at(S.focus).gear=true;break;
     case 'secup':case 'secdown':{const L=SORT[S.view],k=L.findIndex(x=>x.id===a.id),j=k+(act==='secup'?-1:1);if(k>=0&&j>=0&&j<L.length)[L[k],L[j]]=[L[j],L[k]];break;}
     case 'copen':onlyThis(a.id);break;
     case 'cpin':togglePin(a.id);break;
@@ -2645,7 +2646,7 @@ document.addEventListener('click',e=>{
     case 'selpin':if(S.sel)S.sel.ids.forEach(x=>{if(!isDeco(x)){S.pin[x]=true;S.open[x]=true;}});S.sel=null;break;
     case 'selclear':S.sel=null;break;
     /* Settings and name open the overview of the collection, where they are, ready to rename. */
-    case 'cgear':{openDoc(a.id);render();const f=document.getElementById('cname');if(f){f.focus();f.select();}return;}
+    case 'cgear':{openDoc(a.id,true);render();const f=document.getElementById('cname');if(f){f.focus();f.select();}return;}
     case 'addmenu':if(hadAdd!==a.id)openNew(a.id,b.closest('header')||b);break;
     case 'lineend':case 'spaceend':{const k=D[a.id].kids;addDivider(act==='lineend'?'line':'space',a.id,k[k.length-1]||'');break;}
     case 'add':if(a.id==='page'&&D[a.c]&&D[a.c].db){S.addIn=null;createPage(a.c,TX.make.newPage);break;}

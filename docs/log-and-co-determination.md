@@ -90,7 +90,7 @@ and it is never made from the access log.
 | Point | How |
 |---|---|
 | What is stored | the object and the time it was last opened; at most 50 per account, the oldest goes first |
-| What makes an entry | opening a page, collection, folder or file: from a list, a link, a search, its address, or by turning to a tab; not a reload, a panel, moving a tab or what the workspace loads on its own |
+| What makes an entry | opening a page, collection, folder or file: from a list, a link, a search, its address, by turning to a tab, or going back or forward to it; not a reload, a panel (also **Settings** in a menu), moving a tab or what the workspace loads on its own |
 | Who sees it | the person, in their own browser session. No other account, administrator or auditor, and no agent with a key of the person. Whoever runs the database or holds its backups can read the table, as any other |
 | After the reading is gone | an entry shows only while the person may read the object and it is not in the trash |
 | Clearing | **Clear the list** in the view or in the profile |

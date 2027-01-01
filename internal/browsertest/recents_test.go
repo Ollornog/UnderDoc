@@ -54,6 +54,17 @@ func TestRecentlyViewed(t *testing.T) {
 	open("B")
 	b.wantViewed("after the panel", "B")
 
+	// Settings of a menu is a panel too, of a page and of a collection.
+	b.clearViewed()
+	b.rightClickOn(rowNamed(b, "C"))
+	b.clickOn(`.context-menu [data-act="opengear"]`, 1)
+	b.ready("C")
+	b.rightClickOn(`[aria-label=Nav2] #clist [data-act="coll"][aria-current]`)
+	b.clickOn(`.context-menu [data-act="cgear"]`, 1)
+	b.ready("Desk")
+	open("B")
+	b.wantViewed("after the settings of the menus", "B")
+
 	s.lay("*1:G,A | 1:-,C")
 	b.wantViewed("the visit of the layout", "A, B")
 	b.clearViewed()

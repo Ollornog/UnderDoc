@@ -174,7 +174,7 @@ func (h *handler) failed(w http.ResponseWriter, err error, what string) bool {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": db.ErrBusy.Error()})
 	case errors.Is(err, db.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
-	case errors.Is(err, db.ErrNotAllowed), errors.Is(err, db.ErrAgent), errors.Is(err, db.ErrSession), errors.Is(err, db.ErrPrivate), errors.Is(err, db.ErrGroup), errors.Is(err, db.ErrSecretHeld):
+	case errors.Is(err, db.ErrNotAllowed), errors.Is(err, db.ErrPrivate), errors.Is(err, db.ErrGroup), errors.Is(err, db.ErrSecretHeld):
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
 	case requestGaveUp(w):
 		// The client gave the request up (B-52): no error of the server, and nothing is written, so its line says 499.
