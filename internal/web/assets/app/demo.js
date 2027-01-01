@@ -656,6 +656,9 @@ const TX=UDI18n.table('shell', {
     notMovedThere: 'It could not be moved there.',
     notCopied: 'It could not be copied.',
     copiedTo: (name) => `Copied to ${name}.`,
+    noState: 'The workspace could not be loaded',
+    noStateHint: 'The server did not answer. Check the connection or sign in again.',
+    reload: 'Try again',
     nothingDeleted: 'Nothing was deleted.',
     mayNotDelete: 'Others may not delete this.',
     notDeleted: 'It could not be deleted.',
@@ -2188,6 +2191,8 @@ addEventListener('click',e=>{if(e.detail)HELD.on=false;},true);
 addEventListener('pointercancel',()=>{if(HELD.on)heldDone();},true);
 addEventListener('blur',()=>{if(HELD.on)heldDone();});
 function render(){
+  /* The app draws only with the state of the server; until then, or without it, nothing of the mockup (B-66). */
+  if(!S.real&&!isMockup())return;
   if(HELD.on&&!byUser()){HELD.later=true;return;}
   HELD.later=false;
   if(S.booted)saveSettings();
@@ -2639,6 +2644,8 @@ document.addEventListener('dblclick',e=>{const r=e.target.closest&&e.target.clos
 document.addEventListener('mousedown',e=>{if(e.target.closest&&e.target.closest('.editor-bar button'))e.preventDefault();});
 document.addEventListener('keydown',e=>{
   const x=e.target;
+  /* Without a workspace there is nothing a key acts on (B-66). */
+  if(!S.real&&!isMockup())return;
   if(cmtKey(x,e))return;
   if(x.dataset&&x.dataset.grip&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){const n=x.dataset.grip,dir=e.key==='ArrowLeft'?-1:1;if(n==='3')S.w3=clampW3(S.w3+dir*20);else{const k='s'+n;S[k]=Math.min(3,Math.max(0,S[k]+dir));}render();const g=document.querySelector(`[data-grip="${n}"]`);if(g)g.focus();e.preventDefault();return;}
   if(e.key==='/'&&!x.closest('input,select,textarea,[contenteditable]')){e.preventDefault();if(!document.getElementById('search')){S.view='search';S.rail=true;render();}document.getElementById('search').focus();return;}
@@ -4054,13 +4061,25 @@ document.addEventListener('dragover',e=>{const z=e.target.closest&&e.target.clos
 document.addEventListener('drop',e=>{const z=e.target.closest&&e.target.closest('[data-fdrop]');if(!z||!z.dataset.fdrop||!e.dataTransfer||!e.dataTransfer.files.length)return;e.preventDefault();
   uploadFiles([...e.dataTransfer.files],{parent:z.dataset.fdrop},z.dataset.fdrop);});
 
+const isMockup=()=>document.getElementById('root').hasAttribute('data-demo');
+/* C22's .empty in place of the workspace. Loading the page anew also takes the way to the sign-in where that is what is
+   missing. */
+function noState(){
+  const root=document.getElementById('root');
+  root.innerHTML=`<div class="empty" role="alert"><header><h2>${TX.msg.noState}</h2><p>${TX.msg.noStateHint}</p></header><section><button type="button" class="btn">${TX.msg.reload}</button></section></div>`;
+  root.querySelector('button').onclick=()=>location.reload();
+}
 async function boot(){
   let fileStart=null;
   if(window.C22AppWorkspaceDrag)C22AppWorkspaceDrag.attach(DRAG);
   if(window.UnderDocBlockDrag)UnderDocBlockDrag.attach(BDRAG);
   let st=null;
-  /* /dev/ui shows only the made-up content of the mockup: every component in use, nothing from the server. */
-  if(!document.getElementById('root').hasAttribute('data-demo'))try{const r=await fetch('/api/state',{credentials:'same-origin',headers:{Accept:'application/json'}});if(r.ok)st=await r.json();}catch(e){}
+  /* /dev/ui shows only the made-up content of the mockup: every component in use, nothing from the server. Which of the
+     two this page is, the server wrote into it (B-66): the app without its state says so and never shows the mockup. */
+  if(!isMockup()){
+    try{const r=await fetch('/api/state',{credentials:'same-origin',headers:{Accept:'application/json'}});if(r.ok)st=await r.json();}catch(e){}
+    if(!st){noState();return;}
+  }
   if(st){
     S.user=st.user;S.modules=st.modules||[];S.real=true;
     /* The switches of the mockup follow the server's modules (B-61). The AI drawer answers from the mockup only (M-13): a
