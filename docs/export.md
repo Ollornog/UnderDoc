@@ -277,6 +277,34 @@ POST /api/objects/{id}/import-zip      form fields file (the zip), title, plain
 - **Limits:** the upload at most 100 MiB; unpacked at most 200 MiB, 5000 entries and 16 folders deep. A name that leads
   outside its folder, a symbolic link, a name twice or a size the zip does not tell truly refuses the whole zip.
 
+### HTML pages
+
+A zip may hold HTML files (`.html`, `.htm`) beside or instead of Markdown files: each becomes a page (T-208). One HTML
+file alone, in the same dialog, becomes one page below the place:
+
+```
+POST /api/objects/{id}/import-html     form fields file (the HTML file, at most 8 MiB), title, plain
+```
+
+- **What stays:** headings, paragraphs, line breaks, bold, italic, struck and code text, lists (nested and numbered from
+  their start), tables (the first row is the head, a cell over several columns is followed by empty ones), quotes,
+  preformatted code, rules, links and pictures. The page is cut into blocks before each heading of level 1 to 3, as a
+  Markdown file without markers. Its title is the `<title>`, else its first heading of level 1, else the name of the
+  file. The encoding is found as a browser finds it (byte order mark, `<meta charset>`), else UTF-8.
+- **What goes:** every attribute but the address of a link or picture and the text of a picture (so no `style`, no
+  `onclick` or `onerror`), and with all they hold: `script`, `style`, `template`, `noscript`, frames, `object`,
+  `embed`, `svg`, `math`, `canvas`, audio and video, form fields and the head. Any other element gives its text.
+- **Addresses:** a link stays only to `http`, `https`, `mailto`, `tel`, a relative address or a heading; any other
+  (`javascript:`, `vbscript:`, `data:`, `file:` …, also written with tabs, entities or in capitals) leaves only its
+  text. A relative link to another page of the zip leads to it. A picture of the zip by a relative address becomes an
+  attachment, as in Markdown. **Nothing is loaded from elsewhere:** a picture of another site becomes a link to it, a
+  picture inside the file (`data:`) and one of any other kind give only their text. An HTML file alone brings no
+  pictures, so its relative pictures give only their text too. The answer names what was left out.
+- **Text stays text:** what the file shows as text comes in escaped, so it becomes no Markdown, no tag, no link to a
+  page, no embedding, no password and no marker of a block. A line of preformatted code that would embed another page
+  gets an invisible word joiner. A password typed as text stops the import as in Markdown (`plain`).
+- The import of a directory (`underdoc import` of a folder) reads Markdown only, as before.
+
 ## A whole backup
 
 `underdoc import --backup --owner <login> <dir>` brings back what `underdoc export <dir>` wrote (T-75), in this order:

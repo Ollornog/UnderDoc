@@ -265,3 +265,128 @@ func TestASecondLargeZipWarns(t *testing.T) {
 		t.Errorf("the second large zip warns: %q", in.Warnings)
 	}
 }
+
+func (s *site) importHTML(into, name string, content []byte, fields, who map[string]string) *httptest.ResponseRecorder {
+	s.t.Helper()
+	body, contentType := multipartFile(s.t, name, content, fields)
+	return s.send(http.MethodPost, "/api/objects/"+into+"/import-html", body, merged2(merged2(sameSite, who), map[string]string{"Content-Type": contentType}))
+}
+
+func (s *site) pageText(id string) string {
+	s.t.Helper()
+	var text []string
+	for _, b := range decode[apiDocument](s.t, s.get("/api/doc/"+id)).Blocks {
+		text = append(text, b.Markdown)
+	}
+	return strings.Join(text, "\n\n")
+}
+
+// TestImportHTML (T-208): one HTML file becomes a page of the place with its rights, a zip of HTML files a folder of
+// pages with their pictures as attachments and the links between them; scripts, event attributes and javascript:
+// addresses stay out; who may not create there imports nothing; a password typed as text stops it.
+func TestImportHTML(t *testing.T) {
+	s := withFiles(t)
+	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
+	if got := s.send(http.MethodPut, "/api/objects/"+team.ID+"/grants", `{"kind":"tenant","role":"read"}`, sameSite); got.Code != http.StatusNoContent {
+		t.Fatalf("grant: %d", got.Code)
+	}
+	page := `<html><head><title>Runbook</title><script>alert("x")</script></head><body onload="alert(1)">
+<h2>Steps</h2><ol><li>Check <a href="javascript:alert(2)">this</a></li><li>Call <a href="https://example.com/help">help</a></li></ol>
+<p><img src="x.png" onerror="alert(3)" alt="A rack"></p></body></html>`
+	got := s.importHTML(team.ID, "runbook.html", []byte(page), nil, nil)
+	if got.Code != http.StatusCreated {
+		t.Fatalf("import = %d %s", got.Code, got.Body.String())
+	}
+	in := decode[zipAnswer](t, got)
+	if in.Node.Title != "Runbook" || in.Node.Kind != "page" || len(in.Warnings) != 3 {
+		t.Fatalf("imported %+v", in)
+	}
+	text := s.pageText(in.Node.ID)
+	if want := "## Steps\n\n1. Check this\n2. Call [help](https://example.com/help)\n\nA rack"; text != want {
+		t.Errorf("the page:\n%s\nwant\n%s", text, want)
+	}
+	if doc := s.get("/api/doc/" + in.Node.ID).Body.String(); strings.Contains(doc, "alert") || strings.Contains(doc, "javascript") {
+		t.Errorf("something that runs came in: %s", doc)
+	}
+	// Bob reads it, as the place says, and may not write in it.
+	if w := s.send(http.MethodPost, "/api/pages/"+in.Node.ID+"/blocks", mdJSON("no"), merged2(sameSite, bob)); w.Code != http.StatusForbidden {
+		t.Errorf("bob writes in the imported page = %d", w.Code)
+	}
+	if got := s.importHTML(team.ID, "named.htm", []byte("<p>x</p>"), map[string]string{"title": "Named"}, nil); got.Code != http.StatusCreated ||
+		decode[zipAnswer](t, got).Node.Title != "Named" {
+		t.Errorf("a title of the form = %d %s", got.Code, got.Body.String())
+	}
+
+	// A zip of HTML pages: a folder, the pictures attachments, the link between the pages a link to the page.
+	png := "\x89PNG\r\n\x1a\nrack"
+	z := zipOf(t, map[string]string{
+		"Site/index.html":    `<h1>Index</h1><p><a href="sub/rack.html">the rack</a></p><p><img src="img/rack.png" alt="rack" onerror="alert(4)"></p>`,
+		"Site/sub/rack.html": `<title>Rack</title><p>Back to <a href="../index.html">the index</a>.</p>`,
+		"Site/img/rack.png":  png,
+	})
+	got = s.importZip(team.ID, z, nil, nil)
+	if got.Code != http.StatusCreated {
+		t.Fatalf("zip = %d %s", got.Code, got.Body.String())
+	}
+	zin := decode[zipAnswer](t, got)
+	ids := map[string]string{}
+	var walk func(n apiNode)
+	walk = func(n apiNode) {
+		ids[n.Title] = n.ID
+		for _, k := range n.Kids {
+			walk(k)
+		}
+	}
+	walk(zin.Node)
+	if zin.Node.Title != "Site" || zin.Pictures != 1 || ids["Index"] == "" || ids["Rack"] == "" {
+		t.Fatalf("zip imported %+v %v", zin, ids)
+	}
+	index := s.pageText(ids["Index"])
+	for _, want := range []string{"[the rack](/o/" + ids["Rack"] + ")", "![rack](/api/pages/" + ids["Index"] + "/attachments/a1)"} {
+		if !strings.Contains(index, want) {
+			t.Errorf("the index lacks %q:\n%s", want, index)
+		}
+	}
+	if back := s.pageText(ids["Rack"]); !strings.Contains(back, "[the index](/o/"+ids["Index"]+")") {
+		t.Errorf("the rack: %s", back)
+	}
+	if c := s.getWith("/api/pages/"+ids["Index"]+"/attachments/a1", merged(bob)); c.Code != http.StatusOK || c.Body.String() != png {
+		t.Errorf("the picture = %d %q", c.Code, c.Body.String())
+	}
+
+	// Who may not create there imports nothing; a place one cannot see is not there.
+	notes := decode[apiState](t, s.get("/api/state")).Collections[0]
+	for name, c := range map[string]struct {
+		into string
+		who  map[string]string
+		code int
+	}{
+		"a reader":        {team.ID, bob, http.StatusForbidden},
+		"another's notes": {notes.ID, bob, http.StatusNotFound},
+		"an agent":        {team.ID, map[string]string{"Remote-Auth": "apikey"}, http.StatusForbidden},
+		"another site":    {team.ID, map[string]string{"Sec-Fetch-Site": "cross-site"}, http.StatusForbidden},
+	} {
+		if got := s.importHTML(c.into, "a.html", []byte("<h1>Refused "+name+"</h1>"), nil, c.who); got.Code != c.code {
+			t.Errorf("%s: %d %s", name, got.Code, got.Body.String())
+		}
+	}
+	if got := s.send(http.MethodPost, "/api/objects/"+notes.ID+"/import-html", "", merged2(sameSite, merged2(bob, map[string]string{"Content-Type": "text/plain"}))); got.Code != http.StatusNotFound {
+		t.Errorf("Bob sends nothing to Anna's notes = %d", got.Code)
+	}
+	if got := s.importHTML(team.ID, "a.txt", []byte("<h1>Refused text</h1>"), nil, nil); got.Code != http.StatusBadRequest {
+		t.Errorf("no HTML file = %d %s", got.Code, got.Body.String())
+	}
+
+	// A password typed as text stops it, and the value is not named, until the person says it is none.
+	pw := []byte("<h1>Router</h1><p>Router password: <b>Sommer2026x</b></p>")
+	if got := s.importHTML(team.ID, "router.html", pw, nil, nil); got.Code != http.StatusUnprocessableEntity ||
+		!strings.Contains(got.Body.String(), "router.html") || strings.Contains(got.Body.String(), "Sommer2026x") {
+		t.Errorf("a password typed as text = %d %s", got.Code, got.Body.String())
+	}
+	if got := s.importHTML(team.ID, "router.html", pw, map[string]string{"plain": "1"}, nil); got.Code != http.StatusCreated {
+		t.Errorf("named plain = %d %s", got.Code, got.Body.String())
+	}
+	if state := s.get("/api/state").Body.String(); strings.Contains(state, "Refused") {
+		t.Error("a refused import left something behind")
+	}
+}

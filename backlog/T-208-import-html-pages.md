@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Import HTML pages
-status: offen
+status: erledigt
 id: T-208
 milestone: M-17
 points: 5

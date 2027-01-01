@@ -118,7 +118,8 @@ func (p pages) ReadDir(name string) ([]fs.DirEntry, error) {
 	}), err
 }
 
-func isPage(name string) bool { return isMarkdown(name) || path.Base(name) == MetaFile }
+// isPage tells whether a file of a zip is a page, Markdown or HTML (T-208), or the record of a folder.
+func isPage(name string) bool { return isMarkdown(name) || isHTML(name) || path.Base(name) == MetaFile }
 
 // topFolder is the one folder at the top of the zip that holds every page, "" where there is none.
 func topFolder(names []string) string {
@@ -166,7 +167,7 @@ func ReadZip(data io.ReaderAt, size int64, l ZipLimits) (*Zip, error) {
 			}
 		}
 	}
-	r, root, err := read(pages{tree, keep})
+	r, root, err := read(pages{tree, keep}, true)
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +188,7 @@ func ReadZip(data io.ReaderAt, size int64, l ZipLimits) (*Zip, error) {
 		rel, inside := strings.CutPrefix(n, prefix)
 		unseen := !inside || (path.Dir(rel) != "." && !keep[path.Dir(rel)])
 		if unseen && !taken[n] && !strings.HasPrefix(path.Base(n), ".") {
-			out.Warnings = append(out.Warnings, n+": left out, only Markdown files and the pictures they show are imported")
+			out.Warnings = append(out.Warnings, n+": left out, only Markdown and HTML files and the pictures they show are imported")
 		}
 	}
 	return out, nil

@@ -143,6 +143,12 @@ func parsePage(content []byte, fileName string) page {
 		}
 		chunks = splitHeadings(rest)
 	}
+	p.fill(chunks)
+	return p
+}
+
+// fill makes the blocks of a page of its chunks and numbers them.
+func (p *page) fill(chunks []chunk) {
 	for _, c := range chunks {
 		text := trimBody(strings.Join(c.lines, "\n"))
 		if text == "" && c.id == "" {
@@ -157,7 +163,6 @@ func parsePage(content []byte, fileName string) page {
 		}
 	}
 	p.numberBlocks()
-	return p
 }
 
 // numberBlocks keeps the IDs that are valid and not taken earlier in the page, and numbers the rest after them.
@@ -310,7 +315,9 @@ func cleanAccess(access string) (string, bool) {
 }
 
 type reader struct {
-	fsys     fs.FS
+	fsys fs.FS
+	// html reads HTML files as pages too (T-208), in a zip only: the folders a directory import reads stay as they were.
+	html     bool
 	warnings []string
 	// pages are the pages read, by path, so links between them can point at the pages after the import.
 	pages []readPage
@@ -381,16 +388,16 @@ func (r *reader) warn(name, message string) {
 // says so; a directory beside a page with the same name holds the children of that page. Entries starting with a dot
 // and anything that is not a regular file or directory are left out, other files are named in the warnings.
 func Read(fsys fs.FS) (*db.Node, []string, error) {
-	r, root, err := read(fsys)
+	r, root, err := read(fsys, false)
 	if err != nil {
 		return nil, nil, err
 	}
 	return root, r.warnings, nil
 }
 
-// read is Read with the reader, which knows the file of every page (zip.go).
-func read(fsys fs.FS) (*reader, *db.Node, error) {
-	r := &reader{fsys: fsys}
+// read is Read with the reader, which knows the file of every page (zip.go); with html, HTML files are pages too.
+func read(fsys fs.FS, html bool) (*reader, *db.Node, error) {
+	r := &reader{fsys: fsys, html: html}
 	root, err := r.dir(".", "")
 	if err != nil {
 		return nil, nil, err
@@ -455,7 +462,8 @@ func (r *reader) sources(root *db.Node) error {
 }
 
 var (
-	fileLink = regexp.MustCompile(`\]\(<?([^()\s<>]+?\.md|[^()<>]+?\.md)>?(#[^)\s]*)?\)`)
+	// fileLink is a link to a Markdown file, or to an HTML file, which a zip brings as a page too (T-208).
+	fileLink = regexp.MustCompile(`\]\(<?([^()\s<>]+?\.(?:md|html?)|[^()<>]+?\.(?:md|html?))>?(#[^)\s]*)?\)`)
 	wikiLink = regexp.MustCompile(`\[\[([^\]|#]*)(#[^\]|]*)?(?:\|([^\]]*))?\]\]`)
 	// selfLink is a link to a heading of the page itself.
 	selfLink = regexp.MustCompile(`\]\(#[^()\s<>]+\)`)
@@ -660,7 +668,7 @@ func (r *reader) children(dir string, order []entry) ([]*db.Node, error) {
 		switch {
 		case strings.HasPrefix(name, "."):
 			continue
-		case e.Type().IsRegular() && isMarkdown(name):
+		case e.Type().IsRegular() && r.isPage(name):
 			n, err := r.page(full, name)
 			if err != nil {
 				return nil, err
@@ -694,7 +702,9 @@ func (r *reader) children(dir string, order []entry) ([]*db.Node, error) {
 			}
 			byName[name] = n
 			names = append(names, name)
-		case e.Type().IsRegular() && !isMarkdown(name):
+		case e.Type().IsRegular() && !r.isPage(name) && r.html:
+			r.warn(path.Join(dir, name), "left out, only Markdown and HTML files are imported")
+		case e.Type().IsRegular() && !r.isPage(name):
 			r.warn(path.Join(dir, name), "left out, only Markdown files are imported for now")
 		}
 	}
@@ -736,7 +746,12 @@ func (r *reader) page(file, name string) (*db.Node, error) {
 		r.warn(file, fmt.Sprintf("larger than %d MiB, only the start was read", MaxPageBytes>>20))
 		content = content[:MaxPageBytes]
 	}
-	p := parsePage(content, name)
+	var p page
+	if r.html && isHTML(name) {
+		p = parseHTMLPage(content, name, false)
+	} else {
+		p = parsePage(content, name)
+	}
 	for _, w := range p.Warnings {
 		r.warn(file, w)
 	}
@@ -774,6 +789,9 @@ func (r *reader) page(file, name string) (*db.Node, error) {
 	}
 	return n, nil
 }
+
+// isPage tells whether a file is read as a page.
+func (r *reader) isPage(name string) bool { return isMarkdown(name) || (r.html && isHTML(name)) }
 
 func isMarkdown(name string) bool {
 	switch strings.ToLower(path.Ext(name)) {

@@ -11,6 +11,8 @@
    - Import a zip of Markdown files, in the same menus (T-111): a zip of folders of Markdown files with their pictures
      becomes a folder of pages below (POST /api/objects/{id}/import-zip). Files with values that look like passwords
      typed as text are named first, and nothing is imported before the answer (plain=1). What was left out is listed.
+     The same dialog takes HTML (T-208): HTML files in the zip are pages too, and one HTML file alone becomes one page
+     below (POST /api/objects/{id}/import-html), chosen by the name of the file;
 
    Save as PDF is an entry of the menu of a page that demo.js shows only when the server says it can print (state.pdf,
    the Office module); without it the browser prints. Every text from the server or a file goes in through textContent,
@@ -37,11 +39,11 @@
     keepHint: 'Keep it as a password: each value becomes a password of the new page, sealed; the table holds only its reference. It is not a password: the values come in as text.',
     made: title => `Imported as ${title}.`,
     failed: 'The table could not be imported.',
-    zipTitle: 'Import a zip of Markdown files',
-    zipHint: 'Folders of Markdown files with their pictures become a folder of pages here. Nothing of the zip sets a right; the pages have the rights of this place.',
-    zipFile: 'Zip file',
-    zipTitleField: 'Title of the new folder',
-    zipTitleHint: 'Empty: the folder in the zip, or the name of the file.',
+    zipTitle: 'Import Markdown or HTML',
+    zipHint: 'A zip of folders of Markdown or HTML files with their pictures becomes a folder of pages here, one HTML file one page. Scripts and styles stay out, nothing is loaded from other sites. Nothing of the file sets a right; the pages have the rights of this place.',
+    zipFile: 'Zip or HTML file',
+    zipTitleField: 'Title of the new folder or page',
+    zipTitleHint: 'Empty: the folder in the zip, the title of the HTML page, or the name of the file.',
     zipAsked: 'These files hold text that looks like a password. Nothing is imported yet. Take the values out of the zip, or import them as text only if none of them is a password.',
     zipPlain: 'None of these is a password',
     zipMade: (title, objects) => `Imported as ${title}: ${objects} entries.`,
@@ -212,7 +214,7 @@
   function importZip(key, place) {
     const d = dialog();
     d.innerHTML = `<form data-import-form><header><h2 id="udexchange-import-title"></h2><p data-import-hint></p></header>
-      <section class="grid gap-3"><div class="field"><label class="label" for="udexchange-file"></label><input class="input" id="udexchange-file" type="file" name="file" required accept=".zip,application/zip"></div>
+      <section class="grid gap-3"><div class="field"><label class="label" for="udexchange-file"></label><input class="input" id="udexchange-file" type="file" name="file" required accept=".zip,application/zip,.html,.htm,text/html"></div>
       <div class="field"><label class="label" for="udexchange-title"></label><input class="input" id="udexchange-title" name="title" maxlength="200"><p class="text-muted-foreground text-xs" data-import-titlehint></p></div>
       <div data-import-said aria-live="polite"></div></section>
       <footer><button class="btn" data-variant="outline" type="button" data-import-cancel></button><button class="btn" type="submit" data-import-go></button></footer></form>`;
@@ -238,14 +240,16 @@
     };
     async function send(plain) {
       const body = new FormData();
-      body.append('file', form.elements.file.files[0]);
+      const file = form.elements.file.files[0];
+      body.append('file', file);
       body.append('title', form.elements.title.value.trim());
       if (plain) body.append('plain', '1');
       said.replaceChildren(quiet(TEXT.importing));
       form.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      const way = /\.html?$/i.test(file && file.name || '') ? 'import-html' : 'import-zip';
       let r, a;
       try {
-        r = await fetch(`/api/objects/${enc(place)}/import-zip`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body });
+        r = await fetch(`/api/objects/${enc(place)}/${way}`,{ method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body });
         a = await r.json().catch(() => ({}));
       } catch (e) {
         r = { ok: false, status: 0 };

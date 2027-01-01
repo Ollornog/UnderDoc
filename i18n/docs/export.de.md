@@ -301,6 +301,37 @@ POST /api/objects/{id}/import-zip      form fields file (the zip), title, plain
   der aus seinem Ordner herausführt, ein symbolischer Link, ein Name doppelt oder eine Größe, die das Zip nicht
   wahrheitsgemäß angibt, lehnt das ganze Zip ab.
 
+### HTML-Seiten
+
+Ein Zip darf neben oder statt Markdown-Dateien HTML-Dateien (`.html`, `.htm`) enthalten: Jede wird eine Seite (T-208).
+Eine HTML-Datei allein, im selben Dialog, wird eine Seite unter der Stelle:
+
+```
+POST /api/objects/{id}/import-html     form fields file (the HTML file, at most 8 MiB), title, plain
+```
+
+- **Was bleibt:** Überschriften, Absätze, Zeilenumbrüche, fetter, kursiver, durchgestrichener und Code-Text, Listen
+  (verschachtelt und ab ihrem Start nummeriert), Tabellen (die erste Zeile ist der Kopf, auf eine Zelle über mehrere
+  Spalten folgen leere), Zitate, vorformatierter Code, Trennlinien, Links und Bilder. Die Seite wird vor jeder
+  Überschrift der Ebene 1 bis 3 in Blöcke geteilt, wie eine Markdown-Datei ohne Marker. Ihr Titel ist der `<title>`,
+  sonst ihre erste Überschrift der Ebene 1, sonst der Name der Datei. Die Kodierung wird gefunden, wie ein Browser sie
+  findet (Byte-Order-Mark, `<meta charset>`), sonst UTF-8.
+- **Was geht:** jedes Attribut außer der Adresse eines Links oder Bilds und dem Text eines Bilds (also kein `style`,
+  kein `onclick` oder `onerror`), und samt Inhalt: `script`, `style`, `template`, `noscript`, Frames, `object`,
+  `embed`, `svg`, `math`, `canvas`, Audio und Video, Formularfelder und der Kopf. Jedes andere Element gibt seinen Text.
+- **Adressen:** Ein Link bleibt nur zu `http`, `https`, `mailto`, `tel`, einer relativen Adresse oder einer
+  Überschrift; jede andere (`javascript:`, `vbscript:`, `data:`, `file:` …, auch mit Tabs, Entitäten oder in
+  Großbuchstaben geschrieben) lässt nur ihren Text. Ein relativer Link zu einer anderen Seite des Zips führt zu ihr. Ein
+  Bild des Zips über eine relative Adresse wird ein Anhang, wie bei Markdown. **Nichts wird von anderswo geladen:** Ein
+  Bild einer anderen Website wird ein Link dorthin, ein Bild in der Datei selbst (`data:`) und eines jeder anderen Art
+  geben nur ihren Text. Eine HTML-Datei allein bringt keine Bilder mit, daher geben auch ihre relativen Bilder nur ihren
+  Text. Die Antwort nennt, was ausgelassen wurde.
+- **Text bleibt Text:** Was die Datei als Text zeigt, kommt maskiert herein, wird also kein Markdown, kein Tag, kein
+  Link zu einer Seite, keine Einbettung, kein Passwort und kein Blockmarker. Eine Zeile vorformatierten Codes, die eine
+  andere Seite einbetten würde, bekommt einen unsichtbaren Wortverbinder. Ein als Text getipptes Passwort hält den
+  Import an wie bei Markdown (`plain`).
+- Der Import eines Verzeichnisses (`underdoc import` eines Ordners) liest wie bisher nur Markdown.
+
 ## Eine ganze Sicherung
 
 `underdoc import --backup --owner <login> <dir>` bringt zurück, was `underdoc export <dir>` geschrieben hat (T-75), in

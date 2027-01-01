@@ -386,6 +386,7 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	doc("GET /api/objects/{id}/export", h.apiExport)
 	doc("POST /api/objects/{id}/import-table", h.apiImportTable)
 	doc("POST /api/objects/{id}/import-zip", h.apiImportZip)
+	doc("POST /api/objects/{id}/import-html", h.apiImportHTML)
 	doc("GET /api/trash", h.apiTrash)
 	doc("GET /api/problems", h.apiProblems)
 	doc("POST /api/trash/{id}/restore", h.apiRestore)
