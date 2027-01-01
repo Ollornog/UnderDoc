@@ -1,7 +1,7 @@
 ---
 type: Task
 title: A page from a built-in template is German in the German interface
-status: offen
+status: erledigt
 id: T-203
 milestone: M-14
 points: 2

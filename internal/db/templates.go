@@ -30,6 +30,15 @@ type Template struct {
 // BuiltIn is the prefix of the IDs of UnderDoc's own templates.
 const BuiltIn = "builtin:"
 
+type templateWordsKey struct{}
+
+// InWords has a page made from a template of UnderDoc written in the words of whoever makes it (T-203): say gives them
+// for the English Markdown of a block, and keeps one it has none for. Without it, and in what lists the templates, they
+// are English. A page offered as a template is taken as written.
+func InWords(ctx context.Context, say func(en string) string) context.Context {
+	return context.WithValue(ctx, templateWordsKey{}, say)
+}
+
 // BuiltInTemplates are the templates UnderDoc brings, after Confluence and Docmost: a page starts with their blocks.
 var BuiltInTemplates = []Template{
 	{ID: BuiltIn + "meeting", Title: "Meeting notes", Description: "Date, who came, agenda, decisions and to-dos.", Kind: pagekind.Record,
@@ -139,6 +148,12 @@ func (db *DB) CreatePageOf(ctx context.Context, owner account.User, title, paren
 		for _, t := range BuiltInTemplates {
 			if t.ID == template {
 				bodies = t.Blocks
+				if say, ok := ctx.Value(templateWordsKey{}).(func(string) string); ok {
+					bodies = make([]string, len(t.Blocks))
+					for i, b := range t.Blocks {
+						bodies[i] = say(b)
+					}
+				}
 				if kind == "" {
 					kind = t.Kind
 				}

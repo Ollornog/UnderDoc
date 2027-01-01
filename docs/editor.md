@@ -94,7 +94,9 @@ the page, otherwise the template does. Each template shows what it is for under 
 second line of its item and in New in the top bar as a card (C22's `.tplcards`). The page starts with the template's blocks, numbered from b1, each with a version
 by whoever made the page, and opens in the editor.
 
-- **UnderDoc's own:** Meeting notes, How-to, Runbook and Decision (`internal/db/templates.go`).
+- **UnderDoc's own:** Meeting notes, How-to, Runbook, Decision and Rules for agents (`internal/db/templates.go`). Their
+  names and blocks are written in the language of whoever makes the page (the account's choice, else the browser's):
+  English or German (`internal/web/i18n_templates.go`). `GET /api/templates` and MCP name and list them in English.
 - **Your own:** any page of the database is offered as a template from its gear (Template: off, offered), by whoever may
   change it; it stays where it was written, and whoever sees it can start from it, so a private page offers itself only to
   its owner. A page made from it is a page of its own, not a template, and keeps no tie to it.

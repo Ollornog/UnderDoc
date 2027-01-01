@@ -31,7 +31,11 @@ func TestWhatTheServerNamesInGerman(t *testing.T) {
 	if !b.waitFor(names + ` === 'Besprechungsnotizen,Anleitung,Runbook,Entscheidung,Regeln für Agenten'`) {
 		t.Errorf("UnderDoc's templates: %q", b.eval(names))
 	}
-	b.press("Escape", "Escape", 27, 0)
+	// A page made from one is written in German too (T-203).
+	b.clickOn(`[data-menu="new"] [data-act="addtpl"][data-id="builtin:meeting"]`, 1)
+	if !b.waitFor(`(EDS[at(0)?.d]?.ed.text() || '').includes('## Tagesordnung')`) {
+		t.Errorf("the page from a template in German: %q", b.eval(`EDS[at(0)?.d]?.ed.text()`))
+	}
 
 	b.clickOn(`[data-act="view"][data-id="rights"]`, 1)
 	b.clickOn(`[data-act="sec"][data-id="log"]`, 1)

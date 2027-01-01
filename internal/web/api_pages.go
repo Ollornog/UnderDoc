@@ -582,7 +582,13 @@ func (h *handler) apiCreatePage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	created, err := h.options.DB.CreatePageOf(r.Context(), user, in.Title, in.Parent, in.Template, in.Kind)
+	// A template of UnderDoc is written in the language of the account, as its name is said (T-203).
+	ctx := r.Context()
+	if strings.HasPrefix(in.Template, db.BuiltIn) {
+		lang := h.language(r)
+		ctx = db.InWords(ctx, func(en string) string { return translate(lang, en) })
+	}
+	created, err := h.options.DB.CreatePageOf(ctx, user, in.Title, in.Parent, in.Template, in.Kind)
 	if h.failed(w, err, "page") {
 		return
 	}

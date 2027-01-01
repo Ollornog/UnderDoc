@@ -129,4 +129,7 @@ func init() {
 	for _, w := range germanTables {
 		german[w[0]] = w[1]
 	}
+	for _, w := range germanTemplates {
+		german[w[0]] = w[1]
+	}
 }
