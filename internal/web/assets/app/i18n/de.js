@@ -620,6 +620,16 @@ window.UD_DE = {
       empty: 'Noch keine Favoriten. Der Stern im Kopf eines Dokuments oder sein Menü setzt einen.',
       failed: 'Der Favorit ließ sich nicht speichern.',
     },
+    viewed: {
+      title: 'Zuletzt angesehen',
+      all: 'Neueste zuerst',
+      empty: 'Noch nichts. Was du selbst öffnest, erscheint hier, nur für dich.',
+      off: 'Ausgeschaltet: Es wird nichts gespeichert. Im Profil lässt es sich wieder einschalten.',
+      keep: 'Eine Liste dessen führen, was ich ansehe',
+      hint: 'Bis zu 50 Einträge, die nur du siehst. Ausschalten leert die Liste.',
+      clear: 'Liste leeren',
+      failed: 'Die Liste ließ sich nicht speichern.',
+    },
     res: {
       values: 'Werte',
       snippets: 'Snippets',
@@ -1252,6 +1262,7 @@ window.UD_DE = {
     },
     top: {
       favorites: 'Favoriten',
+      recent: 'Zuletzt',
       searchPlaceholder: 'Suchen · Strg+K',
       search: 'Suchen',
       searchHint: 'Suchen: / hier, Strg+K überall',

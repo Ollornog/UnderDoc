@@ -692,8 +692,19 @@ const TX=UDI18n.table('shell', {
     empty: 'No favorites yet. The star in the head of a document, or its menu, adds one.',
     failed: 'The favorite could not be saved.',
   },
+  viewed: {
+    title: 'Recently viewed',
+    all: 'Newest first',
+    empty: 'Nothing here yet. What you open yourself shows up here, for you alone.',
+    off: 'Switched off: nothing is kept. Your profile switches it on again.',
+    keep: 'Keep a list of what I view',
+    hint: 'Up to 50 entries that only you can see. Switching it off empties the list.',
+    clear: 'Clear the list',
+    failed: 'The list could not be saved.',
+  },
   top: {
     favorites: 'Favorites',
+    recent: 'Recent',
     searchPlaceholder: 'Search · Ctrl+K',
     search: 'Search',
     searchHint: 'Search: / here, Ctrl+K anywhere',
@@ -1309,7 +1320,7 @@ const plain=h=>{const e=document.createElement('div');e.innerHTML=h;return e.tex
 const phone=()=>matchMedia('(width < 48rem)').matches;
 const W3=300;
 const newTab=(d,general=false)=>({d,general,top:0,fly:false,gear:false,cmt:false,find:false,q:'',cur:0,src:false});
-const S={help:false,user:{name:'',login:'',email:'',groups:[],initials:'?',admin:false},view:'workspace',prev:'workspace',sec:{favorites:'all',files:'share',resources:'values',rights:'groups',mail:'inbox',bookmarks:'bar',news:'all',profile:'acct',todo:'mine',cal:'all',time:'week',vac:'y26',notes:'quick'},landing:false,cq:'',addIn:null,just:null,prof:false,filters:false,newN:0,
+const S={help:false,user:{name:'',login:'',email:'',groups:[],initials:'?',admin:false},view:'workspace',prev:'workspace',sec:{favorites:'all',recent:'all',files:'share',resources:'values',rights:'groups',mail:'inbox',bookmarks:'bar',news:'all',profile:'acct',todo:'mine',cal:'all',time:'week',vac:'y26',notes:'quick'},landing:false,cq:'',addIn:null,just:null,prof:false,filters:false,newN:0,
   focus:0,rail:!phone(),limit:8,tog:{},tryW:{},treeTop:0,s1:0,s2:3,w3:W3,theme:'system',scale:100,first:false,clock:false,
   ctx:null,newAt:null,tmenu:null,hist:null,tlist:null,toast:'',aid:false,chat:[],into:'qn',tpls:[],
   favs:[],open:{ops:true,pro:true},pin:{ops:true},so:{todo:{mine:true},cal:{all:true},time:{week:true},vac:{y26:true},notes:{quick:true}},spin:{},mods:{mail:true,private:true,bookmarks:true,news:true,ai:true,network:true,lists:true,video:true,slides:true,notes:true},menu:null,
@@ -1572,7 +1583,7 @@ function toggleFav(sid,meta){
 }
 /* A favorite opens like any entry; one the tree does not hold opens by its address. */
 function openFavorite(sid){
-  const f=(S.favs||[]).find(x=>x.id===sid);if(!f)return;
+  const f=[...(S.favs||[]),...((S.viewed&&S.viewed.entries)||[])].find(x=>x.id===sid);if(!f)return;
   const key=favKey(f);
   if(f.kind==='file'){openFile(sid);return;}
   if(key&&D[key]){openDoc(key);return;}
@@ -1580,6 +1591,30 @@ function openFavorite(sid){
   location.href='/o/'+encodeURIComponent(sid);
 }
 const favEntry=f=>navItem('favopen',f.id,favTitle(f),favIco(f),false,`data-ctx="fav" data-ctxid="${f.id}"`,false,favTitle(f));
+/* Recently viewed (T-220): the account keeps what its person opened, never what was loaded, moved, shown in a panel or
+   drawn again after a reload. The object goes in the body, not the address, which the log of requests keeps. A switched
+   off list is the server's business: it keeps nothing. */
+function noteSid(sid){
+  if(!S.real||!S.favs||!sid||!OBJECT_ID.test(sid))return;
+  fetch('/api/recent',{...same,method:'POST',body:JSON.stringify({id:sid})}).then(r=>{if(r.ok&&S.view==='recent')loadViewed();}).catch(()=>{});
+}
+const noteView=id=>{if(id&&addressed(id))noteSid(starId(id));};
+async function loadViewed(){
+  try{const r=await fetch('/api/recent',{credentials:'same-origin',headers:{Accept:'application/json'}});if(r.ok){S.viewed=await r.json();render();}}catch(e){}
+}
+const viewedNow=()=>{if(S.viewed===undefined){S.viewed=null;loadViewed();}return S.viewed;};
+async function changeViewed(method,body){
+  try{const r=await fetch('/api/recent',{...same,method,body:body&&JSON.stringify(body)});if(!r.ok)throw new Error();}
+  catch(e){toast(TX.viewed.failed);}
+  loadViewed();
+}
+function viewedNav3(){
+  const R=viewedNow();if(!R)return '<div id="tree"></div>';
+  const rows=R.entries.filter(f=>{const d=D[favKey(f)];return !d||!d.gone;});
+  return `<div id="tree">${colLabel(TX.viewed.title)}${rows.length?`<ul class="workspace-tree">${rows.map(f=>`<li><div><span data-toggle aria-hidden="true"></span><button type="button" data-act="recentopen" data-id="${f.id}" title="${favTitle(f)}">${icon(favIco(f))}<span>${favTitle(f)}</span></button></div></li>`).join('')}</ul><div>${pbtn('data-act="recentclear"',TX.viewed.clear)}</div>`:hint(R.off?TX.viewed.off:TX.viewed.empty)}</div>`;
+}
+const viewedProfile=()=>{if(!S.real||!S.favs)return '';const R=viewedNow();if(!R)return '';
+  return panel(`${ptitle(TX.viewed.title)}<label class="label"><input class="input" type="checkbox" role="switch" data-viewed-switch${R.off?'':' checked'}> ${TX.viewed.keep}</label>${hint(TX.viewed.hint)}<div>${pbtn('data-act="recentclear"',TX.viewed.clear)}</div>`,' data-viewed');};
 /* What nav3 shows: the open collections of nav2, in its order, those shown there from inside others among them. */
 const openColls=()=>C.filter(c=>!isDeco(c.id)&&S.open[c.id]);
 function nav2Html(){
@@ -1607,6 +1642,7 @@ function nav2Html(){
 }
 const SECTIONS={
   favorites:()=>[['all',TX.fav.all,'star']],
+  recent:()=>[['all',TX.viewed.all,'clock']],
   files:()=>FS.pending?[]:FS.on?[...FS.roots.map(r=>[r.id,esc(r.n),r.archived?'box':r.role==='user'?'user':r.role==='tenant'?'hd':'grid']),['newfcoll',TX.nav.newColl,'plus',1],['ext',TX.nav.addSource,'plus',1],['farch',S.showArch?TA.hide:TA.show,'box',1]]
     :[['home',TX.nav.myFiles,'user'],['share',TX.nav.share,'hd'],['ext',TX.nav.addSource,'plus',1]],
   todo:()=>[...TL.map(l=>[l.id,l.n,l.i]),['newlist',TX.nav.newList,'plus',1]],
@@ -2158,7 +2194,7 @@ function sambaAct(act){
 function accountHtml(){
   const u=S.user;
   return panel(`<div class="item" data-size="sm" data-who><figure><span class="avatar"><span>${esc(u.initials)}</span></span></figure><section><h4>${esc(u.name)}</h4><p class="text-muted-foreground text-xs break-words">${esc(u.email||u.login)}</p></section></div><div class="flex flex-wrap gap-1">${u.groups.map(g=>`<span class="badge" data-variant="outline">${esc(g)}</span>`).join('')}</div>
-    ${hint(`${TX.account.gate}${u.agent?' '+TX.account.agent:''}`)}<div class="flex flex-wrap gap-1.5">${plink('/.tinysesam/logout',TX.account.signOut)}</div>`)+sambaHtml()+(window.UDSources&&UDSources.on()?panel('<section data-sources-mine></section>'):'');
+    ${hint(`${TX.account.gate}${u.agent?' '+TX.account.agent:''}`)}<div class="flex flex-wrap gap-1.5">${plink('/.tinysesam/logout',TX.account.signOut)}</div>`)+viewedProfile()+sambaHtml()+(window.UDSources&&UDSources.on()?panel('<section data-sources-mine></section>'):'');
 }
 /* Mail and news in nav3: C22's entries, the sender and the date over the subject; unread is bold (data-state), the open
    one aria-current. */
@@ -2204,6 +2240,7 @@ function nav3Html(){
   if(v==='workspace') return `<div id="tree">${treeHtml()}</div>`;
   if(v==='search') return searchHtml();
   if(v==='favorites') return `<div id="tree">${colLabel(TX.fav.title)}${favList().length?`<ul class="workspace-tree">${favList().map(f=>`<li><div><span data-toggle aria-hidden="true"></span><button type="button" data-act="favopen" data-id="${f.id}" data-ctx="fav" data-ctxid="${f.id}" title="${favTitle(f)}">${icon(favIco(f))}<span>${favTitle(f)}</span></button><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-act="favdel" data-id="${f.id}" aria-pressed="true" aria-label="${TX.fav.removeNamed(favTitle(f))}" title="${TX.fav.remove}">${icon('star')}</button></div></li>`).join('')}</ul>`:hint(TX.fav.empty)}</div>`;
+  if(v==='recent') return viewedNav3();
   if(v==='rights') return window.UDRights?UDRights.nav3(sec,S.user):'';
   if(v==='profile'){const sec=S.sec.profile;return `<div>${sec==='acct'?accountHtml():PROFADM.some(x=>x[0]===sec)?adminHtml(sec):settingsHtml(sec)}</div>`;}
   if(timeReal(v)) return timeNav3(v);
@@ -2307,7 +2344,7 @@ function render(){
   const n1=(v,n,i)=>navItem('view',v,n,i,S.view===v);
   const grip=(n,label,title)=>`<span data-grip="${n}" role="separator" aria-orientation="vertical" aria-label="${label}" tabindex="0" title="${title}"></span>`;
   const W1=TX.top,privs=S.mods.private||S.real?`<hr>${navLabel('lock',W1.private,W1.onlyYouSee)}${PRIVV.filter(x=>!S.real||S.timeOn||!['time','vac'].includes(x[0])).map(x=>n1(x[0],x[1],x[2])).join('')}`:'';
-  const strip=`<nav class="workspace-nav" data-level="1" data-step="${ph?1:S.s1}" aria-label="Nav1"><div>${n1('workspace',W1.workspace,'panel')}${S.favs?n1('favorites',W1.favorites,'star'):''}${!S.real||S.files?n1('files',W1.files,'hd'):''}${n1('resources',W1.resources,'db')}${S.real&&window.UDRights?n1('rights',W1.rights,'shield'):''}${modViews().map(x=>{const b=UDModules.badge(x.id);return navItem('view',x.id,esc(x.name)+(b?` <span class="badge" data-variant="secondary" data-count>${b}</span>`:''),x.icon,S.view===x.id,'',false,esc(x.name)+(b?`, ${b}`:''));}).join('')}${S.mods.news&&!S.real?n1('news',W1.news,'globe'):''}${S.mods.mail||S.real?n1('mail',W1.mail,'mail'):''}<hr>${n1('search',W1.search,'search')}<span data-fill></span>${privs}</div><footer><hr>
+  const strip=`<nav class="workspace-nav" data-level="1" data-step="${ph?1:S.s1}" aria-label="Nav1"><div>${n1('workspace',W1.workspace,'panel')}${S.favs?n1('favorites',W1.favorites,'star'):''}${S.real&&S.favs?n1('recent',W1.recent,'clock'):''}${!S.real||S.files?n1('files',W1.files,'hd'):''}${n1('resources',W1.resources,'db')}${S.real&&window.UDRights?n1('rights',W1.rights,'shield'):''}${modViews().map(x=>{const b=UDModules.badge(x.id);return navItem('view',x.id,esc(x.name)+(b?` <span class="badge" data-variant="secondary" data-count>${b}</span>`:''),x.icon,S.view===x.id,'',false,esc(x.name)+(b?`, ${b}`:''));}).join('')}${S.mods.news&&!S.real?n1('news',W1.news,'globe'):''}${S.mods.mail||S.real?n1('mail',W1.mail,'mail'):''}<hr>${n1('search',W1.search,'search')}<span data-fill></span>${privs}</div><footer><hr>
     <button type="button" class="workspace-item" data-act="view" data-id="profile"${S.view==='profile'?' aria-current="page"':''} title="${W1.profileHint}"><span class="avatar" data-size="sm"><span>${esc(S.user.initials)}</span></span><span>${W1.profile}</span></button></footer>${grip(1,W1.width1,W1.snaps)}</nav>`;
   /* On a phone the views of nav1 are the bar at the bottom, and the top row is the head of the screen (phone.js, T-105). */
   const vs=ph?UDPhone.views(strip):null,bar=ph?UDPhone.head(vs):bar0;
@@ -2408,6 +2445,7 @@ function applyFind(i,scroll){
 }
 /* Every window has its own general tab, and a list opens into the active window. */
 function openDoc(id){
+  if(byUser())noteView(id);
   const w=S.wins[S.focus]||S.wins[0];let k=w.tabs.findIndex(t=>t.d===id);
   if(k<0){k=0;w.tabs[0]=newTab(id,true);w.hist=[id,...(w.hist||[]).filter(x=>x!==id)].slice(0,40);}
   w.a=k;if(id.startsWith('mail:'))MAILS.find(m=>'mail:'+m.id===id).unread=false;if(phone())S.rail=false;
@@ -2464,7 +2502,7 @@ function selectClick(el,e){
   else{const k=S.sel.ids.indexOf(id);if(k<0)S.sel.ids.push(id);else S.sel.ids.splice(k,1);S.sel.anchor=id;}
   if(!S.sel.ids.length)S.sel=null;
 }
-function openTab(id){const w0=S.wins[S.focus];let k=w0.tabs.findIndex((x,j)=>j>0&&x.d===id);if(k<0){w0.tabs.push(newTab(id));k=w0.tabs.length-1;}w0.a=k;}
+function openTab(id){if(byUser())noteView(id);const w0=S.wins[S.focus];let k=w0.tabs.findIndex((x,j)=>j>0&&x.d===id);if(k<0){w0.tabs.push(newTab(id));k=w0.tabs.length-1;}w0.a=k;}
 document.addEventListener('scroll',e=>{const x=e.target;if(!x.dataset)return;if(x.dataset.sc!==undefined){const t=at(+x.dataset.sc);if(t)t.top=x.scrollTop;}else if(x.id==='tree')S.treeTop=x.scrollTop;},true);
 /* What floats over the workspace: menus (C22's context menu, command menu, the open popovers) and the ways dialog. A click
    inside one that hits no button leaves it open. */
@@ -2504,7 +2542,7 @@ document.addEventListener('click',e=>{
     case 'addmod':S.addIn=null;createModObject(a.id,a.c);return;
     case 'first':S.first=!S.first;if(S.first){if(S.into==='qn')S.into=C[0].id;if(LATER.view.includes(S.view))S.view='workspace';S.aid=false;}break;
     case 'rail':S.rail=!S.rail;break;
-    case 'view':if(a.id==='favorites'&&S.real)loadFavs();if(S.view===a.id&&S.rail&&a.id!=='search'){S.rail=false;break;}if(a.id==='search'&&S.view!=='search')S.prev=S.view;if(S.view!==a.id)S.treeTop=0;S.view=a.id;S.rail=true;if(a.id==='search'){render();const f=document.getElementById('search');f.focus();f.setSelectionRange(f.value.length,f.value.length);return;}break;
+    case 'view':if(a.id==='favorites'&&S.real)loadFavs();if((a.id==='recent'||a.id==='profile')&&S.real&&S.favs)loadViewed();if(S.view===a.id&&S.rail&&a.id!=='search'){S.rail=false;break;}if(a.id==='search'&&S.view!=='search')S.prev=S.view;if(S.view!==a.id)S.treeTop=0;S.view=a.id;S.rail=true;if(a.id==='search'){render();const f=document.getElementById('search');f.focus();f.setSelectionRange(f.value.length,f.value.length);return;}break;
     case 'sec':{const v=S.view;S.treeTop=0;
       /* Where a third column adds nothing, nav2 opens straight into the window. */
       const ad={cal:{import:'cal:import'},time:{export:'time:export'},vac:{plan:'vac:new'},bookmarks:{import:'bm:import'},news:{sub:'news:sub'}}[v];if(ad&&ad[a.id]){openDoc(ad[a.id]);break;}
@@ -2528,7 +2566,7 @@ document.addEventListener('click',e=>{
     case 'into':S.into=a.id;S.newAt=hadNew;render();{const f=document.querySelector('[data-quick]');if(f)f.focus();}return;
     case 'addmenu2':{S.view='workspace';S.rail=true;S.open[a.id]=true;render();openNew(a.id,document.querySelector(`${N3} header[data-cdrop="${a.id}"]`));break;}
     case 'opentab':openTab(a.id);break;
-    case 'opencol':S.wins.splice(S.focus+1,0,{tabs:[newTab(null,true),newTab(a.id)],a:1,hist:[]});S.focus++;break;
+    case 'opencol':noteView(a.id);S.wins.splice(S.focus+1,0,{tabs:[newTab(null,true),newTab(a.id)],a:1,hist:[]});S.focus++;break;
     case 'addchild':if(D[a.id].db){createPage(a.id,TX.make.newPage);break;}{const id='new'+(++S.newN),Q=TX.quick;D[id]={t:'page',n:TX.make.newPage,w:'slim',toc:'marker',tags:[],kids:[],path:Q.notSaved,by:Q.you,ch:Q.now,vis:TX.make.asParent,...none,stat:Q.stat,html:`<p class="text-muted-foreground text-sm">${TX.make.empty}</p>`};D[a.id].kids.unshift(id);S.tog[a.id]=true;rebuildPlaces();openDoc(id);S.just=id;break;}
     case 'copylink':S.toast=TX.make.linkCopied(D[a.id].n);setTimeout(()=>{S.toast='';render();},1600);break;
     case 'opengear':openDoc(a.id);at(S.focus).gear=true;break;
@@ -2564,7 +2602,8 @@ document.addEventListener('click',e=>{
       if(e.detail===2){if(fold&&b.closest(`${N3} li > div`))S.tog[a.id]=!kidsOpen(a.id);break;}
       openDoc(a.id);break;}
     case 'coll':collClick(a.id,e);break;
-    case 'favopen':openFavorite(a.id);break;
+    case 'favopen':case 'recentopen':openFavorite(a.id);break;
+    case 'recentclear':changeViewed('DELETE');return;
     case 'fav':{const sid=starId(a.id);if(sid)toggleFav(sid,favMeta(a.id));break;}
     case 'favdel':toggleFav(a.id);break;
     case 'favfile':toggleFav(a.id,{title:a.name||'',kind:'file',area:'files'});break;
@@ -2626,7 +2665,7 @@ document.addEventListener('click',e=>{
     case 'ftag':{const g=esc(a.tag);S.ftags=S.ftags.includes(g)?S.ftags.filter(x=>x!==g):[...S.ftags,g];break;}
     case 'tagdel':{const id=t.d,d=D[id];saveTags(id,d.tags.filter(x=>x!==a.tag).map(unesc));return;}
     case 'tagsearch':if(S.view!=='search')S.prev=S.view;S.view='search';S.rail=true;S.sq='';S.ftype='';S.ftags=[esc(a.tag)];S.filters=true;if(udSearch.real())udSearch.tag(a.tag);break;
-    case 'sel':w.a=tk;S.focus=i;break;
+    case 'sel':if(w.a!==tk&&w.tabs[tk])noteView(w.tabs[tk].d);w.a=tk;S.focus=i;break;
     case 'keep':{const c=take(w,0);w.tabs.push(c);w.a=w.tabs.length-1;break;}
     case 'close':if(w.tabs[tk].general)popGeneral(w);else{w.tabs.splice(tk,1);if(w.a>=tk&&w.a>0)w.a--;}compact();break;
     case 'menu':S.menu=hadMenu===i?null:i;break;
@@ -2697,6 +2736,7 @@ document.addEventListener('submit',e=>{if(e.target.matches('form[role="search"]'
 document.addEventListener('focusout',e=>{const x=e.target;if(!rendering&&x.dataset&&x.dataset.ren!==undefined)renameDone(x);});
 document.addEventListener('change',e=>{
   const x=e.target;
+  if(x.dataset.viewedSwitch!==undefined){changeViewed('PUT',{off:!x.checked});return;}
   /* A to-do is ticked by its checkbox: one of a private list (tick), or of the to-do list in a window (todo). */
   if(x.type==='checkbox'&&(x.dataset.act==='tick'||x.dataset.act==='todo')){
     if(x.dataset.act==='tick')TL.find(l=>l.id===x.dataset.l).items[+x.dataset.id].done=x.checked;
@@ -4223,6 +4263,8 @@ async function boot(){
     /* A tab behind another one is not opened yet: its page loads once it is turned to (B-57). */
     S.wins.forEach(w=>w.tabs.forEach(t=>{if(t.d&&D[t.d].real&&!D[t.d].loaded)D[t.d].stale=true;}));}
   fileStarting=!!fileStart;S.booted=true;render();
+  /* A visit of an address is a viewing; a reload, or back to it from elsewhere, is not (T-220). */
+  if((performance.getEntriesByType('navigation')[0]||{}).type==='navigate'){if(fileStart)noteSid(fileStart);else if(start&&idFromPath()===start)noteView(start);}
   if(!fileStart&&start&&location.hash)goAnchor(start,anchorOf(location.hash));
   /* An address of a file opens the view Files with the file in the window. */
   /* With an anchor <sheet>!<range>, as a hit of the search in a spreadsheet carries it, the table view opens there (ADR-31). */
@@ -4259,7 +4301,7 @@ function longPress(){
 longPress();
 /* Turned on its side a phone may be wider than 48rem: the form changes with the width, so the workspace is drawn anew. */
 matchMedia('(width < 48rem)').addEventListener('change',()=>{if(S.booted)render();});
-window.addEventListener('popstate',()=>{const id=idFromPath();if(id&&D[id]){if(phone())S.rail=false;const w=S.wins[S.focus];const k=w.tabs.findIndex(t=>t.d===id);if(k<0){w.tabs[0]=newTab(id,true);w.a=0;}else w.a=k;if(D[id].real&&!D[id].loaded)loadDoc(id);render();}});
+window.addEventListener('popstate',()=>{const id=idFromPath();if(id&&D[id]){if(phone())S.rail=false;const w=S.wins[S.focus];const k=w.tabs.findIndex(t=>t.d===id);if(!w.tabs[w.a]||w.tabs[w.a].d!==id)noteView(id);if(k<0){w.tabs[0]=newTab(id,true);w.a=0;}else w.a=k;if(D[id].real&&!D[id].loaded)loadDoc(id);render();}});
 /* A change of the anchor alone (the address bar, back and forward, a link "#…") loads nothing: the workspace goes there
    itself. popstate has chosen the document by then. */
 window.addEventListener('hashchange',()=>{const id=idFromPath();if(id&&S.booted)goAnchor(id,anchorOf(location.hash));});

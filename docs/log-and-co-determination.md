@@ -82,6 +82,23 @@ the workspace fetches only what stands before the person: moving a block to anot
 rights or of who writes loads the pages in view alone, the others once the person turns to them. A page in view that
 loads again after the hour is logged again, as its content is delivered then.
 
+## Recently viewed
+
+Each person has a list **Recent** of what they opened themselves (T-220). It is a list of its own, kept for that person,
+and it is never made from the access log.
+
+| Point | How |
+|---|---|
+| What is stored | the object and the time it was last opened; at most 50 per account, the oldest goes first |
+| What makes an entry | opening a page, collection, folder or file: from a list, a link, a search, its address, or by turning to a tab; not a reload, a panel, moving a tab or what the workspace loads on its own |
+| Who sees it | the person, in their own browser session. No other account, administrator or auditor, and no agent with a key of the person. Whoever runs the database or holds its backups can read the table, as any other |
+| After the reading is gone | an entry shows only while the person may read the object and it is not in the trash |
+| Clearing | **Clear the list** in the view or in the profile |
+| Switching off | the switch in the profile; it empties the list at once and nothing more is kept |
+
+The request that adds an entry carries the object in its body, not in its address, so the log of requests does not name
+it.
+
 ## Checklist for the operator
 
 1. Name the purposes of each class (security, traceability of rights, the history of the content) and the legal

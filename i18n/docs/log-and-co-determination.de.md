@@ -90,6 +90,23 @@ und ein Neuladen nach einer Änderung der Rechte oder dessen, wer schreibt, läd
 übrigen erst, wenn die Person sich ihnen zuwendet. Eine sichtbare Seite, die nach der Stunde neu lädt, wird wieder
 protokolliert, weil ihr Inhalt dann ausgeliefert wird.
 
+## Zuletzt angesehen
+
+Jede Person hat eine Liste **Zuletzt** dessen, was sie selbst geöffnet hat (T-220). Es ist eine eigene Liste, für diese
+Person geführt, und sie entsteht nie aus dem Zugriffs-Log.
+
+| Punkt | Wie |
+|---|---|
+| Was gespeichert wird | das Objekt und wann es zuletzt geöffnet wurde; höchstens 50 je Konto, der älteste fällt zuerst |
+| Was einen Eintrag macht | eine Seite, Sammlung, einen Ordner oder eine Datei öffnen: aus einer Liste, über einen Link, die Suche, die Adresse oder beim Wechsel auf einen Tab; nicht Neuladen, ein Panel, das Verschieben eines Tabs oder was der Arbeitsbereich von selbst lädt |
+| Wer sie sieht | die Person, in ihrer eigenen Sitzung im Browser. Kein anderes Konto, keine Administration, keine Prüfung und kein Agent mit einem Schlüssel der Person. Wer die Datenbank betreibt oder ihre Sicherungen hat, kann die Tabelle lesen wie jede andere |
+| Wenn das Leserecht fehlt | ein Eintrag zeigt sich nur, solange die Person das Objekt lesen darf und es nicht im Papierkorb liegt |
+| Leeren | **Liste leeren** in der Ansicht oder im Profil |
+| Ausschalten | der Schalter im Profil; er leert die Liste sofort, und es wird nichts mehr gespeichert |
+
+Die Anfrage, die einen Eintrag anlegt, trägt das Objekt im Rumpf, nicht in der Adresse, sodass das Log der Anfragen es
+nicht nennt.
+
 ## Prüfliste für den Betreiber
 
 1. Die Zwecke jeder Klasse benennen (Sicherheit, Nachvollziehbarkeit der Rechte, Verlauf der Inhalte) und die

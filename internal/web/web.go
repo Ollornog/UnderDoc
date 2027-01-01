@@ -273,6 +273,10 @@ func New(store *library.Store, log *slog.Logger, options Options) (http.Handler,
 	// Objects of the kinds of modules (ADR-38).
 	doc("POST /api/objects", h.apiCreateObject)
 	mux.HandleFunc("PUT /api/settings", h.apiSettings)
+	mux.HandleFunc("GET /api/recent", h.apiRecents)
+	mux.HandleFunc("POST /api/recent", h.apiViewed)
+	mux.HandleFunc("PUT /api/recent", h.apiSwitchRecents)
+	mux.HandleFunc("DELETE /api/recent", h.apiClearRecents)
 	mux.HandleFunc("GET /api/favorites", h.apiFavorites)
 	mux.HandleFunc("PUT /api/favorites/{id}", h.apiAddFavorite)
 	mux.HandleFunc("DELETE /api/favorites/{id}", h.apiRemoveFavorite)
