@@ -261,4 +261,11 @@ var german = map[string]string{
 	"Picture: %s":           "Bild: %s",
 	"Picture":               "Bild",
 	"Not part of this link": "Nicht Teil dieses Links",
+	// What a printed page froze for its print (T-210).
+	"Frozen data as of %s: %s": "Eingefrorene Daten, Stand %s: %s",
+	"Data table: %s":           "Datentabelle: %s",
+	"untitled":                 "ohne Titel",
+	"Embedded: %s":             "Eingebettet: %s",
+	"Embedded value: %s":       "Eingebetteter Wert: %s",
+	"Embedded and frozen content on this page, as of %s:": "Eingebettete und eingefrorene Inhalte dieser Seite, Stand %s:",
 }

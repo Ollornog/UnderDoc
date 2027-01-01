@@ -685,7 +685,7 @@ window.UD_DE = {
       exportFiles: 'Als Dateien exportieren',
       exportMarkdown: 'Als Markdown exportieren',
       importTable: 'Tabelle importieren …',
-      importZip: 'Zip mit Markdown-Dateien importieren …',
+      importZip: 'Markdown oder HTML importieren …',
       pdf: 'Als PDF speichern',
       duplicate: 'Duplizieren',
       sortAZ: 'Unterpunkte von A bis Z sortieren',

@@ -42,7 +42,7 @@ func TestImportAZipOfMarkdownByHand(t *testing.T) {
 	}
 	file := writeTemp(t, "docs.zip", data.Bytes())
 	b.rightClickOn(`[aria-label=Nav3] section > header[data-cdrop="` + team + `"] > a`)
-	b.clickOn(probe(b, `[data-cm-panel] button`, "Import a zip of Markdown files…"), 1)
+	b.clickOn(probe(b, `[data-cm-panel] button`, "Import Markdown or HTML…"), 1)
 	if !b.waitFor(`document.getElementById('udexchange-import')?.open === true`) {
 		t.Fatal("the dialog of the import did not open")
 	}

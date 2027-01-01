@@ -168,7 +168,7 @@ const TX=UDI18n.table('shell', {
     exportFiles: 'Export as files',
     exportMarkdown: 'Export as Markdown',
     importTable: 'Import a table…',
-    importZip: 'Import a zip of Markdown files…',
+    importZip: 'Import Markdown or HTML…',
     pdf: 'Save as PDF',
     duplicate: 'Duplicate',
     sortAZ: 'Sort its children A to Z',

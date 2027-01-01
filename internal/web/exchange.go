@@ -4,6 +4,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -285,16 +286,73 @@ func printable(rendered, lang string) string {
 
 // printHTML is a page as its reader sees it, as one HTML document that names nothing outside itself.
 func (h *handler) printHTML(r *http.Request, o db.Object, blocks []db.Block) string {
+	return printDocument(o.Title, h.printPage(r, o, blocks, time.Now().UTC().Format("2006-01-02")))
+}
+
+// printDocument wraps what is printed in the document that goes to the converter.
+func printDocument(title, body string) string {
+	return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="` + noLoad + `">` +
+		`<title>` + html.EscapeString(title) + `</title><style>` + printCSS + `</style></head><body>` + body + `</body></html>`
+}
+
+// What a printed page shows that is computed for its reader when it is printed (T-210): data tables, embedded blocks
+// and parts, values of spreadsheets. Each is named by what the page shows of it; what the reader may not see shows only
+// why, and is not named.
+var (
+	printedDataTable = regexp.MustCompile(`<figure data-datatable>(?:<figcaption class="font-semibold">([^<]*)</figcaption>)?`)
+	printedEmbed     = regexp.MustCompile(`<figure class="editor-embed" data-ref="[^"]*">`)
+	printedEmbedFrom = regexp.MustCompile(`<figcaption><a href="[^"]*">([^<]*)</a></figcaption></figure>`)
+	printedPart      = regexp.MustCompile(`<span data-embed-part="[^"]*" title="([^"]*)">`)
+)
+
+// printPage is a page as its reader sees it, for a printed document: its title, where it is and when it changed, and
+// its blocks. What was frozen for the print says so with the day, and the end
+// of the page lists it, as the Markdown export does (T-210). The texts captured from the rendered HTML are escaped
+// already.
+func (h *handler) printPage(r *http.Request, o db.Object, blocks []db.Block, day string) string {
+	lang := h.language(r)
 	var b strings.Builder
-	b.WriteString(`<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="` + noLoad + `">`)
-	b.WriteString(`<title>` + html.EscapeString(o.Title) + `</title><style>` + printCSS + `</style></head><body>`)
+	var named []string
+	name := func(s string) {
+		if !slices.Contains(named, s) {
+			named = append(named, s)
+		}
+	}
+	frozen := func(what string) string {
+		return `<p class="text-muted-foreground" data-frozen>` + translate(lang, "Frozen data as of %s: %s", day, what) + `</p>`
+	}
 	b.WriteString(`<h1>` + html.EscapeString(o.Title) + `</h1>`)
 	b.WriteString(`<p data-print-meta>` + html.EscapeString(route.Object(o.ID)) + ` · ` + html.EscapeString(o.Changed.In(time.UTC).Format("2006-01-02")) + `</p>`)
-	lang := h.language(r)
 	for _, blk := range blocks {
-		b.WriteString(`<div>` + printable(h.render(r, blk.Body, []string{o.ID, o.ID + "#" + blk.ID}), lang) + `</div>`)
+		page := printable(h.render(r, blk.Body, []string{o.ID, o.ID + "#" + blk.ID}), lang)
+		var here []string
+		for _, m := range printedDataTable.FindAllStringSubmatch(page, -1) {
+			here = append(here, translate(lang, "Data table: %s", cmp.Or(m[1], translate(lang, "untitled"))))
+		}
+		if printedEmbed.MatchString(page) {
+			for _, m := range printedEmbedFrom.FindAllStringSubmatch(page, -1) {
+				here = append(here, translate(lang, "Embedded: %s", m[1]))
+			}
+		}
+		for _, m := range printedPart.FindAllStringSubmatch(page, -1) {
+			here = append(here, translate(lang, "Embedded value: %s", m[1]))
+		}
+		b.WriteString(`<div>`)
+		if len(here) > 0 {
+			b.WriteString(frozen(strings.Join(slices.Compact(slices.Clone(here)), "; ")))
+			for _, s := range here {
+				name(s)
+			}
+		}
+		b.WriteString(page + `</div>`)
 	}
-	b.WriteString(`</body></html>`)
+	if len(named) > 0 {
+		b.WriteString(`<section data-frozen-list><p>` + translate(lang, "Embedded and frozen content on this page, as of %s:", day) + `</p><ul>`)
+		for _, s := range named {
+			b.WriteString(`<li>` + s + `</li>`)
+		}
+		b.WriteString(`</ul></section>`)
+	}
 	return b.String()
 }
 

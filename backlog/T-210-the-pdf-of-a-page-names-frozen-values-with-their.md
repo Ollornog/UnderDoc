@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The PDF of a page names frozen values with their date
-status: offen
+status: erledigt
 id: T-210
 milestone: M-17
 points: 2

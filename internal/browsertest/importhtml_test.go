@@ -23,7 +23,7 @@ func TestImportAnHTMLPageByHand(t *testing.T) {
 <table><tr><th>Port</th><th>Use</th></tr><tr><td>1</td><td>Uplink</td></tr></table>
 <p><img src="https://example.com/far.png" alt="Far picture" onerror="window.ranFromImport = 2"></p></body></html>`))
 	b.rightClickOn(`[aria-label=Nav3] section > header[data-cdrop="` + team + `"] > a`)
-	b.clickOn(probe(b, `[data-cm-panel] button`, "Import a zip of Markdown files…"), 1)
+	b.clickOn(probe(b, `[data-cm-panel] button`, "Import Markdown or HTML…"), 1)
 	if !b.waitFor(`document.getElementById('udexchange-import')?.open === true`) {
 		t.Fatal("the dialog of the import did not open")
 	}

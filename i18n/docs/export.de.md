@@ -270,7 +270,7 @@ backup/
 
 ## Ein Zip mit Markdown-Ordnern
 
-„Zip mit Markdown-Dateien importieren…“ im Menü einer Sammlung, eines Ordners oder einer Seite, oder auf der
+„Markdown oder HTML importieren …“ im Menü einer Sammlung, eines Ordners oder einer Seite, oder auf der
 Kommandozeile, legt an dieser Stelle einen neuen Ordner mit Seiten an (T-111), für Dokumentation, die von außen kommt.
 Er liest das Zip, wie der obige Import ein Verzeichnis liest, Links zwischen den Seiten eingeschlossen.
 
@@ -428,6 +428,11 @@ Im Arbeitsbereich:
   Content Security Policy verbietet, irgendetwas zu laden. Gotenberg läuft ohne JavaScript, und Chromium darf nur lokale
   Dateien lesen (`deploy/compose.yml`); wer einen eigenen Gotenberg betreibt, behält diese Schalter. Im Browser
   gezeichnete Diagramme erscheinen darin nicht.
+- **Eingefrorene Daten** (T-210): Was die Seite beim Drucken für ihre lesende Person berechnet, eine Datentabelle, ein
+  eingebetteter Block oder ein eingebetteter Wert, wird ins PDF eingefroren. Jeder Block, der so etwas enthält, beginnt
+  mit „Eingefrorene Daten, Stand TAG: …“ und nennt es, und das Ende des PDF listet alles mit dem Tag (UTC) auf, wie es
+  der Markdown-Export tut. Was die Person nicht lesen darf, erscheint wie auf der Seite als nicht auffindbar und wird
+  nicht als eingefroren genannt.
 - **Der Import** braucht das Recht, an der Stelle anzulegen, das er vor der Datei liest. Jedes sichtbare Blatt wird eine
   Überschrift (bei mehr als einem Blatt) und eine Markdown-Tabelle, die erste Zeile der Kopf, die Zellen, wie sie sich
   in der Sprache der lesenden Person zeigen, jedes Markdown-Zeichen maskiert, sodass nichts aus der Datei zum Link, zur

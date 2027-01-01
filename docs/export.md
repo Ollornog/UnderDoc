@@ -249,7 +249,7 @@ backup/
 
 ## A zip of Markdown folders
 
-"Import a zip of Markdown files…" in the menu of a collection, folder or page, or on the command line, makes a new
+"Import Markdown or HTML…" in the menu of a collection, folder or page, or on the command line, makes a new
 folder of pages below that place (T-111), for documentation that comes from outside. It reads the zip as the import
 above reads a directory, links between the pages included.
 
@@ -389,6 +389,10 @@ In the workspace:
   Policy forbids loading anything. Gotenberg runs with JavaScript off and Chromium allowed local files only
   (`deploy/compose.yml`); an operator who runs a Gotenberg of their own keeps those flags. Diagrams drawn in the
   browser do not show in it.
+- **Frozen data** (T-210): what the page computes for its reader when it is printed, a data table, an embedded block or
+  an embedded value, is frozen into the PDF. Each block that holds some starts with "Frozen data as of DAY: …" naming
+  it, and the end of the PDF lists all of it with the day (UTC), as the Markdown export does. What the reader may not
+  read shows as on the page, as not to be found, and is not named as frozen.
 - **The import** needs the right to create in the place, which it reads before the file. Each visible sheet becomes a
   heading (with more than one sheet) and a Markdown table, the first row the head, the cells as they show in the
   reader's language, every mark of Markdown escaped, so nothing of the file becomes a link, an embedding, a password
