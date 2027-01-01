@@ -210,6 +210,10 @@ func (db *DB) Copy(ctx context.Context, objectID, viewer, parent, after string) 
 			if _, err := tx.Exec(ctx, "INSERT INTO saved_searches (object, query) SELECT $1, query FROM saved_searches WHERE object = $2", made.ID, n.o.ID); err != nil {
 				return Object{}, err
 			}
+			// A bookmark goes with its address, what was said of it and when it was made (B-49).
+			if _, err := tx.Exec(ctx, "INSERT INTO bookmarks (object, url, description, added) SELECT $1, url, description, added FROM bookmarks WHERE object = $2", made.ID, n.o.ID); err != nil {
+				return Object{}, err
+			}
 			// A copy of a file starts with the content it has now; its history stays with the original.
 			if _, err := tx.Exec(ctx, `INSERT INTO file_versions (file, number, blob, size, name, content_type, author, wider)
 				SELECT $1, 1, blob, size, $3, content_type, $4, wider FROM file_versions WHERE file = $2 ORDER BY number DESC LIMIT 1`,

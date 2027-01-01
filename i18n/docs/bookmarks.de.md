@@ -4,7 +4,7 @@
 
 Das Modul **Lesezeichen** (`bookmarks`, standardmäßig aus, [ADR-38](../../backlog/ADR-38-one-small-interface-for-modules.md))
 ergänzt die Dokumente um die Objektart **Lesezeichen** (M-25, T-118, T-119). Ein Lesezeichen ist ein Objekt im Baum wie
-eine Seite: Es hat Titel, Tags und Ort, wird geteilt, verschoben und gelöscht wie jedes Objekt und liegt in einer
+eine Seite: Es hat Titel, Tags und Ort, wird geteilt, verschoben, dupliziert (mit seiner Adresse, B-49) und gelöscht wie jedes Objekt und liegt in einer
 Sammlung, einem Ordner oder den privaten Notizen einer Person. Darin steckt nichts. Zum Lesezeichen machen es seine
 Adresse und eine Beschreibung.
 
