@@ -19,6 +19,27 @@ func openGear(b *browser) string {
 	return b.eval(`document.querySelector('aside[data-drawer] [data-facts]').innerText`)
 }
 
+// The details of a page of the database list what it links to: pages and the addresses elsewhere, these as links that
+// open in a tab of their own (T-204).
+func TestTheFactsListWhatAPageLinksTo(t *testing.T) {
+	b, base := setupWithDatabase(t)
+	b.open(base + "/o/plan")
+	b.ready("Network plan")
+	rates := makePage(b, "Rates", "Nothing here.")
+	page := makePage(b, "Invoice", "See [rates](/o/"+rates+"), [the plan](/o/plan) and <https://vendor.example.net/manual?a=1&b=2>.")
+	b.open(base + "/o/" + page)
+	b.ready("Invoice")
+	openGear(b)
+	uses := `[...document.querySelectorAll('[data-facts] dt')].map(dt => (dt.innerText + ' ' + dt.nextElementSibling.innerText).trim()).join(' | ')`
+	if want := "Internal Rates | Internal Network plan"; !b.waitFor(uses + `.includes('External https://vendor.example.net/manual?a=1&b=2 | ` + want + `')`) {
+		t.Errorf("the links of the page: %s", b.eval(uses))
+	}
+	link := `document.querySelector('[data-facts] dd a')`
+	if got := b.eval(link + `.getAttribute('href') + ' ' + ` + link + `.target + ' ' + ` + link + `.rel`); got != "https://vendor.example.net/manual?a=1&b=2 _blank noopener noreferrer" {
+		t.Errorf("the address elsewhere: %s", got)
+	}
+}
+
 // The details of a page from the folder source show only what the server knows: no creation date, no author and no
 // version count made up by the mockup (B-46).
 func TestTheDetailsOfAFolderSourcePageShowNothingMadeUp(t *testing.T) {

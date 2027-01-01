@@ -1,7 +1,7 @@
 ---
 type: Task
 title: A database page lists its outgoing internal and external links
-status: offen
+status: erledigt
 id: T-204
 milestone: M-14
 points: 3

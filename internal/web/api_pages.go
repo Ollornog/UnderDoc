@@ -397,6 +397,7 @@ func (h *handler) pageDocument(w http.ResponseWriter, r *http.Request, o db.Obje
 	for _, n := range open {
 		answer.Comments += n
 	}
+	answer.Links, answer.External = h.pageLinks(r, o.ID, blocks)
 	embeds, err := h.options.DB.Embeds(ctx, o.ID, user.ID)
 	if err != nil {
 		h.log.Error("embeds failed", slog.String("error", err.Error()))

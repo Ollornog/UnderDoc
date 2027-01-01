@@ -146,7 +146,9 @@ for: the change answers 409 *try again* and keeps nothing.
 - **The Resources tab** (ADR-15) shows both with a database: Values and Snippets list them, and each opens with its page.
   Databases and external sources are not built yet (M-4); their made-up groups show only under `/dev/ui` (T-106).
 - **The facts panel** of a page names what it embeds, in the order of its blocks: a value by its name and the page it
-  lives in, a part, a section, a block or a whole page by its kind (`embeds` of `GET /api/doc/{id}`).
+  lives in, a part, a section, a block or a whole page by its kind (`embeds` of `GET /api/doc/{id}`). It lists what the
+  page links to as well: pages and files by their titles, only those the viewer reads (`links`), and the addresses
+  elsewhere as the text has them (`ext`).
 
 ## Tables of spreadsheets
 

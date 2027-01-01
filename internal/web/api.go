@@ -115,7 +115,9 @@ type apiDocument struct {
 	Sections    [][]string `json:"secs"`
 	UsedIn      []string   `json:"usedIn"`
 	Links       []string   `json:"links"`
-	Stable      bool       `json:"stable"`
+	// External are the addresses elsewhere a page of the database links to (T-204).
+	External []string `json:"ext,omitempty"`
+	Stable   bool     `json:"stable"`
 	// Blocks, CanEdit and Owner belong to pages of the database. Blocks is there for an empty page too, as [], so the
 	// workspace knows it for a page of the database and offers its kind (B-6); null for anything else.
 	Blocks []apiBlock `json:"blocks"`

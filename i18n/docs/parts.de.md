@@ -160,7 +160,9 @@ nichts.
   seiner Seite. Datenbanken und externe Quellen sind noch nicht gebaut (M-4); ihre erfundenen Gruppen erscheinen nur
   unter `/dev/ui` (T-106).
 - **Das Faktenfeld** einer Seite nennt, was sie einbettet, in der Reihenfolge ihrer Blöcke: einen Wert mit Name und
-  Heimatseite, einen Teil, Abschnitt, Block oder eine ganze Seite mit ihrer Art (`embeds` von `GET /api/doc/{id}`).
+  Heimatseite, einen Teil, Abschnitt, Block oder eine ganze Seite mit ihrer Art (`embeds` von `GET /api/doc/{id}`). Es
+  listet auch, worauf die Seite verlinkt: Seiten und Dateien mit ihren Titeln, nur die, die der Leser lesen darf
+  (`links`), und die Adressen anderswo, wie der Text sie führt (`ext`).
 
 ## Tabellen aus Tabellendateien
 

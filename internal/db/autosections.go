@@ -47,6 +47,32 @@ func (db *DB) LinksHere(ctx context.Context, objectID, viewer string) ([]PageRef
 	return scanPageRefs(rows)
 }
 
+// LinkTarget is an object a page links to: a page, a file, a folder or whatever else has an address.
+type LinkTarget struct {
+	ID, Title string
+	// Kind is the kind of the object, such as a page or a file.
+	Kind string
+}
+
+// LinksFrom returns the objects a page the viewer reads links to (page_links, migration 049), by title: the inverse of
+// LinksHere. What the viewer does not read, what is in the trash and what is no object is not named.
+func (db *DB) LinksFrom(ctx context.Context, pageID, viewer string) ([]LinkTarget, error) {
+	if _, err := db.Object(ctx, pageID, viewer); err != nil {
+		return nil, err
+	}
+	rows, err := db.pool.Query(ctx, `SELECT o.id, o.title, o.kind FROM objects o
+		WHERE o.id IN (SELECT target FROM page_links WHERE page = $2) AND o.id <> $2 AND `+alive+` AND `+visible+`
+		ORDER BY lower(o.title), o.id LIMIT $3`, viewer, pageID, maxAuto)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (LinkTarget, error) {
+		var t LinkTarget
+		err := row.Scan(&t.ID, &t.Title, &t.Kind)
+		return t, err
+	})
+}
+
 // NotLinkedFrom returns the pages beside an overview, in its folder, that the overview neither links to nor embeds: what
 // its folder holds that the overview does not lead to yet. Only a page of the kind overview has them.
 func (db *DB) NotLinkedFrom(ctx context.Context, overviewID, viewer string) ([]PageRef, error) {
