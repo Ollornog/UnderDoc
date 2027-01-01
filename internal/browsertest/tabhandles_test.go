@@ -138,7 +138,7 @@ func statusAfterAChange(t *testing.T, whileEditing bool) {
 		t.Fatal("reading does not show the change")
 	}
 	// Two more words, eight characters and a line break, one more line.
-	if after := counts("after the change", 7, 3);after != before+9 {
+	if after := counts("after the change", 7, 3); after != before+9 {
 		t.Errorf("the change adds nine characters: %d before, %d after", before, after)
 	}
 }
@@ -201,13 +201,73 @@ func TestADragToTheEdgeShowsAPreview(t *testing.T) {
 }
 
 // TestManyTabsShrink: like browser tabs, they get narrower, and with twelve of them in one window none hides beyond
-// the edge of the row.
+// the edge of the row; past the narrowest the row scrolls (the test below).
 func TestManyTabsShrink(t *testing.T) { tabsShrink(t, 12) }
 
-// TestTwiceAsManyTabsStayInTheRow: "none hides beyond the edge" (M-15) holds for any number of tabs.
+// TestTwiceAsManyTabsStayInTheRow: past the narrowest tab the row scrolls sideways, and no tab is lost: the chosen one
+// is in view, the keyboard reaches every one, and the wheel turns the row; in one window and in two columns (B-73).
 func TestTwiceAsManyTabsStayInTheRow(t *testing.T) {
-	t.Skip("B-?: tabs stop shrinking at about 72 px, so with 24 in a window of 1600 px ten stand beyond its edge")
-	tabsShrink(t, 24)
+	var names []string
+	for i := range 24 {
+		names = append(names, fmt.Sprintf("Quarterly-report-%02d", i+1))
+	}
+	s := newTabSet(t, names...)
+	row := func(w int) string {
+		return fmt.Sprintf(`document.querySelector('[data-win="%d"] .workspace-tabs [role="tablist"]')`, w)
+	}
+	// shown tells whether the tab is wholly inside what its row shows, and can be clicked there.
+	shown := func(w, k int) string {
+		return `(() => { const t = document.querySelector('` + tabAt(w, k) + `').getBoundingClientRect(), r = ` + row(w) + `.getBoundingClientRect();
+			return t.left >= r.left - 1 && t.right <= r.right + 1 && !!document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2)?.closest('` + tabAt(w, k) + `'); })()`
+	}
+	scrolls := func(w int) {
+		t.Helper()
+		if got := s.eval(`String(` + row(w) + `.scrollWidth > ` + row(w) + `.clientWidth && getComputedStyle(` + row(w) + `).overflowX === 'auto')`); got != "true" {
+			t.Fatalf("window %d: the row does not scroll: %s of %s", w, s.eval(`String(`+row(w)+`.clientWidth)`), s.eval(`String(`+row(w)+`.scrollWidth)`))
+		}
+		if got := s.eval(`String(Math.min(...[...` + row(w) + `.querySelectorAll('.workspace-tab:not([data-general])')].map(t => t.getBoundingClientRect().width)) >= 70)`); got != "true" {
+			t.Errorf("window %d: the tabs shrink below their narrowest", w)
+		}
+	}
+
+	s.lay("*1:-," + strings.Join(names, ","))
+	scrolls(0)
+	if s.eval(shown(0, 1)) != "true" || s.eval(shown(0, 24)) == "true" {
+		t.Fatalf("the first tab is chosen and in view, the last one beyond the edge: %s, %s", s.eval(shown(0, 1)), s.eval(shown(0, 24)))
+	}
+	// The keyboard reaches the last tab, and choosing it keeps it in view through the redraw.
+	s.eval(`(() => { document.querySelector('` + tabAt(0, 24) + ` > [role="tab"]').focus(); return 1; })()`)
+	s.typeKeys("\n")
+	s.want("the last tab is chosen by the keyboard", "*24:-,"+strings.Join(names, ","))
+	if !s.waitFor(shown(0, 24)) {
+		t.Errorf("the chosen tab is not in view")
+	}
+	// A redraw keeps where the row was scrolled to; the wheel turns it back.
+	before := s.eval(`String(` + row(0) + `.scrollLeft)`)
+	s.eval(`(() => { render(); return 1; })()`)
+	if got := s.eval(`String(` + row(0) + `.scrollLeft)`); got != before {
+		t.Errorf("a redraw moved the row from %s to %s", before, got)
+	}
+	r := s.rect(`[data-win="0"] .workspace-tabs [role="tablist"]`)
+	s.call("Input.dispatchMouseEvent", map[string]any{"type": "mouseWheel", "x": r.X, "y": r.Y, "deltaX": 0, "deltaY": -4000}, nil)
+	if !s.waitFor(shown(0, 1)) {
+		t.Errorf("the wheel does not turn the row back: %s", s.eval(`String(`+row(0)+`.scrollLeft)`))
+	}
+	s.eval(`(() => { render(); return 1; })()`)
+	if s.eval(shown(0, 1)) != "true" {
+		t.Errorf("a redraw scrolls back to the chosen tab, although nothing changed")
+	}
+	s.shot("many-tabs")
+
+	// Two columns, each with its own row and its own chosen tab in view.
+	s.lay("12:-," + strings.Join(names[:12], ",") + " | *7:-," + strings.Join(names[12:], ","))
+	for w, k := range []int{12, 7} {
+		scrolls(w)
+		if !s.waitFor(shown(w, k)) {
+			t.Errorf("window %d: its chosen tab %d is not in view", w, k)
+		}
+	}
+	s.shot("many-tabs-columns")
 }
 
 // tabsShrink opens two tabs and then count of them in one window of 1600 px, with names too long to stand side by side.

@@ -2428,6 +2428,7 @@ function render(){
       if(el.matches('.table-container')){anchor=document.createElement('div');anchor.className='comment-anchor';el.before(anchor);anchor.append(el,b);}
       else{el.classList.add('comment-anchor');el.append(b);}
       if(t.cmt&&t.cb===id)commentFocus(anchor);});});
+  syncTabs();
   syncLayout();
   loadStale();
   /* A table made in a page gets its ID right away. Its address can be pasted into another page, where it shows live. */
@@ -3167,6 +3168,24 @@ function layoutQuery(){
 /* An address of a file (/o/<id>#page=31, #<sheet>!<range>) is not in the window yet when the workspace first draws: the
    address waits until the file is, so neither the path nor the anchor of a hit is lost on the way. */
 let fileStarting=false;
+/* Tabs shrink to C22's narrowest; when there are more than fit, their row scrolls sideways (B-73). Where it was
+   scrolled to is kept through a redraw, and the chosen tab comes into view when it or the room changes. */
+const tabsAt=[],tabsSeen=[];
+function syncTabs(){
+  document.querySelectorAll('.workspace-window > .workspace-tabs > [role=tablist]').forEach(list=>{
+    const i=+list.closest('[data-win]').dataset.win,on=list.querySelector('[role=tab][aria-selected=true]'),tab=on&&on.closest('.workspace-tab');
+    list.classList.remove('overflow-x-auto','no-scrollbar');
+    if(list.scrollWidth<=list.clientWidth+1){tabsAt[i]=0;tabsSeen[i]='';return;}
+    list.classList.add('overflow-x-auto','no-scrollbar');list.scrollLeft=tabsAt[i]||0;
+    const w=S.wins[i],now=`${w.a}:${w.tabs.length}:${w.tabs[w.a]&&w.tabs[w.a].d}:${list.clientWidth}`;
+    if(tab&&tabsSeen[i]!==now){const r=list.getBoundingClientRect(),t=tab.getBoundingClientRect(),z=S.scale/100;
+      if(t.left<r.left)list.scrollLeft-=(r.left-t.left)/z;else if(t.right>r.right)list.scrollLeft+=(t.right-r.right)/z;}
+    tabsSeen[i]=now;tabsAt[i]=list.scrollLeft;});
+}
+addEventListener('resize',()=>syncTabs());
+document.addEventListener('scroll',e=>{const l=e.target;if(l.matches&&l.matches('.workspace-tabs > [role=tablist]'))tabsAt[+l.closest('[data-win]').dataset.win]=l.scrollLeft;},true);
+/* The wheel of a mouse turns the row, which has no scroll bar of its own. */
+document.addEventListener('wheel',e=>{const l=e.target.closest&&e.target.closest('.workspace-tabs > [role=tablist].overflow-x-auto');if(l&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){l.scrollLeft+=e.deltaY;e.preventDefault();}},{passive:false});
 function syncLayout(){
   if(!S.real||!S.booted||!S.wins.length||fileStarting)return;
   const w=S.wins[S.focus],t=w&&w.tabs[w.a],p=t&&t.d&&addressed(t.d)?addressOf(t.d):location.pathname,q=layoutQuery();

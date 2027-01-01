@@ -27,7 +27,7 @@ Documents open in tabs, and tabs split off into windows, so documents can be rea
 - Dragging sorts tabs and moves them to another window, and a dragged tab snaps into its place while the others make room.
 - A right click on a tab and the dots below the tabs show the same menu: close, close others, close to the right or left, close all,
   duplicate or keep, copy path, move, and close the window. A middle click closes a tab, a double click on the empty part of the row
-  opens New, and a button lists all tabs of the window. With more than one window, each can be closed with all its tabs. Tabs shrink like browser tabs, so none hides beyond the edge.
+  opens New, and a button lists all tabs of the window. With more than one window, each can be closed with all its tabs. Tabs shrink like browser tabs down to a narrowest width; past it the row scrolls sideways and the chosen tab stays in view (B-73).
 - Dragging a tab to the left or right third of a window opens a new column on that side, up to four, and a preview shows the result
   first. A button and the menu do the same. A new column brings its own general tab.
 - With several windows, the active one shows a frame, and the others step back a little. A window disappears when only its empty general
