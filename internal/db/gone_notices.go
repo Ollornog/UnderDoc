@@ -56,17 +56,16 @@ func (t toldPages) add(ctx context.Context, tx pgx.Tx, u use, source, ref string
 	return nil
 }
 
-// send keeps the notices, in the order of the pages, so that two changes at once do not wait for each other's notices.
+// send queues the notices. Nobody is told of what they did themselves; what an agent did for a person is not their own,
+// as with replies and mentions (T-217), so its person is told too.
 func (t toldPages) send(ctx context.Context, tx pgx.Tx, kind, by string) error {
+	agent := requestAgent(ctx)
 	for _, page := range slices.Sorted(maps.Keys(t.pages)) {
 		p := t.pages[page]
-		if p.owner == by {
+		if p.owner == by && !agent {
 			continue
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO notices (account, kind, page, block, ref, by, agent) VALUES ($1, $2, $3, $4, $5, $6, $7)
-			ON CONFLICT (tenant, account, kind, page) WHERE read_at IS NULL AND kind IN ('reply', 'mention', 'removed', 'moved')
-			DO UPDATE SET times = notices.times + 1, at = now(), block = excluded.block, ref = excluded.ref, by = excluded.by,
-				agent = excluded.agent`, p.owner, kind, page, p.block, p.ref, by, requestAgent(ctx)); err != nil {
+		if err := queueNotice(ctx, tx, pendingNotice{account: p.owner, kind: kind, page: page, block: p.block, ref: p.ref, by: by, agent: agent}); err != nil {
 			return err
 		}
 	}
@@ -140,11 +139,14 @@ func tellTrashed(ctx context.Context, tx pgx.Tx, objectID, viewer string, things
 
 // tellMoved tells the owners of the pages the mover may not change that embed something of page which moves: redirectAll
 // rewrites their references all the same. It runs before they are rewritten.
-func (db *DB) tellMoved(ctx context.Context, tx pgx.Tx, page, viewer string, targets []string, moved map[string]Address) error {
+func tellMoved(ctx context.Context, tx pgx.Tx, page, viewer string, targets []string, moved map[string]Address) error {
+	// The pages the mover may change are left out here, in the transaction: a look through the pool would wait for a
+	// connection while this one holds locks (B-77).
 	rows, err := tx.Query(ctx, `SELECT DISTINCT r.page, r.block, o.owner, r.target_block FROM refs r JOIN objects o ON o.id = r.page
-		WHERE r.target = $1 AND r.target_block = ANY ($2) AND o.deleted_at IS NULL AND o.owner <> $3
+		WHERE r.target = $2 AND r.target_block = ANY ($3) AND `+alive+`
+			AND NOT (`+visible+` AND object_may(o.id, $1, 'write'))
 			AND NOT object_archived(r.page) AND r.page IS DISTINCT FROM (SELECT rules_page FROM agent_settings) ORDER BY 1, 2, 4`,
-		page, targets, viewer)
+		viewer, page, targets)
 	if err != nil {
 		return err
 	}
@@ -161,19 +163,9 @@ func (db *DB) tellMoved(ctx context.Context, tx pgx.Tx, page, viewer string, tar
 		return err
 	}
 	told := newToldPages()
-	mayEdit := map[string]bool{}
 	for _, p := range places {
-		may, known := mayEdit[p.page]
-		if !known {
-			o, err := db.Object(ctx, p.page, viewer)
-			may = err == nil && db.MayEdit(ctx, o, viewer)
-			mayEdit[p.page] = may
-		}
-		if may {
-			continue
-		}
-		to := moved[p.target]
-		if err := told.add(ctx, tx, p.use, to.Object, to.String()); err != nil {
+		// Who could read what moves is decided by the page it leaves, never by the one it lands in (B-77).
+		if err := told.add(ctx, tx, p.use, page, moved[p.target].String()); err != nil {
 			return err
 		}
 	}

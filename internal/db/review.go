@@ -221,7 +221,7 @@ func (db *DB) review(ctx context.Context, pageID, blockID, viewer string, head i
 	}
 	// On the agent side only a change marked as written after reading narrower content is checked (T-38).
 	onlyWider := !pagekind.ForPeople(o.PageKind)
-	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+	return db.beginNoticing(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", pageID); err != nil {
 			return err
 		}

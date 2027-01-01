@@ -117,7 +117,7 @@ func (db *DB) changePages(ctx context.Context, pageID, viewer string, quota bool
 	if other != "" && other != pageID {
 		pages = append(pages, other)
 	}
-	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+	return db.beginNoticing(ctx, func(tx pgx.Tx) error {
 		if quota {
 			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockQuota); err != nil {
 				return err
@@ -135,10 +135,6 @@ func (db *DB) changePages(ctx context.Context, pageID, viewer string, quota bool
 		_, err := tx.Exec(ctx, "UPDATE objects SET changed = now() WHERE id = $1", pageID)
 		return err
 	})
-	if len(pages) > 1 && isDeadlock(err) {
-		return ErrTryAgain
-	}
-	return err
 }
 
 func checkBody(body string) error {

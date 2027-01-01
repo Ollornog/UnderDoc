@@ -92,7 +92,7 @@ func (db *DB) WriteBlocks(ctx context.Context, pageID, viewer string, base int64
 	}
 	var out Written
 	var proposed error
-	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+	err = db.beginNoticing(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", pageID); err != nil {
 			return err
 		}

@@ -221,3 +221,78 @@ func TestWhatMovesIsTold(t *testing.T) {
 		t.Errorf("the mover may change %s and is not told: %+v", own.ID, got)
 	}
 }
+
+// wantMoved checks what bob, who read the source, and carl, who did not, are told of a move. title is the name of the
+// place it went, which bob sees only if he reads that too; named is how his notice says the place.
+func wantMoved(t *testing.T, db *DB, bobs, carls Object, to, title, named string) {
+	t.Helper()
+	wantHint(t, db, bob, "moved", bobs.ID, to)
+	wantSource(t, db, bob, title, "Anna Berg moved something Notes of bob embeds to "+named)
+	wantHint(t, db, carl, "moved", carls.ID, "")
+	wantSource(t, db, carl, "", "something Notes of carl embeds was moved")
+}
+
+// TestWhoReadsOnlyTheDestinationLearnsNothing (B-77): what is told of a move depends on the page it leaves. carl reads
+// where it lands and not where it was; bob the other way round.
+func TestWhoReadsOnlyTheDestinationLearnsNothing(t *testing.T) {
+	db, ctx := setup(t)
+	_, src, _, second := source(t, db, ctx)
+	ref := src.ID + "#" + second.ID
+	bobs := embedding(t, db, ctx, bob, ref)
+	carls := embedding(t, db, ctx, carl, ref)
+	open, err := db.CreateCollection(ctx, anna, "Open", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetGrant(ctx, open.ID, Actor{ID: anna.ID}, ToPerson, carl.ID, RoleRead); err != nil {
+		t.Fatal(err)
+	}
+	to, err := db.CreatePage(ctx, anna, "Network", open.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved, err := db.MoveBlockTo(ctx, src.ID, second.ID, anna.ID, to.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantMoved(t, db, bobs, carls, to.ID+"#"+moved, "", to.ID+"#"+moved)
+}
+
+// TestAMoveByANewMasterIsTold (B-77): a master chosen at deletion moves the content; the other uses are rewritten, and
+// their owners are told by the same rule.
+func TestAMoveByANewMasterIsTold(t *testing.T) {
+	db, ctx := setup(t)
+	space, src, _, second := source(t, db, ctx)
+	ref := src.ID + "#" + second.ID
+	bobs := embedding(t, db, ctx, bob, ref)
+	carls := embedding(t, db, ctx, carl, ref)
+	master, err := db.CreatePage(ctx, anna, "Network", space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := db.AddBlock(ctx, master.ID, anna.ID, "", `::embed{ref="`+ref+`"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	to := master.ID + "#" + block.ID
+	if err := db.DeleteBlockWays(ctx, src.ID, second.ID, anna.ID, map[string]Way{"*": {Way: WayMaster, Master: to}}); err != nil {
+		t.Fatal(err)
+	}
+	wantMoved(t, db, bobs, carls, to, "Network", "Network · #"+block.ID)
+}
+
+// TestThePersonIsToldWhatTheirAgentDeletes (B-77): as with replies and mentions, what an agent does is not what its
+// person did, so the person is told, also of a page of their own.
+func TestThePersonIsToldWhatTheirAgentDeletes(t *testing.T) {
+	db, ctx := setup(t)
+	_, src, _, second := source(t, db, ctx)
+	ref := src.ID + "#" + second.ID
+	own := embedding(t, db, ctx, anna, ref)
+	if err := db.DeleteBlockWays(asAgent(anna), src.ID, second.ID, anna.ID, map[string]Way{"*": {Way: WayEverywhere}}); err != nil {
+		t.Fatal(err)
+	}
+	got := hintsOf(t, db, anna)
+	if len(got) != 1 || got[0].Page != own.ID || got[0].Ref != ref || !got[0].Agent {
+		t.Errorf("anna: want the deletion of her agent on %s, got %+v", own.ID, got)
+	}
+}

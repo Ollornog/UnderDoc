@@ -453,12 +453,20 @@ func (db *DB) copyEverywhere(ctx context.Context, tx pgx.Tx, page, viewer string
 	return nil
 }
 
+// mayEditIn tells whether the viewer may change a page, asked in the transaction of a change (B-77): a look through the
+// pool would wait for a connection while this one holds locks. An error is an error, not a "no".
+func mayEditIn(ctx context.Context, tx pgx.Tx, page, viewer string) (bool, error) {
+	var may bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM objects o WHERE o.id = $2 AND `+alive+` AND `+visible+`
+		AND object_may(o.id, $1, 'write'))`, viewer, page).Scan(&may)
+	return may, err
+}
+
 func notify(ctx context.Context, tx pgx.Tx, account, kind, page, block, ref, by string) error {
 	if account == by {
 		return nil
 	}
-	_, err := tx.Exec(ctx, "INSERT INTO notices (account, kind, page, block, ref, by) VALUES ($1, $2, $3, $4, $5, $6)", account, kind, page, block, ref, by)
-	return err
+	return queueNotice(ctx, tx, pendingNotice{account: account, kind: kind, page: page, block: block, ref: ref, by: by})
 }
 
 // newMaster moves the content into the page of one of its uses, in place of its embedding, rewrites every other reference
@@ -476,8 +484,11 @@ func (db *DB) newMaster(ctx context.Context, tx pgx.Tx, page, viewer string, l l
 	if i < 0 || (at.Object == page && at.Block == BlockOf(l.target)) {
 		return nil, ErrWay
 	}
-	o, err := db.Object(ctx, at.Object, viewer)
-	if err != nil || !db.MayEdit(ctx, o, viewer) {
+	may, err := mayEditIn(ctx, tx, at.Object, viewer)
+	if err != nil {
+		return nil, err
+	}
+	if !may {
 		return nil, ErrWay
 	}
 	if err := takeUse(ctx, tx, at.Object); err != nil {
@@ -658,7 +669,7 @@ func (db *DB) redirectAll(ctx context.Context, tx pgx.Tx, page, viewer string, m
 		targets = append(targets, t)
 	}
 	slices.Sort(targets)
-	if err := db.tellMoved(ctx, tx, page, viewer, targets, moved); err != nil {
+	if err := tellMoved(ctx, tx, page, viewer, targets, moved); err != nil {
 		return err
 	}
 	// A page in an archived space and the rules page keep their text: archived is read only, and nobody writes into the

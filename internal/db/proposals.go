@@ -684,7 +684,7 @@ func (db *DB) changeOrPropose(ctx context.Context, pageID, viewer string, do, pr
 		return err
 	}
 	var proposed error
-	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+	err = db.beginNoticing(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", pageID); err != nil {
 			return err
 		}
@@ -1382,7 +1382,7 @@ func (db *DB) acceptBlock(ctx context.Context, p proposalRow, o Object, viewer s
 		}
 	}
 	origin := "proposal of " + p.authorName + " by an agent, accepted"
-	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+	return db.beginNoticing(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM objects WHERE id = $1 FOR UPDATE", o.ID); err != nil {
 			return err
 		}

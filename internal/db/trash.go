@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Ollornog/UnderDoc/internal/tenant"
 )
@@ -99,7 +98,8 @@ func (db *DB) deleteOnce(ctx context.Context, objectID, viewer string, before fu
 	if err != nil {
 		return err
 	}
-	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+	// A deadlock with a change in the tree at the same moment keeps nothing of the deletion: it goes again.
+	return db.beginNoticing(ctx, func(tx pgx.Tx) error {
 		// A deletion and a move go one after the other, as two moves do: a move into the tree commits before the deletion
 		// reads it, or finds its place deleted; and a move inside the tree, which locks what moves before where it goes,
 		// no longer waits for the deletion while it waits for the move (a deadlock, follow-up of B-12). It takes the lock
@@ -155,12 +155,6 @@ func (db *DB) deleteOnce(ctx context.Context, objectID, viewer string, before fu
 			) UPDATE objects SET deleted_at = now(), deleted_by = $2 WHERE id IN (SELECT id FROM down)`, objectID, viewer)
 		return err
 	})
-	// A deadlock with a change in the tree at the same moment kept nothing of the deletion: it goes again.
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "40P01" {
-		return ErrTryAgain
-	}
-	return err
 }
 
 // trashed is a condition on o: it lies in the trash and the viewer deleted it or owns it, and it is the top of what was

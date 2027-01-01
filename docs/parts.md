@@ -99,7 +99,8 @@ comes back:
 A block that goes takes its parts and its section with it, one way for all. A whole page has no place inside another, so
 its own embeddings get everywhere or copies. The page of a viewer who may not see the source tells them nothing of it.
 
-**The owner of a page that embeds it is told** (T-223), in their [inbox](page-kinds.md#the-inbox), never whoever did it:
+**The owner of a page that embeds it is told** (T-223), in their [inbox](page-kinds.md#the-inbox), never of what they did
+themselves; what an agent did for them is not their own doing, so they are told of it, as with replies and mentions:
 
 - **Delete everywhere**, of a block, a part or a whole page, folder or collection (also from a program or the network
   share, where no way is chosen): a notice of the kind `removed` to each owner of a page that embeds what goes. Pages
@@ -108,7 +109,8 @@ its own embeddings get everywhere or copies. The page of a viewer who may not se
   owners get a notice of the kind `moved`.
 
 The notice names what was deleted (for a move, where it lies now) as an embedding shows it, "Errors · #b2", and who did
-it, only where the owner could read it at that moment. The title is looked up when the notice is shown: once the owner may
+it, only where the owner could read it at that moment: for a move that is the page it leaves, not the one it lands in.
+The title is looked up when the notice is shown: once the owner may
 no longer read the page, or it is gone for good, the notice names the address alone. Otherwise it says no more than that something their page embeds was deleted or moved. One
 unread notice of each kind stands per owner and page; what comes after counts into it ("3 times").
 The pages that get a copy or the new master are locked before anything changes, in the order of their IDs, also all of

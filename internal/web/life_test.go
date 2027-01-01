@@ -319,3 +319,39 @@ func TestAPageInTheTrashKeepsNoPartThatMoved(t *testing.T) {
 		t.Errorf("the version says where they went: %+v", versions)
 	}
 }
+
+// A move is told by the page it leaves (B-77): who reads only where the block lands learns no address and no name.
+func TestAMoveTellsWhoCouldNotReadNothing(t *testing.T) {
+	s := withDatabase(t)
+	asBob := merged(bob)
+	asBob["Sec-Fetch-Site"] = "same-origin"
+	s.getWith("/api/state", asBob) // bob has an account
+	bobs := s.sharedCollection(`{"title":"Bobs"}`, asBob)
+	s.send(http.MethodPost, "/api/objects/"+bobs.ID+"/access", `{"access":"read"}`, asBob) // Anna may not change Bob's pages
+	hidden := decode[apiNode](t, s.send(http.MethodPost, "/api/collections", `{"title":"Hidden"}`, sameSite))
+	team := s.sharedCollection(`{"title":"Team"}`, sameSite)
+	s.send(http.MethodPost, "/api/objects/"+team.ID+"/access", `{"access":"read"}`, sameSite)
+	secret := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Salaries","parent":"`+hidden.ID+`"}`, sameSite))
+	s.send(http.MethodPost, "/api/pages/"+secret.ID+"/blocks", `{"md":"4711"}`, sameSite)
+	open := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Handbook","parent":"`+team.ID+`"}`, sameSite))
+	peek := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Peek","parent":"`+bobs.ID+`"}`, asBob))
+	s.send(http.MethodPost, "/api/pages/"+peek.ID+"/blocks", `{"md":"::embed{ref=\"`+secret.ID+`#b1\"}"}`, asBob)
+
+	if got := s.send(http.MethodPost, "/api/pages/"+secret.ID+"/blocks/b1/move", `{"page":"`+open.ID+`"}`, sameSite).Code; got != http.StatusOK {
+		t.Fatalf("move = %d", got)
+	}
+	var notices []apiNotice
+	list := s.getWith("/api/notices", asBob).Body.String()
+	_ = json.Unmarshal([]byte(list), &notices)
+	if len(notices) != 1 || notices[0].Kind != "moved" || notices[0].Page != peek.ID || notices[0].Text != "something Peek embeds was moved" {
+		t.Fatalf("Bob's notice: %s", list)
+	}
+	inbox := s.getWith("/api/inbox", asBob).Body.String()
+	for _, told := range []string{list, inbox} {
+		for _, secretly := range []string{secret.ID, open.ID, "Salaries", "Handbook", "4711", "Anna"} {
+			if strings.Contains(told, secretly) {
+				t.Errorf("Bob is told %q: %s", secretly, told)
+			}
+		}
+	}
+}

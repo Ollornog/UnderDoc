@@ -108,8 +108,9 @@ Ein Block, der geht, nimmt seine Teile und seinen Abschnitt mit, ein Weg für al
 einer anderen, ihre eigenen Einbettungen bekommen also „überall“ oder Kopien. Wer die Quelle nicht sehen darf, dem sagt
 die Seite nichts über sie.
 
-**Die Eigentümerin einer einbettenden Seite erfährt es** (T-223) in ihrem [Posteingang](page-kinds.de.md), nie wer selbst
-gehandelt hat:
+**Die Eigentümerin einer einbettenden Seite erfährt es** (T-223) in ihrem [Posteingang](page-kinds.de.md), nie von dem,
+was sie selbst getan hat; was ein Agent für sie tat, ist nicht ihr eigenes Tun und wird ihr gemeldet, wie bei Antworten
+und Erwähnungen:
 
 - **Überall löschen**, eines Blocks, eines Teils oder einer ganzen Seite, eines Ordners oder einer Sammlung (auch aus
   einem Programm oder der Netzfreigabe, wo kein Weg gewählt wird): eine Meldung der Art `removed` an jede Eigentümerin
@@ -118,7 +119,8 @@ gehandelt hat:
   verschiebende Person nicht ändern darf: Deren Eigentümerinnen bekommen eine Meldung der Art `moved`.
 
 Die Meldung nennt, was gelöscht wurde (beim Verschieben, wo es jetzt liegt), so wie eine Einbettung es zeigt,
-„Errors · #b2“, und wer es war, nur dort, wo die Eigentümerin es in diesem Moment lesen durfte. Der Titel wird beim
+„Errors · #b2“, und wer es war, nur dort, wo die Eigentümerin es in diesem Moment lesen durfte: Beim Verschieben zählt
+die Seite, die es verlässt, nicht die, auf der es landet. Der Titel wird beim
 Anzeigen nachgeschlagen: Darf sie die Seite nicht mehr lesen oder ist diese endgültig weg, steht nur die Adresse da. Sonst sagt sie nicht mehr, als dass etwas Eingebettetes gelöscht oder
 verschoben wurde. Je Art steht je Eigentümerin und Seite höchstens eine ungelesene Meldung; Weiteres zählt hinein
 („3-mal“).
