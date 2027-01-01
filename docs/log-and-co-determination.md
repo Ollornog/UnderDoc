@@ -84,8 +84,19 @@ loads again after the hour is logged again, as its content is delivered then.
 
 ## Recently viewed
 
-Each person has a list **Recent** of what they opened themselves (T-220). It is a list of its own, kept for that person,
-and it is never made from the access log.
+A person may have a list **Recent** of what they opened themselves (T-220). It is a list of its own, kept for that
+person, and it is never made from the access log. It says per person what was opened and when, and whoever runs the
+database or holds its backups can read that. The operator therefore decides for the instance (T-225):
+
+| `UNDERDOC_RECENTS` | What happens |
+|---|---|
+| `off` | nothing is kept, the view is gone and the profile says so; what was kept is deleted when the server starts, though backups made before keep it until they expire |
+| `optin` (default) | nothing is kept until the person switches it on in their profile; lists of people who never did are deleted when the server starts, in older backups they stay until those expire |
+| `on` | a list is kept unless the person switches it off |
+
+The default is `optin`: such a record of a person's work needs an agreement where a works council has a say, and an
+instance that never thought about it should not start one. The switch of a person holds on top, and the stricter of the
+two counts. Administrators see the setting in their profile under Modules.
 
 | Point | How |
 |---|---|

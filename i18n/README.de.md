@@ -70,6 +70,7 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 | `UNDERDOC_ADDR` | Adresse des Wikis | `127.0.0.1:8080`, im Container `:8080` |
 | `UNDERDOC_HEALTH_ADDR` | Adresse von `GET /healthz`: `ok` oder `not ready`, danach die Revision des Quellstands und die letzte Migration der Datenbank, damit ein altes Programm von außen auffällt | `127.0.0.1:8081` |
 | `UNDERDOC_SCAN_INTERVAL` | Wie oft der Ordner geprüft wird | `2s` |
+| `UNDERDOC_RECENTS` | Ob Listen des Angesehenen geführt werden: `off`, `optin` oder `on` ([docs/log-and-co-determination.de.md](docs/log-and-co-determination.de.md#zuletzt-angesehen)) | `optin` |
 | `UNDERDOC_LIST_TRASH_DAYS` | Tage, die eine gelöschte Zeile oder ein gelöschtes Feld einer Liste im Papierkorb der Liste bleibt ([docs/lists.de.md](docs/lists.de.md#der-papierkorb-einer-liste)) | `30` |
 | `UNDERDOC_SOURCE_TARGETS` | Hosts und Netze, die Quellen fremder Systeme erreichen dürfen, durch Komma oder Leerzeichen getrennt. Ein Eintrag ohne Port erlaubt nur 443 und 80, ein anderer Port steht im Eintrag (`host:port`, `netz:port`, IPv6 in eckigen Klammern); private Adressen brauchen ihr Netz oder ihre Adresse ([connectors.de.md](docs/connectors.de.md#erlaubte-ziele)) | keine: nichts |
 | `UNDERDOC_SKILL_DIR` | Ein Ordner mit einem Skill, den der MCP-Server seinen Agenten gibt: `SKILL.md`, seine Seiten und ein Block für die CLAUDE.md ([mcp.de.md](docs/mcp.de.md#ein-skill-für-agenten)) | keiner: kein Skill |

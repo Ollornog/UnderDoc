@@ -91,6 +91,7 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 | `UNDERDOC_SECRET_KEY_FILE` | A file that holds that key and nothing else, instead of the variable; both set stop the start | none |
 | `UNDERDOC_SECRET_KEY_OLD` | The key before a rotation, until `underdoc rekey` sealed everything again ([docs/secrets.md](docs/secrets.md)) | none |
 | `UNDERDOC_MODULES` | Modules allowed, each on by default or with `:off` off by default ([docs/modules.md](docs/modules.md)) | every module |
+| `UNDERDOC_RECENTS` | Whether lists of what people viewed are kept: `off`, `optin` or `on` ([docs/log-and-co-determination.md](docs/log-and-co-determination.md#recently-viewed)) | `optin` |
 | `UNDERDOC_LIST_TRASH_DAYS` | Days a deleted row or field of a list stays in the trash of the list ([docs/lists.md](docs/lists.md#the-trash-of-a-list)) | `30` |
 | `UNDERDOC_SOURCE_TARGETS` | Hosts and networks the sources of outside systems and the model of the module AI may reach, on ports 443 and 80 or the port an entry names ([docs/connectors.md](docs/connectors.md#allowed-targets), [docs/ai.md](docs/ai.md)) | none: nothing |
 | `UNDERDOC_SKILL_DIR` | A folder with a skill the MCP server hands its agents: `SKILL.md`, its pages and a block for CLAUDE.md ([docs/mcp.md](docs/mcp.md#a-skill-for-agents)) | none: no skill |

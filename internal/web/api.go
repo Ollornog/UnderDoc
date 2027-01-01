@@ -96,6 +96,9 @@ type apiState struct {
 	Settings json.RawMessage `json:"settings,omitempty"`
 	// Favorites are the account's favorites it may read now (T-219); null without the database.
 	Favorites []apiFavorite `json:"favorites"`
+	// Recents is what the instance allows of the list of what was viewed (T-225): off, optin or on; absent without the
+	// database.
+	Recents string `json:"recents,omitempty"`
 	// Files tells that the view Files has the database and the content store behind it (ADR-28).
 	Files bool `json:"files,omitempty"`
 	// PDF tells that a page saves as PDF on the server, through the Office module (ADR-37); without, the browser prints.
@@ -252,6 +255,7 @@ func (h *handler) apiState(w http.ResponseWriter, r *http.Request) {
 				h.queryFailed(ctx, "tree failed", err)
 			}
 		}
+		state.Recents = string(h.options.DB.RecentsMode())
 		if !gaveUp(ctx) {
 			if state.Settings, err = h.options.DB.Settings(ctx, user.ID); err != nil {
 				h.queryFailed(ctx, "settings failed", err)

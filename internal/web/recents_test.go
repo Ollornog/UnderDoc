@@ -5,12 +5,19 @@ package web
 import (
 	"net/http"
 	"testing"
+
+	"github.com/Ollornog/UnderDoc/internal/db"
 )
 
 // TestRecentsThroughTheAPI (T-220): the person views, reads, switches off and clears; another account sees nothing, a
 // key of the person is refused at every door, and a change from elsewhere too.
 func TestRecentsThroughTheAPI(t *testing.T) {
 	s := withFiles(t)
+	// Without a word of the operator a person switches the list on first (T-225).
+	if state := decode[apiState](t, s.get("/api/state")); state.Recents != "optin" {
+		t.Errorf("the state says %q", state.Recents)
+	}
+	s.db.SetRecents(db.RecentsOn)
 	made := s.send(http.MethodPost, "/api/collections", `{"title":"Desk"}`, sameSite)
 	if made.Code != http.StatusCreated {
 		t.Fatalf("collection = %d %s", made.Code, made.Body)
@@ -67,5 +74,16 @@ func TestRecentsThroughTheAPI(t *testing.T) {
 	s.send(http.MethodPut, "/api/recent", `{"off":false}`, sameSite)
 	if got := list(nil); got.Off || len(got.Entries) != 0 {
 		t.Errorf("on again starts empty: %+v", got)
+	}
+	// The instance keeps none: nothing is written, and switching on is refused.
+	s.db.SetRecents(db.RecentsOff)
+	if got := s.send(http.MethodPost, "/api/recent", view, sameSite); got.Code != http.StatusNoContent {
+		t.Errorf("a view where none is kept = %d", got.Code)
+	}
+	if got := s.send(http.MethodPut, "/api/recent", `{"off":false}`, sameSite); got.Code != http.StatusForbidden {
+		t.Errorf("switching on where none is kept = %d %s", got.Code, got.Body)
+	}
+	if got := list(nil); !got.Off || len(got.Entries) != 0 {
+		t.Errorf("none kept: %+v", got)
 	}
 }

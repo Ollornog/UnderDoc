@@ -43,6 +43,8 @@ type DB struct {
 	limits Limits
 	// listTrashDays is how long a deleted row or field of a list stays (SetListTrashDays); 0 means the default.
 	listTrashDays int
+	// recents is what the instance allows of the list of what was viewed (SetRecents); set once before the first request.
+	recents RecentsMode
 	// samba names the tenants with a Samba companion, guard holds the web back from files open over SMB (ADR-30); both
 	// set once before the first request.
 	samba map[string]bool

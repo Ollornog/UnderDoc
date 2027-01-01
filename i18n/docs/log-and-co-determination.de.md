@@ -92,8 +92,19 @@ protokolliert, weil ihr Inhalt dann ausgeliefert wird.
 
 ## Zuletzt angesehen
 
-Jede Person hat eine Liste **Zuletzt** dessen, was sie selbst geöffnet hat (T-220). Es ist eine eigene Liste, für diese
-Person geführt, und sie entsteht nie aus dem Zugriffs-Log.
+Eine Person kann eine Liste **Zuletzt** dessen haben, was sie selbst geöffnet hat (T-220). Es ist eine eigene Liste, für
+diese Person geführt, und sie entsteht nie aus dem Zugriffs-Log. Sie sagt je Person, was wann geöffnet wurde, und wer die
+Datenbank betreibt oder ihre Sicherungen hat, kann das lesen. Darum entscheidet der Betrieb für die Instanz (T-225):
+
+| `UNDERDOC_RECENTS` | Was passiert |
+|---|---|
+| `off` | nichts wird gespeichert, die Ansicht ist weg und das Profil sagt es; Vorhandenes wird beim Start des Servers gelöscht; ältere Sicherungen behalten es, bis sie verfallen |
+| `optin` (Vorgabe) | nichts wird gespeichert, bis die Person es im Profil einschaltet; Listen von Personen, die das nie taten, werden beim Start gelöscht, in älteren Sicherungen bleiben sie bis zu deren Verfall |
+| `on` | eine Liste wird geführt, bis die Person sie ausschaltet |
+
+Vorgabe ist `optin`: Eine solche Aufzeichnung der Arbeit einer Person braucht eine Vereinbarung, wo ein Betriebsrat
+mitbestimmt, und eine Instanz, die nie darüber nachgedacht hat, soll keine beginnen. Der Schalter der Person gilt
+zusätzlich, und es zählt die strengere Seite. Administratoren sehen die Einstellung im Profil unter Module.
 
 | Punkt | Wie |
 |---|---|

@@ -696,9 +696,14 @@ const TX=UDI18n.table('shell', {
     title: 'Recently viewed',
     all: 'Newest first',
     empty: 'Nothing here yet. What you open yourself shows up here, for you alone.',
-    off: 'Switched off: nothing is kept. Your profile switches it on again.',
+    off: 'Switched off: nothing is kept. Your profile switches it on.',
+    instanceOff: 'This instance keeps no list of what was viewed.',
     keep: 'Keep a list of what I view',
-    hint: 'Up to 50 entries that only you can see. Switching it off empties the list.',
+    turnOn: 'Switch on: keep a list of what I view',
+    admin: 'Recently viewed on this instance',
+    modes: { off: 'Off: nobody has a list.', optin: 'Opt-in: each person switches it on in their profile.', on: 'On: a list is kept unless a person switches it off.' },
+    adminHint: 'The operator sets this with UNDERDOC_RECENTS.',
+    hint: 'Up to 50 entries with the time you opened them. In UnderDoc only you see them; whoever runs the database or holds its backups can read them. Switching it off empties the list.',
     clear: 'Clear the list',
     failed: 'The list could not be saved.',
   },
@@ -1605,12 +1610,13 @@ const favEntry=f=>navItem('favopen',f.id,favTitle(f),favIco(f),false,`data-ctx="
    drawn again after a reload. The object goes in the body, not the address, which the log of requests keeps. A switched
    off list is the server's business: it keeps nothing. */
 function noteSid(sid){
-  if(!S.real||!S.favs||!sid||!OBJECT_ID.test(sid))return;
+  if(!S.real||!S.favs||S.recents==='off'||!sid||!OBJECT_ID.test(sid))return;
   fetch('/api/recent',{...same,method:'POST',body:JSON.stringify({id:sid})}).then(r=>{if(r.ok&&S.view==='recent')loadViewed();}).catch(()=>{});
 }
 const noteView=id=>{if(id&&addressed(id))noteSid(starId(id));};
 async function loadViewed(){
-  try{const r=await fetch('/api/recent',{credentials:'same-origin',headers:{Accept:'application/json'}});if(r.ok){S.viewed=await r.json();render();}}catch(e){}
+  /* Drawn anew only where the list or the switch is in sight: a late answer must not move what another section shows. */
+  try{const r=await fetch('/api/recent',{credentials:'same-origin',headers:{Accept:'application/json'}});if(r.ok){S.viewed=await r.json();if(S.view==='recent'||S.view==='profile'&&S.sec.profile==='acct')render();}}catch(e){}
 }
 const viewedNow=()=>{if(S.viewed===undefined){S.viewed=null;loadViewed();}return S.viewed;};
 async function changeViewed(method,body){
@@ -1619,12 +1625,15 @@ async function changeViewed(method,body){
   loadViewed();
 }
 function viewedNav3(){
+  if(S.recents==='off')return `<div id="tree">${colLabel(TX.viewed.title)}${hint(TX.viewed.instanceOff)}</div>`;
   const R=viewedNow();if(!R)return '<div id="tree"></div>';
   const rows=R.entries.filter(f=>{const d=D[favKey(f)];return !d||!d.gone;});
   return `<div id="tree">${colLabel(TX.viewed.title)}${rows.length?`<ul class="workspace-tree">${rows.map(f=>`<li><div><span data-toggle aria-hidden="true"></span><button type="button" data-act="recentopen" data-id="${f.id}" title="${favTitle(f)}">${icon(favIco(f))}<span>${favTitle(f)}</span></button></div></li>`).join('')}</ul><div>${pbtn('data-act="recentclear"',TX.viewed.clear)}</div>`:hint(R.off?TX.viewed.off:TX.viewed.empty)}</div>`;
 }
-const viewedProfile=()=>{if(!S.real||!S.favs)return '';const R=viewedNow();if(!R)return '';
-  return panel(`${ptitle(TX.viewed.title)}<label class="label"><input class="input" type="checkbox" role="switch" data-viewed-switch${R.off?'':' checked'}> ${TX.viewed.keep}</label>${hint(TX.viewed.hint)}<div>${pbtn('data-act="recentclear"',TX.viewed.clear)}</div>`,' data-viewed');};
+const viewedProfile=()=>{if(!S.real||!S.favs)return '';
+  if(S.recents==='off')return panel(`${ptitle(TX.viewed.title)}${hint(TX.viewed.instanceOff)}`,' data-viewed');
+  const R=viewedNow();if(!R)return '';
+  return panel(`${ptitle(TX.viewed.title)}<label class="label"><input class="input" type="checkbox" role="switch" data-viewed-switch${R.off?'':' checked'}> ${R.off&&S.recents==='optin'?TX.viewed.turnOn:TX.viewed.keep}</label>${hint(TX.viewed.hint)}<div>${pbtn('data-act="recentclear"',TX.viewed.clear)}</div>`,' data-viewed');};
 /* What nav3 shows: the open collections of nav2, in its order, those shown there from inside others among them. */
 const openColls=()=>C.filter(c=>!isDeco(c.id)&&S.open[c.id]);
 function nav2Html(){
@@ -2144,7 +2153,7 @@ function adminHtml(sec){
   if(sec==='users'&&S.real&&window.UDRights) return UDRights.nav3('users',S.user)+UDRights.nav3('groups',S.user);
   if(sec==='audit'&&S.real&&window.UDRights) return UDRights.nav3('log',S.user);
   if(sec==='signin') return panel(`${ptitle(ADMINTXT.signin[0])}${hint(ADMINTXT.signinHint)}`);
-  if(sec==='mods'&&!document.getElementById('root').hasAttribute('data-demo')) return panel(`${ptitle(ADMINTXT.modules)}<div class="item-group" role="list">${(S.modules||[]).map(m=>pitem('article','',esc(m.name),esc(m.description),onOff(m.on))).join('')}</div>${hint(ADMINTXT.offHint)}<div class="flex flex-wrap gap-1.5">${S.user.admin?plink('/admin/modules',ADMINTXT.switchModules):''}${plink('/account/modules',ADMINTXT.hideForMe)}</div>`);
+  if(sec==='mods'&&!document.getElementById('root').hasAttribute('data-demo')) return panel(`${ptitle(ADMINTXT.modules)}<div class="item-group" role="list">${(S.modules||[]).map(m=>pitem('article','',esc(m.name),esc(m.description),onOff(m.on))).join('')}</div>${hint(ADMINTXT.offHint)}<div class="flex flex-wrap gap-1.5">${S.user.admin?plink('/admin/modules',ADMINTXT.switchModules):''}${plink('/account/modules',ADMINTXT.hideForMe)}</div>`)+(S.user.admin&&S.recents?panel(`${ptitle(TX.viewed.admin)}${hint(TX.viewed.modes[S.recents])}${hint(TX.viewed.adminHint)}`,' data-recents-mode'):'');
   /* What a deletion at the same moment as making something below it left alive in the trash (T-52): a page of the server. */
   /* Sources of outside systems (T-61): sources.js fills it, only while the module Sources is on. */
   if(sec==='src'&&S.real&&window.UDSources&&UDSources.on()) return panel('<section data-sources-admin></section>');
@@ -2396,7 +2405,7 @@ function render(){
   const n1=(v,n,i)=>navItem('view',v,n,i,S.view===v);
   const grip=(n,label,title)=>`<span data-grip="${n}" role="separator" aria-orientation="vertical" aria-label="${label}" tabindex="0" title="${title}"></span>`;
   const W1=TX.top,privs=S.mods.private||S.real?`<hr>${navLabel('lock',W1.private,W1.onlyYouSee)}${PRIVV.filter(x=>!S.real||S.timeOn||!['time','vac'].includes(x[0])).map(x=>n1(x[0],x[1],x[2])).join('')}`:'';
-  const strip=`<nav class="workspace-nav" data-level="1" data-step="${ph?1:S.s1}" aria-label="Nav1"><div>${n1('workspace',W1.workspace,'panel')}${S.favs?n1('favorites',W1.favorites,'star'):''}${S.real&&S.favs?n1('recent',W1.recent,'clock'):''}${!S.real||S.files?n1('files',W1.files,'hd'):''}${n1('resources',W1.resources,'db')}${S.real&&window.UDRights?n1('rights',W1.rights,'shield'):''}${modViews().map(x=>{const b=UDModules.badge(x.id);return navItem('view',x.id,esc(x.name)+(b?` <span class="badge" data-variant="secondary" data-count>${b}</span>`:''),x.icon,S.view===x.id,'',false,esc(x.name)+(b?`, ${b}`:''));}).join('')}${S.mods.news&&!S.real?n1('news',W1.news,'globe'):''}${S.mods.mail||S.real?n1('mail',W1.mail,'mail'):''}<hr>${n1('search',W1.search,'search')}<span data-fill></span>${privs}</div><footer><hr>
+  const strip=`<nav class="workspace-nav" data-level="1" data-step="${ph?1:S.s1}" aria-label="Nav1"><div>${n1('workspace',W1.workspace,'panel')}${S.favs?n1('favorites',W1.favorites,'star'):''}${S.real&&S.favs&&S.recents!=='off'?n1('recent',W1.recent,'clock'):''}${!S.real||S.files?n1('files',W1.files,'hd'):''}${n1('resources',W1.resources,'db')}${S.real&&window.UDRights?n1('rights',W1.rights,'shield'):''}${modViews().map(x=>{const b=UDModules.badge(x.id);return navItem('view',x.id,esc(x.name)+(b?` <span class="badge" data-variant="secondary" data-count>${b}</span>`:''),x.icon,S.view===x.id,'',false,esc(x.name)+(b?`, ${b}`:''));}).join('')}${S.mods.news&&!S.real?n1('news',W1.news,'globe'):''}${S.mods.mail||S.real?n1('mail',W1.mail,'mail'):''}<hr>${n1('search',W1.search,'search')}<span data-fill></span>${privs}</div><footer><hr>
     <button type="button" class="workspace-item" data-act="view" data-id="profile"${S.view==='profile'?' aria-current="page"':''} title="${W1.profileHint}"><span class="avatar" data-size="sm"><span>${esc(S.user.initials)}</span></span><span>${W1.profile}</span></button></footer>${grip(1,W1.width1,W1.snaps)}</nav>`;
   /* On a phone the views of nav1 are the bar at the bottom, and the top row is the head of the screen (phone.js, T-105). */
   const vs=ph?UDPhone.views(strip):null,bar=ph?UDPhone.head(vs):bar0;
@@ -4334,7 +4343,7 @@ async function boot(){
     /* The register of modules (ADR-38): what the server lists as on, with the helpers of the shell. */
     if(window.UDModules){UDModules.setup(S.modules,{esc,icon,render,open:openByID,addNode,api:(url,opt)=>fetch(url,{...same,...(opt||{})})});UDModules.kinds().forEach(k=>{TYPE[k.id]=[k.icon,esc(k.name)];});}if(window.UDRights)UDRights.setup(render,S.user);S.timeOn=S.modules.some(m=>m.id==='time'&&m.on&&!m.hidden);if(S.timeOn)timePseudos();S.canCreate=st.canCreate;S.canSpaces=!!st.canSpaces;S.files=!!st.files;S.pdf=!!st.pdf;loadTemplates();if(st.canCreate)loadResources();
     /* The made-up collections of the mockup stay out of the real app (T-106). */
-    C.length=0;S.favs=st.favorites;S.open={};S.pin={};
+    C.length=0;S.favs=st.favorites;S.recents=st.recents;S.open={};S.pin={};
     const tops=st.collections.map(addNode);
     tops.slice().reverse().forEach(id=>{C.unshift(asTop({id,i:D[id].i}));});
     if(!st.user.admin){PROFADM.length=0;}

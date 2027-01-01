@@ -36,6 +36,7 @@ func TestAReusedConnectionForgetsTheAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
+	db.SetRecents(RecentsOn)
 	star(t, db, anna, page.ID)
 	viewed(t, db, anna, page.ID)
 	for name, other := range map[string]context.Context{"no account": ctx, "an empty account": account.With(ctx, account.User{})} {

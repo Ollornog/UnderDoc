@@ -36,6 +36,11 @@ func TestRecentlyViewed(t *testing.T) {
 		b.clickOn(rowNamed(b, name), 1)
 		b.ready(name)
 	}
+	// The instance of the tests has the default, optin: the person switches the list on first.
+	b.eval(`window.on = false; fetch('/api/recent', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: '{"off":false}'}).then(r => { window.on = r.ok; }); 1`)
+	if !b.waitFor(`window.on === true`) {
+		t.Fatal("the list was not switched on")
+	}
 	s.lay("*0:G")
 	b.wantViewed("a visit of the address", "G")
 

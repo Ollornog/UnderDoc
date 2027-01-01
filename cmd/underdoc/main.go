@@ -22,6 +22,8 @@
 //	UNDERDOC_SECRET_KEY     32 random bytes in base64 that seal secrets: passwords in the text, app passwords of Samba
 //	                        (none: not offered)
 //	UNDERDOC_SECRET_KEY_OLD the key before a rotation, until underdoc rekey ran (docs/secrets.md)
+//	UNDERDOC_RECENTS        whether lists of what people viewed are kept: off, optin (default) or on
+//	                        (docs/log-and-co-determination.md)
 //	UNDERDOC_MODULES        the modules allowed, each on by default or with ":off" off by default (none: every module)
 //	UNDERDOC_SOURCE_TARGETS the hosts and networks sources may reach, apart by commas (none: nothing; docs/connectors.md)
 //	UNDERDOC_SKILL_DIR      a skill the MCP server hands its agents, see skill.go and docs/mcp.md (none: no skill)
@@ -389,6 +391,15 @@ func serve(ctx context.Context, dir string, stdout io.Writer) error {
 			return err
 		}
 		database.SetListTrashDays(listDays)
+		// What the instance does not keep of the lists of what was viewed goes before the first request (T-225).
+		recents, err := readRecentsMode()
+		if err != nil {
+			return err
+		}
+		database.SetRecents(recents)
+		if err := database.DropRecents(ctx); err != nil {
+			return fmt.Errorf("lists of what was viewed: %w", err)
+		}
 		go database.KeepListTrash(ctx, time.Hour, web.ModuleOn(database, options.Modules, module.Lists), func(err error) {
 			log.Error("emptying the trash of lists failed", slog.String("error", err.Error()))
 		})

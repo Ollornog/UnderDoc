@@ -35,6 +35,7 @@ func viewed(t *testing.T, db *DB, who account.User, object string) {
 // one may not read answers as what is not there.
 func TestRecentsHoldTheNewestOfTheReadable(t *testing.T) {
 	db, ctx := setup(t)
+	db.SetRecents(RecentsOn)
 	space, page := teamPage(t, db, ctx)
 	viewed(t, db, bob, space.ID)
 	viewed(t, db, bob, page.ID)
@@ -62,6 +63,7 @@ func TestRecentsHoldTheNewestOfTheReadable(t *testing.T) {
 // TestRecentsWithoutTheReading: an entry whose object the account may not read any more shows nothing.
 func TestRecentsWithoutTheReading(t *testing.T) {
 	db, ctx := setup(t)
+	db.SetRecents(RecentsOn)
 	_, page := teamPage(t, db, ctx)
 	viewed(t, db, bob, page.ID)
 	// A row put there past the door, for an object bob may not read: the view still shows nothing of it.
@@ -80,6 +82,7 @@ func TestRecentsWithoutTheReading(t *testing.T) {
 // TestRecentsBelongToThePersonAlone: no other account, no administrator, and no agent, not even of the same person.
 func TestRecentsBelongToThePersonAlone(t *testing.T) {
 	db, ctx := setup(t)
+	db.SetRecents(RecentsOn)
 	_, page := teamPage(t, db, ctx)
 	viewed(t, db, bob, page.ID)
 	if got := recent(t, db, anna); len(got) != 0 {
@@ -119,6 +122,7 @@ func TestRecentsBelongToThePersonAlone(t *testing.T) {
 // TestRecentsClearAndOff: clearing empties; switched off, the list is emptied and nothing more is kept.
 func TestRecentsClearAndOff(t *testing.T) {
 	db, ctx := setup(t)
+	db.SetRecents(RecentsOn)
 	space, page := teamPage(t, db, ctx)
 	viewed(t, db, bob, page.ID)
 	if err := db.ClearRecents(asPerson(bob), bob.ID); err != nil {
@@ -154,6 +158,7 @@ func TestRecentsClearAndOff(t *testing.T) {
 // TestRecentsAreBounded: one more than MaxRecents drops the oldest.
 func TestRecentsAreBounded(t *testing.T) {
 	db, ctx := setup(t)
+	db.SetRecents(RecentsOn)
 	space, page := teamPage(t, db, ctx)
 	viewed(t, db, bob, page.ID)
 	for i := range MaxRecents {

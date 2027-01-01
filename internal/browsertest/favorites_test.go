@@ -21,9 +21,9 @@ func (b *browser) wantFavorites(what, names string) {
 	if !b.waitFor(favNames + ` === ` + strconv.Quote(names)) {
 		b.t.Fatalf("%s: nav2 shows %q, want %q", what, b.eval(favNames), names)
 	}
-	// And the server agrees.
-	b.eval(`window.kept = null; fetch('/api/favorites').then(r => r.json()).then(a => { window.kept = a.map(f => f.title).join(', '); }); 1`)
-	if !b.waitFor(`window.kept === ` + strconv.Quote(names)) {
+	// And the server agrees. Asked anew each time: nav2 shows the mark before the request that keeps it is answered, and
+	// one question asked at once could overtake it.
+	if !b.waitFor(`(fetch('/api/favorites').then(r => r.json()).then(a => { window.kept = a.map(f => f.title).join(', '); }), window.kept === ` + strconv.Quote(names) + `)`) {
 		b.t.Fatalf("%s: the server keeps %q, want %q", what, b.eval(`window.kept`), names)
 	}
 }
