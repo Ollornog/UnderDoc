@@ -10,6 +10,42 @@ import (
 	"testing"
 )
 
+// TestTheNoticeNamesOnlyWhatIsRead (T-223): the owner of a page that embeds something deleted everywhere is told in the
+// inbox and the list of notices; of what they could not read neither address, title, text nor who did it is said.
+func TestTheNoticeNamesOnlyWhatIsRead(t *testing.T) {
+	s := withDatabase(t)
+	asBob := merged(bob)
+	asBob["Sec-Fetch-Site"] = "same-origin"
+	s.getWith("/api/state", asBob) // bob has an account
+	bobs := s.sharedCollection(`{"title":"Bobs"}`, asBob)
+	hidden := decode[apiNode](t, s.send(http.MethodPost, "/api/collections", `{"title":"Hidden"}`, sameSite))
+	secret := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Salaries","parent":"`+hidden.ID+`"}`, sameSite))
+	s.send(http.MethodPost, "/api/pages/"+secret.ID+"/blocks", `{"md":"Figure <!-- part t1 name=\"bonus\" -->4711<!-- /part t1 -->."}`, sameSite)
+	peek := decode[apiNode](t, s.send(http.MethodPost, "/api/pages", `{"title":"Peek","parent":"`+bobs.ID+`"}`, asBob))
+	s.send(http.MethodPost, "/api/pages/"+peek.ID+"/blocks", `{"md":"::embed{ref=\"`+secret.ID+`#b1.t1\"}"}`, asBob)
+
+	if got := s.send(http.MethodDelete, "/api/pages/"+secret.ID+"/blocks/b1", `{"ways":{"*":{"way":"everywhere"}}}`, sameSite).Code; got != http.StatusNoContent {
+		t.Fatalf("delete everywhere = %d", got)
+	}
+	var notices []apiNotice
+	list := s.getWith("/api/notices", asBob).Body.String()
+	_ = json.Unmarshal([]byte(list), &notices)
+	if len(notices) != 1 || notices[0].Kind != "removed" || notices[0].Page != peek.ID || notices[0].Text != "something Peek embeds was deleted" {
+		t.Fatalf("Bob's notice: %s", list)
+	}
+	inbox := s.getWith("/api/inbox", asBob).Body.String()
+	for _, told := range []string{list, inbox} {
+		for _, secretly := range []string{secret.ID, "Salaries", "bonus", "4711", "Anna"} {
+			if strings.Contains(told, secretly) {
+				t.Errorf("Bob is told %q: %s", secretly, told)
+			}
+		}
+	}
+	if got := decode[[]apiNotice](t, s.get("/api/notices")); len(got) != 0 {
+		t.Errorf("who deletes is not told: %+v", got)
+	}
+}
+
 // The end of something in use (ADR-22): deleting asks with every place of use, and each of the three ways does what it
 // says: everywhere leaves a placeholder that restoring takes away, copies writes copies where the viewer may and notices
 // elsewhere, a new master takes the content in place of its embedding and every other reference follows, with a redirect.

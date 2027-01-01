@@ -349,8 +349,9 @@ the changes of agents to check and the unread notices. It has three sections, ne
   block: human documentation, or a page of agents marked as written after reading narrower content (T-38). A
   [list](lists.md#changes-by-agents) the person may change with a hint on a row or field is one entry, while the module
   Lists is on (T-169).
-- **Notices**: what was told to the person (a page moved into theirs, an embedded block gone, a
-  [reply](#replies) to their comment), only of pages they still see. Opening one marks it read.
+- **Notices**: what was told to the person (a page moved into theirs, something embedded
+  [deleted or moved](parts.md#when-something-in-use-goes), a [reply](#replies) to their comment), only of pages they
+  still see. Opening one marks it read.
 
 Each entry opens its page; the decision happens there, as always. The workspace reads the list when it starts, every
 minute after, and after the person checks, takes back, accepts or drops something or opens a notice. The inbox is the
@@ -365,7 +366,9 @@ are.
 | `POST /api/inbox/notices/<id>/read` | marks a notice of the person read |
 
 A notice is `{"id", "kind", "page", "ref", "text", "by", "title", "agent", "at", "read"}`: `text` says it in words,
-`by` and `title` name who and which page, and `agent` says that an agent wrote what it is about, for `by`.
+`by` and `title` name who and which page, and `agent` says that an agent wrote what it is about, for `by`. A notice of
+something [deleted or moved](parts.md#when-something-in-use-goes) has `source`, the title of the page it was in or lies in
+now, and lacks `ref`, `by` and `source` for who could not read it.
 
 ## Replies
 

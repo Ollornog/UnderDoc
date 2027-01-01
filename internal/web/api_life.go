@@ -198,8 +198,10 @@ type apiNotice struct {
 	By    string `json:"by,omitempty"`
 	Title string `json:"title,omitempty"`
 	Agent bool   `json:"agent,omitempty"`
-	At    string `json:"at"`
-	Read  bool   `json:"read,omitempty"`
+	// Source is the title of the page of what was deleted or moved, where the person may read it (T-223).
+	Source string `json:"source,omitempty"`
+	At     string `json:"at"`
+	Read   bool   `json:"read,omitempty"`
 	// Times is how many replies or mentions one notice stands for, absent for one (T-217).
 	Times int `json:"times,omitempty"`
 }
@@ -207,7 +209,7 @@ type apiNotice struct {
 // noticeOf turns a notice into what the workspace reads.
 func noticeOf(n db.Notice) apiNotice {
 	out := apiNotice{ID: n.ID, Kind: n.Kind, Page: n.Page, Ref: n.Ref, Text: n.String(), By: n.By, Title: n.PageTitle, Agent: n.Agent,
-		At: stamp(n.At), Read: n.Read}
+		Source: n.SourceTitle, At: stamp(n.At), Read: n.Read}
 	if n.Times > 1 {
 		out.Times = n.Times
 	}

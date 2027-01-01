@@ -97,7 +97,20 @@ comes back:
 | **New master** | The viewer picks one use in a page they may change. The content moves there in place of its embedding (a part with a new part ID in that block, a block or section as blocks of that page; the rest of a section leaves the old page with it), every other reference in `refs` is rewritten to the new address in the same transaction, and the old address answers with a redirect (`redirects`, `GET /api/redirect?ref=`), also for embeddings written later with it. The owner of that page gets a notice. By an agent the blocks it lands in carry the hint of changes by agents, and an open hint of what moves goes along whoever moves it (T-149, [mcp.md](mcp.md#who-reads-what-an-agent-writes)). |
 
 A block that goes takes its parts and its section with it, one way for all. A whole page has no place inside another, so
-its own embeddings get everywhere or copies. Of a page the viewer may not see nothing is told, not even that it went.
+its own embeddings get everywhere or copies. The page of a viewer who may not see the source tells them nothing of it.
+
+**The owner of a page that embeds it is told** (T-223), in their [inbox](page-kinds.md#the-inbox), never whoever did it:
+
+- **Delete everywhere**, of a block, a part or a whole page, folder or collection (also from a program or the network
+  share, where no way is chosen): a notice of the kind `removed` to each owner of a page that embeds what goes. Pages
+  that go with it count for nothing.
+- **A move** (to another page, or to a new master) rewrites the references also in pages the mover may not change: their
+  owners get a notice of the kind `moved`.
+
+The notice names what was deleted (for a move, where it lies now) as an embedding shows it, "Errors · #b2", and who did
+it, only where the owner could read it at that moment. The title is looked up when the notice is shown: once the owner may
+no longer read the page, or it is gone for good, the notice names the address alone. Otherwise it says no more than that something their page embeds was deleted or moved. One
+unread notice of each kind stands per owner and page; what comes after counts into it ("3 times").
 The pages that get a copy or the new master are locked before anything changes, in the order of their IDs, also all of
 them at once when a page or a space goes to the trash (T-198): someone writing one of them at that moment waits, or is
 waited for, instead of a deadlock. A page that came to embed it meanwhile and is held by someone else is not waited

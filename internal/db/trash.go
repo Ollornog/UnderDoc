@@ -43,7 +43,10 @@ type Trashed struct {
 // are never deleted, also not with something they were moved into. A line or a space has nothing to restore, so it goes
 // for good, as DeleteDivider does.
 func (db *DB) Delete(ctx context.Context, objectID, viewer string) error {
-	return db.deleteObject(ctx, objectID, viewer, nil)
+	// What other pages embed goes without a way chosen here, and their owners are told (T-223).
+	return db.deleteObject(ctx, objectID, viewer, func(tx pgx.Tx) error {
+		return tellTrashed(ctx, tx, objectID, viewer, nil)
+	})
 }
 
 // deleteObject is Delete, with a step before the trash in the same transaction. A deletion whose object went into

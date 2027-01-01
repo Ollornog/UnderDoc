@@ -138,7 +138,7 @@ func tell(ctx context.Context, tx pgx.Tx, kind, page, block string, comment int6
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO notices (account, kind, page, block, by, comment, agent)
 		SELECT unnest($1::text[]), $2, $3, $4, $5, nullif($6, 0), $7
-		ON CONFLICT (tenant, account, kind, page) WHERE read_at IS NULL AND kind IN ('reply', 'mention')
+		ON CONFLICT (tenant, account, kind, page) WHERE read_at IS NULL AND kind IN ('reply', 'mention', 'removed', 'moved')
 		DO UPDATE SET times = notices.times + 1, at = now(), block = excluded.block, by = excluded.by,
 			comment = excluded.comment, agent = excluded.agent`, accounts, kind, page, block, by, comment, requestAgent(ctx))
 	return err

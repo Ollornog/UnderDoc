@@ -378,8 +378,9 @@ zuerst:
   Lesen engeren Inhalts geschrieben markiert ist (T-38). Eine [Liste](lists.de.md#änderungen-durch-agenten), die die
   Person ändern darf und die einen Hinweis an einer Zeile oder einem Feld hat, ist ein Eintrag, solange das Modul Lists an
   ist (T-169).
-- **Notices** (Hinweise): was der Person mitgeteilt wurde (eine Seite in ihre verschoben, ein eingebetteter Block weg,
-  eine [Antwort](#antworten) auf ihren Kommentar), nur zu Seiten, die sie noch sieht. Öffnen markiert ihn als gelesen.
+- **Notices** (Hinweise): was der Person mitgeteilt wurde (eine Seite in ihre verschoben, etwas Eingebettetes
+  [gelöscht oder verschoben](parts.de.md), eine [Antwort](#antworten) auf ihren Kommentar), nur zu Seiten, die sie noch
+  sieht. Öffnen markiert ihn als gelesen.
 
 Jeder Eintrag öffnet seine Seite; entschieden wird dort, wie immer. Der Arbeitsbereich liest die Liste beim Start,
 danach jede Minute und nachdem die Person etwas geprüft, zurückgenommen, angenommen oder verworfen oder einen Hinweis
@@ -395,7 +396,8 @@ Eintrag. Jede Liste zeigt höchstens 200 Einträge; die Zahlen sagen, wie viele 
 
 Ein Hinweis ist `{"id", "kind", "page", "ref", "text", "by", "title", "agent", "at", "read"}`: `text` sagt ihn in
 Worten, `by` und `title` nennen, wer und welche Seite, und `agent` sagt, dass ein Agent das, worum es geht, für `by`
-geschrieben hat.
+geschrieben hat. Ein Hinweis auf etwas [Gelöschtes oder Verschobenes](parts.de.md) hat `source`, den Titel der Seite, auf
+der es war oder jetzt liegt; wer es nicht lesen durfte, bekommt ihn ohne `ref`, `by` und `source`.
 
 ## Antworten
 

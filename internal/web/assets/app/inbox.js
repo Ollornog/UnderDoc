@@ -28,6 +28,10 @@
     reply: (title, who) => `${who} replied to your comment on ${title}`,
     mention: (title, who) => `${who} mentioned you on ${title}`,
     times: (n) => `${n} times`,
+    removed: (title, who, ref) => `${who} deleted ${ref}, which ${title} embeds`,
+    removedUnnamed: (title) => `Something ${title} embeds was deleted`,
+    moved: (title, who, ref) => `${who} moved something ${title} embeds to ${ref}`,
+    movedUnnamed: (title) => `Something ${title} embeds was moved`,
     unread: '● ',
   });
 
@@ -72,11 +76,17 @@
 
   const count = (n, total) => (total > n.length ? `${n.length} of ${total}` : String(total));
 
-  // A notice of one person to another is said in the language of the workspace from its parts; the others come in words.
-  const toPerson = { reply: true, mention: true };
+  // A notice of one person to another, and of something embedded that went or moved, is said in the language of the
+  // workspace from its parts; the others come in words. What the person could not read comes without an address (T-223).
+  const fromParts = { reply: true, mention: true, removed: true, moved: true };
   const noticeText = (n) => {
-    if (!toPerson[n.kind]) return n.text;
-    const said = T[n.kind](n.title, n.agent ? T.agentFor(n.by) : n.by);
+    if (!fromParts[n.kind]) return n.text;
+    const who = n.agent ? T.agentFor(n.by) : n.by;
+    const unnamed = !n.ref && { removed: T.removedUnnamed, moved: T.movedUnnamed }[n.kind];
+    // What went or moved is named as an embedding shows it, "Errors · #b2", where its title came along.
+    const hash = (n.ref || '').indexOf('#');
+    const what = n.source ? [n.source, hash < 0 ? '' : n.ref.slice(hash)].filter(Boolean).join(' · ') : n.ref;
+    const said = unnamed ? unnamed(n.title) : T[n.kind](n.title, who, what);
     // One unread notice stands for all that came since (T-217).
     return n.times > 1 ? `${said} (${T.times(n.times)})` : said;
   };

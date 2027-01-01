@@ -232,6 +232,7 @@ func (db *DB) settle(ctx context.Context, tx pgx.Tx, page, viewer string, gone [
 	}
 	moved := map[string]Address{}
 	mastered := false
+	told := newToldPages()
 	for _, l := range gone {
 		w, ok := ways[l.target]
 		if !ok {
@@ -247,6 +248,9 @@ func (db *DB) settle(ctx context.Context, tx pgx.Tx, page, viewer string, gone [
 		}
 		switch w.Way {
 		case WayEverywhere:
+			if err := told.gone(ctx, tx, page, l.target, blockIDs(l.blocks), nil); err != nil {
+				return err
+			}
 			if err := keepRemoved(ctx, tx, page, viewer, l); err != nil {
 				return err
 			}
@@ -265,7 +269,7 @@ func (db *DB) settle(ctx context.Context, tx pgx.Tx, page, viewer string, gone [
 			}
 		}
 	}
-	return nil
+	return told.send(ctx, tx, "removed", viewer)
 }
 
 func subOf(target string) string {
@@ -588,7 +592,7 @@ func (db *DB) newMaster(ctx context.Context, tx pgx.Tx, page, viewer string, l l
 			}
 		}
 	}
-	if err := redirectAll(ctx, tx, page, viewer, moved); err != nil {
+	if err := db.redirectAll(ctx, tx, page, viewer, moved); err != nil {
 		return nil, err
 	}
 	if err := notify(ctx, tx, uses[i].owner, "master", at.Object, at.Block, moved[l.target].String(), viewer); err != nil {
@@ -644,7 +648,8 @@ func lockEmbedders(ctx context.Context, tx pgx.Tx, page string, blocks []string)
 
 // redirectAll rewrites every reference to the old addresses, in every page but those of archived spaces and the rules
 // page, and keeps a redirect for each, so links and bookmarks to the old place keep working (ADR-22, B-6). It runs in the transaction of the move.
-func redirectAll(ctx context.Context, tx pgx.Tx, page, viewer string, moved map[string]Address) error {
+// The owners of the pages it rewrites that the mover may not change are told (T-223).
+func (db *DB) redirectAll(ctx context.Context, tx pgx.Tx, page, viewer string, moved map[string]Address) error {
 	if len(moved) == 0 {
 		return nil
 	}
@@ -653,6 +658,9 @@ func redirectAll(ctx context.Context, tx pgx.Tx, page, viewer string, moved map[
 		targets = append(targets, t)
 	}
 	slices.Sort(targets)
+	if err := db.tellMoved(ctx, tx, page, viewer, targets, moved); err != nil {
+		return err
+	}
 	// A page in an archived space and the rules page keep their text: archived is read only, and nobody writes into the
 	// rules page in passing, under the name of whoever moved the block (B-6). The redirect leads them to the new place.
 	rows, err := tx.Query(ctx, `SELECT DISTINCT r.page, r.block FROM refs r WHERE r.target = $1 AND r.target_block = ANY($2)
@@ -942,6 +950,8 @@ type Notice struct {
 	ID                     int64
 	Kind, Page, Block, Ref string
 	By, PageTitle          string
+	// SourceTitle names the page of what was deleted or moved (T-223), while the account may read it; else it is empty.
+	SourceTitle string
 	// Agent tells that an agent wrote what the notice is about, for the account in By.
 	Agent bool
 	At    time.Time
@@ -954,17 +964,35 @@ type Notice struct {
 // never names the title of a page the account lost (T-97). The list of a person is NoticesOf; an agent learns only how
 // many are unread (MCP).
 func (db *DB) Notices(ctx context.Context, account string, limit int) ([]Notice, error) {
-	rows, err := db.pool.Query(ctx, `SELECT n.id, n.kind, n.page, n.block, n.ref, coalesce(a.name, n.by), coalesce(o.title, ''), n.agent, n.at, n.read_at IS NOT NULL, n.times
+	rows, err := db.pool.Query(ctx, `SELECT n.id, n.kind, n.page, n.block, n.ref, coalesce(a.name, n.by), coalesce(o.title, ''), n.agent, n.at, n.read_at IS NOT NULL, n.times,
+			coalesce(s.title, '')
 		FROM notices n LEFT JOIN accounts a ON a.id = n.by LEFT JOIN objects o ON o.id = n.page
+		LEFT JOIN objects s ON n.kind IN ('removed', 'moved') AND s.id = split_part(n.ref, '#', 1) AND object_may(s.id, $1, 'read')
 		WHERE `+noticeSeen+` ORDER BY n.at DESC, n.id DESC LIMIT $2`, account, limit)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Notice, error) {
 		var n Notice
-		err := row.Scan(&n.ID, &n.Kind, &n.Page, &n.Block, &n.Ref, &n.By, &n.PageTitle, &n.Agent, &n.At, &n.Read, &n.Times)
+		err := row.Scan(&n.ID, &n.Kind, &n.Page, &n.Block, &n.Ref, &n.By, &n.PageTitle, &n.Agent, &n.At, &n.Read, &n.Times, &n.SourceTitle)
+		// Without an address the owner could not read what went or moved: nor is who did it said (T-223).
+		if (n.Kind == "removed" || n.Kind == "moved") && n.Ref == "" {
+			n.By, n.Agent = "", false
+		}
 		return n, err
 	})
+}
+
+// source names what went or moved as an embedding shows it, "Errors · #b2", or by its address where the title is not
+// to be told.
+func (n Notice) source() string {
+	if n.SourceTitle == "" {
+		return n.Ref
+	}
+	if _, target, ok := strings.Cut(n.Ref, "#"); ok {
+		return n.SourceTitle + " · #" + target
+	}
+	return n.SourceTitle
 }
 
 // String says what a notice is about, in words.
@@ -983,6 +1011,16 @@ func (n Notice) String() string {
 		return fmt.Sprintf("%s replied to your comment on %s", who, n.PageTitle)
 	case "mention":
 		return fmt.Sprintf("%s mentioned you on %s", who, n.PageTitle)
+	case "removed":
+		if n.Ref == "" {
+			return fmt.Sprintf("something %s embeds was deleted", n.PageTitle)
+		}
+		return fmt.Sprintf("%s deleted %s, which %s embeds", who, n.source(), n.PageTitle)
+	case "moved":
+		if n.Ref == "" {
+			return fmt.Sprintf("something %s embeds was moved", n.PageTitle)
+		}
+		return fmt.Sprintf("%s moved something %s embeds to %s", who, n.PageTitle, n.source())
 	case "master":
 		return fmt.Sprintf("%s moved %s into %s, which you own", n.By, n.Ref, n.PageTitle)
 	default:
@@ -1022,6 +1060,8 @@ func (db *DB) DeleteWays(ctx context.Context, objectID, viewer string, ways map[
 		if err != nil || len(used) == 0 {
 			return err
 		}
+		// What goes everywhere stays in the trash, and the owners of the pages that embed it are told (T-223).
+		everywhere := [][2]string{}
 		// A thing without a way makes settle answer *InUse, before anything changed.
 		byPage := map[string][]string{}
 		var pages []string
@@ -1065,6 +1105,7 @@ func (db *DB) DeleteWays(ctx context.Context, objectID, viewer string, ways map[
 					w = ways["*"]
 				}
 				if w.Way == WayEverywhere {
+					everywhere = append(everywhere, [2]string{page, t})
 					continue // the trash keeps it, and the placeholder says so
 				}
 				if t == "" {
@@ -1111,7 +1152,7 @@ func (db *DB) DeleteWays(ctx context.Context, objectID, viewer string, ways map[
 				}
 			}
 		}
-		return nil
+		return tellTrashed(ctx, tx, objectID, viewer, everywhere)
 	})
 }
 
@@ -1281,5 +1322,5 @@ func (db *DB) moveBlockTx(ctx context.Context, tx pgx.Tx, pageID, blockID, viewe
 	if err := noteChange(ctx, tx, pageID, blockID, near); err != nil {
 		return "", err
 	}
-	return id, redirectAll(ctx, tx, pageID, viewer, moved)
+	return id, db.redirectAll(ctx, tx, pageID, viewer, moved)
 }

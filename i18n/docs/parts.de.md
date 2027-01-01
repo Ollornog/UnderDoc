@@ -105,8 +105,24 @@ oder sein Text kommt zurück:
 | **Neuer Master** | Die betrachtende Person wählt eine Verwendung in einer Seite, die sie ändern darf. Der Inhalt zieht dorthin an die Stelle seiner Einbettung (ein Teil mit neuer Teil-ID in diesem Block, ein Block oder Abschnitt als Blöcke dieser Seite; der Rest eines Abschnitts verlässt die alte Seite mit), jede andere Referenz in `refs` wird in derselben Transaktion auf die neue Adresse umgeschrieben, und die alte Adresse antwortet mit einer Weiterleitung (`redirects`, `GET /api/redirect?ref=`), auch für später mit ihr geschriebene Einbettungen. Die Eigentümerin jener Seite bekommt eine Meldung. Durch einen Agenten tragen die Blöcke, in denen es landet, den Hinweis auf Agentenänderungen, und ein offener Hinweis des Bewegten wandert mit, wer immer es bewegt (T-149, [mcp.de.md](mcp.de.md)). |
 
 Ein Block, der geht, nimmt seine Teile und seinen Abschnitt mit, ein Weg für alle. Eine ganze Seite hat keinen Platz in
-einer anderen, ihre eigenen Einbettungen bekommen also „überall“ oder Kopien. Von einer Seite, die die betrachtende
-Person nicht sehen darf, wird nichts gesagt, nicht einmal, dass sie ging.
+einer anderen, ihre eigenen Einbettungen bekommen also „überall“ oder Kopien. Wer die Quelle nicht sehen darf, dem sagt
+die Seite nichts über sie.
+
+**Die Eigentümerin einer einbettenden Seite erfährt es** (T-223) in ihrem [Posteingang](page-kinds.de.md), nie wer selbst
+gehandelt hat:
+
+- **Überall löschen**, eines Blocks, eines Teils oder einer ganzen Seite, eines Ordners oder einer Sammlung (auch aus
+  einem Programm oder der Netzfreigabe, wo kein Weg gewählt wird): eine Meldung der Art `removed` an jede Eigentümerin
+  einer Seite, die das Gehende einbettet. Seiten, die mitgehen, zählen nicht.
+- **Ein Verschieben** (auf eine andere Seite oder zu einem neuen Master) schreibt die Verweise auch in Seiten um, die die
+  verschiebende Person nicht ändern darf: Deren Eigentümerinnen bekommen eine Meldung der Art `moved`.
+
+Die Meldung nennt, was gelöscht wurde (beim Verschieben, wo es jetzt liegt), so wie eine Einbettung es zeigt,
+„Errors · #b2“, und wer es war, nur dort, wo die Eigentümerin es in diesem Moment lesen durfte. Der Titel wird beim
+Anzeigen nachgeschlagen: Darf sie die Seite nicht mehr lesen oder ist diese endgültig weg, steht nur die Adresse da. Sonst sagt sie nicht mehr, als dass etwas Eingebettetes gelöscht oder
+verschoben wurde. Je Art steht je Eigentümerin und Seite höchstens eine ungelesene Meldung; Weiteres zählt hinein
+(„3-mal“).
+
 Die Seiten, die eine Kopie oder den neuen Master bekommen, werden gesperrt, bevor sich etwas ändert, in der Reihenfolge
 ihrer IDs, und alle auf einmal, wenn eine Seite oder ein Raum in den Papierkorb geht (T-198): Wer eine von ihnen in dem
 Moment schreibt, wartet oder wird abgewartet, statt einer Verklemmung. Auf eine Seite, die sie inzwischen einbettet und

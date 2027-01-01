@@ -66,6 +66,15 @@ The third option, worked out with the maintainer on 2026-11-16.
   reviewed and accepted block by block (M-20). Branches across the workspace, merge commits and rebasing are not built for
   pages; real Git stays with the forge module for code.
 
+## Addendum 2027-01-01 (T-223): the owners are told of every deletion and move
+
+The decision above asks for no notice when something is deleted everywhere. The criterion of M-16 does, and it counts:
+the owner of every page that embeds what is deleted everywhere is told, whether or not the one deleting may edit that
+page, as nothing is written there. Moving rewrites references also in pages the mover may not edit; their owners are told
+too. A notice names what went (with the title of its page) and who did it only where the owner could read it;
+otherwise it says only that something embedded was deleted or moved ([docs/parts.md](../docs/parts.md)). This also tells
+someone who embeds an address they cannot read that it is gone.
+
 ## Consequences
 
 - The editor shows the boundaries of blocks in use now (M-8). Parts, sections, values and the full delete dialog come with M-3;

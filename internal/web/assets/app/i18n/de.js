@@ -223,6 +223,10 @@ window.UD_DE = {
     reply: (title, who) => `${who} hat auf deinen Kommentar zu ${title} geantwortet`,
     mention: (title, who) => `${who} hat dich auf ${title} erwähnt`,
     times: (n) => `${n}-mal`,
+    removed: (title, who, ref) => `${who} hat ${ref} gelöscht, das ${title} einbettet`,
+    removedUnnamed: (title) => `Etwas, das ${title} einbettet, wurde gelöscht`,
+    moved: (title, who, ref) => `${who} hat etwas, das ${title} einbettet, nach ${ref} verschoben`,
+    movedUnnamed: (title) => `Etwas, das ${title} einbettet, wurde verschoben`,
     unread: '● ',
   },
   mentions: {
