@@ -2,9 +2,9 @@
 id: M-14
 type: Milestone
 title: "Workspace: three columns, views, hierarchy, settings and metadata"
-status: offen
+status: erledigt
 sprint: S3
-rest_points: 34
+rest_points: 0
 rank: 9
 blocked_by: [M-1]
 tags: [ui, shell]

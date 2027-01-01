@@ -17,7 +17,7 @@ Data from other systems appears as native tables.
 - PostgreSQL, MariaDB, MSSQL, Baserow, NocoDB, REST and CSV work as sources.
 - Queries run on the server only, with read-only accounts, time and row limits and a target allowlist.
 - Every view shows how old its data is and falls back to the last good state.
-- Cached data is searchable.
+- Cached data is searchable. Search over cached views moved here from M-12 on 2027-01-02.
 - Adds the document types database and database view. Sources and connections appear in the Resources tab, and the facts panel
   adds the databases and views a document uses.
 

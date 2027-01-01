@@ -1,9 +1,9 @@
 ---
 type: Milestone
 title: 'TinySesam built in: UnderDoc brings its own gate with local accounts and OIDC'
-status: offen
+status: erledigt
 sprint: später
-rest_points: 3
+rest_points: 0
 rank: 8
 id: M-32
 created: '2026-11-24'

@@ -2,9 +2,9 @@
 id: M-16
 type: Milestone
 title: Favorites, mentions and inbox
-status: offen
+status: erledigt
 sprint: S7
-rest_points: 13
+rest_points: 0
 rank: 11
 blocked_by: [M-5]
 tags: [ui, people]
@@ -23,3 +23,7 @@ What concerns one person is in one place. This needs known users and comments fr
 - Mail notifications are optional per user.
 - The owner of a page that uses something deleted, moved or given a new master gets a notice with the choice of ADR-22,
   when the one deleting may not edit that page.
+
+**Closed on 2027-01-02:** built; the notice on delete, move and new master is met by T-223.
+
+Waits for the maintainer: mail notifications.

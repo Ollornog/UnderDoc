@@ -2,7 +2,7 @@
 id: M-3
 type: Milestone
 title: "Single source: values, snippets, embedding"
-status: in-arbeit
+status: erledigt
 sprint: SA
 rest_points: 0
 rank: 7
@@ -14,8 +14,8 @@ One change appears everywhere. Everything is still maintained as files.
 
 **Done when this is true:**
 
-- Values from `_values.yaml` and named Excel cells render inline.
-- Snippets from `_snippets/` can be embedded on any number of pages.
+- Values, which are named parts of a page (ADR-22), and named Excel cells render inline.
+- Snippets, which are blocks, sections or parts of a page (ADR-22), can be embedded on any number of pages.
 - Blocks of a page are embedded by ID since M-28. Here, pasting a block as a copy joins that, with new IDs and no tie to the source.
 - Marking text offers copy or embed, for a block, a section or a part inside a paragraph, and a part may cut through
   formatting (ADR-22).
@@ -63,3 +63,6 @@ Open in M-3: the origin of a text copied through the clipboard (T-41).
 **Built on 2026-11-24 (T-41, [docs/parts.md](../docs/parts.md#where-a-copy-came-from)):** a text copied through the
 clipboard notes where it came from in the version of the block it lands in, and stays a copy. Nothing is left to build
 in M-3; open is the maintainer's acceptance.
+
+**Closed on 2027-01-02:** the criteria on `_values.yaml` and `_snippets/` were reworded, because the parts of ADR-22
+replaced those files.

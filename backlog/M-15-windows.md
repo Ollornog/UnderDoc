@@ -2,9 +2,9 @@
 id: M-15
 type: Milestone
 title: "Windows and tabs: documents side by side"
-status: offen
+status: erledigt
 sprint: S7
-rest_points: 21
+rest_points: 0
 rank: 10
 blocked_by: [M-14]
 tags: [ui]

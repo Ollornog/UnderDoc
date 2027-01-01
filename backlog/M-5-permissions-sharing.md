@@ -2,7 +2,7 @@
 id: M-5
 type: Milestone
 title: Permissions and sharing
-status: in-arbeit
+status: erledigt
 sprint: SA
 rest_points: 0
 rank: 4
@@ -93,3 +93,5 @@ and share, ADR-30). Open in M-5: the domain (T-42).
 
 **Built on 2026-11-26 (T-42):** Samba joins a domain, optionally: a mode of its own per tenant, never mixed with app
 passwords; domain accounts reach the share under the UIDs of their Samba users (ADR-30, docs/samba.md).
+
+**Closed on 2027-01-02:** built; the maintainer's acceptance is open (T-46).

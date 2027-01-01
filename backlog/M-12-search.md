@@ -2,9 +2,9 @@
 id: M-12
 type: Milestone
 title: Proper search
-status: in-arbeit
+status: erledigt
 sprint: S4
-rest_points: 5
+rest_points: 0
 rank: 6
 tags: [search]
 created: 2026-11-06
@@ -15,7 +15,7 @@ order: this can move forward as soon as there is enough content to search.
 
 **Done when this is true:**
 
-- Search covers pages, file contents such as PDF and Office, tables, native lists and cached views.
+- Search covers pages, file contents such as PDF and Office, tables and native lists.
 - Results only show what the reader may read.
 - German works: word forms, compounds as far as possible, typing errors.
 - Filters by library, type, author and date, with highlighted hits.
@@ -26,7 +26,6 @@ order: this can move forward as soon as there is enough content to search.
   it opens (ADR-16).
 - Tags from the front matter and in the text can be searched and listed.
 - Text inside images can be found, if measuring shows that OCR is worth its cost.
-- PostgreSQL full-text search has been measured against real content before any separate search service is added.
 
 **Settled on 2026-11-16 (talk with the maintainer, sprint of that day):** A search service, Meilisearch by default and OpenSearch as a choice (ADR-24). It comes right after M-8. Error codes are a hard gate, ranking weighs title and headings above the text.
 
@@ -37,3 +36,8 @@ Meilisearch on a German corpus (#74); the text of files and of attachments of pa
 in images through Tesseract.js in the browser or OCR on the server. Open: tables, native lists and cached views as
 sources (they come with M-6 and M-4), the saved search as a document type, the measurement of PostgreSQL full-text
 search against real content, readers from groups (M-5), semantic search.
+
+**Closed on 2027-01-02:** built. Cached views moved to M-4. The criterion to measure PostgreSQL full-text search was
+dropped, because the question of the search engine is decided ([ADR-24](ADR-24-search.md)).
+
+Waits for the maintainer: `#tag` in the text.

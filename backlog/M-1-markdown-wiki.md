@@ -2,7 +2,7 @@
 id: M-1
 type: Milestone
 title: "Markdown wiki: a folder becomes a website"
-status: offen
+status: in-arbeit
 sprint: SA
 rest_points: 0
 rank: 2
@@ -25,3 +25,5 @@ editing in the web. Pages are written in any text editor.
 - It runs as one binary or container with read-only access to the folder, a strict CSP and a health endpoint.
 - A sign-in gate sits in front. Everyone past the gate can read everything.
 - **Acceptance: a real notes folder is edited in a text editor and read in the browser.**
+
+**State 2027-01-02:** built; the maintainer's acceptance is open (T-19).
